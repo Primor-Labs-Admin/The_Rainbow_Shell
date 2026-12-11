@@ -1,0 +1,186 @@
+/* Optional output-only replacement: original PR54 song/effect IDs, explicit external package.
+   No ROM extraction, default content or environment lookup inside this module. */
+#include "external_playback.h"
+#include "external_pcm.h"
+#include "../ct_mod_selection.h"
+#include "../settings.h"
+#ifndef _WIN32
+#include "../ct_te_state_store.h"
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#define MAX_PCM (64u*1024u*1024u)
+typedef struct Track { CtExternalPcm pcm; unsigned gain; size_t loop; } Track;
+typedef struct Voice { Track* t; size_t pos; unsigned pan; } Voice;
+struct CtPlayback {
+  Track music[255], effects[2][256]; Voice fx[2]; int song; size_t pos, age;
+  Track* outgoing; size_t outgoingPos; int musicPlaying;
+};
+static int regular(const char* p,size_t max) {
+  struct stat s; return !lstat(p,&s) && S_ISREG(s.st_mode) && s.st_size>0 && (uint64_t)s.st_size<=max;
+}
+static int directory(const char* p) {
+  struct stat s;return !lstat(p,&s)&&S_ISDIR(s.st_mode);
+}
+static int number(const char* s,unsigned max,unsigned* out) {
+  if(!*s)return 0;
+  unsigned v=0;
+  for(;*s;s++){if(*s<'0'||*s>'9'||v>max/10)return 0;v=v*10+(unsigned)(*s-'0');if(v>max)return 0;}
+  *out=v;return 1;
+}
+static int hexid(const char* s,unsigned* out) {
+  if(strlen(s)!=2)return 0;
+  unsigned v=0;for(int i=0;i<2;i++){char c=s[i];int n=c>='0'&&c<='9'?c-'0':c>='A'&&c<='F'?c-'A'+10:-1;if(n<0)return 0;v=v*16+(unsigned)n;}
+  *out=v;return 1;
+}
+static int loadTrack(Track* t,const char* path,size_t* used) {
+  if(!regular(path,32u*1024u*1024u))return 0;
+  FILE* f=fopen(path,"rb");if(!f)return 0;
+  if(fseek(f,0,SEEK_END)){fclose(f);return 0;}
+  long n=ftell(f);if(n<44||n>32L*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return 0;}
+  uint8_t* b=malloc((size_t)n);if(!b){fclose(f);return 0;}
+  int ok=fread(b,1,(size_t)n,f)==(size_t)n;fclose(f);
+  if(ok)ok=CtExternalPcmWav(b,(size_t)n,&t->pcm);
+  free(b);
+  if(!ok)return 0;
+  size_t bytes=t->pcm.frames*4;
+  if(bytes>MAX_PCM-*used){CtExternalPcmFree(&t->pcm);return 0;}
+  *used+=bytes;return 1;
+}
+void CtPlaybackFree(CtPlayback* p){
+  if(!p)return;
+  for(int i=0;i<255;i++)CtExternalPcmFree(&p->music[i].pcm);
+  for(int j=0;j<2;j++)for(int i=0;i<256;i++)CtExternalPcmFree(&p->effects[j][i].pcm);
+  free(p);
+}
+CtPlayback* CtPlaybackLoad(const char* root,const char* sel){
+  if(!sel||!*sel)return NULL;
+  if(!root||root[0]!='/'||strlen(root)>800||!CtModSelectionValid(sel)||strchr(sel,','))return NULL;
+  const char* eq=strchr(sel,'=');if(!eq)return NULL;
+  char dir[1024],path[1100];int n=snprintf(dir,sizeof dir,"%s/%.*s",root,(int)(eq-sel),sel);
+  if(n<0||n>=(int)sizeof dir||!directory(root)||!directory(dir))return NULL;
+  snprintf(path,sizeof path,"%s/audio",dir);if(!directory(path))return NULL;
+  snprintf(path,sizeof path,"%s/audio/mapa.txt",dir);if(!regular(path,16384))return NULL;
+  FILE* f=fopen(path,"rb");if(!f)return NULL;
+  CtPlayback* p=calloc(1,sizeof *p);if(!p){fclose(f);return NULL;}p->song=-1;
+  char line[160];unsigned count=0;size_t used=0;int ok=1;
+  if(!fgets(line,sizeof line,f)||strcmp(line,"TRSAUDIO/1\n"))ok=0;
+  while(ok&&fgets(line,sizeof line,f)){
+    if(!strchr(line,'\n')){ok=0;break;}
+    char kind[4],id[8],gain[16],loop[16],extra[2];unsigned i,g,l=0;
+    int fields=sscanf(line,"%3s %7s %15s %15s %1s",kind,id,gain,loop,extra);
+    if(fields!=3&&fields!=4){ok=0;break;}
+    if(!hexid(id,&i)||!number(gain,200,&g)||++count>128){ok=0;break;}
+    Track* t=NULL;
+    if(!strcmp(kind,"M")&&fields==4&&i<255&&number(loop,32040u*300u,&l)){
+      t=&p->music[i];snprintf(path,sizeof path,"%s/audio/%02X.wav",dir,i);
+    }else if((!strcmp(kind,"F")||!strcmp(kind,"B"))&&fields==3){
+      int b=kind[0]=='B';t=&p->effects[b][i];snprintf(path,sizeof path,"%s/audio/%s_%02X.wav",dir,b?"batalha":"campo",i);
+    }
+    if(!t||t->pcm.samples||!loadTrack(t,path,&used)||l>=t->pcm.frames){ok=0;break;}
+    t->gain=g;t->loop=l;
+  }
+  if(ferror(f))ok=0;
+  fclose(f);
+  if(!ok||!count){CtPlaybackFree(p);fprintf(stderr,"[audio mod] invalid profile; original audio\n");return NULL;}
+  return p;
+}
+#ifndef _WIN32
+/* Canonical identity of the accepted, decoded stereo PCM and effective
+ * per-track settings, not paths, WAV metadata, playback position or history.
+ * NULL is explicitly the empty accepted set. No file is reopened. */
+int CtPlaybackEffectiveDigest(const CtPlayback* p,uint8_t out[32]){
+  if(!out)return 0;memset(out,0,32);
+  uint8_t manifest[12+128*52]={0};memcpy(manifest,"TRSPCM01",8);unsigned count=0;size_t used=0;
+  if(p)for(unsigned kind=0;kind<3;kind++)for(unsigned id=0;id<(kind==0?255u:256u);id++){
+    const Track* t=kind==0?&p->music[id]:&p->effects[kind-1][id];
+    if(!t->pcm.samples){if(t->pcm.frames)return 0;continue;}
+    if(count>=128||!t->pcm.frames||t->pcm.frames>(MAX_PCM-used)/4||t->gain>200||t->loop>=t->pcm.frames)return 0;
+    size_t bytes=t->pcm.frames*4;used+=bytes;
+    uint8_t* e=manifest+12+52*count++;CtTeStatePut32(e,kind);CtTeStatePut32(e+4,id);
+    CtTeStatePut32(e+8,t->gain);CtTeStatePut32(e+12,(uint32_t)t->loop);CtTeStatePut32(e+16,(uint32_t)t->pcm.frames);
+    const uint16_t endian=1;
+    if(*(const uint8_t*)&endian)CtTeSha256((const uint8_t*)t->pcm.samples,bytes,e+20);
+    else {uint8_t* le=malloc(bytes);if(!le)return 0;
+      for(size_t i=0;i<bytes/2;i++){uint16_t v=(uint16_t)t->pcm.samples[i];le[2*i]=(uint8_t)v;le[2*i+1]=(uint8_t)(v>>8);}
+      CtTeSha256(le,bytes,e+20);free(le);}
+  }
+  if(p&&!count)return 0;CtTeStatePut32(manifest+8,count);CtTeSha256(manifest,12+52*count,out);return 1;
+}
+#endif
+static void event(void* ctx,int pair,unsigned id,uint8_t pan,int set,uint64_t sample){
+  (void)sample;CtPlayback* p=ctx;if(pair<0||pair>1)return;
+  Voice* v=&p->fx[pair];v->t=NULL;v->pos=0;v->pan=pan;
+  if(set>=0&&set<2&&id<256&&p->effects[set][id].pcm.samples)v->t=&p->effects[set][id];
+}
+static void before(void* ctx,const uint8_t* ram,uint8_t* music,uint8_t* drop){
+  CtPlayback* p=ctx;int song=ram[0x80];
+  if(song!=p->song){
+    p->outgoing=NULL;
+    // Crossfade only between two actually playing, full-length external tracks.
+    // Missing tracks continue to use the original SPC without residual PCM.
+    if(p->musicPlaying&&p->age>=320&&p->song>=0&&p->song<255&&song<255&&ram[0x53]&&
+       p->music[p->song].pcm.frames>=640&&p->music[song].pcm.frames>=640){
+      p->outgoing=&p->music[p->song];p->outgoingPos=p->pos;
+    }
+    p->song=song;p->pos=0;p->age=0;
+  }
+  *music=(song<255&&ram[0x53]&&p->music[song].pcm.samples)!=0;
+  // The driver may stop and later resume the same song ID. Preserve the
+  // loop cursor but ramp back in instead of jumping from silence to full PCM.
+  if(*music&&!p->musicPlaying)p->age=0;
+  p->musicPlaying=*music;
+  if(!*music)p->outgoing=NULL;
+  *drop=0;
+  for(int j=0;j<2;j++){Voice* v=&p->fx[j];if(v->t&&v->pos<v->t->pcm.frames)*drop|=j?0x30:0xc0;}
+}
+static int16_t clip(int x){return x>32767?32767:x< -32768?-32768:(int16_t)x;}
+static void after(void* ctx,const uint8_t* ram,int16_t* lr){
+  CtPlayback* p=ctx;int sum[2]={lr[0],lr[1]};
+  if(p->song>=0&&p->song<255&&ram[0x53]){
+    Track* t=&p->music[p->song];
+    if(t->pcm.samples){
+      if(p->pos>=t->pcm.frames)p->pos=t->loop;
+      // Short onset ramp on real-length external tracks; do not restart on loop.
+      // Keep driver fades and original SPC fallback untouched.
+      unsigned onset=(t->pcm.frames>=640 && p->age<320)?(unsigned)p->age:320;
+      for(int c=0;c<2;c++)sum[c]+=(int)((int64_t)t->pcm.samples[p->pos*2+c]*t->gain*CtSettingsGet()->musicExternalVolume*ram[0x4d]*ram[0xf161]*onset/(10000LL*255*255*320));
+      if(p->outgoing&&p->age<320){
+        Track* old=p->outgoing;
+        if(p->outgoingPos>=old->pcm.frames)p->outgoingPos=old->loop;
+        for(int c=0;c<2;c++)sum[c]+=(int)((int64_t)old->pcm.samples[p->outgoingPos*2+c]*old->gain*CtSettingsGet()->musicExternalVolume*ram[0x4d]*ram[0xf161]*(int64_t)(320-p->age)/(10000LL*255*255*320));
+        p->outgoingPos++;
+      }
+      if(p->age<320)p->age++;
+      if(p->age>=320)p->outgoing=NULL;
+      p->pos++;
+    }
+  }
+  for(int j=0;j<2;j++){
+    Voice* v=&p->fx[j];unsigned mask=j?0x30:0xc0;
+    if(!v->t||v->pos>=v->t->pcm.frames||!(ram[0x86]&mask))continue;
+    unsigned pan[2]={255-v->pan,v->pan};unsigned fade=ram[j?0xf165:0xf163];
+    for(int c=0;c<2;c++)sum[c]+=(int)((int64_t)v->t->pcm.samples[v->pos*2+c]*v->t->gain*CtSettingsGet()->effectsExternalVolume*(pan[c]>128?128:pan[c])*fade/(10000LL*128*255));
+    v->pos++;
+  }
+  lr[0]=clip(sum[0]);lr[1]=clip(sum[1]);
+}
+int CtPlaybackAttach(CtPlayback* p,CtAudio* a){
+  if(!p||!a)return 0;
+  if(CtAudioExternalActive(a))return 1;
+  p->song=-1;p->pos=0;p->age=0;p->outgoing=NULL;p->musicPlaying=0;memset(p->fx,0,sizeof p->fx);
+  if(!CtAudioExternalBegin(a,NULL,event,p))return 0;
+  if(!CtAudioExternalHooks(a,before,after,p)){CtAudioExternalEnd(a);return 0;}
+  return 1;
+}
+
+int CtPlaybackEffectsBusy(const CtPlayback* p,const uint8_t* ram){
+  if(!p||!ram)return 0;
+  for(int j=0;j<2;j++){
+    const Voice* v=&p->fx[j];unsigned mask=j?0x30:0xc0;
+    if(v->t&&v->pos<v->t->pcm.frames&&(ram[0x86]&mask))return 1;
+  }
+  return 0;
+}

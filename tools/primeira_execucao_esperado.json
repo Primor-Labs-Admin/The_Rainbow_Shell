@@ -1,0 +1,13 @@
+{
+  "_leia": "Hash dos dados que a primeira execução gera da ROM do usuário (Chrono Trigger USA, SHA-1 de5822f4...9312). Só hash e tamanho: nenhum byte do jogo. Muda quando o código que monta os dados (motor/assets, motor/tools/gen, receitas) muda; regerar e conferir em pasta limpa (docs/PRIMEIRA_EXECUCAO.md).",
+  "ct_assets.dat": {
+    "bytes": 20301993,
+    "sha256": "b5900939aa26ff6804d5530e3a8092b04c5e1f10db8dd56502c0afc3cbe06c95"
+  },
+  "sprites": {
+    "folhas": 231,
+    "sprites": 436,
+    "indice_sha256": "4cc794639250a3c5d60bf2f652941c3033a81bdfd9f732cf6ccea1563bba4403",
+    "_leia": "tools/ctsprites.py extrair sobre o ct_assets.dat acima: contagens e hash do indice.txt (só números). Os PNG não têm hash fixo aqui (dependem da versão do zlib); a ida e volta confere o conteúdo."
+  }
+}

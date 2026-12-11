@@ -1,0 +1,98 @@
+// settings.h - the player's options for The Rainbow Shell: what the F1 overlay edits and ct_settings.ini keeps.
+//
+// The options are the host's (window, picture, sound volume, controls, how strictly the SNES's timing is kept); the
+// game's own settings (battle speed, the Config screen's button map, Stereo/Mono) stay in the game's SRAM as on the
+// cartridge. The defaults are the vanilla game, so a missing or partial file changes nothing.
+//
+// Note: headless runs never read the file (CtSettingsLoad's `interactive` = 0: --selftest, CT_NOPACE, a dummy video
+// driver), so the regression suite does not depend on a player's ct_settings.ini. CT_SETTINGS=<path> loads a file
+// explicitly, headless or not.
+#ifndef CT_SETTINGS_H
+#define CT_SETTINGS_H
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// the SNES controller's twelve buttons, in the order the bindings are kept and shown
+enum {
+  CT_BTN_UP, CT_BTN_DOWN, CT_BTN_LEFT, CT_BTN_RIGHT,
+  CT_BTN_A, CT_BTN_B, CT_BTN_X, CT_BTN_Y, CT_BTN_L, CT_BTN_R, CT_BTN_SELECT, CT_BTN_START,
+  CT_BTN_COUNT
+};
+#define CT_BIND_KEYS 2          // keyboard keys per button (SDL scancodes; 0 = none)
+
+enum { CT_SCALE_FIT = 0, CT_SCALE_INTEGER = 1, CT_SCALE_STRETCH = 2,
+       CT_SCALE_OVERSCAN = 3 };   // a mod: the integer factor that fills the height, the edges the boxes never use cut (field.c)
+enum { CT_ASPECT_PIXEL = 0, CT_ASPECT_4_3 = 1 };          // 256x224 square pixels (8:7) / a 4:3 television
+enum { CT_SYNC_FRAME_PERFECT = 0, CT_SYNC_FREE = 1 };
+enum { CT_WIDE_OFF = 0, CT_WIDE_16_9 = 1, CT_WIDE_16_10 = 2, CT_WIDE_21_9 = 3 };
+
+typedef struct { int loc, kind, value; } CtSceneRule;
+
+typedef struct CtSettings {
+  // video
+  int fullscreen;               // 0 window, 1 desktop fullscreen
+  int windowScale;              // the window's starting size, x the 256x224 picture
+  int scaleMode;                // CT_SCALE_*
+  int baseScaleMode;            // basic scale preserved while an external overscan profile is active
+  int aspect;                   // CT_ASPECT_*
+  int scanlines;                // session-only external scanline effect
+  int linearFilter;             // 0 nearest (sharp pixels), 1 linear (smooth)
+  int renderScale;              // the internal picture, x 256x224 (1..4): the field's sub-pixel positions (motion.h)
+  int interpolate;              // the frames between: the field drawn at the screen's rate between two 60 Hz frames
+  int widescreen;               // CT_WIDE_*: the field's picture wider than the SNES's 256 (the rest pillarboxed)
+  int wideSteamMargins;         // a mod: past a room's edge, the Steam release's margins from the player's ct_wide.dat
+                                //   (tools/steam_wide.py, widext.h); off = the sides as above
+  int fillBottomLines;          // a mod: the field's and the fights' bottom 13 lines (211-223), which the ROM's V-IRQ
+                                //   blanks to upload VRAM, drawn like the rest; off = black, as on the SNES
+  int sceneAdjust;              // a mod, with the widescreen: art direction for the wide picture -- new art past the edge of
+                                //   a scene drawn for 256 columns (scene_art.h), Magus's castle's sky drawn higher
+  CtSceneRule sceneRules[128]; // optional external declarative rules
+  int sceneRuleCount;
+  int sideObjects; // optional presentation-only objects outside the original viewport
+  int vsync;
+  int backend;                  // present.h CT_BACKEND_*: SDL_Renderer / OpenGL / Vulkan (next start)
+  char renderDriver[32];        // SDL_Renderer driver ("" = SDL's choice; "direct3d", "direct3d11", "opengl", "software")
+  // sound
+  int musicExternalVolume, effectsExternalVolume, voiceVolume; // output gain, 0..100
+  int volume;                   // 0..100, the host's output gain
+  int mute;
+  int vozes;                    // The Rainbow Shell (voz.h): vozes nos golpes da batalha; 0 = o original
+  // controls
+  int keys[CT_BTN_COUNT][CT_BIND_KEYS];   // SDL_Scancode per button
+  int pad[CT_BTN_COUNT];                  // SDL_GameControllerButton per button (-1 = none)
+  int padStick;                 // the left stick also drives the d-pad
+  // the on-screen virtual gamepad (touchpad.h): a host option, on by default on Android only
+  int touchPad;                 // shown while no controller is connected
+  int touchOpacity;             // 10..100 (%)
+  int touchScale;               // 50..150 (%), the controls' size
+  // how the game keeps the SNES's timing
+  int sync;                     // CT_SYNC_*
+  int instantUploads;           // a mod: a song's (or a sound set's) upload to the sound processor costs no frames --
+                                //   the game goes on while it lands (the free sync mode has it too); off = the SNES's
+  // interface
+  int idioma;                   // idioma.h: as telas do motor (painel F1, preparação) em 0 = inglês (o padrão), 1 = PT-BR
+} CtSettings;
+
+CtSettings* CtSettingsGet(void);                 // the live options (defaults until CtSettingsLoad)
+void        CtSettingsDefaults(CtSettings* s);
+// Reads the file (CT_SETTINGS, else ct_settings.ini next to the executable) when `interactive`; returns 1 if a file
+// was read. A headless run keeps the defaults.
+int         CtSettingsLoad(int interactive);
+// Apply a session-only presentation profile (ratio,scene,bottom); invalid input clears all three.
+int         CtSettingsApplyPresentation(CtSettings* s, const char* profile, int margins);
+int         CtSettingsApplySceneRules(CtSettings* s, const char* token);
+int         CtSettingsApplySideObjects(CtSettings* s,const char* selected,const char* token);
+int         CtSettingsSceneRule(const CtSettings* s, int loc, int kind, int* value);
+// Apply a session-only effect token: linear,scale,interpolate,overscan; invalid clears effects.
+int         CtSettingsApplyVideoEffects(CtSettings* s, const char* token);
+int         CtSettingsApplyAudioGains(CtSettings* s,const char* token);
+int         CtSettingsApplyTiming(CtSettings* s, const char* token);
+int         CtSettingsSave(void);                // writes the file it loaded from (or the default path); 1 = written
+const char* CtSettingsPath(void);
+const char* CtSettingsButtonName(int btn);        // "Up" .. "Start"
+#ifdef __cplusplus
+}
+#endif
+#endif

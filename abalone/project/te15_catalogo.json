@@ -1,0 +1,488 @@
+{
+  "format": "trs-journal/1",
+  "rules": [
+    {
+      "id": "inicio-quarto",
+      "story": 3,
+      "locations": [
+        2
+      ],
+      "title": "O início da aventura",
+      "objective": "Desça as escadas da casa de Crono.",
+      "summary": "Crono acordou no quarto. Hoje acontece a Feira do Milênio.",
+      "hint": "Procure a saída que leva ao andar de baixo.",
+      "evidence": [
+        "fxf_loc002_curtain_ctl",
+        "home_downstairs"
+      ]
+    },
+    {
+      "id": "inicio-feira",
+      "story": 3,
+      "locations": [
+        1,
+        496
+      ],
+      "title": "A Feira do Milênio",
+      "objective": "Vá à Praça de Leene.",
+      "summary": "As festividades do milênio estão acontecendo.",
+      "hint": "A praça fica ao norte da casa de Crono, no mapa da região.",
+      "evidence": [
+        "fair_entrance",
+        "fxr_forest_alone"
+      ]
+    },
+    {
+      "id": "feira-exploracao",
+      "story": 3,
+      "locations": [
+        5,
+        439
+      ],
+      "title": "A Feira do Milênio",
+      "objective": "Explore a praça e converse com os visitantes.",
+      "summary": "Crono chegou à feira.",
+      "hint": "Siga em direção à parte superior da praça.",
+      "evidence": [
+        "fair_entrance",
+        "fair_pendant"
+      ]
+    },
+    {
+      "id": "feira-encontro",
+      "story": 6,
+      "locations": [
+        439
+      ],
+      "title": "A Feira do Milênio",
+      "objective": "Converse com a jovem que você encontrou na praça.",
+      "summary": "Um encontro na feira interrompeu o passeio.",
+      "hint": "Verifique os arredores e volte a falar com ela.",
+      "evidence": [
+        "fair_pendant",
+        "marle_joins",
+        "fxr_s439_marle_choice"
+      ]
+    },
+    {
+      "id": "feira-demonstracao",
+      "story": 8,
+      "locations": [
+        439,
+        5
+      ],
+      "title": "A Feira do Milênio",
+      "objective": "Explore a feira com Marle e procure a demonstração de Lucca.",
+      "summary": "Marle está acompanhando Crono na feira.",
+      "hint": "Procure a área de demonstração ao norte da praça.",
+      "evidence": [
+        "marle_joins",
+        "gate_to_600"
+      ]
+    },
+    {
+      "id": "portal-feira",
+      "story": 12,
+      "locations": [
+        8
+      ],
+      "title": "O portal da feira",
+      "objective": "Aproxime-se do aparelho de Lucca.",
+      "summary": "Marle desapareceu durante a demonstração.",
+      "hint": "Volte ao aparelho e siga as instruções de Lucca.",
+      "evidence": [
+        "field_telepod_gate",
+        "gate_to_600",
+        "fxr_scene8_pod"
+      ]
+    },
+    {
+      "id": "canion",
+      "story": 12,
+      "locations": [
+        112,
+        113,
+        497
+      ],
+      "title": "Em busca de Marle",
+      "objective": "Procure uma saída do cânion e informações na região.",
+      "summary": "Crono atravessou o portal e chegou a um lugar desconhecido.",
+      "hint": "Explore a saída do cânion e converse com os moradores da região.",
+      "evidence": [
+        "gate_to_600",
+        "canyon_600"
+      ]
+    },
+    {
+      "id": "castelo",
+      "story": 15,
+      "locations": [
+        120,
+        122
+      ],
+      "title": "O Castelo Guardia",
+      "objective": "Procure os aposentos reais.",
+      "summary": "Crono conseguiu entrar no castelo.",
+      "hint": "Converse com os guardas e siga as indicações que receber.",
+      "evidence": [
+        "castle_600",
+        "queen_vanishes"
+      ]
+    },
+    {
+      "id": "catedral",
+      "story": 18,
+      "locations": [
+        120,
+        129
+      ],
+      "title": "A busca na Idade Média",
+      "objective": "Investigue a Catedral.",
+      "summary": "Crono e Lucca estão procurando uma forma de ajudar Marle.",
+      "hint": "A partir do castelo, atravesse a floresta; na Catedral, examine a nave e converse com quem encontrar.",
+      "evidence": [
+        "lucca_joins",
+        "cathedral_entry",
+        "frog_joins"
+      ]
+    },
+    {
+      "id": "catedral-antes-passagem",
+      "story": 21,
+      "locations": [
+        129
+      ],
+      "title": "A investigação da Catedral",
+      "objective": "Investigue a passagem que leva ao interior da Catedral.",
+      "summary": "O grupo está explorando a Catedral.",
+      "hint": "Examine os elementos próximos do altar; não é necessário sair da área.",
+      "evidence": [
+        "frog_joins",
+        "cathedral_hall"
+      ],
+      "flag": {
+        "index": 255,
+        "mask": 16,
+        "value": 0
+      }
+    },
+    {
+      "id": "catedral-passagem",
+      "story": 21,
+      "locations": [
+        129,
+        130
+      ],
+      "title": "A investigação da Catedral",
+      "objective": "Siga pela passagem aberta e explore o interior.",
+      "summary": "Uma passagem foi aberta na Catedral.",
+      "hint": "Avance pelo acesso junto ao altar.",
+      "evidence": [
+        "cathedral_hall"
+      ],
+      "flag": {
+        "index": 255,
+        "mask": 16,
+        "value": 16
+      }
+    },
+    {
+      "id": "retorno-portal",
+      "story": 36,
+      "locations": [
+        113
+      ],
+      "title": "O caminho de volta",
+      "objective": "Volte pelo portal no cânion.",
+      "summary": "O grupo chegou à clareira do portal.",
+      "hint": "Aproxime-se do local por onde Crono entrou nesta época.",
+      "evidence": [
+        "fxr_gate_return"
+      ]
+    },
+    {
+      "id": "prisao",
+      "story": 45,
+      "locations": [
+        71
+      ],
+      "title": "A prisão de Guardia",
+      "objective": "Procure uma maneira de sair da cela.",
+      "summary": "Crono foi preso após o julgamento.",
+      "hint": "Observe a porta e os guardas; a situação pode mudar com o tempo.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 31_trial / 32_cell"
+      ]
+    },
+    {
+      "id": "fuga",
+      "story": 46,
+      "locations": [
+        30
+      ],
+      "title": "A fuga de Guardia",
+      "objective": "Saia da prisão com Lucca.",
+      "summary": "Lucca está acompanhando Crono.",
+      "hint": "Explore as passagens e procure uma saída.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 32_cell / 33_escape"
+      ]
+    },
+    {
+      "id": "arris-subsolo",
+      "story": 53,
+      "locations": [
+        216,
+        221,
+        219
+      ],
+      "title": "O Domo Arris",
+      "objective": "Investigue o subsolo do domo.",
+      "summary": "O grupo desceu para investigar o domo.",
+      "hint": "Procure as escadas e corredores que conectam as áreas inferiores.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 40_guardian"
+      ]
+    },
+    {
+      "id": "arris-retorno",
+      "story": 54,
+      "locations": [
+        218
+      ],
+      "title": "O Domo Arris",
+      "objective": "Volte ao salão do domo.",
+      "summary": "O grupo consultou os registros no centro de informações.",
+      "hint": "Retorne pelo caminho por onde chegou e fale com os moradores.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 44_day_of_lavos / 45_bike_key"
+      ]
+    },
+    {
+      "id": "arris-bike",
+      "story": 55,
+      "locations": [
+        214
+      ],
+      "title": "A travessia do futuro",
+      "objective": "Procure a saída do domo e o Lab 32.",
+      "summary": "O grupo recebeu uma chave de veículo.",
+      "hint": "Consulte o mapa da região ao sair do domo.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 45_bike_key / 46_johnny"
+      ]
+    },
+    {
+      "id": "proto-robo",
+      "story": 60,
+      "locations": [
+        226
+      ],
+      "title": "O Domo Proto",
+      "objective": "Explore a região com Robo.",
+      "summary": "Robo entrou para o grupo.",
+      "hint": "Volte ao mapa da região e procure o complexo industrial.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 49_robo / 50_factory"
+      ]
+    },
+    {
+      "id": "spekkio",
+      "story": 75,
+      "locations": [
+        465
+      ],
+      "title": "O Fim do Tempo",
+      "objective": "Converse com Spekkio e siga suas instruções.",
+      "summary": "A sala de Spekkio está acessível.",
+      "hint": "Complete o exercício que ele propõe antes de sair.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 55_spekkio"
+      ]
+    },
+    {
+      "id": "magia-portais",
+      "story": 77,
+      "locations": [
+        464,
+        465
+      ],
+      "title": "O Fim do Tempo",
+      "objective": "Explore os portais disponíveis.",
+      "summary": "O grupo concluiu o exercício com Spekkio.",
+      "hint": "Examine os pilares de luz e leia seus destinos.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 55_spekkio / 56_medina_gate"
+      ]
+    },
+    {
+      "id": "medina",
+      "story": 78,
+      "locations": [
+        36
+      ],
+      "title": "A vila de Medina",
+      "objective": "Explore a região de Medina.",
+      "summary": "O grupo chegou a Medina.",
+      "hint": "Ao sair da casa, converse com os moradores e examine as rotas do mapa.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 57_medina_inn / 58_heckran_cave"
+      ]
+    },
+    {
+      "id": "hek-saida",
+      "story": 81,
+      "locations": [
+        47
+      ],
+      "title": "A gruta Heckran",
+      "objective": "Explore a passagem ao norte.",
+      "summary": "O confronto na gruta foi vencido.",
+      "hint": "Procure a passagem de água no fundo da gruta.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 59_heckran"
+      ]
+    },
+    {
+      "id": "ioka-retorno",
+      "story": 125,
+      "locations": [
+        275
+      ],
+      "title": "O retorno a Ioka",
+      "objective": "Volte ao Monte Místico.",
+      "summary": "A chave do portal foi recuperada.",
+      "hint": "Saia de Ioka e procure o caminho para o portal.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 82_nizbel / 83_gate_home"
+      ]
+    },
+    {
+      "id": "masamune-reforjada",
+      "story": 129,
+      "locations": [
+        40
+      ],
+      "title": "A espada restaurada",
+      "objective": "Procure Frog.",
+      "summary": "Melchior restaurou a espada.",
+      "hint": "Retorne pelos portais à época de Frog.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 84_masamune_reforged / 85_frog_joins"
+      ]
+    },
+    {
+      "id": "frog-retorno",
+      "story": 132,
+      "locations": [
+        141
+      ],
+      "title": "O retorno de Frog",
+      "objective": "Saia da mata com Frog e procure a Caverna Mágica.",
+      "summary": "Frog voltou ao grupo.",
+      "hint": "Explore o caminho que leva à entrada da caverna.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 85_frog_joins / 86_magic_cave"
+      ]
+    },
+    {
+      "id": "caverna-magica",
+      "story": 135,
+      "locations": [
+        164
+      ],
+      "title": "A Caverna Mágica",
+      "objective": "Atravesse a caverna.",
+      "summary": "A passagem foi aberta.",
+      "hint": "Procure a saída ao norte.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 87_magus_lair"
+      ]
+    },
+    {
+      "id": "fortaleza-magus",
+      "story": 135,
+      "locations": [
+        165
+      ],
+      "title": "A fortaleza de Magus",
+      "objective": "Aproxime-se da entrada da fortaleza.",
+      "summary": "O grupo chegou à fortaleza.",
+      "hint": "Siga pelo pátio até a porta principal.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 89_castle_door"
+      ]
+    },
+    {
+      "id": "laruba",
+      "story": 141,
+      "locations": [
+        275
+      ],
+      "title": "De volta a Ioka",
+      "objective": "Procure pistas sobre a situação em Laruba.",
+      "summary": "O grupo retornou a Ioka.",
+      "hint": "Converse com os moradores e explore a região ao norte.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 96_laruba"
+      ]
+    },
+    {
+      "id": "dactyl",
+      "story": 142,
+      "locations": [
+        292
+      ],
+      "title": "O caminho dos Dactyls",
+      "objective": "Procure o ninho dos Dactyls.",
+      "summary": "O grupo conversou com os moradores de Laruba.",
+      "hint": "Procure o caminho ao norte no mapa.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 97_dactyl_nest"
+      ]
+    },
+    {
+      "id": "tyrano",
+      "story": 152,
+      "locations": [
+        299
+      ],
+      "title": "A fortaleza dos Reptites",
+      "objective": "Explore o interior da fortaleza.",
+      "summary": "O grupo avançou pela prisão.",
+      "hint": "Use os pontos de descanso e procure as passagens abertas.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 100_lair_grind"
+      ]
+    },
+    {
+      "id": "portal-selado",
+      "story": 168,
+      "locations": [
+        307
+      ],
+      "title": "O portal selado",
+      "objective": "Procure outra maneira de viajar entre as épocas.",
+      "summary": "O portal foi selado.",
+      "hint": "Saia da cratera e examine as rotas disponíveis.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 106_end_of_time"
+      ]
+    },
+    {
+      "id": "oceano",
+      "story": 189,
+      "locations": [
+        404,
+        405
+      ],
+      "title": "O Palácio Oceano",
+      "objective": "Explore o interior do palácio.",
+      "summary": "O grupo entrou no Palácio Oceano.",
+      "hint": "Procure os corredores laterais e mecanismos de passagem.",
+      "evidence": [
+        "motor/tools/playthrough/route.txt: 115_dalton / 116_ocean_palace_halls"
+      ]
+    }
+  ]
+}

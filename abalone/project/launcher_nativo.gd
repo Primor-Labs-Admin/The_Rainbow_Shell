@@ -1,0 +1,3126 @@
+extends Control
+# Native-only Abalone host. No legacy CtCore, ROM patcher or built-in mod catalog.
+const Menu = preload("res://menu.gd")
+const Mods = preload("res://mods.gd")
+const Bridge = preload("res://mods_nativo.gd")
+const Converter = preload("res://importar_rom.gd")
+const DisplayPrefs = preload("res://video_display.gd")
+const FiltrosVideo = preload("res://filtros_video.gd")
+const UiAbalone = preload("res://ui_abalone.gd")        # DEV09: interface Abalone no jogo (TUI1)
+const PainelAbalone = preload("res://painel_abalone.gd") # DEV09: pausa e confirmação no estilo Abalone
+var display_prefs := DisplayPrefs.defaults()
+var display_last_full := "fullscreen"
+var display_pad_cursor := false
+var display_window_size := Vector2i.ZERO
+var display_window_position := Vector2i.ZERO
+const PAGE = 12
+const OPTION_GROUPS = ["Imagem","Áudio","Combate","Outros","Acessibilidade"]
+var option_group := 0
+# Group only existing external widescreen modules; the first option stays neutral.
+const WIDE_PROFILE = {"apresentacao_widescreen":"wide_16_9_00","ajustes_mapas":"ligado","regras_cenario":"historico","menus_amplos":"amplo","objetos_laterais":"visual","regras_sequencias":"historico"}
+const PT_IDS = ["fonte","ptbr_descricoes","ptbr_lugares","ptbr_menu","ptbr_nome","ptbr_nomes","ptbr_quarto","ptbr_titulos"]
+var advanced := false
+var browser_kind := ""
+var browser_dir := ""
+var browser_page := 0
+var marked := {}
+# The only package inbox: beside JOGAR, never Downloads or the home directory.
+var inbox := ""
+var inbox_entries: Array = []
+const SOURCE_RECEIPT := ".trs-source-sha256"
+const PLAY_BUNDLED := {
+	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
+	"Idioma.trsmod": "65234b718fcdce6e5b0eb5c9dfb67b25010368c8fb09f93d9e0721bf273b1f0c",
+	"Vozes.trsmod": "24a3ebf65dfce0828b6e38ee72669ac27de14c5cad3bc6552c42fbe978f4e3ec",
+	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
+}
+
+var converter = Converter.new()
+var menu
+var data := ""
+var root := ""
+var rom := ""
+var play_ready := false
+var launch_after_prepare := false
+var progress_ms := 0
+const LocalRom = preload("res://rom_local.gd")
+var mods: Array = []
+var choices := {}
+var audio_gains := {"music":100,"effects":100,"voice":100}
+var modal_abalone: Control   # DEV09: confirmações e avisos do menu no estilo Abalone (painel_abalone.gd), não Window
+var save_pending_hash := ""
+var save_pending_source := ""
+# Diagnostic host snapshot only; never exported to the game environment.
+var hd_epoch: int = 0
+var hd_selection := {}
+var errors: Array = []
+var status := "Pronto."
+var converting := false
+var session_was_paused := false
+var preparing := false
+var pending_boot_pick := ""
+var pending_boot_sha := ""
+var pending_recovery := false
+var page := 0
+var packages: Array = []
+var pkg_idx := 0
+var view: TextureRect
+var embed_loading: Label
+var fast_status: Label
+var embed_texture: ImageTexture
+var embed_seq: int = -1
+var embed_logico := Vector2.ZERO   # DEV09: pixels do jogo (TAF2)
+var embed_par := 1.0
+var embed_counters := PackedInt32Array()
+var embed_level := 0
+var embed_neutral := true
+var embed_active := false
+var embed_close_app := false
+var embed_confirm_pending := false
+var embed_confirm_close_app := false
+var embed_exit_pending := false
+var embed_dialog: Control   # DEV09: confirmação modal Abalone (painel_abalone.gd), não mais uma Window
+var embed_pause_pending := false
+var embed_resume_pending := false
+var embed_last_frame_ms := 0
+var embed_keys: Dictionary = {}
+var embed_pads: Dictionary = {}
+var embed_stick := true
+var journal_panel
+var play_mode := "main"
+var save_settings_flow := false
+var rsave_selected := false
+var rsave_summary := ""
+var srm_name := ""
+var srm_digest := ""
+var srm_slot := -1
+var srm_dest := -1
+var srm_dest_digest := ""
+var srm_dest_desc := ""
+var srm_overwrite := false
+var journal_button: Button
+var start_pause_panel: PanelContainer
+var start_pause_veu: Control
+var ui_abalone: Control
+var start_pause_buttons: Array[Button] = []
+const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":512,"y":2,"l":1024,"r":2048,"select":4,"start":8}
+
+
+func _ready() -> void:
+	converter.embedded = OS.get_name()=="Linux" and DisplayServer.get_name()!="headless"
+	get_tree().auto_accept_quit = false
+	get_window().gui_embed_subwindows = true
+	get_window().close_requested.connect(_embed_close_window)
+	var base := OS.get_environment("XDG_DATA_HOME")
+	if base.is_empty():
+		base = OS.get_environment("HOME").path_join(".local/share")
+	base = base.path_join("the-rainbow-shell")
+	var override := OS.get_environment("TRS_DADOS")
+	data = (override if not override.is_empty() else base.path_join("dados")).simplify_path()
+	inbox = ProjectSettings.globalize_path("res://").path_join("../../mods").simplify_path()
+	root = inbox.path_join(".installed")
+	if not data.is_absolute_path() or DirAccess.make_dir_recursive_absolute(data) != OK or not _prepare_inbox():
+		status = "Pasta local indisponível."
+	LocalRom.prepare_dir(data)
+	rom = LocalRom.existing(data)
+	if not rom.is_empty() and rom.get_file() != "ct_usa.sfc":
+		# DEV08: a verified dump under another name becomes the local ct_usa.sfc copy (header removed).
+		var local: Dictionary = LocalRom.import_file(rom,data)
+		rom = String(local["path"]) if local["ok"] else ""
+	_refresh_mods()
+	_load_choices()
+	_ctrl_carregar()
+	_acess_carregar()
+	_display_load()
+	view = TextureRect.new()
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	view.hide()
+	add_child(view)
+	ui_abalone=UiAbalone.new()
+	ui_abalone.instalar(view)
+	battle_hud=preload("res://battle_hud.gd").new()
+	add_child(battle_hud)
+	embed_loading=Label.new()
+	embed_loading.text="Iniciando o jogo…"
+	embed_loading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	embed_loading.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	embed_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	embed_loading.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	embed_loading.hide()
+	add_child(embed_loading)
+	fast_status=Label.new()
+	fast_status.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	fast_status.add_theme_font_size_override("font_size",20)
+	fast_status.add_theme_color_override("font_color",Color(0.96,0.84,0.46))
+	fast_status.add_theme_color_override("font_shadow_color",Color.BLACK)
+	fast_status.add_theme_constant_override("shadow_offset_x",2)
+	fast_status.add_theme_constant_override("shadow_offset_y",2)
+	fast_status.position=Vector2(20,20)
+	fast_status.hide()
+	add_child(fast_status)
+	menu = Menu.new(self)
+	add_child(menu)
+	menu.montar()
+	_acess_aplicar()
+	menu.abrir_inicio()
+	_start_pause_build()
+	_journal_build()
+	resized.connect(_display_aperture)
+	_display_apply()
+	_play_first_run()
+	_srm_prepare()
+
+# R14-PLAY: initialize only a fresh inbox with the four verified bundled files.
+# Never change an existing installation, custom selection or game data.
+func _play_first_run() -> void:
+	if not Mods.native_root_safe(root) or not Mods.native_root_safe(inbox):
+		return
+	var d := DirAccess.open(root)
+	if d == null or not d.get_files().is_empty() or not d.get_directories().is_empty():
+		return
+	var sources := _source_files()
+	if sources.size() != PLAY_BUNDLED.size():
+		if not sources.is_empty(): _msg("Pacotes locais disponíveis. Instale em Configurações > Recursos.")
+		return
+	var ids := {}
+	for path in sources:
+		var name_ := String(path).get_file()
+		if not PLAY_BUNDLED.has(name_):
+			return
+		var hash_ := FileAccess.get_sha256(path)
+		# Verified private 9782ebf voice archive is a compatible older variant.
+		# Keep the R14.1 checksum as the preferred version; never overwrite an installed version.
+		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_=="642bae7d387d0c26ccf54ece52ccfc301bf7409674ebfef6a5fc11bf8dd41bac"):
+			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
+			return
+		var check := Mods.pacote_conferir(path)
+		if not check["ok"]:
+			_msg("Pacote inicial recusado: " + name_ + " — " + str(check["erros"]))
+			return
+		for id in check["mods"]:
+			if ids.has(id):
+				return
+			ids[id] = true
+	for path in sources:
+		_import_mod(path)
+		if not status.begins_with("Pacote instalado"):
+			return
+	_configuracao_recomendada()
+	# 2x crisp pixels and optional interpolation, not MMPX or xBRZ.
+	choices["efeitos_video"] = "v2_010"
+	choices["janelas_transparentes"] = "medio"
+	converter.map_history=true
+	_save_choices()
+	_msg("Recursos iniciais instalados: português, vozes, tela ampla e perfil visual. Ajuste-os nas configurações.")
+
+func _prepare_inbox() -> bool:
+	if not Mods.native_root_safe(inbox.get_base_dir()):
+		return false
+	var parent := DirAccess.open(inbox.get_base_dir())
+	if parent.is_link(inbox.get_file()):
+		return false
+	if not parent.dir_exists(inbox.get_file()) and parent.make_dir(inbox.get_file()) != OK:
+		return false
+	if not Mods.native_root_safe(inbox):
+		return false
+	var d := DirAccess.open(inbox)
+	if d.is_link(".installed"):
+		return false
+	if not d.dir_exists(".installed") and d.make_dir(".installed") != OK:
+		return false
+	return Mods.native_root_safe(root)
+
+func _inbox_path_ok(path: String) -> bool:
+	if not Mods.native_root_safe(inbox) or not path.is_absolute_path() or path != path.simplify_path() or path.get_base_dir() != inbox or path.get_extension().to_lower() != "trsmod":
+		return false
+	var d := DirAccess.open(inbox)
+	return d != null and not d.is_link(path.get_file()) and d.file_exists(path.get_file()) and not d.dir_exists(path.get_file())
+
+func _source_files() -> Array:
+	var out: Array = []
+	if not Mods.native_root_safe(inbox):
+		return out
+	var d := DirAccess.open(inbox)
+	d.include_hidden = false
+	var files := d.get_files()
+	files.sort()
+	for n in files:
+		var path := inbox.path_join(n)
+		if _inbox_path_ok(path):
+			out.append(path)
+	return out
+
+func _source_receipt(id: String) -> String:
+	if not Mods._id_ok(id):
+		return ""
+	var dir := root.path_join(id)
+	if not Mods.native_root_safe(dir):
+		return ""
+	var d := DirAccess.open(dir)
+	if d.is_link(SOURCE_RECEIPT) or not d.file_exists(SOURCE_RECEIPT):
+		return ""
+	return FileAccess.get_file_as_string(dir.path_join(SOURCE_RECEIPT)).strip_edges()
+
+func _choice_path() -> String:
+	return root.path_join(".choices.json")
+
+func _load_choices() -> void:
+	if not Mods.native_root_safe(root):
+		return
+	var d := DirAccess.open(root)
+	if d.is_link(".choices.json") or not d.file_exists(".choices.json"):
+		return
+	var v = JSON.parse_string(FileAccess.get_file_as_string(_choice_path()))
+	if not v is Dictionary:
+		return
+	converter.auto_checkpoint = v.get(".auto_checkpoint",false)==true
+	converter.quick_checkpoint = v.get(".quick_checkpoint",false)==true
+	converter.map_history = v.get(".map_history",false)==true
+	converter.adaptive_render = v.get(".adaptive_render",false)==true
+	converter.mmpx = v.get(".mmpx",false)==true
+	var fa = v.get(".filtro_abalone","")
+	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
+	converter.ui_abalone = v.get(".ui_abalone",true)!=false   # DEV09: padrão ligado
+	converter.crono_falante = v.get(".crono_falante",false) == true
+	native_voxel = false
+	var native = v.get(".native_visual",{})
+	if native is Dictionary:
+		var effect = native.get("effect","original")
+		var wide = native.get("wide","off")
+		var depth = native.get("depth","off")
+		if effect is String and _native_effect_valid(effect): native_effect=effect
+		if wide in NATIVE_WIDE: native_wide=wide
+		if depth in NATIVE_DEPTH: native_depth=depth
+		native_voxel = native.get("voxel",false)==true
+	var saved_gains = v.get(".audio_gains",{})
+	if saved_gains is Dictionary:
+		for k in audio_gains:
+			var g = saved_gains.get(k,100)
+			if (g is int or g is float) and g >= 0 and g <= 100 and g == int(g):
+				audio_gains[k] = int(g)
+	for m in mods:
+		var want = v.get(m["id"])
+		for opt in m["options"]:
+			if want is String and opt["id"] == want and opt["id"] != m["options"][0]["id"] and not opt.has("sprites_hd"):
+				choices[m["id"]] = want
+	if native_voxel: _voxel_normalize()
+
+func _save_choices() -> void:
+	if not Mods.native_root_safe(root):
+		return
+	var d := DirAccess.open(root)
+	for name_ in [".choices.json",".choices.tmp"]:
+		if d.is_link(name_) or d.dir_exists(name_):
+			return
+	var tmp := root.path_join(".choices.tmp")
+	var f := FileAccess.open(tmp,FileAccess.WRITE)
+	if f == null:
+		return
+	var saved := choices.duplicate()
+	saved[".audio_gains"] = audio_gains
+	saved[".auto_checkpoint"] = converter.auto_checkpoint
+	saved[".quick_checkpoint"] = converter.quick_checkpoint
+	saved[".map_history"] = converter.map_history
+	saved[".adaptive_render"] = converter.adaptive_render
+	saved[".mmpx"] = converter.mmpx
+	saved[".filtro_abalone"] = filtro_abalone
+	saved[".ui_abalone"] = converter.ui_abalone
+	saved[".crono_falante"] = converter.crono_falante
+	saved[".native_visual"] = {"effect":native_effect,"wide":native_wide,"depth":native_depth,"voxel":native_voxel}
+	f.store_string(JSON.stringify(saved))
+	var err := f.get_error()
+	f.close()
+	if err == OK:
+		DirAccess.rename_absolute(tmp,_choice_path())
+
+func _invalidate_hd() -> void:
+	hd_selection.clear()
+	# Exhaustion is fail-closed; never reuse a generation.
+	if hd_epoch >= 0 and hd_epoch < 9223372036854775807:
+		hd_epoch += 1
+	else:
+		hd_epoch = -1
+
+func _refresh_mods() -> void:
+	_invalidate_hd()
+	if not Mods.native_root_safe(root):
+		mods.clear()
+		choices.clear()
+		packages.clear()
+		errors = ["Pasta de extensões insegura ou indisponível."]
+		return
+	var scan := Mods.scan([root])
+	# A cached module is usable only while its exact package is in this inbox.
+	var hashes := {}
+	for path in _source_files():
+		var digest := FileAccess.get_sha256(path)
+		if not digest.is_empty():
+			hashes[digest] = true
+	mods = []
+	for m in scan["mods"]:
+		if hashes.has(_source_receipt(m["id"])):
+			mods.append(m)
+	errors = scan["errors"]
+	var known := {}
+	for m in mods:
+		known[m["id"]] = true
+		if m["options"].size() == 2 and m["options"][1].has("sprites_hd"):
+			choices.erase(m["id"])
+			var digest := Mods.hd_receipt(root,String(m["id"]))
+			if hd_epoch > 0 and not digest.is_empty():
+				hd_selection[m["id"]] = {"manifest_sha256":digest,"epoch":hd_epoch}
+	for id in choices.keys():
+		if not known.has(id):
+			choices.erase(id)
+	packages = Mods.pacotes_instalados(root).keys()
+	packages.sort()
+	pkg_idx = clampi(pkg_idx, 0, maxi(0, packages.size()-1))
+	page = clampi(page, 0, maxi(0, ceili(float(mods.size())/PAGE)-1))
+
+# The package's pinned hash is the authority, not the mutable installation receipt.
+# A missing/corrupt receipt is recoverable only after verifying the exact original bytes.
+var base_error := ""
+func _read_base_json(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var parsed := JSON.new()
+	if parsed.parse(FileAccess.get_file_as_string(path)) != OK:
+		return null
+	return parsed.data
+
+func _base_ok() -> bool:
+	base_error = ""
+	var d := DirAccess.open(data)
+	if d == null or d.is_link("ct_assets.dat") or d.is_link("estado.json"):
+		base_error = "Pasta de dados indisponível ou insegura."
+		return false
+	var dat := data.path_join("ct_assets.dat")
+	var state_path := data.path_join("estado.json")
+	if not FileAccess.file_exists(dat):
+		base_error = "Dados do jogo ausentes em " + data
+		return false
+	var expected = _read_base_json("res://primeira_execucao_esperado.json")
+	if not expected is Dictionary or not expected.get("ct_assets.dat") is Dictionary:
+		base_error = "Registro de integridade do pacote inválido. Não extraia novamente."
+		return false
+	var record: Dictionary = expected["ct_assets.dat"]
+	var pinned := String(record.get("sha256",""))
+	var sha := FileAccess.get_sha256(dat)
+	if pinned.length() != 64 or sha.is_empty() or sha != pinned:
+		base_error = "Dados existentes não correspondem a esta versão. Foram preservados. SHA-256: " + sha
+		return false
+	var state = _read_base_json(state_path)
+	if state is Dictionary and state.get("sha256") == sha:
+		return true
+	# The original data is authentic. Repair metadata only; no ROM, sprites,
+	# saves, or CTMD files are touched. Never overwrite a symlink.
+	var tmp := data.path_join("estado.json.recovery")
+	if d.is_link("estado.json.recovery") or d.dir_exists("estado.json.recovery") or d.dir_exists("estado.json"):
+		base_error = "Registro local inseguro. Dados originais preservados."
+		return false
+	var out := FileAccess.open(tmp,FileAccess.WRITE)
+	if out == null:
+		base_error = "Não foi possível recuperar o registro de instalação."
+		return false
+	var opened := FileAccess.open(dat,FileAccess.READ)
+	var size := opened.get_length() if opened != null else 0
+	if opened != null:
+		opened.close()
+	out.store_string(JSON.stringify({"sha256":sha,"bytes":size,"recuperado":true}))
+	var err := out.get_error()
+	out.close()
+	if err != OK or DirAccess.rename_absolute(tmp,state_path) != OK:
+		base_error = "Não foi possível salvar o registro recuperado; dados originais preservados."
+		return false
+	print("[Abalone] Registro recuperado sem extrair a ROM.")
+	return true
+
+func _busy() -> bool:
+	return converting or preparing or (converter.pid_jogo > 0 and OS.is_process_running(converter.pid_jogo))
+
+func _msg(s: String) -> void:
+	status = s
+	if menu != null:
+		menu.atualizar()
+
+func _line(id: String, name_: String, value: String, type_: String, desc: String = "") -> Dictionary:
+	return {"id":id, "nome":name_, "valor":value, "tipo":type_, "desc":desc}
+
+# Group existing installed capabilities; no game content is bundled.
+func _option_for(m: Dictionary, key: String) -> Dictionary:
+	for opt in m["options"]:
+		if opt.has(key):
+			return opt
+	return {}
+
+func _voice_mods() -> Array:
+	var result: Array = []
+	for m in mods:
+		if not _option_for(m,"mapa_voz").is_empty():
+			result.append(m)
+	return result
+
+func _group_on(key: String) -> bool:
+	for m in mods:
+		if Mods.chosen(m,choices).has(key):
+			return true
+	return false
+
+func _group_set(key: String, on: bool) -> void:
+	for m in mods:
+		var opt := _option_for(m,key)
+		if not opt.is_empty():
+			choices.erase(m["id"])
+			if on:
+				choices[m["id"]] = opt["id"]
+
+func _language_set(on: bool) -> void:
+	# Historical ROM patches remain blocked until full native translation is proven.
+	for id in PT_IDS:
+		choices.erase(id)
+	_group_set("catalogo_interface",false)
+	_group_set("texto_nativo",false)
+	_group_set("textos_jogo",false)
+	if on:
+		_group_set("textos_jogo",true)   # DEV09: nomes, menus e combate em PT na interface Abalone
+		for m in mods:
+			if m["id"] == "idioma_ptbr_nativo":
+				var text_opt := _option_for(m,"texto_nativo")
+				if not text_opt.is_empty():
+					choices[m["id"]] = text_opt["id"]
+					break
+		for m in mods:
+			if m["id"] == "idioma_interface":
+				var opt := _option_for(m,"catalogo_interface")
+				if not opt.is_empty():
+					choices[m["id"]] = opt["id"]
+
+func _wide_options() -> Dictionary:
+	var selected := {}
+	for m in mods:
+		var id: String = m["id"]
+		if not WIDE_PROFILE.has(id):
+			continue
+		for opt in m["options"]:
+			if opt["id"] == WIDE_PROFILE[id]:
+				selected[id] = opt["id"]
+				break
+	# Dependencies must not activate without the installed 16:9 module.
+	if not selected.has("apresentacao_widescreen"):
+		return {}
+	return selected
+
+func _wide_on() -> bool:
+	for m in mods:
+		if WIDE_PROFILE.has(m["id"]) and Mods.chosen(m,choices)["id"] != m["options"][0]["id"]:
+			return true
+	return false
+
+func _wide_complete() -> bool:
+	var selected := _wide_options()
+	if selected.is_empty():
+		return false
+	for id in selected:
+		if choices.get(id,"") != selected[id]:
+			return false
+	return true
+
+func _wide_set(on: bool) -> void:
+	choices.erase("margens_widescreen")
+	var selected := _wide_options() if on else {}
+	for id in WIDE_PROFILE:
+		choices.erase(id)
+	for id in selected:
+		choices[id] = selected[id]
+
+func _advanced_mods() -> Array:
+	var result: Array = []
+	for m in mods:
+		if m["id"] == "margens_widescreen" or WIDE_PROFILE.has(m["id"]) or m["id"] in PT_IDS or not _option_for(m,"texto_nativo").is_empty() or not _option_for(m,"catalogo_interface").is_empty() or not _option_for(m,"textos_jogo").is_empty() or not _option_for(m,"mapa_voz").is_empty():
+			continue
+		result.append(m)
+	return result
+
+func _scan_inbox() -> void:
+	inbox_entries.clear()
+	marked.clear()
+	_refresh_mods()
+	var d := DirAccess.open(root)
+	for path in _source_files():
+		var check: Dictionary = Mods.pacote_conferir(path)
+		var e := {"path":path,"name":String(path).get_file(),"dir":false,"ids":[],"digest":"","state":"Inválido","desc":"Pacote inválido ou incompatível."}
+		if check["ok"]:
+			var ids: Array = check["mods"].keys()
+			e["ids"] = ids
+			e["digest"] = FileAccess.get_sha256(path)
+			var existing := 0
+			var matching := 0
+			for id in ids:
+				if d != null and (d.dir_exists(id) or d.file_exists(id) or d.is_link(id)):
+					existing += 1
+					if _source_receipt(id) == e["digest"]:
+						matching += 1
+			if existing == 0:
+				e["state"] = "Disponível"
+				e["desc"] = "Marque para instalar. Depois configure as opções."
+			elif matching == ids.size() and existing == ids.size():
+				e["state"] = "Instalado"
+				e["desc"] = "Já instalado. Configure em Mods; não precisa importar novamente."
+			else:
+				e["state"] = "Conflito"
+				e["desc"] = "Já existem módulos de outra versão. Remova o pacote antigo em Mais opções."
+		inbox_entries.append(e)
+
+func _inbox_value(e: Dictionary) -> String:
+	if e["state"] == "Disponível":
+		return "✓ Marcado" if marked.has(e["path"]) else "□ Disponível"
+	if e["state"] == "Instalado":
+		var active := 0
+		for m in mods:
+			if m["id"] in e["ids"] and Mods.chosen(m,choices)["id"] != m["options"][0]["id"]:
+				active += 1
+		return "✓ Ativo %d/%d" % [active,e["ids"].size()] if active > 0 else "✓ Instalado"
+	return String(e["state"])
+
+func _browser_entries() -> Array:
+	if browser_kind == "mod":
+		return inbox_entries
+	var out: Array = []
+	var d := DirAccess.open(browser_dir)
+	if d == null:
+		return out
+	d.include_hidden = false
+	var dirs := d.get_directories()
+	dirs.sort()
+	for n in dirs:
+		out.append({"path":browser_dir.path_join(n),"name":"📁 "+n,"dir":true})
+	var files := d.get_files()
+	files.sort()
+	for n in files:
+		var ext := n.get_extension().to_lower()
+		if (browser_kind == "mod" and ext == "trsmod") or (browser_kind != "mod" and ext in ["sfc","smc"]):
+			out.append({"path":browser_dir.path_join(n),"name":n,"dir":false})
+	return out
+
+func _browser_rows() -> Array:
+	var entries := _browser_entries()
+	if browser_kind == "mod":
+		var pages_mod := maxi(1,ceili(float(entries.size())/PAGE))
+		browser_page = clampi(browser_page,0,pages_mod-1)
+		var items: Array = [_line("browser_cancel","Voltar aos recursos","","acao","Fecha a lista de arquivos sem alterar os recursos instalados."),
+			_line("browser_refresh","Atualizar pasta mods","","acao","Copie os arquivos .trsmod para a pasta mods ao lado de JOGAR e atualize a lista."),
+			_line("browser_apply","Instalar marcados",str(marked.size()),"acao","Instala somente os arquivos marcados, sem ativar automaticamente.")]
+		if pages_mod > 1:
+			items.append(_line("browser_page","Página","%d / %d" % [browser_page+1,pages_mod],"escolha","Exibe os demais arquivos disponíveis."))
+		for i in range(browser_page*PAGE,mini(entries.size(),(browser_page+1)*PAGE)):
+			var e: Dictionary = entries[i]
+			items.append(_line("browser_item:"+str(i),e["name"],_inbox_value(e),"acao" if e["state"] == "Disponível" else "info",e["desc"]))
+		if entries.is_empty():
+			items.append(_line("browser_empty","Pasta mods vazia","","info","Copie os arquivos .trsmod para: "+inbox))
+		return items
+	var pages := maxi(1,ceili(float(entries.size())/PAGE))
+	browser_page = clampi(browser_page,0,pages-1)
+	var rows: Array = [_line("browser_cancel","Voltar","", "acao","Cancela a seleção sem alterar seus arquivos."),
+		_line("browser_parent","Pasta anterior","↑","acao",browser_dir)]
+	if browser_kind == "mod":
+		rows.append(_line("browser_apply","Importar selecionados","%d" % marked.size(),"acao","Importa os arquivos marcados, sem ativá-los automaticamente."))
+	if pages > 1:
+		rows.append(_line("browser_page","Página","%d / %d" % [browser_page+1,pages],"escolha",browser_dir))
+	for i in range(browser_page*PAGE,mini(entries.size(),(browser_page+1)*PAGE)):
+		var e: Dictionary = entries[i]
+		var value: String = "›" if e["dir"] else (("✓" if marked.has(e["path"]) else "□") if browser_kind == "mod" else "›")
+		rows.append(_line("browser_item:"+str(i),e["name"],value,"acao",e["path"]))
+	if entries.is_empty():
+		rows.append(_line("browser_empty","Nenhum arquivo compatível","","info",browser_dir))
+	return rows
+
+func _menu_linhas(tab: String) -> Array:
+	var rows: Array = []
+	if _game_running() and (not converter.embedded or tab=="jogar"):
+		rows.append(_line("continuar","Retomar partida","","acao","Volta à mesma partida, na mesma janela. Home do controle também retoma." if converter.embedded else "Volta à janela do jogo sem reiniciar."))
+		if converter.embedded:
+			rows.append(_line("encerrar_partida","Salvar e sair","","acao","Retomada exata exige serialização integral; bloqueado até validação."))
+		rows.append(_line("info","Partida pausada","","info","As opções podem ser consultadas. Alterações que exigem reinício estão bloqueadas até encerrar a partida."))
+		return rows
+	if (browser_kind=="mod" and tab=="rom") or (browser_kind in ["rom","rom_preparo"] and tab=="jogar"):
+		return _browser_rows()
+	var groups := {"opcoes":0,"audio":1,"combate":2,"idioma":3,"acessibilidade":4}
+	if groups.has(tab):
+		if option_group != groups[tab]:
+			page = 0
+		option_group = groups[tab]
+		tab = "opcoes"
+	match tab:
+		"jogar":
+			return _play_rows()
+		"rom":
+			rows.append(_line("info","Recursos opcionais","","info","Gerencie somente extensões. A preparação da ROM acontece ao escolher Jogar."))
+			rows.append(_line("info","Pasta da ROM","","info",_rom_guidance()))
+			rows.append(_line("instalar_todos","Instalar recursos disponíveis","%d arquivos" % _source_files().size(),"acao","Instala pacotes compatíveis da pasta mods, preservando as escolhas já feitas."))
+			rows.append(_line("importar_mod","Gerenciar arquivos adicionais","","acao","Importação técnica de arquivos .trsmod."))
+			if not packages.is_empty():
+				rows.append(_line("pacote","Pacote instalado",str(packages[pkg_idx]),"escolha","Selecione um pacote somente se precisar removê-lo."))
+				rows.append(_line("remover","Remover pacote selecionado","","acao","Solicita confirmação antes de remover o pacote; não apaga partidas."))
+		"sobre":
+			rows.append(_line("info","The Rainbow Shell","DEV09","info","Produção e direção criativa: Capivara Elétrica. Canal: @CapivaraEletricaLab. Projeto independente; Chrono Trigger pertence aos seus titulares."))
+			rows.append(_line("info","Licenças","","info","Consulte os arquivos de licença e créditos fornecidos no pacote. Nenhuma ROM é distribuída com o motor."))
+		"estados":
+			if not _game_running():
+				rows.append(_line("srm_open","Importar save (.srm / .rsave)","","acao","Copie arquivos para a pasta de importação do Rainbow Shell."))
+				if _save_total_slots()>0: rows.append(_line("rsave_export_menu","Exportar save (.rsave)","","acao","Cria uma cópia independente de um slot convencional."))
+			var save_path := Converter.pasta_save(data).path_join("ct_sram.srm")
+			var current := _save_bytes(save_path)
+			var backup := _save_bytes(save_path+".bak")
+			rows.append(_line("map_history","Minimapa e áreas exploradas","Ligado" if converter.map_history else "Desligado","escolha","Mostra as células visitadas no mapa-múndi. F7 alterna entre pequeno, ampliado e oculto. Dourado: posição atual; verde: visitado; escuro: desconhecido. Histórico gravado com o slot. Vale na próxima partida."))
+			rows.append(_line("info","Slots 1–3",_save_summary(current),"info",save_path))
+			for n in [2,3]:
+				rows.append(_line("info","Slots %d–%d" % [(n-1)*3+1,n*3],_save_summary(_save_bytes(save_path+".page%d" % n)),"info","Página independente; use esquerda/direita no menu do jogo."))
+			rows.append(_line("info","Cópia anterior",_save_summary(backup),"info","Verificação de tamanho, assinatura e checksum dos slots."))
+			if _save_slots(backup)>0:
+				rows.append(_line("restore_battery","Recuperar cópia anterior","","acao","Exige confirmação. Preserva o save atual em arquivo separado. Feche todas as instâncias do jogo."))
+			rows.append(_line("auto_checkpoint","Checkpoint automático","Ligado" if converter.auto_checkpoint else "Desligado","escolha","Cria uma cópia ao abrir a tela nativa de salvar. Não grava fora dos pontos permitidos."))
+			rows.append(_line("quick_checkpoint","Checkpoint rápido (F6)","Ligado" if converter.quick_checkpoint else "Desligado","escolha","F6 na tela nativa de salvar; restaure aqui com o jogo fechado."))
+			for item in [[".auto","Automático","restore_auto"],[".quick","Rápido","restore_quick"]]:
+				var checkpoint := _save_bytes(save_path+item[0])
+				rows.append(_line("info","Checkpoint "+item[1],_save_summary(checkpoint),"info","Cópia SRAM separada, não um estado instantâneo."))
+				var previous := _save_bytes(save_path+item[0]+".bak")
+				rows.append(_line("info","Cópia anterior — "+item[1],"Válida" if _slot_valid(previous,0) else "Ausente ou inválida","info","Backup independente do checkpoint."))
+				if not FileAccess.file_exists(Converter.pasta_save(data).path_join("ct_sram.recovery.srm")):
+					if _slot_valid(checkpoint,0):
+						rows.append(_line(item[2],"Preparar recuperação "+item[1],"","acao","Cria sessão separada; não substitui o save manual."))
+					if _slot_valid(previous,0):
+						rows.append(_line(item[2]+"_backup","Recuperar cópia anterior — "+item[1],"","acao","Usa o backup validado em sessão separada."))
+			var recovery := _save_bytes(Converter.pasta_save(data).path_join("ct_sram.recovery.srm"))
+			rows.append(_line("info","Sessão de recuperação",_save_summary(recovery),"info","Save independente. Para iniciar outra recuperação, arquive esta sessão com o jogo fechado."))
+			if _save_slots(recovery)>0:
+				rows.append(_line("play_recovery","Jogar recuperação","","acao","Carregue o slot 1 no menu do jogo. Saves normais preservados; checkpoints desligados nesta sessão."))
+			var legacy := _save_bytes(data.path_join("ct_sram.srm"))
+			rows.append(_line("info","Save compartilhado antigo",_save_summary(legacy),"info","O original permanece intacto."))
+			if _save_slots(legacy)>0 and not FileAccess.file_exists(save_path) and not FileAccess.file_exists(save_path+".bak"):
+				rows.append(_line("import_legacy_save","Copiar save antigo","","acao","Não sobrescreve os saves do jogo. Feche todas as instâncias do jogo."))
+			rows.append(_line("info","Captura PNG","F12","info","Salva a tela como você vê (filtro, janelas e letras do Abalone), na resolução da janela, na pasta de saves da edição."))
+			rows.append(_line("info","Modo fotografia","F10","info","Pausa no próximo quadro apresentado. F12 captura; F10 ou Esc retoma. HUD do jogo permanece; controles virtuais ocultos."))
+			rows.append(_line("open_save_folder","Abrir pasta de saves e capturas","","acao","Abre a pasta local para copiar seus saves e capturas sem alterá-los."))
+			rows.append(_line("info","Salve dentro do jogo","","info","Esta edição usa uma pasta própria. Outros saves não são migrados automaticamente."))
+		"opcoes":
+			if option_group==3:
+				var has_pt := false
+				for m in mods:
+					if not _option_for(m,"texto_nativo").is_empty() or not _option_for(m,"catalogo_interface").is_empty() or not _option_for(m,"textos_jogo").is_empty():
+						has_pt = true
+				rows.append(_line("idioma","Idioma do jogo","Português (diálogos)" if _group_on("texto_nativo") else ("Português (interface)" if _group_on("catalogo_interface") else "Inglês"),"escolha" if has_pt else "info","Alterna textos e interface entre inglês original e português brasileiro, conforme os recursos instalados."))
+				rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface Abalone no jogo ligada. Vale na próxima partida."))
+				rows.append(_line("recommended","Restaurar perfil recomendado","","acao","Restaura as escolhas recomendadas de idioma, vozes e apresentação; mantém seus salvamentos."))
+			if option_group==0:
+				_display_rows(rows)
+				if _wide_options().is_empty():
+					rows.append(_line("native_wide","Campo de visão", "Original" if native_wide=="off" else native_wide,"escolha","Amplia a câmera nos cenários compatíveis sem margens Steam. Não altera colisões. Vale na próxima sessão."))
+				else:
+					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima sessão."))
+				if not _has_depth_module():
+					rows.append(_line("native_depth","Profundidade e iluminação (HD-2D)",NATIVE_DEPTH_LABELS[native_depth],"escolha","Perfil nativo experimental, sem mods. Incompatível com MMPX e interpolação. Não é geometria voxel."))
+				else:
+					for m in mods:
+						if not _option_for(m,"profundidade").is_empty():
+							var opt: Dictionary = Mods.chosen(m,choices)
+							rows.append(_line("mod:"+String(m["id"]),"Profundidade e iluminação (HD-2D)",String(opt.get("name",opt["id"])),"escolha","Perfil externo de luz e profundidade, incompatível com diorama voxel."))
+				rows.append(_line("native_voxel","Diorama voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Geometria de tiles e sprites em campo. Requer a interface Abalone; cenários incompatíveis voltam ao 2D. Vale na próxima partida."))
+				_append_video_rows(rows)
+				rows.append(_line("ui_abalone","Interface Abalone no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do Abalone, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
+				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta escala do HD-2D conforme custo medido, somente sem interpolação. Vale na próxima partida."))
+			if option_group==1:
+				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
+				_append_audio_rows(rows)
+				return rows
+			if option_group==4:
+				rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
+				rows.append(_line("acess_texto","Escala do texto do launcher","%d%%" % acess_escala,"escolha","Aumenta as letras dos menus do Abalone (100, 115 ou 125%). O texto dentro do jogo não muda."))
+				rows.append(_line("info","Vale na hora","","info","Preferência do launcher, aplicada imediatamente."))
+				return rows
+			if option_group==2:
+				rows.append(_line("balance_info","Balanceamento de combate","Em desenvolvimento","info","Não altera os custos, danos ou atributos originais nesta versão."))
+			var extra := _grouped_options()
+			var pages := maxi(1,ceili(float(extra.size())/PAGE))
+			page = clampi(page,0,pages-1)
+			for i in range(page*PAGE,mini(extra.size(),(page+1)*PAGE)):
+				var m: Dictionary = extra[i]
+				var opt: Dictionary = Mods.chosen(m,choices)
+				var blocked := not _option_for(m,"sprites_hd").is_empty()
+				var detail := _feature_description(String(m["id"]),blocked)
+				rows.append(_line("mod:"+String(m["id"]),detail[0],"Indisponível" if blocked else String(opt.get("name",opt["id"])),"info" if blocked else "escolha",detail[1]))
+			if pages > 1:
+				rows.append(_line("pagina","Mais ajustes","%d / %d" % [page+1,pages],"escolha","Navegue para os demais ajustes desta categoria."))
+			if rows.is_empty():
+				rows.append(_line("info","Sem recursos disponíveis","","info","Recursos adicionais podem ser instalados em Configurações > Recursos."))
+		"teclado", "gamepad":
+			ctrl_dispositivo = 0 if tab == "teclado" else 1
+			rows.append(_line("info","Setas ou direcional: navegar","","info","Enter ou A: confirmar; Esc ou B: voltar; Q/E ou LB/RB: abas."))
+			for acao in CTRL_ACOES:
+				rows.append(_line("ctrl:"+acao,String(CTRL_NOMES[acao]),_ctrl_valor(acao),"acao","Confirme e pressione a nova %s. Esc cancela. Teclas/botões já usados são recusados." % ("tecla" if ctrl_dispositivo == 0 else "botão do controle")))
+			rows.append(_line("ctrl_restaurar","Restaurar padrão","","acao","Volta ao mapa oficial do jogo: A aceita, B cancela, X corre, Y abre o menu, Start pausa."))
+			rows.append(_line("info","Mapa do jogo","Personalizado" if ctrl_personalizado else "Padrão","info","Home abre o Abalone. Os comandos especiais do jogo continuam separados das ações de navegação."))
+	return rows
+
+func _feature_description(id: String, blocked: bool) -> Array:
+	match id:
+		"modo_25d": return ["Profundidade e iluminação (HD-2D)","Simula profundidade, sombras e luz no campo. Leve ou forte ajusta a intensidade; o modo luz e profundidade é experimental. Não é voxel 3D."]
+		"janelas_transparentes": return ["Aparência das janelas de diálogo e combate","Altera a transparência dos painéis ou aplica o tema perolado Abalone. Os textos e comandos originais são preservados."]
+		"magias_rapidas": return ["Velocidade das animações de magia","Acelera animações de técnicas (150% ou 200%, experimental). Não é um ajuste de dano ou dificuldade."]
+		"temporizacao": return ["Sincronização de som e carregamento","Original mantém a sincronização quadro a quadro. As alternativas experimentais podem mudar a espera pelo áudio; use Original em caso de falhas."]
+	if blocked:
+		return ["Sprites em alta definição","Ainda não homologado; os sprites originais permanecem ativos."]
+	return [id.capitalize(),"Recurso adicional instalado. Consulte a documentação do pacote antes de alterar; vale na próxima partida."]
+
+const NATIVE_WIDE := ["off","16:9","16:10","21:9"]
+const NATIVE_DEPTH := ["off","leve","luz"]
+const NATIVE_DEPTH_LABELS := {"off":"Desligado","leve":"Leve","luz":"Luz e profundidade"}
+var native_effect := "v2_000"
+var native_wide := "16:9"
+var native_depth := "off"
+var native_voxel := false
+func _native_effect_valid(token: String) -> bool:
+	if token in ["original","scanlines","crt_mask","lcd_mask"]: return true
+	return token.length()==6 and token[0]=="v" and token[1] in ["1","2","3","4"] and token[2]=="_" and token[3] in ["0","1"] and token[4] in ["0","1"] and token[5] in ["0","1"]
+func _has_depth_module() -> bool:
+	for m in mods:
+		if not _option_for(m,"profundidade").is_empty(): return true
+	return false
+func _depth_active() -> bool:
+	return _option_present("profundidade") or (not _has_depth_module() and native_depth!="off")
+# Uma única preferência espacial. Quando o jogador liga o voxel, o perfil
+# incompatível sai sem exigir que ele procure outras opções.
+func _voxel_video_conflict() -> bool:
+	var v := _video_state()
+	return converter.mmpx or String(v[0]) in ["suave","xbr","mmpx"] or bool(v[2])
+func _voxel_normalize() -> bool:
+	var changed := _depth_active() or _voxel_video_conflict()
+	native_depth = "off"
+	_group_set("profundidade",false)
+	if changed:
+		converter.mmpx = false
+		native_effect = "original"
+		choices.erase("efeitos_video")
+		filtro_abalone = ""
+		video_candidate = ""
+	return changed
+func _native_visual_prepare() -> void:
+	converter.native_voxel = native_voxel
+	converter.native_effect = ("mmpx" if converter.mmpx else native_effect) if _video_choice().is_empty() else ""
+	converter.native_wide = native_wide if _wide_options().is_empty() else ""
+	converter.native_depth = native_depth if not _has_depth_module() else ""
+func _video_choice() -> String:
+	for m in mods:
+		if m["id"] == "efeitos_video":
+			return String(Mods.chosen(m,choices)["id"])
+	return ""
+
+func _video_state() -> Array:
+	if converter.mmpx:
+		return ["mmpx",2,false,false]
+	var id := _video_choice()
+	if id.is_empty(): id=native_effect
+	# DEV09: xBR, TV analógica e Cinematográfico são só do Abalone (shader sobre o quadro nativo); o motor fica no perfil original.
+	# Se outro perfil do motor foi escolhido depois (ex.: pela linha do módulo), ele vale e o filtro do Abalone cai.
+	if filtro_abalone in FILTROS_ABALONE and id in ["original","v1_000"]:
+		return [filtro_abalone,1,false,false]
+	if id in ["scanlines","crt_mask","lcd_mask"]:
+		return [id,1 if id=="scanlines" else 3,false,false]
+	if id.begins_with("v") and id.length()==6:
+		return ["suave" if id[3]=="1" else "nitido",int(id[1]),id[4]=="1",id[5]=="1"]
+	return ["nitido",1,false,false]
+
+func _append_video_rows(rows: Array) -> void:
+	var v := _video_state()
+	var special: bool = v[0] in VIDEO_FIXOS
+	var shown_style:=video_candidate if not video_candidate.is_empty() else String(v[0])
+	rows.append(_line("video_style","Estilo da imagem",String(VIDEO_LABELS[shown_style])+(" (prévia)" if shown_style!=v[0] else " (ativo)"),"escolha","← → troca o filtro na hora (vale também na partida em pausa). MMPX requer reinício: A aplica."))
+	rows.append(_line("video_scale","Resolução interna","%dx" % v[1],"info" if special else "escolha","Aumenta a resolução de apresentação de 1x a 4x, com maior custo de processamento. CRT/LCD/varredura/xBR/TV/cinema/MMPX usam perfil fixo."))
+	rows.append(_line("video_motion","Movimentos suaves","Ligado" if v[2] else "Desligado","info" if special or native_voxel else "escolha","Interpola a apresentação entre quadros, sem acelerar o jogo. Perfis de tela antigos não permitem esta combinação."))
+	rows.append(_line("video_crop","Recorte de bordas (overscan)","Ligado" if v[3] else "Desligado","info" if special else "escolha","Recorta as bordas excedentes da imagem original. Desligue se algum elemento ficar cortado."))
+
+func _video_change(id: String, delta: int) -> void:
+	var v := _video_state()
+	var special: bool = v[0] in VIDEO_FIXOS
+	if native_voxel and id=="video_motion": return
+	match id:
+		"video_style":
+			v[0] = VIDEO_STYLES[posmod(VIDEO_STYLES.find(v[0])+delta,VIDEO_STYLES.size())]
+		"video_scale":
+			if special: return
+			v[1] = posmod(int(v[1])-1+delta,4)+1
+		"video_motion":
+			if special: return
+			v[2] = not v[2]
+		"video_crop":
+			if special: return
+			v[3] = not v[3]
+	if native_voxel and (String(v[0]) in ["mmpx","suave","xbr"] or bool(v[2])): return
+	converter.mmpx = v[0] == "mmpx"
+	if converter.mmpx:
+		filtro_abalone = ""
+		if not _video_choice().is_empty(): choices["efeitos_video"] = "original"
+		return
+	var abalone: String = String(v[0]) if v[0] in FILTROS_ABALONE else ""
+	var next: String = String(v[0]) if v[0] in ["scanlines","crt_mask","lcd_mask"] else "v%d_%d%d%d" % [v[1],int(v[0]=="suave"),int(v[2]),int(v[3])]
+	if next == "v1_000" or not abalone.is_empty(): next = "original"
+	if _video_choice().is_empty():
+		native_effect=next
+		filtro_abalone=abalone
+		return
+	for m in mods:
+		if m["id"] == "efeitos_video":
+			for opt in m["options"]:
+				if opt["id"] == next:
+					choices[m["id"]] = next
+					filtro_abalone=abalone
+					return
+
+func _append_audio_rows(rows: Array) -> void:
+	var audio_found := false
+	for m in mods:
+		if _option_for(m,"audio_externo").is_empty():
+			continue
+		audio_found = true
+		var audio_opt: Dictionary = Mods.chosen(m,choices)
+		rows.append(_line("mod:"+String(m["id"]),"Áudio: "+String(m["name"]),String(audio_opt["name"]),"escolha","Trilhas e efeitos externos. Apenas um pacote de áudio ativo; vozes de combate independentes."))
+	if not audio_found:
+		rows.append(_line("audio_info","Trilhas alternativas","Original","info","Importe um pacote de áudio compatível para escolher trilhas alternativas."))
+	rows.append(_line("gain:music","Volume das músicas externas","%d%%" % audio_gains["music"],"escolha","Não altera a música SPC original."))
+	rows.append(_line("gain:effects","Volume dos efeitos externos","%d%%" % audio_gains["effects"],"escolha","Não altera os efeitos SPC originais."))
+	rows.append(_line("gain:voice","Volume das vozes","%d%%" % audio_gains["voice"],"escolha","Ajusta o ganho sem alterar o sincronismo."))
+
+func _grouped_options() -> Array:
+	var out: Array=[]
+	for m in _advanced_mods():
+		if m["id"] == "efeitos_video" or not _option_for(m,"profundidade").is_empty():
+			continue
+		var category:=3
+		if not _option_for(m,"audio_externo").is_empty():
+			category=1
+		elif not _option_for(m,"tech_rate").is_empty() or not _option_for(m,"temporizacao").is_empty():
+			category=2
+		else:
+			for k in ["efeitos_video","profundidade","ui_opacity","sprites","sprites_hd"]:
+				if not _option_for(m,k).is_empty():
+					category=0
+					break
+		if category==option_group:
+			out.append(m)
+	return out
+
+func _configuracao_recomendada() -> void:
+	# Explicit player action; never silently remove a selection.
+	choices.clear()
+	native_effect="v2_000"; native_wide="16:9"; native_depth="off"; native_voxel=false
+	converter.mmpx = false
+	filtro_abalone = ""
+	_language_set(true)
+	_group_set("mapa_voz",true)
+	_wide_set(true)
+	var profile := {} # R65: 2.5D remains off by default
+	for m in mods:
+		if profile.has(m["id"]):
+			for opt in m["options"]:
+				if opt["id"] == profile[m["id"]]:
+					choices[m["id"]] = opt["id"]
+	if not _option_present("apresentacao"):
+		for id in ["regras_cenario","menus_amplos","objetos_laterais","regras_sequencias"]:
+			choices.erase(id)
+	_save_choices()
+	_msg("Perfil recomendado aplicado. Magias rápidas e temporização alternativa desligadas.")
+
+func _option_present(key: String) -> bool:
+	for m in mods:
+		if Mods.chosen(m,choices).has(key):
+			return true
+	return false
+
+func _menu_mudar(id: String, delta: int) -> void:
+	if id in ["display_mode","display_ratio","display_vsync"]:
+		_display_change(id,delta)
+		return
+	if id=="video_style":
+		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
+		var next_index := posmod(VIDEO_STYLES.find(style)+delta,VIDEO_STYLES.size())
+		if native_voxel:
+			for i in range(VIDEO_STYLES.size()):
+				if VIDEO_STYLES[next_index] not in ["suave","xbr","mmpx"]: break
+				next_index = posmod(next_index+(1 if delta>=0 else -1),VIDEO_STYLES.size())
+		video_candidate=VIDEO_STYLES[next_index]
+		# DEV09: o filtro escolhido vale na hora (o produtor trocava para CRT, saía e o filtro não ficava: a escolha
+		# era só prévia até um A que passava despercebido). MMPX, que exige outra sessão, segue pedindo o A.
+		if video_candidate!="mmpx" and not live_mmpx:
+			_video_apply_candidate()
+			return
+		_msg("Seleção: "+VIDEO_LABELS[video_candidate]+" · MMPX vale ao iniciar outra sessão: A aplica, B cancela.")
+		return
+	if _busy():
+		return
+	if id=="native_voxel":
+		native_voxel = not native_voxel
+		var changed := _voxel_normalize() if native_voxel else false
+		_save_choices()
+		_msg("Diorama ligado: efeitos incompatíveis trocados para Nítido. Vale na próxima partida." if changed else "Diorama voxel: preferência gravada. Vale na próxima partida.")
+		return
+	if id=="native_depth" and native_voxel:
+		_msg("Desative o diorama voxel antes de escolher HD-2D."); return
+	if id in ["native_wide","native_depth"]:
+		if _game_running(): return
+		if id=="native_wide" and _wide_options().is_empty(): native_wide=NATIVE_WIDE[posmod(NATIVE_WIDE.find(native_wide)+delta,NATIVE_WIDE.size())]
+		elif id=="native_depth" and not _has_depth_module():
+			var next: String=NATIVE_DEPTH[posmod(NATIVE_DEPTH.find(native_depth)+delta,NATIVE_DEPTH.size())]
+			if next!="off" and (converter.mmpx or _video_state()[2]):
+				_msg("Desative MMPX e movimentos suaves antes de ativar HD-2D.");return
+			native_depth=next
+		_save_choices();_msg("Preferência nativa atualizada. Vale ao iniciar o jogo.");return
+	if id=="browser_page":
+		browser_page = posmod(browser_page+delta,maxi(1,ceili(float(_browser_entries().size())/PAGE)))
+		_msg("Página de arquivos atualizada.")
+		return
+	if id=="crono_falante":
+		converter.crono_falante = not converter.crono_falante
+		_save_choices()
+		_msg("Preferência gravada. Requer a interface Abalone e falas homologadas. Vale na próxima partida.")
+		return
+	if id in ["map_history","adaptive_render","ui_abalone"]:
+		if id=="ui_abalone":
+			converter.ui_abalone=not converter.ui_abalone
+		elif id=="map_history":
+			converter.map_history=not converter.map_history
+		else:
+			converter.adaptive_render=not converter.adaptive_render
+		_save_choices()
+		_msg("Preferência atualizada. Vale ao iniciar o jogo.")
+		return
+	if id=="auto_checkpoint" or id=="quick_checkpoint":
+		if id=="auto_checkpoint":
+			converter.auto_checkpoint=not converter.auto_checkpoint
+		else:
+			converter.quick_checkpoint=not converter.quick_checkpoint
+		_save_choices()
+		_msg("Opção de checkpoint atualizada. Vale ao iniciar o jogo.")
+		return
+	if id=="ctrl_dispositivo":
+		ctrl_dispositivo = posmod(ctrl_dispositivo+delta,2)
+		ctrl_captura = ""
+		_msg("Remapeando o " + ("teclado." if ctrl_dispositivo == 0 else "controle."))
+		return
+	if id=="acess_efeitos" or id=="acess_texto":
+		var antes := [acess_reduzir,acess_escala]
+		if id=="acess_efeitos":
+			acess_reduzir = not acess_reduzir
+		else:
+			acess_escala = ACESS_ESCALAS[posmod(ACESS_ESCALAS.find(acess_escala)+delta,ACESS_ESCALAS.size())]
+		if not _acess_salvar():
+			acess_reduzir = antes[0]
+			acess_escala = antes[1]
+			_msg("Não foi possível gravar a acessibilidade.")
+			return
+		_acess_aplicar()
+		_msg("Acessibilidade do launcher atualizada.")
+		return
+	if id=="option_group":
+		option_group=posmod(option_group+delta,OPTION_GROUPS.size())
+		page=0
+		_msg("Categoria: "+OPTION_GROUPS[option_group])
+		return
+	if id.begins_with("gain:"):
+		var key := id.trim_prefix("gain:")
+		if audio_gains.has(key):
+			audio_gains[key] = clampi(int(audio_gains[key])+delta*10,0,100)
+			_save_choices()
+			_msg("Volume atualizado. Vale ao iniciar o jogo.")
+		return
+	var previous: Dictionary = choices.duplicate()
+	var previous_mmpx: bool = converter.mmpx
+	var previous_native: String = native_effect
+	var previous_filtro: String = filtro_abalone
+	var before := Bridge.conflitos_escolha(mods,previous)
+	if id in ["video_style","video_scale","video_motion","video_crop"]:
+		_video_change(id,delta)
+	elif id == "idioma":
+		_language_set(not (_group_on("catalogo_interface") or _group_on("texto_nativo") or _group_on("textos_jogo")))
+	elif id == "vozes":
+		_group_set("mapa_voz",not _group_on("mapa_voz"))
+	elif id == "widescreen":
+		_wide_set(not _wide_on())
+	elif id == "browser_page":
+		browser_page = posmod(browser_page+delta,maxi(1,ceili(float(_browser_entries().size())/PAGE)))
+	elif id == "pagina":
+		page = posmod(page+delta,maxi(1,ceili(float((_grouped_options() if menu.ABAS[menu.aba]["id"] in ["opcoes","audio","combate","idioma","acessibilidade"] else _advanced_mods()).size())/PAGE)))
+	elif id == "pacote" and not packages.is_empty():
+		pkg_idx = posmod(pkg_idx+delta,packages.size())
+	elif id.begins_with("mod:"):
+		var mid := id.trim_prefix("mod:")
+		for m in mods:
+			if m["id"] != mid:
+				continue
+			var opts: Array = m["options"]
+			var cur: Dictionary = Mods.chosen(m,choices)
+			var index := opts.find(cur)
+			choices[mid] = opts[posmod(index+delta,opts.size())]["id"]
+	if native_voxel and (_depth_active() or _voxel_video_conflict()):
+		choices = previous
+		converter.mmpx = previous_mmpx
+		native_effect = previous_native
+		filtro_abalone = previous_filtro
+		_msg("Desative o diorama voxel antes de escolher um efeito incompatível."); return
+	if _depth_active() and (converter.mmpx or _video_state()[2]):
+		choices = previous
+		converter.mmpx = previous_mmpx
+		native_effect=previous_native
+		filtro_abalone=previous_filtro
+		_msg("MMPX ou interpolação não podem ser usados com HD-2D. Desative um deles.")
+		return
+	var after := Bridge.conflitos_escolha(mods,choices)
+	for key in after:
+		if not before.has(key):
+			choices = previous
+			converter.mmpx = previous_mmpx
+			native_effect=previous_native
+			filtro_abalone=previous_filtro
+			_msg("Não alterado: "+String(after[key]))
+			return
+	_save_choices()
+	if not after.is_empty():
+		_msg("Corrija: "+String(after.values()[0]))
+	else:
+		_msg("Escolhas atualizadas. Valem ao iniciar o jogo.")
+
+func _choose(kind: String) -> void:
+	browser_kind = kind
+	browser_page = 0
+	marked.clear()
+	if kind == "mod":
+		menu.ir_aba("rom")
+		browser_kind = kind
+		browser_dir = inbox
+		_scan_inbox()
+		_msg("Marque os disponíveis e instale. Pasta: mods")
+		return
+	if not LocalRom.prepare_dir(data):
+		browser_kind = ""
+		_msg("Pasta da ROM indisponível ou insegura: " + LocalRom.folder(data))
+		return
+	browser_dir = LocalRom.folder(data)
+	menu.abrir_jogar(false)
+	_msg("Escolha a ROM original. " + browser_dir)
+
+func _browser_action(id: String) -> void:
+	if id == "browser_cancel":
+		browser_kind = ""
+		marked.clear()
+	elif id == "browser_refresh" and browser_kind == "mod":
+		_scan_inbox()
+		browser_page = 0
+		_msg("Pasta mods atualizada.")
+		return
+	elif id == "browser_parent":
+		if browser_kind == "mod":
+			return
+		browser_dir = browser_dir.get_base_dir()
+		if browser_dir.is_empty():
+			browser_dir = "/"
+		browser_page = 0
+	elif id == "browser_apply" and browser_kind == "mod":
+		if marked.is_empty():
+			_msg("Marque pelo menos um arquivo .trsmod.")
+			return
+		var paths := marked.keys()
+		paths.sort()
+		marked.clear()
+		var failures: Array = []
+		var installed := 0
+		for path in paths:
+			_import_mod(String(path))
+			if status.begins_with("Pacote instalado"):
+				installed += 1
+			else:
+				failures.append(String(path).get_file()+": "+status)
+		_scan_inbox()
+		_msg("%d de %d pacotes instalados. %s" % [installed,paths.size()," | ".join(failures)])
+		return
+	elif id.begins_with("browser_item:"):
+		var entries := _browser_entries()
+		var index := int(id.trim_prefix("browser_item:"))
+		if index < 0 or index >= entries.size():
+			return
+		var e: Dictionary = entries[index]
+		var path: String = e["path"]
+		if e["dir"]:
+			browser_dir = path
+			browser_page = 0
+		elif browser_kind == "mod":
+			if e["state"] != "Disponível" or not _inbox_path_ok(path):
+				return
+			if marked.has(path):
+				marked.erase(path)
+			else:
+				marked[path] = true
+		else:
+			var kind := browser_kind
+			browser_kind = ""
+			if kind == "rom_preparo":
+				var local: Dictionary = LocalRom.import_file(path,data)
+				if not local["ok"]: _msg(local["erro"]); return
+				rom = local["path"]
+				_play(false,pending_recovery,pending_boot_pick,pending_boot_sha)
+			else:
+				_import_rom(path)
+			return
+	_msg("Selecionados: %d" % marked.size() if browser_kind == "mod" else "Escolha uma pasta ou arquivo.")
+
+func _rom_guidance() -> String:
+	return "Chrono Trigger original USA, .sfc ou .smc (4 MiB, cabeçalho de 512 B aceito).\nPasta local: " + LocalRom.folder(data) + "\nCopie a ROM para essa pasta ou selecione seu arquivo. Nada é enviado à internet."
+
+func _check_play_ready() -> void:
+	play_ready = Converter.motor() != "" and _base_ok()
+
+func _home_play() -> void:
+	if converting or preparing: return
+	if _game_running(): _resume_game(); return
+	_play_reset()
+	_check_play_ready()
+	menu.abrir_jogar(false)
+
+func _open_rom() -> void:
+	if _busy(): return
+	var existing := LocalRom.existing(data)
+	if not existing.is_empty(): _import_rom(existing)
+	else: _choose("rom")
+
+func _import_rom(path: String) -> void:
+	if _busy(): return
+	var local: Dictionary = LocalRom.import_file(path,data)
+	if not local["ok"]:
+		_msg(local["erro"])
+		return
+	rom = local["path"]
+	if Converter.motor().is_empty():
+		_msg("ROM conferida e guardada. O executável do motor está ausente; repare o pacote Linux para jogar.")
+		return
+	var result: Dictionary = converter.iniciar(rom,data)
+	converting = result["ok"]
+	launch_after_prepare = converting
+	_msg("Preparando os dados localmente." if converting else String(result["erro"]))
+
+func _import_mod(path: String) -> void:
+	if _busy():
+		return
+	if not _inbox_path_ok(path):
+		_msg("Importação recusada: use apenas a pasta mods ao lado de JOGAR.")
+		return
+	var source_hash := FileAccess.get_sha256(path)
+	if source_hash.is_empty():
+		_msg("Não foi possível ler o pacote.")
+		return
+	if not Mods.native_root_safe(root):
+		_invalidate_hd()
+		_msg("Pasta de extensões insegura.")
+		return
+	var check: Dictionary = Mods.pacote_conferir(path)
+	if not check["ok"]:
+		_msg("Pacote recusado: "+str(check["erros"]))
+		return
+	var d := DirAccess.open(root)
+	if d == null:
+		_msg("Pasta de extensões indisponível.")
+		return
+	for id in check["mods"]:
+		if d.dir_exists(id) or d.file_exists(id) or d.is_link(id):
+			_msg("Já instalado: "+id+". Remova o pacote anterior antes de importar.")
+			return
+	var stage := root.path_join(".import-"+str(Time.get_ticks_usec()))
+	if DirAccess.make_dir_absolute(stage) != OK:
+		_msg("Falha ao criar área temporária.")
+		return
+	_invalidate_hd()
+	var result: Dictionary = Mods.pacote_instalar_validado(check,stage,[])
+	if not result["ok"]:
+		Mods._apagar(stage)
+		_refresh_mods()
+		_msg("Importação recusada: "+str(result["erros"]))
+		return
+	if not _inbox_path_ok(path) or FileAccess.get_sha256(path) != source_hash:
+		Mods._apagar(stage)
+		_msg("Pacote alterado durante a importação.")
+		return
+	for id in result["ids"]:
+		var receipt := FileAccess.open(stage.path_join(id).path_join(SOURCE_RECEIPT),FileAccess.WRITE)
+		if receipt == null:
+			Mods._apagar(stage)
+			_msg("Falha ao registrar a origem do pacote.")
+			return
+		receipt.store_string(source_hash)
+		var err := receipt.get_error()
+		receipt.close()
+		if err != OK:
+			Mods._apagar(stage)
+			_msg("Falha ao registrar a origem do pacote.")
+			return
+	var moved: Array = []
+	for id in result["ids"]:
+		if d.dir_exists(id) or d.file_exists(id) or d.is_link(id) or DirAccess.rename_absolute(stage.path_join(id),root.path_join(id)) != OK:
+			for done in moved:
+				DirAccess.rename_absolute(root.path_join(done),stage.path_join(done))
+			Mods._apagar(stage)
+			_refresh_mods()
+			_msg("Importação interrompida. Confira a pasta local.")
+			return
+		moved.append(id)
+	DirAccess.remove_absolute(stage)
+	_refresh_mods()
+	_msg("Pacote instalado. As opções iniciam desligadas.")
+
+func _remove_confirm() -> void:
+	if packages.is_empty():
+		return
+	var name_: String = packages[pkg_idx]
+	var dialog := _modal_novo()
+	if dialog == null: return
+	dialog.title = "Remover pacote"
+	dialog.dialog_text = "Remover somente o pacote de mods '"+name_+"'? Os dados originais não serão removidos."
+	dialog.ok_button_text = "Remover"
+	dialog.cancel_button_text = "Cancelar"
+	dialog.confirmed.connect(func():
+		_modal_fechar(dialog)
+		if not _busy():
+			if not Mods.native_root_safe(root):
+				_invalidate_hd()
+				_msg("Remoção recusada: pasta de extensões insegura.")
+				return
+			var ids: Array = Mods.pacotes_instalados(root).get(name_,[])
+			var d := DirAccess.open(root)
+			for id in ids:
+				if d == null or d.is_link(id) or not Mods._id_ok(id):
+					_msg("Remoção recusada: caminho inseguro.")
+					return
+			_invalidate_hd()
+			for id in ids:
+				choices.erase(id)
+			# Mover para a lixeira evita seguir links internos e permite recuperação.
+			for id in ids:
+				if OS.move_to_trash(root.path_join(id)) != OK:
+					_msg("Remoção parcial; confira os pacotes restantes.")
+					_refresh_mods()
+					return
+			_refresh_mods()
+			_save_choices()
+			_msg("Pacote removido. O .trsmod original permanece na pasta mods."))
+	dialog.canceled.connect(func(): _modal_fechar(dialog))
+	dialog.popup_centered()
+
+# Give the player an actionable reason instead of silently returning to the tiles.
+func _launch_error(reason: String, selected: Array = [], boot_pick: String = "", boot_sha: String = "") -> void:
+	_msg(reason)
+	var details := reason
+	if not selected.is_empty():
+		details += "\n\nExtensões selecionadas:\n" + "\n".join(selected)
+	print("[Abalone] início recusado: ", details)
+	if DisplayServer.get_name() == "headless":
+		return
+	var dialog := _modal_novo()
+	if dialog == null: return
+	dialog.title = "Não foi possível iniciar"
+	dialog.dialog_text = details
+	dialog.ok_button_text = "Fechar"
+	dialog.sem_voltar = true                       # B/Esc também fecham
+	dialog.adicionar_botao("Jogar no modo original", "original")
+	dialog.adicionar_botao("Aplicar perfil recomendado", "recommended")
+	dialog.custom_action.connect(func(action):
+		_modal_fechar(dialog)
+		if action == "original":
+			_play(true,false,boot_pick,boot_sha)
+		elif action == "recommended":
+			_configuracao_recomendada()
+			_play(false,false,boot_pick,boot_sha))
+	dialog.confirmed.connect(func(): _modal_fechar(dialog))
+	dialog.canceled.connect(func(): _modal_fechar(dialog))
+	dialog.popup_centered()
+
+func _selected_labels() -> Array:
+	var labels: Array = []
+	for m in mods:
+		var opt: Dictionary = Mods.chosen(m,choices)
+		if opt["id"] != m["options"][0]["id"]:
+			labels.append(String(m.get("name",m["id"])) + " — " + String(opt.get("name",opt["id"])))
+	return labels
+
+func _native_slot_preview(n: int) -> Texture2D:
+	var req := _native_slot_request(n)
+	if req.is_empty(): return null
+	var path := Converter.pasta_save(data).path_join("ct_sram.srm")
+	if n>=3: path += ".page%d" % (floori(n/3.0)+1)
+	path += ".preview.slot%d" % (n%3)
+	var d := DirAccess.open(path.get_base_dir())
+	if d==null or d.is_link(path.get_file()) or not d.file_exists(path.get_file()): return null
+	var f := FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()!=72+256*224*3: return null
+	var b := f.get_buffer(72+256*224*3)
+	if b.size()!=72+256*224*3 or b.slice(0,8).get_string_from_ascii()!="TRSPREV1" or b.slice(8,40).hex_encode()!=req["sha"]: return null
+	var rgb := b.slice(72)
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256); hash.update(rgb)
+	if hash.finish()!=b.slice(40,72): return null
+	var image := Image.create_from_data(256,224,false,Image.FORMAT_RGB8,rgb)
+	return ImageTexture.create_from_image(image)
+
+func _native_slot_request(n: int) -> Dictionary:
+	if n<0 or n>=9: return {}
+	var path := Converter.pasta_save(data).path_join("ct_sram.srm")
+	if n>=3: path += ".page%d" % (floori(n/3.0)+1)
+	var bytes := _save_bytes(path)
+	if not _slot_valid(bytes,n%3): return {}
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(bytes.slice((n%3)*0xa00,(n%3+1)*0xa00))
+	return {"pick":str(n+1),"sha":hash.finish().hex_encode()}
+
+func _play(original: bool = false, recovery: bool = false, boot_pick: String = "", boot_sha: String = "", retried_preparation: bool = false) -> void:
+	if _busy():
+		_msg("Aguarde a operação em curso ou feche o jogo.")
+		return
+	if not boot_pick.is_empty() and boot_pick!="new":
+		var request := _native_slot_request(int(boot_pick)-1)
+		if request.is_empty() or request["pick"]!=boot_pick or request["sha"]!=boot_sha:
+			_msg("A partida selecionada mudou ou está inválida. Escolha novamente.")
+			return
+	pending_boot_pick=boot_pick; pending_boot_sha=boot_sha; pending_recovery=recovery
+	if recovery and _save_slots(_save_bytes(Converter.pasta_save(data).path_join("ct_sram.recovery.srm")))==0:
+		_msg("Sessão de recuperação inválida.")
+		return
+	if Converter.motor().is_empty() or not _base_ok():
+		play_ready=false
+		menu.abrir_jogar(false)
+		_msg("Motor executável ausente; repare o pacote Linux." if Converter.motor().is_empty() else base_error + " Selecione a ROM local.")
+		return
+	if not recovery:
+		var current_path := Converter.pasta_save(data).path_join("ct_sram.srm")
+		if _save_total_slots()==0:
+			if not FileAccess.file_exists(current_path) and not FileAccess.file_exists(current_path+".bak") and _save_slots(_save_bytes(data.path_join("ct_sram.srm")))>0:
+				menu.ir_aba("estados")
+				_confirm_restore_battery(true)
+				_msg("Save antigo encontrado. Confirme a cópia antes de jogar.")
+				return
+			if _save_slots(_save_bytes(current_path+".bak"))>0:
+				menu.ir_aba("estados")
+				_msg("O save atual não tem slots válidos; existe uma cópia anterior. Recupere-a ou arquive os arquivos antes de começar outra partida.")
+				return
+	if not converter.usar_dados_existentes(data):
+		_msg("Dados locais indisponíveis.")
+		return
+	if not _aplicar_controles_motor() or not _display_native_prepare():
+		_launch_error("Não foi possível aplicar os controles ou o vídeo em ct_settings.ini. Verifique a pasta local.",[],boot_pick,boot_sha)
+		return
+	if original:
+		if converter.jogar(recovery,boot_pick,boot_sha):
+			if converter.embedded: _embed_begin(true)
+			_msg("Motor iniciado sem mods. Seleção preservada.")
+		else:
+			_launch_error(converter.erro_jogo,[],boot_pick,boot_sha)
+		return
+	_refresh_mods()
+	if native_voxel and _voxel_normalize(): _save_choices()
+	var conflicts := Bridge.conflitos_escolha(mods,choices)
+	if not conflicts.is_empty():
+		menu.ir_aba("rom")
+		advanced = true
+		_launch_error("\n".join(PackedStringArray(conflicts.values())),[],boot_pick,boot_sha)
+		return
+	if _depth_active() and (converter.mmpx or _video_state()[2]):
+		_launch_error("Escolha HD-2D ou MMPX/interpolação, não ambos.",[],boot_pick,boot_sha)
+		return
+	var active := _selected_labels()
+	if not errors.is_empty():
+		_launch_error("Manifestos inválidos: "+str(errors),active,boot_pick,boot_sha)
+		return
+	var plan: Dictionary = Bridge.planejar(mods,choices,root,data)
+	if not plan["ok"]:
+		var res: Dictionary = {}
+		if plan.has("preparar"):
+			if retried_preparation:
+				_launch_error("A preparação não produziu os recursos esperados. " + String(plan["erro"]),active,boot_pick,boot_sha)
+				return
+			if rom.is_empty() or not FileAccess.file_exists(rom):
+				_choose("rom_preparo")
+				_msg("Selecione a ROM original local para preparar os patches.")
+				return
+			res = converter.preparar_mods(plan["preparar"],root,rom)
+		if not res.is_empty():
+			preparing = res["ok"]
+			if preparing:
+				_msg("Preparando dados da sessão.")
+			else:
+				_launch_error(String(res["erro"])+"\n"+String(plan["erro"]),active,boot_pick,boot_sha)
+		else:
+			_launch_error(String(plan["erro"]),active,boot_pick,boot_sha)
+		return
+	plan["env"]["CT_AUDIO_GAINS"] = "%d,%d,%d" % [audio_gains["music"],audio_gains["effects"],audio_gains["voice"]]
+	_native_visual_prepare()
+	if converter.jogar_com_mods(plan["env"],recovery,boot_pick,boot_sha):
+		if converter.embedded: _embed_begin()
+		_msg("Sessão de recuperação iniciada; save normal preservado." if recovery else "Motor iniciado.")
+	else:
+		_launch_error(converter.erro_jogo,active,boot_pick,boot_sha)
+
+func _menu_ativar(id: String) -> void:
+	if id=="sair" and _game_running() and converter.embedded:
+		_embed_confirm_exit(false)
+		return
+	if id == "encerrar_partida" and _game_running() and converter.embedded:
+		# Producer requires exact resume. Never silently terminate with only SRAM.
+		_msg("Salvar e sair indisponível: o estado integral ainda não foi validado. Retome a partida ou use Start > Sair para encerrar sem estado rápido.")
+		return
+	if id == "continuar" and _game_running():
+		_resume_game()
+		return
+	if _busy():
+		_msg("Conclua a operação ou feche o jogo.")
+		return
+	if id=="play_back":
+		_play_back(); _msg("Seleção cancelada."); return
+	if id=="continue_saved":
+		var n := _continue_slot()
+		var req := _native_slot_request(n)
+		if req.is_empty():
+			play_mode="native"; _msg("Escolha a partida válida que deseja continuar."); return
+		_play(false,false,req["pick"],req["sha"]); return
+	if id=="native_slots":
+		play_mode="native"; _msg("Selecione uma partida."); return
+	if id.begins_with("native_slot:"):
+		if play_mode!="native": return
+		var request := _native_slot_request(int(id.trim_prefix("native_slot:")))
+		if request.is_empty(): _msg("Partida inválida ou ausente."); return
+		_play(false,false,request["pick"],request["sha"]); return
+	if id=="new_game":
+		_play(false,false,"new"); return
+	if id=="rsave_open":
+		if not _rsave_prepare(): _msg("Pasta Rainbow insegura."); return
+		play_mode="rsave_files"; _msg("Selecione um arquivo Rainbow convencional."); return
+	if id=="rsave_folder":
+		if _rsave_prepare(): OS.shell_open(_rsave_dir())
+		return
+	if id=="rsave_refresh":
+		_msg("Lista de saves Rainbow atualizada."); return
+	if id.begins_with("rsave_file:"):
+		if play_mode!="rsave_files": return
+		var file_name:=id.trim_prefix("rsave_file:")
+		if not _rsave_files().has(file_name): _msg("Arquivo não permitido."); return
+		var result:=_rsave_run(["inspect",_rsave_dir(),file_name])
+		if not result["ok"]: _msg(result["text"]); return
+		var info=JSON.parse_string(result["text"])
+		if typeof(info)!=TYPE_DICTIONARY or not info.has("sha") or not info.has("summary"): _msg("Resposta inválida."); return
+		rsave_selected=true; rsave_summary=String(info["summary"]); srm_name=file_name; srm_digest=String(info["sha"]); srm_slot=0; play_mode="srm_dest"
+		_msg("Escolha o destino. O arquivo Rainbow original será preservado."); return
+	if id=="rsave_export_menu":
+		save_settings_flow=true
+		if not _rsave_prepare(): _msg("Pasta Rainbow insegura."); return
+		play_mode="rsave_export"; menu.abrir_jogar(false); _msg("Escolha o jogo convencional a exportar."); return
+	if id.begins_with("rsave_export:"):
+		if play_mode!="rsave_export": return
+		var n:=int(id.trim_prefix("rsave_export:"))
+		var req:=_native_slot_request(n)
+		if req.is_empty(): _msg("Partida inválida."); return
+		var result:=_rsave_run(["export",Converter.pasta_save(data),str(n),req["sha"],_rsave_dir()])
+		_msg(result["text"]); return
+	if id=="srm_open":
+		save_settings_flow=not menu.play_screen
+		rsave_selected=false; rsave_summary=""
+		if not _srm_prepare(): _msg("Pasta de importação insegura."); return
+		play_mode="srm_files"
+		menu.abrir_jogar(false)
+		_msg("Selecione um arquivo ou Atualizar lista."); return
+	if id=="srm_folder":
+		if Mods.native_root_safe(_srm_dir()): OS.shell_open(_srm_dir())
+		return
+	if id=="srm_refresh":
+		_msg("Lista de SRM atualizada."); return
+	if id.begins_with("srm_file:"):
+		var name_:=id.trim_prefix("srm_file:")
+		if not _srm_files().has(name_): _msg("Arquivo não permitido."); return
+		var bytes:=_save_bytes(_srm_dir().path_join(name_))
+		if _save_slots(bytes)==0: _msg("Nenhum dos três slots tem checksum válido."); return
+		var hash:=HashingContext.new()
+		hash.start(HashingContext.HASH_SHA256); hash.update(bytes)
+		srm_name=name_; srm_digest=hash.finish().hex_encode(); play_mode="srm_slots"
+		_msg("Escolha o slot de origem."); return
+	if id.begins_with("srm_src:"):
+		if play_mode!="srm_slots": return
+		var slot:=int(id.trim_prefix("srm_src:"))
+		if not _slot_valid(_save_bytes(_srm_dir().path_join(srm_name)),slot): _msg("Origem inválida."); return
+		srm_slot=slot; play_mode="srm_dest"
+		_msg("Escolha o destino. Slots ocupados exigem confirmação."); return
+	if id.begins_with("srm_dst:"):
+		if play_mode=="srm_dest": _srm_import_confirm(int(id.trim_prefix("srm_dst:")))
+		return
+	if id=="srm_commit":
+		if play_mode=="srm_confirm": _srm_commit()
+		return
+	if id.begins_with("browser_"):
+		_browser_action(id)
+		return
+	if id.begins_with("ctrl:"):
+		var acao := id.trim_prefix("ctrl:")
+		if CTRL_ACOES.has(acao):
+			ctrl_captura = acao
+			_msg("Pressione a nova %s para %s. Esc cancela." % ["tecla" if ctrl_dispositivo == 0 else "botão do controle", CTRL_NOMES[acao]])
+		return
+	match id:
+		"ctrl_restaurar":
+			ctrl_captura = ""
+			_msg("Controles restaurados ao padrão. Valem ao iniciar o jogo." if _ctrl_restaurar() else "Não foi possível gravar os controles.")
+		"advanced":
+			advanced = not advanced
+			page = 0
+			_msg("Opções avançadas." if advanced else "Opções simples.")
+		"abrir_mods":
+			advanced = false
+			menu.ir_aba("idioma")
+		"abrir_video":
+			option_group=0
+			page = 0
+			menu.ir_aba("opcoes")
+		"abrir_audio":
+			option_group=1
+			page=0
+			menu.ir_aba("audio")
+		"instalar_todos":
+			_scan_inbox()
+			var count := 0
+			var failures: Array = []
+			for e in inbox_entries.duplicate():
+				if e["state"] == "Disponível":
+					_import_mod(String(e["path"]))
+					if status.begins_with("Pacote instalado"):
+						count += 1
+					else:
+						failures.append(String(e["name"])+": "+status)
+				elif e["state"] in ["Conflito","Inválido"]:
+					failures.append(String(e["name"])+": "+String(e["state"]))
+			_msg("%d novos pacotes instalados. %s" % [count,"Escolhas preservadas." if failures.is_empty() else " | ".join(failures)])
+		"continuar": _play()
+		"jogar_original": _play(true)
+		"importar_rom": _open_rom()
+		"importar_mod": _choose("mod")
+		"recommended": _configuracao_recomendada()
+		"desligar":
+			choices.clear()
+			_save_choices()
+			_invalidate_hd()
+			_msg("Todas as extensões desativadas.")
+		"restore_battery": _confirm_restore_battery()
+		"restore_auto": _confirm_restore_battery(false,".auto")
+		"restore_quick": _confirm_restore_battery(false,".quick")
+		"restore_auto_backup": _confirm_restore_battery(false,".auto.bak")
+		"restore_quick_backup": _confirm_restore_battery(false,".quick.bak")
+		"play_recovery": _play(false,true)
+		"import_legacy_save": _confirm_restore_battery(true)
+		"open_save_folder":
+			if Converter.preparar_pasta_save(data):
+				OS.shell_open(Converter.pasta_save(data))
+		"remover": _remove_confirm()
+		"sair": _embed_close_window()
+
+# Exact SNES SRAM slot checksum; no game data or save bytes leave this machine.
+func _save_bytes(path: String) -> PackedByteArray:
+	if not Mods.native_root_safe(path.get_base_dir()):
+		return PackedByteArray()
+	var d := DirAccess.open(path.get_base_dir())
+	if d == null or d.is_link(path.get_file()) or not d.file_exists(path.get_file()):
+		return PackedByteArray()
+	var f := FileAccess.open(path,FileAccess.READ)
+	if f == null or f.get_length()!=8192:
+		return PackedByteArray()
+	return f.get_buffer(8192)
+
+# Layout 3: read-only summaries; no promise of exact resume before state support.
+func _slot_valid(bytes: PackedByteArray, slot: int) -> bool:
+	if bytes.size()!=8192 or slot<0 or slot>2 or bytes.decode_u16(0x1ff8+slot*2)!=0xe41b:
+		return false
+	var sum := 0
+	var carry := 0
+	for y in range(0x9fe,-1,-2):
+		var v := sum+bytes.decode_u16(slot*0xa00+y)+carry
+		carry=1 if v>65535 else 0
+		sum=v&65535
+	return sum==bytes.decode_u16(0x1ff0+slot*2)
+
+func _slot_desc(bytes: PackedByteArray, slot: int) -> String:
+	if not _slot_valid(bytes,slot): return "Slot vazio ou inválido."
+	var base := slot*0xa00
+	var names := ["Crono","Marle","Lucca","Robo","Frog","Ayla","Magus"]
+	var gold := int(bytes[base+0x5e0]) | int(bytes[base+0x5e1])<<8 | int(bytes[base+0x5e2])<<16
+	var levels: Array[String]=[]
+	for i in range(3):
+		var member:=int(bytes[base+0x580+i])
+		if member<names.size(): levels.append("%s Nv. %d" % [names[member],bytes[base+0x200+0x50*member+0x12]])
+	var digits:=bytes.slice(base+0x5e5,base+0x5e9)
+	var time_text:="Não identificado"
+	if digits.size()==4 and digits[0]<=9 and digits[1]<=5 and digits[2]<=9 and digits[3]<=9:
+		time_text="%d%d:%d%d" % [digits[3],digits[2],digits[1],digits[0]]
+	return "Equipe: %s\nTempo: %s · Ouro: %d G\nRegistros: %d\nLocal (ID): %03X" % [", ".join(levels) if not levels.is_empty() else "Não identificada",time_text,gold,bytes.decode_u16(base+0x59c),bytes.decode_u16(base+0x5f3)&0x1ff]
+
+func _srm_dir() -> String:
+	return ProjectSettings.globalize_path("user://importar_srm").simplify_path()
+
+func _srm_prepare() -> bool:
+	var folder:=_srm_dir()
+	if not Mods.native_root_safe(folder.get_base_dir()): return false
+	var parent:=DirAccess.open(folder.get_base_dir())
+	if parent==null or parent.is_link(folder.get_file()) or parent.file_exists(folder.get_file()): return false
+	if not parent.dir_exists(folder.get_file()) and parent.make_dir(folder.get_file())!=OK: return false
+	return Mods.native_root_safe(folder)
+
+func _srm_guidance() -> String:
+	return "O Rainbow Shell importa arquivos .srm somente desta pasta.\n\nCopie seu arquivo de salvamento para o local indicado abaixo e selecione Atualizar lista.\n\nPasta de importação: "+_srm_dir()
+
+func _srm_files() -> Array[String]:
+	var out: Array[String]=[]
+	if not Mods.native_root_safe(_srm_dir()): return out
+	var d:=DirAccess.open(_srm_dir())
+	if d==null: return out
+	for n in d.get_files():
+		if n.get_extension().to_lower()=="srm" and not d.is_link(n): out.append(n)
+	out.sort()
+	return out
+
+func _rsave_dir() -> String:
+	return ProjectSettings.globalize_path("user://saves_rainbow").simplify_path()
+
+func _rsave_prepare() -> bool:
+	var folder:=_rsave_dir()
+	if not Mods.native_root_safe(folder.get_base_dir()): return false
+	var parent:=DirAccess.open(folder.get_base_dir())
+	if parent==null or parent.is_link(folder.get_file()) or parent.file_exists(folder.get_file()): return false
+	if not parent.dir_exists(folder.get_file()) and parent.make_dir(folder.get_file())!=OK: return false
+	return Mods.native_root_safe(folder)
+
+func _rsave_files() -> Array[String]:
+	var out: Array[String]=[]
+	if not Mods.native_root_safe(_rsave_dir()): return out
+	var d:=DirAccess.open(_rsave_dir())
+	if d==null: return out
+	for n in d.get_files():
+		if n.get_extension().to_lower()=="rsave" and not d.is_link(n): out.append(n)
+	out.sort()
+	return out
+
+func _rsave_run(args: Array) -> Dictionary:
+	var command:=PackedStringArray(["-E","-s",ProjectSettings.globalize_path("res://rsave_bridge.py")])
+	for arg in args: command.append(str(arg))
+	var output: Array=[]
+	var rc:=OS.execute("python3",command,output,true)
+	return {"ok":rc==0,"text":str(output[0]).strip_edges() if not output.is_empty() else "Falha na operação Rainbow."}
+
+func _play_reset() -> void:
+	save_settings_flow=false
+	browser_kind = ""
+	rsave_selected=false; rsave_summary=""
+	play_mode="main"; srm_name=""; srm_digest=""; srm_slot=-1; srm_dest=-1; srm_dest_digest=""; srm_dest_desc=""; srm_overwrite=false
+
+func _play_back() -> bool:
+	if not browser_kind.is_empty():
+		browser_kind=""; return true
+	if play_mode=="main": return false
+	if save_settings_flow and play_mode in ["srm_files","rsave_export"]:
+		menu.ir_aba("estados")
+		return true
+	match play_mode:
+		"srm_confirm":
+			play_mode="srm_dest"; srm_dest=-1; srm_dest_digest=""; srm_dest_desc=""; srm_overwrite=false
+		"srm_dest": play_mode="rsave_files" if rsave_selected else "srm_slots"
+		"rsave_files":
+			rsave_selected=false; rsave_summary=""; play_mode="srm_files"
+		"rsave_export": play_mode="native"
+		"srm_slots": play_mode="srm_files"
+		_: _play_reset()
+	return true
+
+# Continue from the latest written battery page and its original last-slot marker.
+# Tied timestamps or invalid markers with multiple saves require explicit selection.
+func _continue_slot() -> int:
+	var base := Converter.pasta_save(data).path_join("ct_sram.srm")
+	var latest := -1
+	var candidate := -1
+	var tied := false
+	for pg in range(3):
+		var path := base + ("" if pg==0 else ".page%d" % (pg+1))
+		var b := _save_bytes(path)
+		if _save_slots(b)==0: continue
+		var stamp := FileAccess.get_modified_time(path)
+		var n := int(b[0x1fe0])
+		if not _slot_valid(b,n):
+			n=-1
+			if _save_slots(b)==1:
+				for k in range(3):
+					if _slot_valid(b,k): n=k
+		if stamp>latest:
+			latest=stamp; candidate=pg*3+n if n>=0 else -1; tied=false
+		elif stamp==latest: tied=true
+	return -1 if tied else candidate
+
+func _play_rows() -> Array:
+	if preparing:
+		return [_line("preparing","Preparando recursos","","info","Os recursos selecionados estão sendo preparados. A partida será iniciada se a verificação passar.")]
+	if converting:
+		var progress: Array=[]
+		for step in converter.etapas(): progress.append("%s — %s" % [step["nome"],step["estado"]])
+		return [_line("preparing","Preparando o jogo","","info","\n".join(progress))]
+	if play_mode=="main" and not play_ready:
+		return [_line("importar_rom","Abrir ROM","","acao",_rom_guidance())]
+	var rows: Array=[]
+	var base:=Converter.pasta_save(data).path_join("ct_sram.srm")
+	if play_mode=="native":
+		for n in range(9):
+			var suffix: String="" if n<3 else ".page%d" % (floori(n/3.0)+1)
+			var bytes:=_save_bytes(base+suffix)
+			if _slot_valid(bytes,n%3): rows.append(_line("native_slot:%d" % n,"Jogo %d" % (n+1),"Válido","acao",_slot_desc(bytes,n%3)+"\nA: iniciar diretamente a partida selecionada."))
+		rows.append(_line("play_back","Voltar","","acao","Retorna ao menu Jogar."))
+	elif play_mode=="rsave_export":
+		for n in range(9):
+			var suffix: String="" if n<3 else ".page%d" % (floori(n/3.0)+1)
+			var bytes:=_save_bytes(base+suffix)
+			if _slot_valid(bytes,n%3): rows.append(_line("rsave_export:%d" % n,"Exportar jogo %d" % (n+1),".rsave","acao",_slot_desc(bytes,n%3)+"\nDestino: "+_rsave_dir()))
+		rows.append(_line("rsave_folder","Abrir pasta Rainbow","","acao",_rsave_dir()))
+		rows.append(_line("play_back","Voltar","","acao","Retorna à lista de jogos."))
+	elif play_mode=="rsave_files":
+		rows.append(_line("rsave_guide","Arquivos Rainbow v1","","info","Copie o .rsave convencional para: "+_rsave_dir()+"\nExtensões não representáveis são recusadas sem perder dados. Não é save state."))
+		rows.append(_line("rsave_refresh","Atualizar lista","","acao"))
+		rows.append(_line("rsave_folder","Abrir pasta Rainbow","","acao",_rsave_dir()))
+		for n in _rsave_files(): rows.append(_line("rsave_file:"+n,n,".rsave","acao","Verifica selo SHA-256 e conversão reversível."))
+		rows.append(_line("play_back","Voltar","","acao"))
+	elif play_mode=="srm_files":
+		rows.append(_line("srm_guide","Como importar","","info",_srm_guidance()))
+		rows.append(_line("srm_refresh","Atualizar lista","","acao",_srm_guidance()))
+		rows.append(_line("srm_folder","Abrir pasta de importação","","acao",_srm_guidance()))
+		rows.append(_line("rsave_open","Importar formato Rainbow (.rsave)","","acao","Usa uma pasta separada e verifica a compatibilidade do formato."))
+		var files:=_srm_files()
+		if files.is_empty(): rows.append(_line("srm_empty","Nenhum arquivo .srm","","info",_srm_guidance()))
+		for n in files: rows.append(_line("srm_file:"+n,n,".srm","acao",_srm_dir().path_join(n)))
+		rows.append(_line("play_back","Voltar","","acao","Não altera nenhum arquivo."))
+	elif play_mode=="srm_slots":
+		var bytes:=_save_bytes(_srm_dir().path_join(srm_name))
+		for n in range(3):
+			var ok:=_slot_valid(bytes,n)
+			rows.append(_line("srm_src:%d" % n,"Origem %d" % (n+1),"Válido" if ok else "Vazio/inválido","acao" if ok else "info",_slot_desc(bytes,n)))
+		rows.append(_line("play_back","Voltar","","acao","Escolha outro arquivo."))
+	elif play_mode=="srm_dest":
+		for n in range(9):
+			var suffix: String="" if n<3 else ".page%d" % (floori(n/3.0)+1)
+			var path:=base+suffix
+			var bytes:=_save_bytes(path)
+			var free:=not FileAccess.file_exists(path) and not FileAccess.file_exists(path+".bak")
+			if bytes.size()==8192:
+				var b:=bytes.slice((n%3)*0xa00,(n%3+1)*0xa00)
+				var sig:=bytes.decode_u16(0x1ff8+(n%3)*2)
+				free=sig in [0,65535] and (b.count(0)==0xa00 or b.count(255)==0xa00)
+			var occupied:=_slot_valid(bytes,n%3)
+			var detail:=("Origem Rainbow: %s\n%s" % [srm_name,rsave_summary]) if rsave_selected else ("Origem %s, slot %d. Os demais slots ficam intactos." % [srm_name,srm_slot+1])
+			if occupied: detail+="\n\nPartida atual:\n"+_slot_desc(bytes,n%3)+"\nSubstituição exige confirmação."
+			rows.append(_line("srm_dst:%d" % n,"Destino %d" % (n+1),"Livre" if free else ("Ocupado" if occupied else "Protegido"),"acao" if free or occupied else "info",detail))
+		rows.append(_line("play_back","Voltar","","acao","Cancela a seleção de destino."))
+	elif play_mode=="srm_confirm":
+		var detail:=("Origem Rainbow: %s\nDestino: jogo %d\n" % [srm_name,srm_dest+1]) if rsave_selected else ("Origem: %s, slot %d\nDestino: jogo %d\n" % [srm_name,srm_slot+1,srm_dest+1])
+		if srm_overwrite: detail+="ATENÇÃO: substitui a partida abaixo. Uma cópia de segurança será preservada.\n"+srm_dest_desc
+		else: detail+="O espaço está livre. O arquivo original e os demais slots serão preservados."
+		rows.append(_line("play_back","Cancelar","","acao","Volta aos destinos sem alterar arquivos.\n"+detail))
+		rows.append(_line("srm_commit","Confirmar substituição" if srm_overwrite else "Confirmar importação","","acao",detail))
+	else:
+		var slots:=_save_total_slots()
+		if slots==0:
+			rows.append(_line("new_game","Novo jogo","","acao","Inicia o motor para uma nova aventura."))
+			rows.append(_line("srm_open","Importar save",".srm / .rsave","acao","Importa uma partida convencional para um dos nove slots. O arquivo original é preservado."))
+		else:
+			rows.append(_line("continue_saved","Continuar jogo","","acao","Carrega o último salvamento convencional identificado. Se houver dúvida, permite selecionar um slot. Não é retomada instantânea."))
+			rows.append(_line("load_state","Carregar estado salvo","Indisponível","info","A restauração integral ainda não foi homologada. Use Continuar jogo ou Carregar jogo nativo."))
+			rows.append(_line("native_slots","Carregar jogo nativo",("1 válido" if slots==1 else "%d válidos" % slots),"acao","Selecione um dos nove espaços convencionais para carregar diretamente."))
+			rows.append(_line("srm_open","Importar save",".srm / .rsave","acao","Importa uma partida convencional para um dos nove slots."))
+			rows.append(_line("new_game","Novo jogo","","acao","Inicia a nova aventura sem apagar partidas existentes."))
+	return rows
+
+func _srm_import_confirm(dest: int) -> void:
+	if _busy() or dest<0 or dest>8 or srm_slot<0 or not Converter.preparar_pasta_save(data): return
+	var path:=Converter.pasta_save(data).path_join("ct_sram.srm")
+	if dest>=3: path+=".page%d" % (floori(dest/3.0)+1)
+	var bytes:=_save_bytes(path)
+	var occupied:=_slot_valid(bytes,dest%3)
+	var free:=not FileAccess.file_exists(path) and not FileAccess.file_exists(path+".bak")
+	if bytes.size()==8192:
+		var block:=bytes.slice((dest%3)*0xa00,(dest%3+1)*0xa00)
+		free=bytes.decode_u16(0x1ff8+(dest%3)*2) in [0,65535] and (block.count(0)==0xa00 or block.count(255)==0xa00)
+	if not free and not occupied: _msg("Destino protegido ou inválido."); return
+	srm_dest=dest; srm_overwrite=occupied; srm_dest_desc=_slot_desc(bytes,dest%3) if occupied else ""
+	srm_dest_digest="absent"
+	if bytes.size()==8192:
+		var hash:=HashingContext.new()
+		hash.start(HashingContext.HASH_SHA256); hash.update(bytes)
+		srm_dest_digest=hash.finish().hex_encode()
+	play_mode="srm_confirm"
+	_msg("Confirme explicitamente ou cancele com B.")
+
+func _srm_commit() -> void:
+	if _busy() or srm_dest<0 or srm_dest_digest.is_empty(): return
+	var dest := srm_dest+1
+	var ok := false
+	var message := ""
+	if rsave_selected:
+		var result:=_rsave_run(["import",_rsave_dir(),srm_name,srm_digest,Converter.pasta_save(data),str(srm_dest),srm_dest_digest])
+		ok=result["ok"]; message=String(result["text"])
+	else:
+		var args:=PackedStringArray([ProjectSettings.globalize_path("res://importar_srm.py"),_srm_dir(),srm_name,srm_digest,str(srm_slot),Converter.pasta_save(data),str(srm_dest),srm_dest_digest])
+		var output: Array=[]
+		var rc:=OS.execute("python3",args,output,true)
+		ok=rc==0; message=str(output[0]).strip_edges() if not output.is_empty() else "Falha ao executar a importação."
+	if ok:
+		menu.abrir_jogar()
+		_msg("Jogo %d importado. %s" % [dest,"Escolha Continuar jogo ou Carregar jogo nativo." if play_ready else "Prepare a ROM para jogar."])
+	else:
+		# The confirmed selection remains intact on lock refusal. Never remove lock files.
+		_msg(message)
+
+func _save_total_slots() -> int:
+	var path := Converter.pasta_save(data).path_join("ct_sram.srm")
+	return _save_slots(_save_bytes(path))+_save_slots(_save_bytes(path+".page2"))+_save_slots(_save_bytes(path+".page3"))
+
+func _save_slots(bytes: PackedByteArray) -> int:
+	if bytes.size()!=8192:
+		return 0
+	var count := 0
+	for slot in range(3):
+		if bytes.decode_u16(0x1ff8+slot*2)!=0xe41b:
+			continue
+		var sum := 0
+		var carry := 0
+		for y in range(0x9fe,-1,-2):
+			var v := sum+bytes.decode_u16(slot*0xa00+y)+carry
+			carry=1 if v>65535 else 0
+			sum=v&65535
+		if sum==bytes.decode_u16(0x1ff0+slot*2):
+			count+=1
+	return count
+
+func _save_summary(bytes: PackedByteArray) -> String:
+	return "Ausente ou inválido" if bytes.size()!=8192 else "%d slots válidos" % _save_slots(bytes)
+
+func _confirm_restore_battery(legacy: bool = false, suffix: String = ".bak") -> void:
+	if _busy() or suffix not in [".bak",".auto",".quick",".auto.bak",".quick.bak"]:
+		return
+	var source := data.path_join("ct_sram.srm") if legacy else Converter.pasta_save(data).path_join("ct_sram.srm"+suffix)
+	var backup := _save_bytes(source)
+	if (_save_slots(backup)==0 or (suffix!=".bak" and not legacy and not _slot_valid(backup,0))):
+		_msg("Cópia anterior sem slot válido para recuperação.")
+		return
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(backup)
+	save_pending_hash=hash.finish().hex_encode()
+	save_pending_source=source
+	var save_confirm := _modal_novo()
+	if save_confirm==null: return
+	save_confirm.title="Recuperar salvamento"
+	save_confirm.ok_button_text="Confirmar"
+	save_confirm.cancel_button_text="Cancelar"
+	save_confirm.confirmed.connect(func():
+		_modal_fechar(save_confirm)
+		_restore_battery())
+	save_confirm.canceled.connect(func(): _modal_fechar(save_confirm))
+	save_confirm.dialog_text="Copiar o save compartilhado antigo para os saves do jogo? O original não será alterado. Feche todas as instâncias do jogo." if legacy else "Restaurar a cópia anterior? Feche todas as instâncias do jogo. O arquivo atual será preservado em uma cópia separada."
+	if suffix in [".auto",".quick",".auto.bak",".quick.bak"] and not legacy:
+		save_confirm.dialog_text="Criar sessão de recuperação separada? O checkpoint e os saves manuais não serão alterados. Feche todas as instâncias do jogo."
+	save_confirm.popup_centered()
+
+func _restore_battery() -> void:
+	if _busy() or not Converter.preparar_pasta_save(data):
+		return
+	var folder := Converter.pasta_save(data)
+	var path := folder.path_join("ct_sram.srm")
+	var legacy := save_pending_source == data.path_join("ct_sram.srm")
+	if not legacy and save_pending_source not in [path+".bak",path+".auto",path+".quick",path+".auto.bak",path+".quick.bak"]:
+		return
+	var backup := _save_bytes(save_pending_source)
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(backup)
+	if _save_slots(backup)==0 or hash.finish().hex_encode()!=save_pending_hash:
+		_msg("Cópia anterior mudou ou é inválida. Nada restaurado.")
+		return
+	if save_pending_source in [path+".auto",path+".quick",path+".auto.bak",path+".quick.bak"]:
+		_prepare_recovery(folder,save_pending_source.substr(path.length()))
+		return
+	var d := DirAccess.open(folder)
+	if d==null or d.is_link("ct_sram.srm") or d.dir_exists("ct_sram.srm") or d.is_link("ct_sram.srm.bak") or d.dir_exists("ct_sram.srm.bak"):
+		_msg("Caminho do save não é seguro.")
+		return
+	if legacy and (d.file_exists("ct_sram.srm") or d.file_exists("ct_sram.srm.bak")):
+		_msg("Já existe um save do jogo. Nada copiado.")
+		return
+	var stamp := "%d-%d" % [int(Time.get_unix_time_from_system()),Time.get_ticks_usec()]
+	var preserved := "ct_sram.pre-restore-"+stamp+".srm"
+	if d.file_exists("ct_sram.srm"):
+		if d.file_exists(preserved) or d.is_link(preserved) or d.copy(path,folder.path_join(preserved))!=OK:
+			_msg("Não foi possível preservar o arquivo atual.")
+			return
+	var tmp := "ct_sram.restore-"+stamp+".tmp"
+	if d.file_exists(tmp) or d.is_link(tmp) or d.dir_exists(tmp):
+		_msg("Arquivo temporário já existe.")
+		return
+	var f := FileAccess.open(folder.path_join(tmp),FileAccess.WRITE)
+	if f==null:
+		_msg("Não foi possível gravar a recuperação.")
+		return
+	f.store_buffer(backup)
+	f.flush()
+	var ok := f.get_error()==OK
+	f.close()
+	if not ok or _save_bytes(folder.path_join(tmp))!=backup or d.rename(tmp,"ct_sram.srm")!=OK:
+		d.remove(tmp)
+		_msg("Falha ao restaurar. A cópia anterior foi preservada.")
+		return
+	save_pending_hash=""
+	save_pending_source=""
+	_msg("Save antigo copiado. Original preservado." if legacy else "Cópia anterior restaurada. Arquivo anterior preservado.")
+
+# Copy a verified checkpoint to a separate battery. Never replace a prior recovery.
+func _prepare_recovery(folder: String, suffix: String) -> void:
+	var result:=_rsave_run(["recover",folder,suffix,save_pending_hash])
+	if result.ok:
+		save_pending_hash=""
+		save_pending_source=""
+	_msg(result.text)
+
+func _menu_fechar() -> void:
+	if _game_running():
+		_resume_game()
+	else:
+		menu.abrir_inicio()
+# Original calibration chart; no ROM pixels or external assets.
+var battle_hud: Control
+var video_candidate := ""
+var live_filter := "nitido"
+var live_mmpx := false
+var live_original := false
+const VIDEO_STYLES := ["nitido","suave","scanlines","crt_mask","lcd_mask","xbr","ntsc","cinema","mmpx"]
+const VIDEO_LABELS := {"nitido":"Original — pixels nítidos","suave":"Suavizado","scanlines":"Varredura suave","crt_mask":"CRT suave","lcd_mask":"LCD suave","xbr":"Contornos suaves (xBR)","ntsc":"TV analógica (cabo composto)","cinema":"Cinematográfico","mmpx":"MMPX (Pixel HD 2x)"}
+const FILTROS_ABALONE := ["xbr","ntsc","cinema"]          # só shader do Abalone; o motor fica no perfil original
+const VIDEO_FIXOS := ["scanlines","crt_mask","lcd_mask","xbr","ntsc","cinema","mmpx"]
+var filtro_abalone := ""
+const VIDEO_SHADER := """
+shader_type canvas_item;
+uniform int mode = 0;
+void fragment(){
+ vec4 c=texture(TEXTURE,UV);
+ float y=mod(floor(UV.y/TEXTURE_PIXEL_SIZE.y),2.0);
+ float x=mod(floor(UV.x/TEXTURE_PIXEL_SIZE.x),3.0);
+ if(mode==1)c.rgb*=1.0-y*0.10;
+ if(mode==2){c.rgb*=1.0-y*0.12; c.rgb*=mix(vec3(0.92),vec3(1.0),vec3(x<0.5?1.0:0.0,x>=0.5&&x<1.5?1.0:0.0,x>=1.5?1.0:0.0));}
+ if(mode==3)c.rgb*=mix(vec3(0.95),vec3(1.0),vec3(x<0.5?1.0:0.0,x>=0.5&&x<1.5?1.0:0.0,x>=1.5?1.0:0.0));
+ COLOR=c;
+}
+"""
+var filter_shader: Shader
+func _video_material(style: String) -> Material:
+	if style not in ["scanlines","crt_mask","lcd_mask"]: return null
+	if filter_shader==null:
+		filter_shader=Shader.new();filter_shader.code=VIDEO_SHADER
+	var mat:=ShaderMaterial.new();mat.shader=filter_shader
+	mat.set_shader_parameter("mode",["scanlines","crt_mask","lcd_mask"].find(style)+1)
+	return mat
+func _video_set_live(style: String) -> void:
+	live_filter=style
+	# DEV09: filtros reais sobre o quadro nativo; o shader antigo só valia para o quadro já ampliado (TAF1).
+	view.material=FiltrosVideo.material(style,embed_logico if embed_logico.x>0 else Vector2(256,224))
+	view.texture_filter=FiltrosVideo.filtro_textura(style)
+func _video_preview_filter() -> int:
+	var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
+	if embed_logico.x>0: return FiltrosVideo.filtro_textura(style)
+	return CanvasItem.TEXTURE_FILTER_LINEAR if style=="suave" else CanvasItem.TEXTURE_FILTER_NEAREST
+func _video_cancel_candidate() -> void:
+	video_candidate=""
+func _video_apply_candidate() -> void:
+	if video_candidate.is_empty(): return
+	var target:=video_candidate
+	video_candidate=""
+	if target=="mmpx" and _depth_active():
+		_msg("MMPX exige desativar a profundidade antes de iniciar.");return
+	if _game_running() and (not converter.embedded or not converter.sessao_pausada() or live_mmpx or target=="mmpx" or live_original):
+		_msg("Este perfil exige iniciar outra sessão. A partida atual foi preservada.");return
+	var cur:=String(_video_state()[0]);var old:=choices.duplicate();var old_mmpx:bool=converter.mmpx;var old_native:=native_effect;var old_filtro:=filtro_abalone
+	_video_change("video_style",VIDEO_STYLES.find(target)-VIDEO_STYLES.find(cur))
+	if String(_video_state()[0])!=target or not Bridge.conflitos_escolha(mods,choices).is_empty():
+		choices=old;converter.mmpx=old_mmpx;native_effect=old_native;filtro_abalone=old_filtro;_msg("Perfil indisponível ou em conflito. Nenhuma mudança aplicada.");return
+	_save_choices()
+	if _game_running(): _video_set_live(target)
+	_msg("Filtro aplicado na apresentação. Escala interna e efeitos nativos que exigem reinício valem na próxima sessão.")
+var preview_chart: ImageTexture
+var preview_scanlines: ImageTexture
+func _menu_previa(id: String) -> Texture2D:
+	if id=="video_style":
+		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
+		if style=="mmpx" and not live_mmpx: return null
+		if live_mmpx and style!="mmpx": return null
+		return embed_texture if _game_running() else null
+	if not id.begins_with("mod:"):
+		return null
+	for m in mods:
+		if m["id"] != id.trim_prefix("mod:") or _option_for(m,"efeitos_video").is_empty():
+			continue
+		var opt: Dictionary = Mods.chosen(m,choices)
+		var effect: Dictionary = opt.get("efeitos_video", {})
+		# Only spatial texture sampling is previewed here. Native redraw,
+		# interpolation and overscan require live gameplay.
+		if preview_chart == null:
+			var img := Image.create(128,112,false,Image.FORMAT_RGB8)
+			img.fill(Color("#172c43"))
+			for y in range(112):
+				for x in range(128):
+					var color := Color("#172c43")
+					if y < 24:
+						color = Color.from_hsv(floorf(float(x) / 16.0) / 8.0,0.75,0.9)
+					elif y < 56:
+						color = Color("#f4dc9c") if (x + y) % 8 < 4 else Color("#305970")
+					elif y < 88:
+						color = Color("#65c8ad") if (floori(float(x) / 4.0) + floori(float(y) / 4.0)) % 2 == 0 else Color("#302a50")
+					else:
+						color = Color(float(x)/127.0,float(x)/127.0,float(x)/127.0)
+					img.set_pixel(x,y,color)
+			preview_chart = ImageTexture.create_from_image(img)
+		if effect.get("scanlines",false):
+			if preview_scanlines == null:
+				var sample := preview_chart.get_image()
+				for y in range(1,sample.get_height(),2):
+					for x in range(sample.get_width()):
+						var c := sample.get_pixel(x,y)
+						sample.set_pixel(x,y,Color(c.r*0.75,c.g*0.75,c.b*0.75))
+				preview_scanlines = ImageTexture.create_from_image(sample)
+			return preview_scanlines
+		return preview_chart
+	return null
+func _menu_previa_mat(id: String) -> Material:
+	if id=="video_style":
+		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
+		# DEV09: com o quadro nativo (TAF2) a prévia usa os mesmos filtros da partida (cor-chave incluída).
+		if embed_logico.x>0: return FiltrosVideo.material(style,embed_logico)
+		return _video_material(style)
+	return null
+func _menu_modo_texto() -> String:
+	if _game_running():
+		return "Partida aberta"
+	var slots := _save_total_slots()
+	return "Saves do jogo • %d slots válidos" % slots
+func _menu_pendente() -> String:
+	return status
+func _menu_situacao() -> String:
+	if _game_running():
+		return "Partida aberta — retome sem reiniciar"
+	return "Preferências locais"
+
+func _game_running() -> bool:
+	return converter.pid_jogo > 0 and OS.is_process_running(converter.pid_jogo)
+
+# Home in the native motor minimizes its window and pauses while focus is away.
+# The launcher must remain navigable when it actually owns focus, but never
+# mutate runtime settings/saves while the game process exists.
+func _input_bloqueado() -> bool:
+	return converter.pid_jogo > 0 and (not _game_running() or not get_window().has_focus() or (converter.embedded and embed_active))
+
+func _resume_game() -> void:
+	if embed_exit_pending or embed_confirm_pending or embed_dialog!=null: return
+	if not _game_running():
+		return
+	if converter.embedded:
+		if not converter.sessao_pausada() or embed_resume_pending:
+			return
+		_video_cancel_candidate()
+		embed_neutral=true
+		_embed_send(0)
+		if converter.pedir_retomada():
+			embed_resume_pending=true
+			_msg("Retomando a partida na mesma janela.")
+		return
+	if converter.pedir_retomada():
+		_msg("Retomando a mesma sessão. Se o compositor bloquear o foco, use Alt+Tab.")
+		return
+	# Optional X11/XWayland window activation, matched by the actual child PID.
+	# No shell, signals, process termination or saves modified.
+	var output: Array = []
+	if OS.execute("wmctrl", ["-lp"], output, true) == 0 and not output.is_empty():
+		for line in String(output[0]).split("\n",false):
+			var fields := line.split(" ",false)
+			if fields.size() < 3 or not fields[2].is_valid_int() or fields[2].to_int() != converter.pid_jogo:
+				continue
+			var window_id := fields[0]
+			if window_id.begins_with("0x") and window_id.substr(2).is_valid_hex_number(false):
+				if OS.execute("wmctrl", ["-ia",window_id]) == 0:
+					return
+	_msg("Volte à janela do jogo com Alt+Tab ou pela barra de tarefas. A partida não foi reiniciada.")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and display_pad_cursor:
+		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+		display_pad_cursor=false
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and embed_active:
+		embed_neutral=true
+		_embed_send(0)
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and menu != null and _game_running() and not converter.embedded:
+		menu.ir_aba("jogar")
+		_msg("Partida aberta. Retome sem reiniciar. Alterações de mods exigem fechar o jogo.")
+
+func _input(event: InputEvent) -> void:
+	_display_cursor(event)
+	if embed_dialog!=null:
+		# Use the player's configured A/B buttons first (then Enter/Esc and the pad's A/B), never the OS defaults.
+		if embed_dialog.entrada(event,self):
+			get_viewport().set_input_as_handled()
+		return
+	if modal_abalone!=null:
+		if modal_abalone.entrada(event,self):
+			get_viewport().set_input_as_handled()
+		return
+	if embed_exit_pending:
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F11 and ctrl_captura.is_empty() and _display_can_change():
+		var next := display_prefs.duplicate()
+		next.mode = display_last_full if display_prefs.mode=="window" else "window"
+		_display_commit(next)
+		get_viewport().set_input_as_handled()
+		return
+	if converter.embedded and _game_running() and embed_dialog==null:
+		var home: bool = (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_GUIDE) or (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_HOME,KEY_F1])
+		if home:
+			if (start_pause_panel.visible or journal_panel.visible) and converter.sessao_pausada():
+				journal_panel.hide()
+				start_pause_panel.hide()
+				menu.definir_cena_visivel(view.visible)
+				menu.abrir_inicio()
+			elif converter.sessao_pausada():
+				_resume_game()
+			elif not embed_pause_pending:
+				embed_pause_pending=_embed_marker("pause")
+				embed_neutral=true
+				_embed_send(0)
+			get_viewport().set_input_as_handled()
+			return
+		if journal_panel.visible:
+			if _start_pause_action(event,"start"):
+				journal_panel.hide();_start_pause_show();get_viewport().set_input_as_handled()
+			elif _start_pause_action(event,"b") or (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE):
+				_resume_game();get_viewport().set_input_as_handled()
+			elif _start_pause_action(event,"a"):
+				journal_panel.toggle_hint();get_viewport().set_input_as_handled()
+			return
+		if start_pause_panel.visible:
+			if _start_pause_input(event): get_viewport().set_input_as_handled()
+			return
+		if embed_active:
+			if not embed_pause_pending and not embed_neutral and _start_pause_action(event,"start"):
+				_embed_marker("start-pause") # native context decides whether to pause or leave Start as raw input
+			if event is InputEventMouseButton and journal_button.visible and journal_button.get_global_rect().has_point(get_global_mouse_position()):
+				return # Let the actual Godot button receive its click.
+			if not embed_pause_pending and event is InputEventKey and event.pressed and not event.echo:
+				var commands := {KEY_F6:"f6",KEY_F7:"f7",KEY_F10:"f10"}
+				if commands.has(event.physical_keycode): _embed_marker(commands[event.physical_keycode])
+				# DEV09: o F12 é do Abalone: janelas, letras e filtros são desenhados aqui, o quadro do motor não os tem
+				if event.physical_keycode==KEY_F12: _captura_tela()
+				if event.physical_keycode==KEY_F9 and not live_original: _embed_marker("f9")
+			_embed_poll_input()
+			get_viewport().set_input_as_handled()
+			return
+	# TE-03: while waiting for a new binding, the next key/button is the binding, not navigation.
+	if not _busy() and not _input_bloqueado() and _ctrl_capturar(event):
+		if is_inside_tree():
+			get_viewport().set_input_as_handled()
+		return
+	# Consume controller events before GUI navigation, even if SDL/Godot both see them.
+	if _input_bloqueado() and (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		get_viewport().set_input_as_handled()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if embed_dialog!=null or modal_abalone!=null or _input_bloqueado():
+		return
+	if menu != null and menu.entrada(event):
+		get_viewport().set_input_as_handled()
+
+func _process(_delta: float) -> void:
+	if converter.embedded and _game_running():
+		_embed_tick()
+	var paused: bool = _game_running() and converter.sessao_pausada()
+	if paused and not session_was_paused and not converter.embedded:
+		menu.ir_aba("jogar")
+		get_window().show()
+		get_window().grab_focus()
+		_msg("Partida pausada. Retome sem reiniciar. Preferências que exigem reinício ficam bloqueadas.")
+	session_was_paused=paused
+	if converting and Time.get_ticks_msec()-progress_ms>=250:
+		progress_ms=Time.get_ticks_msec()
+		if menu.play_screen: menu.atualizar()
+	if converting and converter.terminou():
+		converting = false
+		var result: Dictionary = converter.resultado()
+		var auto_launch := launch_after_prepare
+		launch_after_prepare=false
+		_check_play_ready()
+		if result["ok"] and play_ready and auto_launch:
+			menu.abrir_jogar()
+			_msg("Preparação concluída. Escolha como jogar.")
+		else:
+			_msg(("Dados preparados." if play_ready else "Preparação não validada: " + base_error) if result["ok"] else String(result["erro"]))
+	elif preparing:
+		var result: Dictionary = converter.preparo_resultado()
+		if result["fim"]:
+			preparing = false
+			if result["ok"]: _play(false,pending_recovery,pending_boot_pick,pending_boot_sha,true)
+			else: _msg(String(result["erro"]))
+	elif converter.pid_jogo > 0 and not OS.is_process_running(converter.pid_jogo):
+		var code := OS.get_process_exit_code(converter.pid_jogo)
+		if code>255 and (code&127)==0: code=code>>8
+		converter.pid_jogo = -1
+		converter.fechar_sessao()
+		if converter.embedded:
+			_embed_end()
+			if embed_close_app:
+				get_tree().quit()
+				return
+		menu.eixo = Vector2i.ZERO
+		match code:
+			0: _msg("Partida encerrada. Dados locais preservados.")
+			73: _msg("Outra sessão está usando os salvamentos ou o bloqueio é inseguro. Feche a outra instância do jogo e tente novamente. Não apague o arquivo .lock.")
+			74: _msg("A partida selecionada mudou ou está inválida. Escolha um slot válido novamente.")
+			75: _msg("O motor recusou os dados preparados. Consulte o log de inicialização. Nenhum save foi substituído.")
+			_: _msg("Motor encerrado (código %d). Consulte o log de inicialização. Dados locais preservados." % code)
+
+# One visible Godot window; the native SDL child has a memory-only surface.
+var captura_aviso: PanelContainer
+var capturas := 0                         # capturas gravadas nesta abertura do Abalone (o teste confere)
+# TE-07 (DEV09): captura o que o jogador vê. Espera o quadro desenhado, lê a janela e grava PNG na pasta de saves da
+# edição (a mesma de antes). O aviso só aparece depois da leitura, então não entra na imagem.
+func _captura_tela() -> String:
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	var base := DirAccess.open(data) if data.is_absolute_path() else null
+	var pasta: String = Converter.pasta_save(data) if base != null and not base.is_link(Converter.pasta_save(data).get_file()) else ""
+	var d := DirAccess.open(pasta) if not pasta.is_empty() else null
+	var nome := "captura-%d-%d.png" % [int(Time.get_unix_time_from_system()), Time.get_ticks_msec()]
+	if img == null or img.is_empty() or d == null or d.is_link(nome) or d.file_exists(nome):
+		_captura_avisar("Captura não salva: pasta de saves indisponível.")
+		return ""
+	var err := img.save_png(pasta.path_join(nome))
+	if err != OK:
+		_captura_avisar("Captura não salva (erro %d)." % err)
+		return ""
+	capturas += 1
+	_captura_avisar("Captura salva: " + nome)
+	return pasta.path_join(nome)
+func _captura_avisar(texto: String) -> void:
+	if captura_aviso == null:
+		captura_aviso = PanelContainer.new()
+		captura_aviso.add_theme_stylebox_override("panel", PainelAbalone.estilo_painel())
+		captura_aviso.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		captura_aviso.add_child(Menu._rotulo("", 18, Menu.TEXTO))
+		add_child(captura_aviso)
+	(captura_aviso.get_child(0) as Label).text = texto
+	captura_aviso.reset_size()
+	captura_aviso.position = Vector2(24, size.y - captura_aviso.size.y - 24)
+	captura_aviso.modulate.a = 1.0
+	captura_aviso.show()
+	captura_aviso.move_to_front()
+	var tw := create_tween()
+	tw.tween_interval(2.0)
+	tw.tween_property(captura_aviso, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(captura_aviso.hide)
+
+func _embed_marker(name_: String) -> bool:
+	if converter.session_dir.is_empty(): return false
+	var f := FileAccess.open(converter.session_dir.path_join(name_),FileAccess.WRITE)
+	if f==null: return false
+	f.store_8(49)
+	f.close()
+	return true
+
+func _embed_begin(original: bool=false) -> void:
+	live_original=original
+	live_mmpx=converter.mmpx and not original
+	_video_set_live("nitido" if original else String(_video_state()[0]))
+	embed_counters.resize(12)
+	embed_counters.fill(0)
+	embed_level=0
+	embed_seq=-1
+	embed_logico=Vector2.ZERO
+	embed_neutral=true
+	embed_close_app=false
+	embed_confirm_pending=false
+	embed_confirm_close_app=false
+	embed_exit_pending=false
+	embed_pause_pending=false
+	embed_resume_pending=false
+	embed_active=true
+	embed_last_frame_ms=Time.get_ticks_msec()
+	embed_texture=null
+	view.texture=null
+	ui_abalone.limpar()
+	_embed_load_bindings()
+	_embed_send(0,true)
+	menu.definir_cena_visivel(false)
+	menu.hide()
+	view.show()
+	embed_loading.text="Iniciando o jogo…  |  Home: voltar ao Abalone"
+	embed_loading.show()
+
+func _embed_end() -> void:
+	fast_status.hide()
+	battle_hud.hide()
+	video_candidate=""
+	journal_panel.hide()
+	journal_button.hide()
+	start_pause_panel.hide()
+	embed_active=false
+	embed_pause_pending=false
+	embed_resume_pending=false
+	embed_confirm_pending=false
+	embed_confirm_close_app=false
+	embed_exit_pending=false
+	if embed_dialog!=null:
+		embed_dialog.queue_free()
+		embed_dialog=null
+	embed_loading.hide()
+	view.hide()
+	view.texture=null
+	embed_texture=null
+	ui_abalone.limpar()
+	menu.definir_cena_visivel(false)
+	menu.abrir_inicio()
+
+func _embed_load_bindings() -> void:
+	# Preserve both native INI bindings, including previously customized ones.
+	embed_keys={}
+	embed_pads=ctrl_pad.duplicate()
+	embed_stick=true
+	for a in CTRL_ACOES:
+		embed_keys[a]=[ctrl_teclado[a],CTRL_TECLADO_FIXO.get(a,"")]
+	var path := data.path_join("ct_settings.ini")
+	if FileAccess.file_exists(path):
+		var section := ""
+		for raw in FileAccess.get_file_as_string(path).split("\n"):
+			var line := raw.strip_edges()
+			if line.begins_with("[") and line.ends_with("]"):
+				section=line.substr(1,line.length()-2)
+			elif section=="controls" and line.contains("="):
+				var k := line.get_slice("=",0).strip_edges()
+				var value := line.substr(line.find("=")+1).strip_edges()
+				if k=="pad_stick": embed_stick=value.to_int()!=0
+				for a in CTRL_ACOES:
+					if k=="key_"+a: embed_keys[a][0]=value
+					if k=="key2_"+a: embed_keys[a][1]=value
+					if k=="pad_"+a: embed_pads[a]=value
+	# Upgrade only the exact legacy face-button defaults, never an explicitly saved custom map.
+	if not ctrl_personalizado and embed_pads["a"]=="b" and embed_pads["b"]=="a" and embed_pads["x"]=="y" and embed_pads["y"]=="x":
+		for a in ["a","b","x","y"]: embed_pads[a]=CTRL_PAD_PADRAO[a]
+	var keys := ctrl_teclas_validas()
+	for a in CTRL_ACOES:
+		var codes: Array[int] = []
+		for key in keys:
+			for name_ in embed_keys[a]:
+				if String(keys[key]).nocasecmp_to(String(name_))==0: codes.append(key)
+		embed_keys[a]=codes
+		var button := -1
+		for b in range(JOY_BUTTON_MAX):
+			if not ctrl_pad_nome(b).is_empty() and ctrl_pad_nome(b)==embed_pads[a]: button=b
+		embed_pads[a]=button
+
+func _embed_sample_pad() -> int:
+	if not get_window().has_focus(): return 0
+	var mask := 0
+	var connected := Input.get_connected_joypads()
+	var device := -1 if connected.is_empty() else int(connected[0])
+	for a in CTRL_ACOES:
+		var pressed := false
+		for key in embed_keys[a]:
+			if Input.is_physical_key_pressed(key): pressed=true
+		if device>=0 and embed_pads[a]>=0 and Input.is_joy_button_pressed(device,embed_pads[a]): pressed=true
+		if pressed: mask|=EMBED_BITS[a]
+	if device>=0 and embed_stick:
+		var x := Input.get_joy_axis(device,JOY_AXIS_LEFT_X)
+		var y := Input.get_joy_axis(device,JOY_AXIS_LEFT_Y)
+		if x>0.49: mask|=128
+		elif x< -0.49: mask|=64
+		if y>0.49: mask|=32
+		elif y< -0.49: mask|=16
+	return mask
+
+func _embed_send(mask: int, force: bool=false) -> void:
+	if converter.session_dir.is_empty() or (mask==embed_level and not force): return
+	var rising := mask & ~embed_level
+	for i in 12:
+		if rising & (1<<i): embed_counters[i]+=1
+	var packet := PackedByteArray()
+	packet.resize(60)
+	packet[0]=84;packet[1]=65;packet[2]=73;packet[3]=49
+	packet.encode_u32(4,mask)
+	for i in 12: packet.encode_u32(8+i*4,embed_counters[i])
+	var tmp: String = converter.session_dir.path_join("input.tmp")
+	var f := FileAccess.open(tmp,FileAccess.WRITE)
+	if f==null: return
+	f.store_buffer(packet)
+	f.close()
+	if DirAccess.rename_absolute(tmp,converter.session_dir.path_join("input"))==OK:
+		embed_level=mask
+
+func _embed_poll_input() -> void:
+	if not embed_active or embed_pause_pending or embed_resume_pending or not get_window().has_focus(): return
+	var mask := _embed_sample_pad()
+	if embed_neutral:
+		if mask==0: embed_neutral=false
+		else: return
+	_embed_send(mask)
+
+func _embed_frame() -> void:
+	var f := FileAccess.open(converter.session_dir.path_join("frame"),FileAccess.READ)
+	if f==null or f.get_length()<16: return
+	var h := f.get_buffer(16)
+	var magic := h.slice(0,4).get_string_from_ascii()
+	if magic!="TAF1" and magic!="TAF2": return
+	var seq := h.decode_u32(4)
+	if seq==embed_seq: return
+	var w := h.decode_u32(8)
+	var height := h.decode_u32(12)
+	var head := 16
+	var logico := Vector2(w,height)
+	var par := 1.0
+	if magic=="TAF2":
+		var x := f.get_buffer(16)
+		if x.size()!=16: return
+		head=32
+		logico=Vector2(x.decode_u32(0),x.decode_u32(4))
+		par=clampf(float(x.decode_u32(8))/1000.0,0.5,2.0)
+		if logico.x<1 or logico.y<1 or logico.x>w or logico.y>height: return
+	if w<1 or w>4096 or height<1 or height>4096 or f.get_length()!=head+w*height*3: return
+	if logico!=embed_logico or par!=embed_par:
+		embed_logico=logico;embed_par=par
+		_view_fit()
+		if view.material is ShaderMaterial: (view.material as ShaderMaterial).set_shader_parameter("jogo",embed_logico)
+	var pixels := f.get_buffer(w*height*3)
+	if pixels.size()!=w*height*3: return
+	var img := Image.create_from_data(w,height,false,Image.FORMAT_RGB8,pixels)
+	if embed_texture==null or embed_texture.get_width()!=w or embed_texture.get_height()!=height:
+		embed_texture=ImageTexture.create_from_image(img)
+		view.texture=embed_texture
+	else: embed_texture.update(img)
+	embed_seq=seq
+	embed_last_frame_ms=Time.get_ticks_msec()
+	embed_loading.hide()
+
+func _embed_tick() -> void:
+	if embed_exit_pending: return
+	var paused := converter.sessao_pausada()
+	var speed := FileAccess.get_file_as_string(converter.session_dir.path_join("fast-status")) if FileAccess.file_exists(converter.session_dir.path_join("fast-status")) else "1"
+	fast_status.visible=not paused and speed in ["2","R"] and not live_original
+	fast_status.text="2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9"
+	journal_button.visible=not paused and FileAccess.file_exists(converter.session_dir.path_join("journal-ready"))
+	if paused:
+		battle_hud.hide()
+		if embed_active:
+			embed_active=false
+			embed_pause_pending=false
+			_embed_send(0)
+			_embed_frame()
+			ui_abalone.atualizar(converter.session_dir,embed_seq)
+			view.visible = embed_texture != null
+			embed_loading.hide()
+			menu.definir_cena_visivel(view.visible)
+			var kind_path: String = converter.session_dir.path_join("pause-kind")
+			if FileAccess.file_exists(kind_path) and FileAccess.get_file_as_string(kind_path)=="M":
+				menu.hide()
+				var jf := FileAccess.open(converter.session_dir.path_join("journal-view"),FileAccess.READ)
+				journal_panel.show_packet(jf.get_buffer(624) if jf!=null and jf.get_length()==624 else PackedByteArray())
+			elif FileAccess.file_exists(kind_path) and FileAccess.get_file_as_string(kind_path)=="S":
+				_start_pause_show()
+			else:
+				menu.abrir_inicio()
+				_msg("Partida pausada. Home ou Retomar partida volta ao jogo.")
+		if embed_confirm_pending:
+			var close_app := embed_confirm_close_app
+			embed_confirm_pending=false
+			_embed_confirm_exit(close_app)
+		return
+	if not embed_active:
+		journal_panel.hide()
+		start_pause_panel.hide()
+		embed_active=true
+		embed_resume_pending=false
+		embed_neutral=true
+		menu.hide()
+		view.show()
+	_embed_frame()
+	ui_abalone.atualizar(converter.session_dir,embed_seq)
+	# DEV09: um menu só — com a interface Abalone (TUI1 válido) o painel antigo do combate (TBH1) não aparece.
+	var hud_file:=FileAccess.open(converter.session_dir.path_join("battle-hud"),FileAccess.READ) if not ui_abalone.valido() else null
+	battle_hud.set_packet(hud_file.get_buffer(104) if hud_file!=null and hud_file.get_length()==104 else PackedByteArray())
+	_embed_poll_input()
+	if embed_seq<0 and Time.get_ticks_msec()-embed_last_frame_ms>15000:
+		embed_loading.text="O motor ainda não enviou vídeo. Home: pausar | Fechar: encerrar com segurança."
+
+func _embed_confirm_exit(close_app: bool) -> void:
+	if embed_dialog!=null or embed_exit_pending or embed_confirm_pending: return
+	if embed_active:
+		if not embed_pause_pending and not _embed_marker("pause"):
+			_msg("Não foi possível solicitar pausa. Tente novamente.")
+			return
+		embed_confirm_pending=true
+		embed_confirm_close_app=close_app
+		embed_pause_pending=true
+		embed_neutral=true
+		_embed_send(0)
+		return
+	# DEV09: painel modal no estilo Abalone (sem a Window cinza do Godot). A entrada chega pelo _input deste nó:
+	# A/B do jogador (Z/X ou botões mapeados), Enter/Espaço/Esc e A/B/direcional do controle (ver painel_abalone.gd).
+	if embed_keys.is_empty():
+		_embed_load_bindings()
+	var dialog := PainelAbalone.Confirmacao.new()
+	embed_dialog=dialog
+	dialog.title="Encerrar partida"
+	dialog.dialog_text="Encerrar sem criar um estado rápido? O progresso desde o último salvamento pode ser perdido." if start_pause_panel.visible else "Salve no jogo antes de encerrar. O progresso desde o último salvamento pode ser perdido."
+	dialog.ok_button_text="Encerrar"
+	dialog.cancel_button_text="Voltar"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		_embed_send(0)
+		if _embed_marker("quit"):
+			embed_close_app=close_app
+			embed_exit_pending=true
+			_msg("Encerrando a partida. Os saves convencionais são preservados.")
+		else:
+			_msg("Não foi possível solicitar encerramento. Tente novamente.")
+		embed_dialog=null
+		dialog.hide()
+		dialog.queue_free())
+	dialog.canceled.connect(func():
+		embed_dialog=null
+		dialog.hide()
+		dialog.queue_free())
+	dialog.popup_centered()
+
+# DEV09: confirmações e avisos do menu (remover pacote, recuperar save, erro ao iniciar) no painel Abalone, com a fonte
+# lisa e as teclas do jogador (A/B, Enter/Esc, controle), no lugar das janelas cinza do Godot. Um por vez.
+func _modal_novo() -> PainelAbalone.Confirmacao:
+	if modal_abalone!=null: return null
+	if embed_keys.is_empty():
+		_embed_load_bindings()
+	var d := PainelAbalone.Confirmacao.new()
+	modal_abalone=d
+	add_child(d)
+	return d
+
+func _modal_fechar(d: Control) -> void:
+	if modal_abalone==d: modal_abalone=null
+	if is_instance_valid(d):
+		d.hide()
+		d.queue_free()
+
+# DEV08 (Claude): a ConfirmationDialog/AcceptDialog is its own embedded Window. While it has
+# focus, Godot forwards keys and buttons to that Window, never to this node's _input, so the
+# "A: confirmar · B: voltar" keys of the player (keyboard Z/X by default) did nothing and
+# "Sair da partida" looked broken. Route the player's A/B here. Enter/Space/Esc and the
+# gamepad's A/B stay with Godot's ui_accept/ui_cancel, so one press never acts twice.
+func _dialogo_controles(d: AcceptDialog, cancelar: String = "Cancelar") -> void:
+	if d is ConfirmationDialog:
+		(d as ConfirmationDialog).cancel_button_text = cancelar
+	if embed_keys.is_empty():
+		_embed_load_bindings()
+	d.window_input.connect(func(ev: InputEvent):
+		if not d.visible or ev.is_action("ui_accept") or ev.is_action("ui_cancel"):
+			return
+		if _start_pause_action(ev,"a"):
+			d.set_input_as_handled()
+			d.get_ok_button().pressed.emit()
+		elif _start_pause_action(ev,"b"):
+			d.set_input_as_handled()
+			if d is ConfirmationDialog:
+				(d as ConfirmationDialog).get_cancel_button().pressed.emit()
+			else:
+				d.hide()
+				d.canceled.emit())
+
+# DEV05: independent Start overlay in the same viewport. The save-state actions
+# are deliberately unavailable until the native full-state backend is validated.
+func _journal_build() -> void:
+	journal_button=Button.new()
+	journal_button.text="↓  Missões"
+	journal_button.focus_mode=Control.FOCUS_NONE
+	journal_button.custom_minimum_size=Vector2(118,24)
+	journal_button.add_theme_font_size_override("font_size",14)
+	add_child(journal_button)
+	journal_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	# DEV08: bottom edge, below the wide menu's TIME/G box (the old spot covered the gold).
+	journal_button.offset_left=-130; journal_button.offset_right=-12
+	journal_button.offset_top=-27; journal_button.offset_bottom=-3
+	journal_button.pressed.connect(func(): _embed_marker("journal-open"))
+	journal_button.hide()
+	journal_panel=preload("res://diario_aventura.gd").new()
+	add_child(journal_panel)
+	journal_panel.voltar.connect(_resume_game)
+
+func _start_pause_build() -> void:
+	# DEV09: pausa no estilo Abalone — véu de tela inteira (o menu do jogo fica calmo por trás, sem disputar com o painel),
+	# painel opaco com o contorno arco-íris, título em degradê, linhas como as do launcher (realce turquesa + filete).
+	start_pause_veu=PainelAbalone.Veu.new()
+	start_pause_veu.name="StartPauseVeu"
+	start_pause_veu.hide()
+	add_child(start_pause_veu)
+	start_pause_panel=PanelContainer.new()
+	start_pause_panel.name="StartPause"
+	start_pause_panel.grow_horizontal=Control.GROW_DIRECTION_BOTH
+	start_pause_panel.grow_vertical=Control.GROW_DIRECTION_BOTH
+	start_pause_panel.custom_minimum_size=Vector2(540,0)
+	start_pause_panel.add_theme_stylebox_override("panel",PainelAbalone.estilo_painel())
+	PainelAbalone.contorno_arco(start_pause_panel)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation",8)
+	start_pause_panel.add_child(list)
+	var title := Menu._titulo_arco("PAUSA",32,6)
+	list.add_child(title)
+	list.add_child(PainelAbalone.Fio.new())
+	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)"]:
+		var button := Button.new()
+		button.text=label
+		button.custom_minimum_size=Vector2(0,48)
+		PainelAbalone.estilizar_botao(button,22)
+		button.disabled=label in ["Salvar","Salvar e sair"]
+		if button.disabled: button.tooltip_text="Save state ainda não habilitado. Use o salvamento convencional do menu Y."
+		button.mouse_entered.connect(func():
+			if not button.disabled: button.grab_focus())
+		list.add_child(button)
+		start_pause_buttons.append(button)
+	start_pause_buttons[0].pressed.connect(_resume_game)
+	start_pause_buttons[2].pressed.connect(func(): _embed_confirm_exit(false))
+	start_pause_buttons[4].pressed.connect(func():
+		if not live_original and _embed_marker("f9"): _resume_game())
+	list.add_child(PainelAbalone.Fio.new())
+	var note := Menu._rotulo("Salvar e Salvar e sair: estados rápidos independentes.\nAinda indisponíveis nesta candidata.",15,Menu.AZUL)
+	list.add_child(note)
+	list.add_child(PainelAbalone.dica([["↑ ↓","escolher"],["A","confirmar"],["B · Start · Esc","continuar"]]))
+	add_child(start_pause_panel)
+	start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
+	start_pause_panel.visibility_changed.connect(func(): start_pause_veu.visible=start_pause_panel.visible)
+	start_pause_panel.hide()
+
+func _start_pause_show() -> void:
+	menu.hide()
+	start_pause_panel.show()
+	start_pause_buttons[4].disabled=live_original
+	start_pause_buttons[0].grab_focus()
+
+func _start_pause_action(event: InputEvent, action: String) -> bool:
+	if event is InputEventJoypadButton:
+		return event.pressed and event.button_index==embed_pads.get(action,-1)
+	if event is InputEventKey:
+		return event.pressed and not event.echo and event.physical_keycode in embed_keys.get(action,[])
+	return false
+
+func _start_pause_input(event: InputEvent) -> bool:
+	if _start_pause_action(event,"start") or _start_pause_action(event,"b") or (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE):
+		_resume_game()
+		return true
+	if _start_pause_action(event,"up") or _start_pause_action(event,"down"):
+		var available: Array[Button]=[]
+		for b in start_pause_buttons:
+			if not b.disabled: available.append(b)
+		var idx:=0
+		for i in available.size():
+			if available[i].has_focus(): idx=i
+		available[posmod(idx+(1 if _start_pause_action(event,"down") else -1),available.size())].grab_focus()
+		return true
+	if _start_pause_action(event,"a") or (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]):
+		for b in start_pause_buttons:
+			if b.has_focus() and not b.disabled: b.pressed.emit()
+		return true
+	return false
+
+func _embed_close_window() -> void:
+	if converting or preparing:
+		_msg("Conclua a preparação antes de fechar o programa.")
+	elif converter.embedded and _game_running():
+		_embed_confirm_exit(true)
+	else:
+		get_tree().quit()
+
+# ---- TE-03: remapeamento de teclado e controle (R14) ------------------------------------------------------
+# O motor ja le um mapa configuravel: secao [controls] do ct_settings.ini (key_*, key2_*, pad_*; nomes do SDL) no
+# caminho CT_SETTINGS que importar_rom.gd passa ao filho. O Abalone guarda o seu mapa em arquivo proprio
+# (abalone_controles.json, separado de .choices.json) e, so quando o jogador mexeu nele, reescreve apenas essas chaves
+# do ct_settings.ini antes de abrir o motor. Sem arquivo do Abalone, o ct_settings.ini fica intocado.
+const CTRL_ACOES := ["up","down","left","right","a","b","x","y","l","r","select","start"]
+const CTRL_NOMES := {"up":"Cima","down":"Baixo","left":"Esquerda","right":"Direita","a":"A — Aceitar / interagir","b":"B — Cancelar / voltar","x":"X — Correr","y":"Y — Menu geral","l":"Botão L","r":"Botão R","select":"Select","start":"Start — Pausa"}
+# Padrao do motor (settings.c CtSettingsDefaults).
+const CTRL_TECLADO_PADRAO := {"up":"Up","down":"Down","left":"Left","right":"Right","a":"Z","b":"X","x":"A","y":"S","l":"D","r":"C","select":"Backspace","start":"Return"}
+const CTRL_TECLADO_FIXO := {"start":"Keypad Enter"}   # key2_start do motor: o Abalone mantem e conta como ocupada
+const CTRL_PAD_PADRAO := {"up":"dpup","down":"dpdown","left":"dpleft","right":"dpright","a":"a","b":"b","x":"x","y":"y","l":"leftshoulder","r":"rightshoulder","select":"back","start":"start"}
+const CTRL_PAD_VALIDOS := ["a","b","x","y","back","start","leftstick","rightstick","leftshoulder","rightshoulder","dpup","dpdown","dpleft","dpright","misc1"]
+const CTRL_PAD_ROTULO := {"a":"A (baixo)","b":"B (direita)","x":"X (esquerda)","y":"Y (cima)","back":"Voltar/Select","start":"Start/Menu","leftstick":"Analógico esq. (clique)","rightstick":"Analógico dir. (clique)","leftshoulder":"LB","rightshoulder":"RB","dpup":"Direcional cima","dpdown":"Direcional baixo","dpleft":"Direcional esquerda","dpright":"Direcional direita","misc1":"Botão extra"}
+const CTRL_ARQUIVO := "abalone_controles.json"
+var ctrl_teclado: Dictionary = CTRL_TECLADO_PADRAO.duplicate()
+var ctrl_pad: Dictionary = CTRL_PAD_PADRAO.duplicate()
+var ctrl_personalizado := false          # true: existe abalone_controles.json valido; o motor recebe este mapa
+var ctrl_dispositivo := 0                # 0 teclado, 1 controle
+var ctrl_captura := ""                   # acao esperando a proxima tecla/botao ("" = nenhuma)
+
+# Godot (tecla fisica) -> nome de scancode do SDL2 (SDL_GetScancodeName). Esc e F1..F12 ficam reservados ao motor.
+static func ctrl_teclas_validas() -> Dictionary:
+	var m := {KEY_UP:"Up",KEY_DOWN:"Down",KEY_LEFT:"Left",KEY_RIGHT:"Right",KEY_ENTER:"Return",KEY_KP_ENTER:"Keypad Enter",
+		KEY_SPACE:"Space",KEY_BACKSPACE:"Backspace",KEY_TAB:"Tab",KEY_SHIFT:"Left Shift",KEY_CTRL:"Left Ctrl",KEY_ALT:"Left Alt",
+		KEY_END:"End",KEY_PAGEUP:"PageUp",KEY_PAGEDOWN:"PageDown",KEY_INSERT:"Insert",KEY_DELETE:"Delete",
+		KEY_COMMA:",",KEY_PERIOD:".",KEY_SLASH:"/",KEY_SEMICOLON:";",KEY_APOSTROPHE:"'",KEY_BRACKETLEFT:"[",KEY_BRACKETRIGHT:"]",
+		KEY_MINUS:"-",KEY_EQUAL:"="}
+	for i in 26:
+		m[KEY_A+i] = String.chr(65+i)
+	for i in 10:
+		m[KEY_0+i] = str(i)
+		m[KEY_KP_0+i] = "Keypad %d" % i
+	return m
+
+static func ctrl_tecla_nome(keycode: int) -> String:
+	return String(ctrl_teclas_validas().get(keycode,""))
+
+static func ctrl_pad_nome(button: int) -> String:
+	var m := {JOY_BUTTON_A:"a",JOY_BUTTON_B:"b",JOY_BUTTON_X:"x",JOY_BUTTON_Y:"y",JOY_BUTTON_BACK:"back",JOY_BUTTON_START:"start",
+		JOY_BUTTON_LEFT_STICK:"leftstick",JOY_BUTTON_RIGHT_STICK:"rightstick",JOY_BUTTON_LEFT_SHOULDER:"leftshoulder",
+		JOY_BUTTON_RIGHT_SHOULDER:"rightshoulder",JOY_BUTTON_DPAD_UP:"dpup",JOY_BUTTON_DPAD_DOWN:"dpdown",
+		JOY_BUTTON_DPAD_LEFT:"dpleft",JOY_BUTTON_DPAD_RIGHT:"dpright",JOY_BUTTON_MISC1:"misc1"}
+	return String(m.get(button,""))
+
+# "" = mapa valido; senao o motivo. Mapa inteiro: as 12 acoes, nomes conhecidos, nenhuma repeticao.
+static func ctrl_validar(teclado: Dictionary, pad: Dictionary) -> String:
+	if teclado.size() != CTRL_ACOES.size() or pad.size() != CTRL_ACOES.size():
+		return "mapa incompleto"
+	var teclas := ctrl_teclas_validas().values()
+	var usadas := {}
+	for k in CTRL_TECLADO_FIXO:
+		usadas[String(CTRL_TECLADO_FIXO[k]).to_lower()] = k
+	var botoes := {}
+	for acao in CTRL_ACOES:
+		var t = teclado.get(acao)
+		var p = pad.get(acao)
+		if not t is String or not teclas.has(t):
+			return "tecla desconhecida para " + CTRL_NOMES[acao]
+		if not p is String or not CTRL_PAD_VALIDOS.has(p):
+			return "botão desconhecido para " + CTRL_NOMES[acao]
+		var tl := String(t).to_lower()
+		if usadas.has(tl) and usadas[tl] != acao:
+			return "%s já usada por %s" % [t, CTRL_NOMES[usadas[tl]]]
+		usadas[tl] = acao
+		if botoes.has(p):
+			return "%s já usado por %s" % [CTRL_PAD_ROTULO[p], CTRL_NOMES[botoes[p]]]
+		botoes[p] = acao
+	return ""
+
+func _ctrl_caminho() -> String:
+	return data.path_join(CTRL_ARQUIVO)
+
+func _arquivo_local_ok(nome: String) -> bool:
+	if data.is_empty() or not Mods.native_root_safe(data):
+		return false
+	var d := DirAccess.open(data)
+	return d != null and not d.is_link(nome) and not d.dir_exists(nome)
+
+func _ctrl_carregar() -> void:
+	ctrl_teclado = CTRL_TECLADO_PADRAO.duplicate()
+	ctrl_pad = CTRL_PAD_PADRAO.duplicate()
+	ctrl_personalizado = false
+	if not _arquivo_local_ok(CTRL_ARQUIVO) or not FileAccess.file_exists(_ctrl_caminho()):
+		return
+	var v = JSON.parse_string(FileAccess.get_file_as_string(_ctrl_caminho()))
+	# Qualquer erro: o padrao inteiro (nunca meio mapa).
+	if not v is Dictionary or v.get("versao") != 1 or not v.get("teclado") is Dictionary or not v.get("controle") is Dictionary:
+		return
+	if ctrl_validar(v["teclado"],v["controle"]) != "":
+		return
+	for acao in CTRL_ACOES:
+		ctrl_teclado[acao] = String(v["teclado"][acao])
+		ctrl_pad[acao] = String(v["controle"][acao])
+	ctrl_personalizado = true
+
+static func _gravar_atomico(pasta: String, nome: String, texto: String) -> bool:
+	var tmp := pasta.path_join(nome + ".tmp")
+	var d := DirAccess.open(pasta)
+	if d == null or d.is_link(nome + ".tmp") or d.dir_exists(nome + ".tmp"):
+		return false
+	var f := FileAccess.open(tmp,FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(texto)
+	var err := f.get_error()
+	f.close()
+	return err == OK and DirAccess.rename_absolute(tmp,pasta.path_join(nome)) == OK
+
+func _ctrl_salvar() -> bool:
+	if not _arquivo_local_ok(CTRL_ARQUIVO):
+		return false
+	var ok := _gravar_atomico(data,CTRL_ARQUIVO,JSON.stringify({"versao":1,"teclado":ctrl_teclado,"controle":ctrl_pad},"\t"))
+	if ok:
+		ctrl_personalizado = true
+	return ok
+
+# Troca uma acao; recusa (sem mudar nada) tecla/botao desconhecido, reservado ou ja usado por outra acao.
+func _ctrl_definir(dispositivo: int, acao: String, nome: String) -> String:
+	if not CTRL_ACOES.has(acao):
+		return "Ação desconhecida."
+	if nome.is_empty():
+		return "Tecla ou botão não suportado."
+	var tec := ctrl_teclado.duplicate()
+	var pad := ctrl_pad.duplicate()
+	if dispositivo == 0:
+		tec[acao] = nome
+	else:
+		pad[acao] = nome
+	var erro := ctrl_validar(tec,pad)
+	if erro != "":
+		return "Não alterado: " + erro + "."
+	var antes := [ctrl_teclado,ctrl_pad,ctrl_personalizado]
+	ctrl_teclado = tec
+	ctrl_pad = pad
+	if not _ctrl_salvar():
+		ctrl_teclado = antes[0]
+		ctrl_pad = antes[1]
+		ctrl_personalizado = antes[2]
+		return "Não foi possível gravar os controles."
+	return ""
+
+func _ctrl_restaurar() -> bool:
+	var antes := [ctrl_teclado,ctrl_pad]
+	ctrl_teclado = CTRL_TECLADO_PADRAO.duplicate()
+	ctrl_pad = CTRL_PAD_PADRAO.duplicate()
+	if not _ctrl_salvar():
+		ctrl_teclado = antes[0]
+		ctrl_pad = antes[1]
+		return false
+	return true
+
+func _ctrl_linhas_ini() -> PackedStringArray:
+	var out := PackedStringArray()
+	for acao in CTRL_ACOES:
+		out.append("key_%s=%s" % [acao,ctrl_teclado[acao]])
+		out.append("key2_%s=%s" % [acao,CTRL_TECLADO_FIXO.get(acao,"")])
+		out.append("pad_%s=%s" % [acao,ctrl_pad[acao]])
+	return out
+
+# Junta o mapa ao ct_settings.ini existente: troca so key_*, key2_* e pad_* de [controls]; o resto fica como estava.
+func _ctrl_mesclar_ini(antigo: String) -> String:
+	var out := PackedStringArray()
+	var secao := ""
+	var tem_controls := false
+	for linha in antigo.split("\n"):
+		var l := linha.strip_edges()
+		if l.begins_with("["):
+			secao = l.trim_prefix("[").get_slice("]",0).strip_edges()
+			out.append(linha)
+			if secao == "controls" and not tem_controls:
+				tem_controls = true
+				out.append_array(_ctrl_linhas_ini())
+			continue
+		if secao == "controls" and l.contains("="):
+			var k := l.get_slice("=",0).strip_edges()
+			if (k.begins_with("key_") or k.begins_with("key2_") or k.begins_with("pad_")) and k != "pad_stick":
+				continue
+		out.append(linha)
+	var texto := "\n".join(out).strip_edges(false,true)
+	if not tem_controls:
+		texto += ("\n\n" if not texto.is_empty() else "") + "[controls]\n" + "\n".join(_ctrl_linhas_ini())
+	return texto + "\n"
+
+# Chamado antes de abrir o motor. Sem mapa do Abalone: nada muda. Falha de gravacao: nao abre o jogo.
+func _aplicar_controles_motor() -> bool:
+	if not ctrl_personalizado:
+		return true
+	if not _arquivo_local_ok("ct_settings.ini"):
+		return false
+	var p := data.path_join("ct_settings.ini")
+	var antigo := FileAccess.get_file_as_string(p) if FileAccess.file_exists(p) else ""
+	return _gravar_atomico(data,"ct_settings.ini",_ctrl_mesclar_ini(antigo))
+
+func _ctrl_valor(acao: String) -> String:
+	if ctrl_captura == acao:
+		return "Pressione…"
+	if ctrl_dispositivo == 0:
+		return String(ctrl_teclado[acao]) + (" / " + String(CTRL_TECLADO_FIXO[acao]) if CTRL_TECLADO_FIXO.has(acao) else "")
+	return String(CTRL_PAD_ROTULO.get(ctrl_pad[acao],ctrl_pad[acao]))
+
+func _ctrl_capturar(event: InputEvent) -> bool:
+	if ctrl_captura.is_empty():
+		return false
+	var nome := ""
+	var tratou := false
+	if event is InputEventKey and event.pressed and not event.echo:
+		tratou = true
+		if event.physical_keycode == KEY_ESCAPE:
+			ctrl_captura = ""
+			_msg("Remapeamento cancelado.")
+			return true
+		if ctrl_dispositivo == 0:
+			nome = ctrl_tecla_nome(event.physical_keycode)
+			if nome.is_empty():
+				ctrl_captura = ""
+				_msg("Tecla reservada ou não suportada. Nada mudou.")
+				return true
+		else:
+			return true
+	elif event is InputEventJoypadButton and event.pressed:
+		tratou = true
+		if event.button_index == JOY_BUTTON_GUIDE:
+			ctrl_captura = ""
+			_msg("Remapeamento cancelado.")
+			return true
+		if ctrl_dispositivo != 1:
+			return true
+		nome = ctrl_pad_nome(event.button_index)
+		if nome.is_empty():
+			ctrl_captura = ""
+			_msg("Botão não suportado. Nada mudou.")
+			return true
+	elif event is InputEventJoypadMotion or event is InputEventMouseButton:
+		return true
+	if not tratou:
+		return false
+	var acao := ctrl_captura
+	ctrl_captura = ""
+	var erro := _ctrl_definir(ctrl_dispositivo,acao,nome)
+	_msg(erro if erro != "" else "%s agora é %s. Vale ao iniciar o jogo." % [CTRL_NOMES[acao], _ctrl_valor(acao)])
+	return true
+
+# ---- TE-11: acessibilidade do launcher (so a interface do Abalone) -----------------------------------------
+const ACESS_ARQUIVO := "abalone_acessibilidade.json"
+const ACESS_ESCALAS := [100,115,125]
+var acess_reduzir := false
+var acess_escala := 100
+
+func _acess_carregar() -> void:
+	acess_reduzir = false
+	acess_escala = 100
+	if not _arquivo_local_ok(ACESS_ARQUIVO) or not FileAccess.file_exists(data.path_join(ACESS_ARQUIVO)):
+		return
+	var v = JSON.parse_string(FileAccess.get_file_as_string(data.path_join(ACESS_ARQUIVO)))
+	if not v is Dictionary or v.get("versao") != 1 or not v.get("reduzir_efeitos") is bool:
+		return
+	var e = v.get("escala_texto")
+	if not (e is int or e is float) or e != int(e) or not ACESS_ESCALAS.has(int(e)):
+		return
+	acess_reduzir = v["reduzir_efeitos"]
+	acess_escala = int(e)
+
+func _acess_salvar() -> bool:
+	return _arquivo_local_ok(ACESS_ARQUIVO) and _gravar_atomico(data,ACESS_ARQUIVO,JSON.stringify({"versao":1,"reduzir_efeitos":acess_reduzir,"escala_texto":acess_escala}))
+
+func _acess_aplicar() -> void:
+	if menu != null and menu.has_method("aplicar_acessibilidade"):
+		menu.aplicar_acessibilidade(acess_reduzir,acess_escala / 100.0)
+
+# ABALONE-UI-03: one host window; changes do not restart or send commands to the motor.
+func _display_load() -> void:
+	display_prefs=DisplayPrefs.defaults()
+	# Até 11/12/2026 o arquivo se chamava DisplayPrefs.FILE_ANTIGO: lido enquanto o novo não existe (nunca apagado).
+	var arquivo: String = DisplayPrefs.FILE if FileAccess.file_exists(data.path_join(DisplayPrefs.FILE)) else DisplayPrefs.FILE_ANTIGO
+	if _arquivo_local_ok(arquivo) and FileAccess.file_exists(data.path_join(arquivo)):
+		var path:=data.path_join(arquivo)
+		var f:=FileAccess.open(path,FileAccess.READ)
+		if f!=null and f.get_length()<=4096:
+			var v: Variant=JSON.parse_string(f.get_as_text())
+			if DisplayPrefs.valid(v): display_prefs={"versao":1,"mode":String(v.mode),"ratio":String(v.ratio),"vsync":v.vsync}
+	elif _arquivo_local_ok("ct_settings.ini") and FileAccess.file_exists(data.path_join("ct_settings.ini")):
+		# Migrate the effective legacy host preferences once; no modification to the INI.
+		display_prefs.mode="window"
+		var section:=""
+		for raw in FileAccess.get_file_as_string(data.path_join("ct_settings.ini")).split("\n"):
+			var line:=raw.strip_edges()
+			if line.begins_with("["): section=line.trim_prefix("[").get_slice("]",0).strip_edges()
+			elif section=="video" and line.contains("="):
+				var key:=line.get_slice("=",0).strip_edges()
+				var value:=line.get_slice("=",1).strip_edges()
+				if key=="fullscreen" and value.is_valid_int(): display_prefs.mode="fullscreen" if int(value)!=0 else "window"
+				if key=="vsync" and value.is_valid_int(): display_prefs.vsync=int(value)!=0
+	if display_prefs.mode!="window": display_last_full=display_prefs.mode
+
+func _display_save(v: Dictionary) -> bool:
+	return DisplayPrefs.valid(v) and _arquivo_local_ok(DisplayPrefs.FILE) and _gravar_atomico(data,DisplayPrefs.FILE,JSON.stringify(v))
+
+func _display_can_change() -> bool:
+	return not converting and not preparing and (not _game_running() or converter.embedded)
+
+func _display_apply() -> void:
+	if DisplayServer.get_name()!="headless":
+		var w:=get_window()
+		var target:=DisplayPrefs.window_mode(display_prefs.mode)
+		if w.mode!=target:
+			if w.mode==Window.MODE_WINDOWED:
+				display_window_size=w.size
+				display_window_position=w.position
+			w.mode=target
+			if target==Window.MODE_WINDOWED and display_window_size!=Vector2i.ZERO:
+				w.size=display_window_size
+				w.position=display_window_position
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_prefs.vsync else DisplayServer.VSYNC_DISABLED,w.get_window_id())
+	_display_aperture()
+
+func _display_aperture() -> void:
+	if view==null or battle_hud==null: return
+	var rect:=DisplayPrefs.aperture(size,display_prefs.ratio)
+	for node in [view,battle_hud]:
+		node.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		node.position=rect.position
+		node.size=rect.size
+	_view_fit()
+
+# DEV09: com o quadro nativo (TAF2) o Abalone encaixa a imagem pela proporção do jogo (pixels lógicos x proporção do
+# pixel) e amplia uma única vez, no shader; sem TAF2 mantém o comportamento antigo (manter proporção da textura).
+func _view_fit() -> void:
+	if view==null or embed_logico.x<1 or embed_logico.y<1: return
+	var area:=DisplayPrefs.aperture(size,display_prefs.ratio)
+	var aspect:=embed_logico.x*embed_par/embed_logico.y
+	var fitted:=Vector2(minf(area.size.x,area.size.y*aspect),minf(area.size.y,area.size.x/aspect))
+	view.stretch_mode=TextureRect.STRETCH_SCALE
+	view.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	view.position=area.position+(area.size-fitted)*0.5
+	view.size=fitted
+
+func _display_rows(rows: Array) -> void:
+	rows.append(_line("display_mode","Modo de exibição",DisplayPrefs.MODE_LABELS[display_prefs.mode],"escolha","Tela cheia, janela sem bordas ou janela. F11 alterna; vale imediatamente na janela integrada." if converter.embedded else "Vale no launcher. O motor separado usa janela ou tela cheia desktop na próxima partida."))
+	rows.append(_line("display_ratio","Proporção da apresentação","Automática" if display_prefs.ratio=="auto" else display_prefs.ratio,"escolha","Limita a área de apresentação na janela integrada, sem deformar nem ampliar o cenário. Tela ampla é um recurso separado."))
+	rows.append(_line("display_vsync","Sincronização vertical","Ligado" if display_prefs.vsync else "Desligado","escolha","Solicita VSync ao sistema gráfico. O ritmo do motor permanece independente."))
+
+func _display_change(id: String, delta: int) -> void:
+	if not _display_can_change(): return
+	var v:=display_prefs.duplicate()
+	match id:
+		"display_mode": v.mode=DisplayPrefs.MODES[posmod(DisplayPrefs.MODES.find(v.mode)+delta,DisplayPrefs.MODES.size())]
+		"display_ratio": v.ratio=DisplayPrefs.RATIOS[posmod(DisplayPrefs.RATIOS.find(v.ratio)+delta,DisplayPrefs.RATIOS.size())]
+		"display_vsync": v.vsync=not v.vsync
+		_: return
+	_display_commit(v)
+
+func _display_commit(v: Dictionary) -> void:
+	if not _display_can_change() or not _display_save(v):
+		_msg("Não foi possível gravar a preferência de vídeo.")
+		return
+	display_prefs=v
+	if v.mode!="window": display_last_full=v.mode
+	_display_apply()
+	_msg("Vídeo atualizado. O sistema gráfico pode limitar o modo solicitado.")
+
+func _display_native_prepare() -> bool:
+	if converter.embedded: return true
+	# Standalone SDL supports only desktop fullscreen/window and VSync, not the host aperture.
+	if not _arquivo_local_ok("ct_settings.ini"): return false
+	var path:=data.path_join("ct_settings.ini")
+	var old:=FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+	return _gravar_atomico(data,"ct_settings.ini",DisplayPrefs.native_ini(old,display_prefs))
+
+func _display_cursor(event: InputEvent) -> void:
+	if (event is InputEventJoypadButton and event.pressed) or (event is InputEventJoypadMotion and absf(event.axis_value)>0.5):
+		if not display_pad_cursor:
+			Input.mouse_mode=Input.MOUSE_MODE_HIDDEN
+			display_pad_cursor=true
+	elif event is InputEventMouseButton or (event is InputEventMouseMotion and event.relative.length_squared()>0):
+		if display_pad_cursor:
+			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+			display_pad_cursor=false

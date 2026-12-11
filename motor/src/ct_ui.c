@@ -1,0 +1,335 @@
+// ct_ui.c -- DEV09 interface Abalone: record the game's windows and letters for the host instead of drawing them.
+// Protocol TUI1 (docs/TUI1.md). Code written for this project.
+#include "ct_ui.h"
+#include "ct_abalone_embed.h"
+#include "texto_jogo.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define UI_MAX_REC 1024
+#define UI_MAX_GLYPH 4096
+#define UI_POOL (64 * 1024)
+
+typedef struct { uint8_t type, a, b, c; int16_t x, y, w, h; uint16_t v1, v2; uint32_t text; uint16_t len; uint8_t orig; } Rec;
+typedef struct { int16_t x, y; uint8_t code, color; uint16_t order; int8_t pref; } Glyph;
+
+static int g_on = -1;
+static Rec g_rec[UI_MAX_REC]; static int g_nrec;
+static Glyph g_gl[UI_MAX_GLYPH]; static int g_ngl;
+static char g_pool[UI_POOL]; static uint32_t g_npool;
+static int g_spaceW = 256, g_spaceH = 224, g_screen = CT_UI_FIELD, g_brilho = 15;
+static int g_pref = -1;                              // CtUiPreferir: the category a front says it is drawing
+
+int CtUiOn(void) {
+  if (g_on < 0) {
+#ifndef _WIN32
+    const char* v = getenv("TRS_UI_ABALONE");
+    g_on = CtEmbedEnabled() && v && !strcmp(v, "1");
+#else
+    g_on = 0;
+#endif
+  }
+  return g_on;
+}
+void CtUiFrameBegin(void) { g_nrec = 0; g_ngl = 0; g_npool = 0; g_screen = CT_UI_FIELD; g_pref = -1; g_brilho = 15; }
+void CtUiSetBrilho(int b) { g_brilho = b < 0 ? 0 : b > 15 ? 15 : b; }
+void CtUiPreferir(int cat) { g_pref = (cat >= 0 && cat < CT_TXT_N) ? cat : -1; }
+void CtUiSetSpace(int w, int h) { if (w > 0 && h > 0) { g_spaceW = w; g_spaceH = h; } }
+void CtUiSetScreen(int kind) { g_screen = kind; }
+int CtUiCount(void) { return g_nrec + g_ngl; }
+
+static Rec* add(int type) {
+  if (!CtUiOn() || g_nrec >= UI_MAX_REC) return NULL;
+  Rec* r = &g_rec[g_nrec++]; memset(r, 0, sizeof *r); r->type = (uint8_t)type; return r;
+}
+static uint32_t pooled(const char* s, uint16_t* len) {
+  size_t n = s ? strlen(s) : 0;
+  if (n > 2000) n = 2000;
+  if (g_npool + n > UI_POOL) { *len = 0; return 0; }
+  memcpy(g_pool + g_npool, s, n); uint32_t at = g_npool; g_npool += (uint32_t)n; *len = (uint16_t)n; return at;
+}
+void CtUiPanel(int x, int y, int w, int h, int kind, int alpha) {
+  Rec* r = add(1); if (!r) return;
+  r->a = (uint8_t)kind; r->b = (uint8_t)(alpha < 0 ? 0 : alpha > 255 ? 255 : alpha);
+  r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->h = (int16_t)h;
+}
+static void textRec(int x, int y, int cells, int size, int color, int align, const char* utf8) {
+  if (!utf8 || !*utf8) return;
+  Rec* r = add(2); if (!r) return;
+  r->a = (uint8_t)size; r->b = (uint8_t)color; r->c = (uint8_t)align;
+  r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)(cells * 8); r->h = (int16_t)size;
+  r->text = pooled(utf8, &r->len);
+}
+// One piece of text, already trimmed: with the game text table (CT_TEXTO_JOGO), a known English text becomes its PT
+// (texto_jogo.h); `lead` blanks the caller kept in front stay in front.
+static void piece(int x, int y, int cells, int size, int color, int align, const char* s, size_t n, size_t lead) {
+  char buf[2048], out[2048];
+  if (n >= sizeof buf) n = sizeof buf - 1;
+  memcpy(buf, s, n); buf[n] = 0;
+  const char* pt = CtTextoJogoAtivo() ? CtTextoJogoTrocarCat(buf, g_pref) : NULL;
+  if (!pt) {
+    int antes = g_nrec;
+    textRec(x, y, cells, size, color, align, lead ? s - lead : buf);
+    if (g_nrec > antes && CtTextoJogoAtivo() && size == CT_UI_S_MENU) g_rec[g_nrec - 1].orig = 1;   // see juntarPedacos
+    return;
+  }
+  if (!*pt) return;                                    // the PT of this line went to the text's first line
+  if (lead >= sizeof out / 2) lead = 0;
+  memset(out, ' ', lead);
+  snprintf(out + lead, sizeof out - lead, "%s", pt);
+  if (!strchr(buf, '\n')) for (char* q = out; *q; q++) if (*q == '\n') *q = ' ';   // the game drew one line here
+  textRec(x, y, cells, size, color, align, out);
+}
+// Menu-grid text (8-px cells) aligned left: the pieces split by two or more blanks are separate texts, each at its own
+// cell (the game lays a name and its count, or two labels, on one row), trimmed. Other text goes whole.
+void CtUiText(int x, int y, int cells, int size, int color, int align, const char* utf8) {
+  if (!utf8 || !*utf8 || !CtUiOn()) return;
+  if (size == CT_UI_S_MENU && align == CT_UI_A_LEFT) {
+    // a label the game spaces out inside one text ("Save   #") is still one text: a row without digits (a name and
+    // its count, a stat and its value keep their columns), blanks folded, goes to the table first; only when the whole
+    // row is not a known text do its pieces go one by one
+    if (CtTextoJogoAtivo() && strstr(utf8, "  ") && !strpbrk(utf8, "0123456789")) {
+      const char* s = utf8; int lead = 0;
+      while (*s == ' ') { s++; lead++; }
+      size_t n = strlen(s); while (n && s[n - 1] == ' ') n--;
+      if (n && memchr(s, ' ', n)) {
+        char buf[512]; if (n >= sizeof buf) n = sizeof buf - 1;
+        memcpy(buf, s, n); buf[n] = 0;
+        if (CtTextoJogoTrocarCat(buf, g_pref)) {
+          int c2 = cells ? cells - lead : 0;
+          piece(x + 8 * lead, y, c2 > 0 ? c2 : 0, size, color, align, s, n, 0);
+          return;
+        }
+      }
+    }
+    const char* p = utf8; int ci = 0;                  // ci = cell index (one code point per cell)
+    for (;;) {
+      while (*p == ' ') { p++; ci++; }
+      if (!*p) break;
+      const char* s = p; int sci = ci;
+      while (*p && !(p[0] == ' ' && p[1] == ' ')) { do p++; while (((unsigned char)*p & 0xC0) == 0x80); ci++; }
+      size_t n = (size_t)(p - s);
+      while (n && s[n - 1] == ' ') n--;
+      int c2 = cells ? cells - sci : 0;
+      piece(x + 8 * sci, y, c2 > 0 ? c2 : 0, size, color, align, s, n, 0);
+    }
+    return;
+  }
+  if (!CtTextoJogoAtivo()) { textRec(x, y, cells, size, color, align, utf8); return; }
+  const char* s = utf8; while (*s == ' ' || *s == '\n') s++;
+  size_t n = strlen(s); while (n && (s[n - 1] == ' ' || s[n - 1] == '\n')) n--;
+  if (!n) return;
+  // the blanks in front stay (dialogue lines centre themselves with them); without a PT the text goes as it came
+  const char* pt = CtTextoJogoTrocarCat(utf8, g_pref);
+  if (!pt) { textRec(x, y, cells, size, color, align, utf8); return; }
+  piece(x, y, cells, size, color, align, s, n, (size_t)(s - utf8));
+}
+void CtUiCursor(int x, int y, int kind) { Rec* r = add(3); if (!r) return; r->a = (uint8_t)kind; r->x = (int16_t)x; r->y = (int16_t)y; }
+void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind) {
+  Rec* r = add(4); if (!r) return;
+  r->a = (uint8_t)kind; r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->h = (int16_t)h;
+  r->v1 = (uint16_t)(value < 0 ? 0 : value > 65535 ? 65535 : value); r->v2 = (uint16_t)(max < 0 ? 0 : max > 65535 ? 65535 : max);
+}
+void CtUiIcon(int x, int y, int icon) { Rec* r = add(5); if (!r) return; r->x = (int16_t)x; r->y = (int16_t)y; r->v1 = (uint16_t)icon; }
+void CtUiGlyph(int x, int y, int code, int color) {
+  if (!CtUiOn() || g_ngl >= UI_MAX_GLYPH) return;
+  Glyph* g = &g_gl[g_ngl]; g->x = (int16_t)x; g->y = (int16_t)y; g->code = (uint8_t)code; g->color = (uint8_t)color;
+  g->order = (uint16_t)g_ngl; g->pref = (int8_t)g_pref; g_ngl++;
+}
+
+static int put(char out[8], unsigned cp) {          // UTF-8 encoder
+  if (cp < 0x80) { out[0] = (char)cp; out[1] = 0; return 1; }
+  if (cp < 0x800) { out[0] = (char)(0xC0 | cp >> 6); out[1] = (char)(0x80 | (cp & 0x3F)); out[2] = 0; return 2; }
+  out[0] = (char)(0xE0 | cp >> 12); out[1] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[2] = (char)(0x80 | (cp & 0x3F)); out[3] = 0; return 3;
+}
+// The 24 accented letters the PT-BR mods draw in menu-font codes 80-97 (tools/menufont.py ORDEM).
+static const unsigned kAcc80[24] = { 0xE3,0xED,0xE7,0xE1,0xC1,0xE9,0xE2,0xCD,0xFA,0xF3,0xC9,0xF4,0xE0,0xEA,0xF5,0xC0,0xC2,0xC3,0xCA,0xD3,0xD4,0xD5,0xDA,0xC7 };
+// The dialogue font's F4-FE (fonte mod / texto_nativo): á à â ã é ê í ó ô õ ç.
+static const unsigned kAccF4[11] = { 0xE1,0xE0,0xE2,0xE3,0xE9,0xEA,0xED,0xF3,0xF4,0xF5,0xE7 };
+static unsigned punct(int v) {
+  switch (v) {
+    case 0xDE: return '!'; case 0xDF: return '?'; case 0xE0: return '/'; case 0xE1: return 0x201C; case 0xE2: return 0x201D;
+    case 0xE3: return ':'; case 0xE4: return '&'; case 0xE5: return '('; case 0xE6: return ')'; case 0xE7: return '\'';
+    case 0xE8: return '.'; case 0xE9: return ','; case 0xEA: return '='; case 0xEB: return '-'; case 0xEC: return '+';
+    case 0xED: return '%'; case 0xEE: return 0x266B; case 0xEF: return ' '; case 0xF0: return 0x2665; case 0xF1: return 0x2026;
+    case 0xF2: return 0x221E; case 0xF3: return '#';
+  }
+  return 0;
+}
+int CtUiDecodeMenuCode(int v, char out[8]) {
+  out[0] = 0;
+  if (v >= 0xA0 && v <= 0xB9) return put(out, 'A' + (v - 0xA0));
+  if (v >= 0xBA && v <= 0xD3) return put(out, 'a' + (v - 0xBA));
+  if (v >= 0xD4 && v <= 0xDD) return put(out, '0' + (v - 0xD4));
+  if (v >= 0x73 && v <= 0x7C) return put(out, '0' + (v - 0x73));   // the battle / small digits
+  if (v >= 0x80 && v <= 0x97) return put(out, kAcc80[v - 0x80]);
+  if (v == 0xFF) return put(out, ' ');
+  if (v == 0x5D) return put(out, '(');
+  if (v == 0x5E) return put(out, ')');
+  if (v == 0x5F) return put(out, ':');
+  if (v == 0x72) return put(out, 0xB0);
+  if (v == 0xEE) return put(out, '#');                // the 8x8 menu font's EE is '#' ("Save #", "# Owned")
+  unsigned p = punct(v);
+  return p ? put(out, p) : 0;
+}
+int CtUiDecodeVwfCode(int v, char out[8]) {
+  out[0] = 0;
+  if (v >= 0xF4 && v <= 0xFE) return put(out, kAccF4[v - 0xF4]);
+  if (v == 0xEE) return put(out, 0x266B);             // the dialogue font's EE is the note
+  if (v >= 0xA0 && v <= 0xF3) return CtUiDecodeMenuCode(v, out);
+  if (v >= 0x20 && v < 0x7F) return put(out, (unsigned)v);
+  return 0;
+}
+void CtUiTextMenuCodes(int x, int y, int cells, int size, int color, int align, const uint8_t* codes, int n) {
+  if (!CtUiOn() || !codes || n <= 0) return;
+  char buf[512]; int w = 0;                            // one character per cell: an icon or an unknown code = a blank
+  for (int i = 0; i < n && w < (int)sizeof buf - 8; i++) {
+    int c = codes[i];
+    if (c >= 0x20 && c <= 0x2F) { CtUiIcon(x + 8 * i, y, c); buf[w++] = ' '; continue; }
+    char u[8]; int k = CtUiDecodeMenuCode(c, u);
+    if (k) { memcpy(buf + w, u, (size_t)k); w += k; } else buf[w++] = ' ';
+  }
+  while (w > 0 && buf[w - 1] == ' ') w--;
+  int s = 0; while (s < w && buf[s] == ' ') s++;
+  buf[w] = 0;
+  if (w > s) CtUiText(x + 8 * s, y, cells ? cells - s : 0, size, color, align, buf + s);
+}
+
+static int glyphCmp(const void* pa, const void* pb) {
+  const Glyph* a = (const Glyph*)pa; const Glyph* b = (const Glyph*)pb;
+  if (a->y != b->y) return a->y - b->y;
+  if (a->x != b->x) return a->x - b->x;
+  return (int)a->order - (int)b->order;                // a later draw at the same cell wins (kept last)
+}
+// Single glyphs become runs: same row, same colour, the next cell 8 px on (one blank cell between = a space).
+static void flushGlyphs(void) {
+  if (!g_ngl) return;
+  qsort(g_gl, (size_t)g_ngl, sizeof *g_gl, glyphCmp);
+  int n = 0;                                           // keep only the last glyph drawn in a cell
+  for (int i = 0; i < g_ngl; i++) {
+    if (n && g_gl[n - 1].x == g_gl[i].x && g_gl[n - 1].y == g_gl[i].y) g_gl[n - 1] = g_gl[i]; else g_gl[n++] = g_gl[i];
+  }
+  char buf[512]; int w = 0, x0 = 0, y0 = 0, col = 0, lastX = 0, cells = 0, open = 0, pref = -1, keep = g_pref;
+  for (int i = 0; i <= n; i++) {
+    const Glyph* g = i < n ? &g_gl[i] : NULL;
+    char u[8]; int k = 0; int icon = 0;
+    if (g) { if (g->code >= 0x20 && g->code <= 0x2F) icon = 1; else k = CtUiDecodeMenuCode(g->code, u); }
+    int cont = open && g && !icon && k && g->y == y0 && g->color == col && (g->x == lastX + 8 || g->x == lastX + 16);
+    if (open && !cont) {
+      while (w > 0 && buf[w - 1] == ' ') w--;
+      buf[w] = 0;
+      if (w) { g_pref = pref; CtUiText(x0, y0, cells, CT_UI_S_MENU, col, CT_UI_A_LEFT, buf); g_pref = keep; }
+      open = 0; w = 0;
+    }
+    if (!g) break;
+    if (icon) { CtUiIcon(g->x, g->y, g->code); continue; }
+    if (!k) continue;
+    if (!open) {
+      if (u[0] == ' ' && u[1] == 0) continue;           // a run never starts with a blank cell
+      open = 1; x0 = g->x; y0 = g->y; col = g->color; w = 0; cells = 0; lastX = g->x - 8; pref = g->pref;
+    }
+    if (g->x == lastX + 16 && w < (int)sizeof buf - 9) { buf[w++] = ' '; cells++; }
+    if (w + k < (int)sizeof buf - 1) { memcpy(buf + w, u, (size_t)k); w += k; }
+    lastX = g->x; cells++;
+  }
+  g_ngl = 0;
+}
+
+static void le16(uint8_t* p, int v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+// The serialized records of the last sealed game frame (CtUiSeal): every present of that frame -- the frames between,
+// a repeated present -- publishes the same list with its own sequence number, and a skipped present replaces it.
+static uint8_t* g_sealed; static size_t g_sealedSize, g_sealedCap; static int g_sealedValid, g_sealedScreen;
+
+static int celulasPx(const Rec* r) {                 // a text's width in game pixels (8 per code point when unknown)
+  if (r->w > 0) return r->w;
+  int n = 0; for (uint16_t i = 0; i < r->len; i++) if (((unsigned char)g_pool[r->text + i] & 0xC0) != 0x80) n++;
+  return 8 * n;
+}
+// The game sometimes draws one label in two calls ("Save" and, a blank cell on, "#"): each piece alone is not a known
+// text, so both stayed in English. Menu-size texts that were not translated, on the same row and colour, one blank cell
+// apart, are tried together (up to three pieces); a known whole becomes one PT text in the first piece's place.
+static void juntarPedacos(void) {
+  if (!CtTextoJogoAtivo()) return;
+  int apagou = 0;
+  for (int i = 0; i < g_nrec; i++) {
+    Rec* r = &g_rec[i];
+    if (r->type != 2 || !r->orig) continue;
+    int junto[2], nj = 0; char chave[600]; int fim = r->x + celulasPx(r);
+    if (r->len >= sizeof chave) continue;
+    memcpy(chave, g_pool + r->text, r->len); chave[r->len] = 0;
+    for (int passo = 0; passo < 2; passo++) {
+      int j = -1;
+      for (int k = 0; k < g_nrec && j < 0; k++) {
+        const Rec* o = &g_rec[k];
+        if (k != i && o->type == 2 && o->orig && o->a == r->a && o->b == r->b && o->y == r->y && o->x == fim + 8) j = k;
+      }
+      if (j < 0) break;
+      const Rec* o = &g_rec[j]; size_t l = strlen(chave);
+      if (l + 1 + o->len >= sizeof chave) break;
+      chave[l] = ' '; memcpy(chave + l + 1, g_pool + o->text, o->len); chave[l + 1 + o->len] = 0;
+      junto[nj++] = j; fim = o->x + celulasPx(o);
+      const char* pt = CtTextoJogoTrocarCat(chave, -1);
+      if (!pt || !*pt) continue;
+      uint16_t len; uint32_t at = pooled(pt, &len);
+      if (!len) break;
+      r->text = at; r->len = len; r->w = (int16_t)(fim - r->x); r->orig = 0;
+      for (int q = 0; q < nj; q++) { g_rec[junto[q]].type = 0; apagou = 1; }
+      break;
+    }
+  }
+  if (!apagou) return;
+  int n = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type) g_rec[n++] = g_rec[i];
+  g_nrec = n;
+}
+
+static uint8_t* serialize(size_t* outSize) {
+  flushGlyphs();
+  juntarPedacos();
+  size_t size = 24;
+  for (int i = 0; i < g_nrec; i++) size += 20 + g_rec[i].len;
+  uint8_t* b = (uint8_t*)malloc(size);
+  if (!b) return NULL;
+  memset(b, 0, 24); memcpy(b, "TUI1", 4);
+  b[12] = (uint8_t)g_screen; b[13] = 1; le16(b + 14, g_nrec);
+  b[16] = (uint8_t)(g_brilho + 1);                    // the frame's brightness (CtUiSetBrilho), 1-16
+  size_t p = 24;
+  for (int i = 0; i < g_nrec; i++) {
+    const Rec* r = &g_rec[i]; uint8_t* q = b + p;
+    q[0] = r->type; q[1] = r->a; q[2] = r->b; q[3] = r->c;
+    le16(q + 4, r->x); le16(q + 6, r->y); le16(q + 8, r->w); le16(q + 10, r->h);
+    le16(q + 12, r->v1); le16(q + 14, r->v2); le16(q + 16, r->len); le16(q + 18, 0);
+    if (r->len) memcpy(q + 20, g_pool + r->text, r->len);
+    p += 20 + r->len;
+  }
+  *outSize = size;
+  return b;
+}
+
+void CtUiSeal(void) {
+  if (!CtUiOn()) return;
+  size_t size = 0; uint8_t* b = serialize(&size);
+  if (b) {
+    if (size > g_sealedCap) { uint8_t* n = (uint8_t*)realloc(g_sealed, size); if (n) { g_sealed = n; g_sealedCap = size; } }
+    if (g_sealedCap >= size) { memcpy(g_sealed, b, size); g_sealedSize = size; g_sealedValid = 1; g_sealedScreen = b[12]; }
+    free(b);
+  }
+  CtUiFrameBegin();
+}
+
+int CtUiTelaAtual(void) { return g_sealedValid ? g_sealedScreen : g_screen; }
+
+int CtUiWrite(uint32_t seq) {
+  if (!CtUiOn()) return 0;
+  uint8_t* b; size_t size; int own = 0;
+  if (g_sealedValid) { b = g_sealed; size = g_sealedSize; }
+  else { b = serialize(&size); own = 1; if (!b) { CtUiFrameBegin(); return 0; } }
+  b[4] = (uint8_t)seq; b[5] = (uint8_t)(seq >> 8); b[6] = (uint8_t)(seq >> 16); b[7] = (uint8_t)(seq >> 24);
+  le16(b + 8, g_spaceW); le16(b + 10, g_spaceH);
+  int ok = 0;
+#ifndef _WIN32
+  ok = CtEmbedWrite("ui", "ui.tmp", b, size, NULL, 0);
+#endif
+  if (own) { free(b); CtUiFrameBegin(); }
+  return ok;
+}

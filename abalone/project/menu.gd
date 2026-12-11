@@ -1,0 +1,1198 @@
+# Menu do jogo (direcao visual Abalone: listas e paineis translucidos, sem tiles; turquesa ->
+# azul -> magenta so nos destaques: titulo, escolha e bordas). Abre com F2, Select+Start por 1 s ou o botao Guia.
+# Este arquivo so DESENHA e NAVEGA. Quem decide o que cada linha faz e o main.gd (funcoes _menu_*): o menu nunca toca o
+# nucleo nem a ROM. Todo o desenho e original (formas simples); nada do jogo aparece aqui.
+#
+# Navegacao: abas a esquerda (Jogar, Mods, Tela, Controles, ROM) e linhas a direita.
+#   Cima/Baixo escolhem, Esquerda/Direita mudam o valor, A/Enter confirma, B/Esc volta (das linhas para as abas; das abas fecha).
+#   LB/RB ou Q/E trocam de aba em qualquer lugar. Start aplica e volta ao jogo. Mouse: passar por cima escolhe, clique muda
+#   (botao direito muda para tras), roda do mouse tambem muda.
+extends Control
+
+const Nome := preload("res://nome.gd")
+const BASE := Vector2(1280, 720)           # o desenho e feito nesta medida e escalado para a janela (16:9 ou 4:3)
+# Paleta "Abalone" (aprovada pelo produtor em 2026-12-06)
+const FUNDO_ESCURO := Color("081419")
+const MAR := Color("10352f")               # azul-mar (degrade diagonal do fundo)
+const VIOLETA := Color("29213d")           # violeta (degrade diagonal do fundo)
+const TURQ := Color("53d5b6")
+const AZUL_VIVO := Color("79bfe8")
+const MAGENTA := Color("e595c5")
+const OURO := Color("e4c58b")              # dourado: avisos e o bloco Sair
+const TEXTO := Color("e9f7f4")
+const AZUL := Color("b9d8d6")              # texto secundario (nome antigo mantido)
+const SHADER_ARCO := """
+shader_type canvas_item;
+uniform float largura = 600.0;
+uniform vec4 c0 : source_color = vec4(0.325, 0.835, 0.714, 1.0);
+uniform vec4 c1 : source_color = vec4(0.475, 0.749, 0.910, 1.0);
+uniform vec4 c2 : source_color = vec4(0.898, 0.584, 0.773, 1.0);
+varying float px;
+void vertex() { px = VERTEX.x; }
+void fragment() {
+	float k = clamp(px / max(largura, 1.0), 0.0, 1.0);
+	vec3 g = k < 0.5 ? mix(c0.rgb, c1.rgb, k * 2.0) : mix(c1.rgb, c2.rgb, k * 2.0 - 1.0);
+	COLOR.rgb *= g;
+}
+"""
+const ABAS := [
+	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie ou retome a partida."},
+	{"id":"combate","nome":"Jogabilidade","icone":"tela","desc":"Ritmo e ajustes de combate."},
+	{"id":"audio","nome":"Som","icone":"tela","desc":"Vozes, trilhas e volumes."},
+	{"id":"opcoes","nome":"Vídeo","icone":"tela","desc":"Proporção, filtros e iluminação."},
+	{"id":"gamepad","nome":"Controle","icone":"controles","desc":"Configure os botões do controle."},
+	{"id":"teclado","nome":"Teclado","icone":"controles","desc":"Configure as teclas do jogo."},
+	{"id":"idioma","nome":"Idioma","icone":"tela","desc":"Português brasileiro ou idioma original."},
+	{"id":"acessibilidade","nome":"Acessibilidade","icone":"tela","desc":"Legibilidade e redução de efeitos."},
+	{"id":"estados","nome":"Salvamentos","icone":"estado","desc":"Partidas, cópias e recuperação."},
+	{"id":"rom","nome":"Recursos","icone":"rom","desc":"Recursos opcionais e manutenção."},
+	{"id":"sobre","nome":"Sobre","icone":"tela","desc":"Versão, créditos e licenças."},
+]
+
+var host                                   # o main.gd
+var aba := 0                               # abre em Jogar
+var cursor := 0
+var foco_abas := true                     # true: Cima/Baixo andam pelas abas
+var linhas: Array = []                     # do host: {"id", "nome", "valor", "desc", "tipo": escolha|acao|info}
+var eixo := Vector2i.ZERO                  # analogico esquerdo: conta so o primeiro empurrao
+var t := 0.0
+# TE-11 (acessibilidade, so a interface do Abalone; o texto do jogo nao muda). Padrao = desenho original.
+var efeitos_reduzidos := false             # sem luzes subindo, sem arco-iris correndo/pulsando, sem fades
+var escala_texto := 1.0                    # multiplica o tamanho das letras do menu (1.0, 1.15, 1.25)
+
+var base_fundo: ColorRect
+var fundo: TextureRect
+var cena_visivel := false
+var casa_titulo: Label
+var casa_hero: Label
+var estudio_logo: TextureRect
+var palco: Control
+var concha_grande: Concha                  # concha de fundo do menu com abas (fica onde nao ha previa)
+var concha: Concha                         # concha pequena embaixo, no centro, na tela inicial
+var fase := 0.0                            # anda devagar: faz o arco-iris das bordas escolhidas "correr"
+var luzes: Luzes
+var abas_nos: Array = []                   # {"caixa", "rotulo", "icone"}
+var lista: VBoxContainer
+var lista_scroll: ScrollContainer
+var linhas_nos: Array = []                 # {"caixa", "nome", "valor"}
+var assinatura := ""
+var desc: Label
+var pendente: Label
+var situacao: Label
+var estilo_sel: StyleBoxFlat
+var estilo_aba_sel: StyleBoxFlat
+var previa: PanelContainer                 # foto do espaco de estado escolhido (a imagem do jogo do proprio jogador)
+var previa_img: TextureRect
+var paginas: Control                       # titulo pequeno, abas, linhas e dicas do menu com abas
+var casa: Control                          # tela inicial: nome grande e 4 botoes
+var casa_nos: Array = []                   # {"caixa", "rotulo", "icone"}
+var casa_desc: Label
+var casa_pend: Label
+var casa_modo: Label                       # "Modo Original" / "Modo The Rainbow Shell" na tela inicial
+var casa_cursor := 0
+var play_screen := false
+var play_context: Label
+var play_heading: Label
+var play_preview: TextureRect
+var page_hints: HBoxContainer
+var play_hints: HBoxContainer
+var play_panel: Panel
+var left_panel: Panel
+var right_panel: Panel
+var category_label: Label
+var na_casa := false                       # mostrando a tela inicial
+var inicio := false                        # menu aberto como tela inicial (ao abrir o jogo): B nas abas volta para a casa
+const CASA := [
+	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie a aventura, carregue uma partida ou prepare o jogo."},
+	{"id":"opcoes","nome":"Configurações","icone":"tela","desc":"Vídeo, som, controles, salvamentos e todas as preferências."},
+	{"id":"sair","nome":"Sair","icone":"sair","desc":"Fecha o programa."},
+]
+
+
+func _init(h) -> void:
+	host = h
+
+
+func montar() -> void:
+	visible = false
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	base_fundo = ColorRect.new()
+	base_fundo.color = FUNDO_ESCURO
+	base_fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	base_fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(base_fundo)
+	fundo = TextureRect.new()
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	g.colors = PackedColorArray([MAR, FUNDO_ESCURO, VIOLETA])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_LINEAR       # degrade diagonal: azul-mar no alto a esquerda, violeta embaixo a direita
+	gt.fill_from = Vector2(0.0, 0.0)
+	gt.fill_to = Vector2(1.0, 1.0)
+	gt.width = 256
+	gt.height = 256
+	fundo.texture = gt
+	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fundo.stretch_mode = TextureRect.STRETCH_SCALE
+	fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fundo.modulate.a = 1.0                # o jogo pausado aparece bem de leve por baixo
+	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fundo)
+	luzes = Luzes.new()
+	luzes.set_anchors_preset(Control.PRESET_FULL_RECT)
+	luzes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(luzes)
+	palco = Control.new()
+	palco.size = BASE
+	palco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(palco)
+	concha_grande = Concha.new()
+	concha_grande.position = Vector2(820, 170)
+	concha_grande.size = Vector2(380, 330)
+	concha_grande.alfa = 0.16
+	concha_grande.largura = 2.0
+	concha_grande.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	palco.add_child(concha_grande)
+	paginas = Control.new()
+	paginas.size = BASE
+	paginas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	palco.add_child(paginas)
+	var titulo := _titulo_arco(Nome.NOME.to_upper(), 34, 3)
+	titulo.position = Vector2(60, 32)
+	paginas.add_child(titulo)
+	var sub := _rotulo(Nome.SUBTITULO, 14, AZUL, 5)
+	sub.position = Vector2(64, 82)
+	paginas.add_child(sub)
+	# Painéis contínuos, não cartões independentes.
+	left_panel=_painel(paginas, Rect2(40, 120, 290, 534), 0.76)
+	right_panel=_painel(paginas, Rect2(346, 120, 894, 534), 0.76)
+	category_label = _rotulo("CATEGORIAS", 13, TURQ, 2)
+	category_label.position = Vector2(64, 138)
+	paginas.add_child(category_label)
+	# abas
+	estilo_aba_sel = _estilo_aba(true)    # a faixa/borda arco-iris vem de _desenhar_aba
+	for i in ABAS.size():
+		var cx := PanelContainer.new()
+		cx.position = Vector2(54, 166 + (i-1) * 42)
+		cx.custom_minimum_size = Vector2(262, 42)
+		cx.add_theme_stylebox_override("panel", _estilo_aba(false))
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 14)
+		var ic := Icone.new()
+		ic.tipo = ABAS[i]["icone"]
+		ic.custom_minimum_size = Vector2(22, 22)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(ic)
+		var rl := _rotulo(ABAS[i]["nome"], 19, AZUL)
+		hb.add_child(rl)
+		cx.add_child(hb)
+		cx.mouse_filter = Control.MOUSE_FILTER_STOP
+		cx.gui_input.connect(_clique_aba.bind(i))
+		cx.draw.connect(_desenhar_aba.bind(cx, i))
+		paginas.add_child(cx)
+		abas_nos.append({"caixa": cx, "rotulo": rl, "icone": ic})
+	# linhas
+	estilo_sel = _caixa(Color(TURQ, 0.10), Color(0, 0, 0, 0), 0)        # a borda arco-iris vem de _desenhar_linha
+	lista_scroll = ScrollContainer.new()
+	lista_scroll.position = Vector2(366, 181)
+	lista_scroll.size = Vector2(854, 390)
+	lista_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	paginas.add_child(lista_scroll)
+	lista = VBoxContainer.new()
+	lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lista.add_theme_constant_override("separation",10)
+	lista_scroll.add_child(lista)
+	previa = PanelContainer.new()
+	var pst := _caixa(Color(0, 0, 0, 0.6), Color(TURQ, 0.8), 2)
+	pst.set_content_margin_all(6)
+	previa.add_theme_stylebox_override("panel", pst)
+	previa.position = Vector2(960, 200)
+	previa_img = TextureRect.new()
+	previa_img.custom_minimum_size = Vector2(280, 245)
+	previa_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	previa_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	previa_img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	previa.add_child(previa_img)
+	previa.visible = false
+	previa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paginas.add_child(previa)
+	desc = _rotulo("", 17, AZUL)
+	desc.position = Vector2(368, 137)
+	desc.max_lines_visible = 2
+	desc.custom_minimum_size = Vector2(850, 0)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	paginas.add_child(desc)
+	pendente = _rotulo("", 16, OURO)
+	pendente.position = Vector2(368, 584)
+	pendente.max_lines_visible = 2
+	pendente.custom_minimum_size = Vector2(850, 0)
+	pendente.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	paginas.add_child(pendente)
+	situacao = _rotulo("", 14, AZUL)
+	situacao.position = Vector2(835, 681)
+	situacao.custom_minimum_size = Vector2(405, 0)
+	situacao.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	palco.add_child(situacao)
+	page_hints = _dicas([["Setas", "navegar / ajustar"], ["Enter · A", "confirmar"], ["Esc · B", "voltar"], ["Q E · LB RB", "abas"], ["Start", "retomar"]])
+	paginas.add_child(page_hints)
+	play_hints = _dicas([["↑ ↓", "navegar"], ["Enter · A", "selecionar"], ["Esc · B", "voltar"]])
+	paginas.add_child(play_hints)
+	var voltar := Button.new()
+	voltar.text = "‹ Início"
+	voltar.position = Vector2(60, 606)
+	voltar.size = Vector2(250, 34)
+	voltar.flat = true
+	voltar.add_theme_color_override("font_color", AZUL)
+	voltar.pressed.connect(func(): _mostrar_casa(true))
+	paginas.add_child(voltar)
+	play_panel=Panel.new()
+	play_panel.position=Vector2(637,181)
+	play_panel.size=Vector2(582,455)
+	play_panel.add_theme_stylebox_override("panel",_caixa(Color("172936d9"),Color(TURQ,0.45),1))
+	play_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	paginas.add_child(play_panel)
+	play_heading=_rotulo("Jogar",28,TEXTO)
+	play_heading.position=Vector2(661,205)
+	play_heading.size=Vector2(530,70)
+	play_heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	play_heading.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	paginas.add_child(play_heading)
+	play_context=_rotulo("",19,AZUL)
+	play_context.position=Vector2(661,290)
+	play_context.size=Vector2(530,260)
+	play_context.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	play_context.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	paginas.add_child(play_context)
+	play_preview=TextureRect.new()
+	play_preview.position=Vector2(661,300)
+	play_preview.size=Vector2(530,250)
+	play_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	play_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	play_preview.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	play_preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	paginas.add_child(play_preview)
+	_montar_casa()
+	resized.connect(_encaixar)
+	_encaixar()
+
+
+var subida := 0.0                          # deslocamento da animacao de abrir (px do desenho)
+func _encaixar() -> void:
+	if palco == null:
+		return
+	var area := size
+	if area.x <= 0.0 or area.y <= 0.0:
+		area = get_viewport_rect().size
+	var s := minf(area.x / BASE.x, area.y / BASE.y)
+	if s <= 0.0:
+		s = 1.0
+	palco.scale = Vector2(s, s)
+	palco.position = ((area - BASE * s) / 2.0).floor() + Vector2(0, subida * s)
+
+
+func indice_aba(id: String) -> int:
+	for i in ABAS.size():
+		if ABAS[i]["id"] == id:
+			return i
+	return 0
+
+
+func abrir(id: String = "jogar") -> void:
+	aba = indice_aba(id)
+	foco_abas = true
+	cursor = 0
+	eixo = Vector2i.ZERO
+	assinatura = ""
+	visible = true
+	_encaixar()
+	atualizar()
+	cursor = _proxima(-1, 1)
+	atualizar()
+	if efeitos_reduzidos:
+		modulate.a = 1.0
+		subida = 0.0
+		return
+	modulate.a = 0.0
+	subida = 14.0
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "modulate:a", 1.0, 0.22)
+	tw.tween_property(self, "subida", 0.0, 0.28)
+
+
+func fechar() -> void:
+	visible = false
+	inicio = false
+	na_casa = false
+
+
+# Abre o menu inicial, também usado sobre a partida pausada.
+func abrir_inicio() -> void:
+	play_screen=false
+	host._play_reset()
+	abrir("jogar")
+	inicio = true
+	casa_cursor = 0
+	_mostrar_casa(true)
+
+
+func _mostrar_casa(sim: bool) -> void:
+	if sim and (host.converting or host.preparing): return
+	if sim:
+		play_screen=false
+		host._play_reset()
+	na_casa = sim
+	casa.visible = sim
+	paginas.visible = not sim
+	concha_grande.visible = not sim
+	atualizar()
+
+
+# Vai da casa para uma aba do menu (por id).
+func ir_aba(id: String) -> void:
+	if id=="jogar":
+		abrir_jogar()
+		return
+	play_screen=false
+	host._play_reset()
+	for i in ABAS.size():
+		if ABAS[i]["id"] == id:
+			aba = i
+	foco_abas = true
+	cursor = -1
+	lista_scroll.scroll_vertical = 0
+	_mostrar_casa(false)
+	cursor = _proxima(-1, 1)                # sem linha para escolher (ex.: conversao andando): fica -1 e volta sozinho
+	atualizar()
+
+
+func abrir_jogar(reset: bool=true) -> void:
+	if reset:
+		host._play_reset()
+		host._check_play_ready()
+	play_screen=true
+	aba=indice_aba("jogar")
+	foco_abas=false
+	cursor=-1
+	lista_scroll.scroll_vertical=0
+	_mostrar_casa(false)
+	cursor=_proxima(-1,1)
+	atualizar()
+
+func _casa_ativar(i: int) -> void:
+	match CASA[i]["id"]:
+		"jogar":
+			host._home_play()
+		"opcoes":
+			ir_aba(CASA[i]["id"])
+		"sair":
+			host._menu_ativar("sair")
+
+
+func _clique_casa(e: InputEvent, i: int) -> void:
+	if e is InputEventMouseMotion and casa_cursor != i:
+		casa_cursor = i
+		atualizar()
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		casa_cursor = i
+		accept_event()
+		_casa_ativar(i)
+
+
+# Tela inicial: uma lista vertical sobre um único painel translúcido.
+func _painel(pai: Control, r: Rect2, opacidade: float) -> Panel:
+	var painel := Panel.new()
+	painel.position = r.position
+	painel.size = r.size
+	painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := _caixa(Color(FUNDO_ESCURO, opacidade), Color(AZUL_VIVO, 0.30), 1)
+	st.set_corner_radius_all(3)
+	st.shadow_color = Color(0, 0, 0, 0.28)
+	st.shadow_size = 10
+	painel.add_theme_stylebox_override("panel", st)
+	pai.add_child(painel)
+	return painel
+
+func definir_cena_visivel(ativa: bool) -> void:
+	cena_visivel = ativa
+	# DEV09: com a partida pausada por baixo, um véu firme (o jogo fica de fundo, calmo): os painéis do Abalone não
+	# ficam transparentes por cima das janelas do jogo (antes 0.18/0.14: as duas interfaces se misturavam).
+	base_fundo.color = Color(FUNDO_ESCURO, 0.86 if ativa else 1.0)
+	fundo.modulate.a = 0.55 if ativa else 1.0
+	luzes.visible = not ativa and not efeitos_reduzidos
+	if concha != null:
+		concha.visible = not ativa
+	if casa_hero != null:
+		casa_hero.visible = not ativa
+	if estudio_logo != null:
+		estudio_logo.visible = not ativa
+
+func _montar_casa() -> void:
+	casa = Control.new()
+	casa.size = BASE
+	casa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	casa.visible = false
+	palco.add_child(casa)
+	var nome := _titulo_arco(Nome.NOME.to_upper(), 34, 3)
+	nome.position = Vector2(60, 32)
+	casa.add_child(nome)
+	casa_modo = _rotulo("", 15, OURO, 1)
+	casa_modo.position = Vector2(64, 82)
+	casa.add_child(casa_modo)
+	# Assinatura do estúdio: recurso próprio, sem tocar na identidade do jogo.
+	estudio_logo = TextureRect.new()
+	estudio_logo.name = "CapivaraEletricaLogo"
+	# The portable Linux kit uses a loose project: do not require an editor import.
+	var logo_path := "res://branding/capivara-eletrica-dark.png"
+	var logo_image := Image.new()
+	if FileAccess.file_exists(logo_path) and logo_image.load_png_from_buffer(FileAccess.get_file_as_bytes(logo_path)) == OK:
+		estudio_logo.texture = ImageTexture.create_from_image(logo_image)
+	elif ResourceLoader.exists(logo_path, "Texture2D"):
+		estudio_logo.texture = load(logo_path) as Texture2D
+	estudio_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	estudio_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	estudio_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	estudio_logo.position = Vector2(1012, 30)
+	estudio_logo.size = Vector2(228, 120)
+	estudio_logo.visible = not cena_visivel
+	casa.add_child(estudio_logo)
+	_painel(casa, Rect2(40, 120, 350, 390), 0.76)
+	var secao := _rotulo("MENU PRINCIPAL", 13, TURQ, 2)
+	secao.position = Vector2(64, 144)
+	casa.add_child(secao)
+	for i in CASA.size():
+		var cx := PanelContainer.new()
+		cx.position = Vector2(54, 210 + i * 82)
+		cx.custom_minimum_size = Vector2(322, 56)
+		var st := _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
+		st.content_margin_top = 4
+		st.content_margin_bottom = 4
+		cx.add_theme_stylebox_override("panel", st)
+		var hb := HBoxContainer.new()
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_theme_constant_override("separation", 15)
+		var ic := Icone.new()
+		ic.tipo = CASA[i]["icone"]
+		ic.cor = AZUL
+		ic.custom_minimum_size = Vector2(23, 23)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(ic)
+		var rl := _rotulo(CASA[i]["nome"], 24, TEXTO)
+		hb.add_child(rl)
+		cx.add_child(hb)
+		cx.mouse_filter = Control.MOUSE_FILTER_STOP
+		cx.gui_input.connect(_clique_casa.bind(i))
+		cx.draw.connect(_desenhar_casa.bind(cx, i))
+		casa.add_child(cx)
+		casa_nos.append({"caixa": cx, "rotulo": rl, "icone": ic})
+	# A cena fica livre à direita durante a pausa; somente a descrição ocupa um painel inferior.
+	concha = Concha.new()
+	concha.position = Vector2(740, 145)
+	concha.size = Vector2(230, 196)
+	concha.alfa = 0.62
+	concha.largura = 2.0
+	concha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	casa.add_child(concha)
+	casa_hero = _rotulo("RAINBOW SHELL", 37, TEXTO, 7)
+	casa_hero.position = Vector2(620, 345)
+	casa_hero.size = Vector2(470, 65)
+	casa_hero.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	casa.add_child(casa_hero)
+	_painel(casa, Rect2(414, 470, 826, 184), 0.76)
+	casa_titulo = _rotulo("", 26, TEXTO)
+	casa_titulo.position = Vector2(440, 488)
+	casa.add_child(casa_titulo)
+	casa_desc = _rotulo("", 18, AZUL)
+	casa_desc.position = Vector2(440, 529)
+	casa_desc.custom_minimum_size = Vector2(770, 0)
+	casa_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	casa.add_child(casa_desc)
+	casa_pend = _rotulo("", 15, OURO)
+	casa_pend.position = Vector2(440, 587)
+	casa_pend.custom_minimum_size = Vector2(770, 0)
+	casa_pend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	casa_pend.max_lines_visible = 2
+	casa.add_child(casa_pend)
+	var credito := _rotulo("Produção · Capivara Elétrica", 13, AZUL)
+	credito.position = Vector2(440, 630)
+	casa.add_child(credito)
+	var canal := _rotulo("@CapivaraEletricaLab", 13, AZUL)
+	canal.position = Vector2(1010, 630)
+	casa.add_child(canal)
+	casa.add_child(_dicas([["↑ ↓", "escolher"], ["Enter · A", "confirmar"], ["Home", "jogo / menu"]]))
+
+func _desenhar_casa(cx: Control, i: int) -> void:
+	if casa_cursor == i:
+		_filete(cx, 4.0)
+
+func _filete(cx: Control, largura: float) -> void:
+	cx.draw_polyline_colors(PackedVector2Array([Vector2(1.5, 5), Vector2(1.5, cx.size.y-5)]), PackedColorArray([TURQ, MAGENTA]), largura, true)
+
+
+func _dicas(lista_dicas: Array) -> HBoxContainer:
+	var dicas := HBoxContainer.new()
+	dicas.position = Vector2(40, 678)
+	dicas.add_theme_constant_override("separation", 6)
+	for d in lista_dicas:
+		var tecla := PanelContainer.new()
+		var st := _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
+		st.set_corner_radius_all(6)
+		st.content_margin_left = 2
+		st.content_margin_right = 2
+		st.content_margin_top = 1
+		st.content_margin_bottom = 1
+		tecla.add_theme_stylebox_override("panel", st)
+		tecla.add_child(_rotulo(d[0], 14, TEXTO))
+		dicas.add_child(tecla)
+		dicas.add_child(_rotulo(d[1] + "  ", 13, AZUL))
+	return dicas
+
+
+# ---- navegacao ------------------------------------------------------------------------------------------
+func _selecionavel(i: int) -> bool:
+	return i >= 0 and i < linhas.size() and (play_screen or linhas[i].get("tipo", "") != "info")
+
+
+# Proxima linha selecionavel a partir de `de` na direcao `dir` (com volta). -1 se nao ha nenhuma.
+func _proxima(de: int, dir: int) -> int:
+	var n := linhas.size()
+	for k in range(1, n + 1):
+		var i := ((de + dir * k) % n + n) % n
+		if _selecionavel(i):
+			return i
+	return -1
+
+
+func _mudar_aba(dir: int) -> void:
+	host._video_cancel_candidate()
+	aba = 1 + posmod(aba - 1 + dir, ABAS.size()-1)
+	cursor = -1
+	atualizar()
+	cursor = _proxima(-1, 1)
+
+
+func acao(a: String) -> void:
+	if na_casa:
+		match a:
+			"up", "down", "left", "right":
+				casa_cursor = (casa_cursor + (-1 if a in ["up", "left"] else 1) + CASA.size()) % CASA.size()
+			"aba_esq":
+				casa_cursor = (casa_cursor - 1 + CASA.size()) % CASA.size()
+			"aba_dir":
+				casa_cursor = (casa_cursor + 1) % CASA.size()
+			"accept":
+				_casa_ativar(casa_cursor)
+			"cancel":
+				if host._game_running():
+					host._menu_fechar()
+			"start":
+				_casa_ativar(0)
+		if visible:
+			atualizar()
+		return
+	if play_screen:
+		if host.converting or host.preparing: return
+		match a:
+			"left", "right":
+				if _selecionavel(cursor) and linhas[cursor].get("tipo", "") == "escolha": host._menu_mudar(linhas[cursor]["id"], -1 if a=="left" else 1)
+			"up", "down": cursor=_proxima(cursor,-1 if a=="up" else 1)
+			"accept":
+				if _selecionavel(cursor):
+					if linhas[cursor].get("tipo", "")=="escolha": host._menu_mudar(linhas[cursor]["id"],1)
+					elif linhas[cursor].get("tipo", "")!="info": host._menu_ativar(linhas[cursor]["id"])
+			"cancel":
+				if host._play_back():
+					cursor=-1
+					host._msg("Seleção anterior.")
+				else: _mostrar_casa(true); return
+		if visible: atualizar()
+		return
+	var lin: Dictionary = linhas[cursor] if _selecionavel(cursor) else {}
+	match a:
+		"aba_esq":
+			if foco_abas: _mudar_aba(-1)
+		"aba_dir":
+			if foco_abas: _mudar_aba(1)
+		"up", "down":
+			var d := -1 if a == "up" else 1
+			if foco_abas:
+				_mudar_aba(d)
+			elif cursor >= 0:
+				cursor = _proxima(cursor, d)
+		"left", "right":
+			var d := -1 if a == "left" else 1
+			if not foco_abas and lin.get("tipo", "") in ["escolha", "estado"]:
+				host._menu_mudar(lin["id"], d)
+		"accept":
+			if foco_abas:
+				if _proxima(-1, 1) >= 0:
+					foco_abas = false
+					cursor = _proxima(-1, 1)
+			elif lin.get("id", "") == "video_style":
+				host._video_apply_candidate()
+			elif lin.get("tipo", "") == "escolha":
+				host._menu_mudar(lin["id"], 1)
+			elif lin.get("tipo", "") in ["acao", "estado"]:
+				host._menu_ativar(lin["id"])
+		"cancel":
+			host._video_cancel_candidate()
+			if foco_abas:
+				if inicio:
+					_mostrar_casa(true)      # tela inicial: B nas abas volta para a casa (o jogo ainda nao comecou)
+					return
+				host._menu_fechar()
+			else:
+				foco_abas = true
+		"start":
+			if host._game_running(): host._menu_ativar("continuar")
+	if visible:
+		atualizar()
+
+
+# Teclado e controle. Devolve true se tratou o evento (o mouse fica com os proprios nos).
+func entrada(e: InputEvent) -> bool:
+	var a := ""
+	if e is InputEventKey and e.pressed:
+		match e.physical_keycode:
+			KEY_UP: a = "up"
+			KEY_DOWN: a = "down"
+			KEY_LEFT: a = "left"
+			KEY_RIGHT: a = "right"
+			KEY_Q, KEY_PAGEUP: a = "aba_esq" if not e.echo else ""
+			KEY_E, KEY_PAGEDOWN, KEY_TAB: a = "aba_dir" if not e.echo else ""
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_Z: a = "accept" if not e.echo else ""   # Z/X: o A/B do teclado no jogo
+			KEY_ESCAPE, KEY_BACKSPACE, KEY_X: a = "cancel" if not e.echo else ""
+	elif e is InputEventJoypadButton and e.pressed:
+		match e.button_index:
+			JOY_BUTTON_DPAD_UP: a = "up"
+			JOY_BUTTON_DPAD_DOWN: a = "down"
+			JOY_BUTTON_DPAD_LEFT: a = "left"
+			JOY_BUTTON_DPAD_RIGHT: a = "right"
+			JOY_BUTTON_LEFT_SHOULDER: a = "aba_esq"
+			JOY_BUTTON_RIGHT_SHOULDER: a = "aba_dir"
+			JOY_BUTTON_A: a = "accept"
+			JOY_BUTTON_B: a = "cancel"
+			JOY_BUTTON_START: a = "start"
+			JOY_BUTTON_GUIDE: a = "fechar"
+	elif e is InputEventJoypadMotion and (e.axis == JOY_AXIS_LEFT_X or e.axis == JOY_AXIS_LEFT_Y):
+		var d := 0 if absf(e.axis_value) < 0.6 else (1 if e.axis_value > 0 else -1)
+		if e.axis == JOY_AXIS_LEFT_X:
+			if d != eixo.x and d != 0:
+				a = "right" if d > 0 else "left"
+			eixo.x = d
+		else:
+			if d != eixo.y and d != 0:
+				a = "down" if d > 0 else "up"
+			eixo.y = d
+	if a == "":
+		return false
+	if a == "fechar":
+		host._menu_fechar()
+		return true
+	acao(a)
+	return true
+
+
+func _clique_aba(e: InputEvent, i: int) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		host._video_cancel_candidate()
+		aba = i
+		atualizar()
+		foco_abas = true
+		cursor = _proxima(-1, 1)
+		atualizar()
+		accept_event()
+
+
+func _clique_linha(e: InputEvent, i: int) -> void:
+	if not _selecionavel(i):
+		return
+	if e is InputEventMouseMotion and not foco_abas and cursor != i:
+		cursor = i
+		atualizar()
+	elif e is InputEventMouseButton and e.pressed:
+		cursor = i
+		foco_abas = false
+		match e.button_index:
+			MOUSE_BUTTON_LEFT: acao("accept")
+			MOUSE_BUTTON_RIGHT: acao("left")
+			MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP:
+				return
+		accept_event()
+
+
+# ---- desenho --------------------------------------------------------------------------------------------
+func atualizar() -> void:
+	if na_casa:
+		for i in casa_nos.size():
+			var no: Dictionary = casa_nos[i]
+			var sel := i == casa_cursor
+			var st := _caixa(Color(TURQ, 0.16) if sel else Color.TRANSPARENT, Color.TRANSPARENT, 0)
+			st.content_margin_top = 4
+			st.content_margin_bottom = 4
+			no["caixa"].add_theme_stylebox_override("panel", st)
+			no["caixa"].queue_redraw()
+			no["rotulo"].add_theme_color_override("font_color", TEXTO if sel else AZUL)
+			no["icone"].cor = TURQ if sel else AZUL
+			no["icone"].queue_redraw()
+		casa_nos[0]["rotulo"].text = "Retomar partida" if host._game_running() else "Jogar"
+		casa_nos[2]["rotulo"].text = "Sair da partida" if host._game_running() else "Sair"
+		casa_titulo.text = casa_nos[casa_cursor]["rotulo"].text
+		casa_desc.text = "Volte à partida aberta sem reiniciar." if casa_cursor == 0 and host._game_running() else ("Encerre somente após confirmar; salve antes de sair." if casa_cursor==2 and host._game_running() else CASA[casa_cursor]["desc"])
+		casa_modo.text = host._menu_modo_texto().to_upper()
+		casa_pend.text = host._menu_pendente()
+		situacao.text = host._menu_situacao()
+		return
+	left_panel.size.x=580 if play_screen else 290
+	right_panel.position.x=634 if play_screen else 346
+	right_panel.size.x=606 if play_screen else 894
+	category_label.visible=not play_screen
+	for i in abas_nos.size(): abas_nos[i]["caixa"].visible=not play_screen and i!=0
+	page_hints.visible=not play_screen
+	play_hints.visible=play_screen
+	play_preview.visible=false
+	play_panel.visible=play_screen
+	play_heading.visible=play_screen
+	play_context.visible=play_screen
+	lista_scroll.position=Vector2(54,181) if play_screen else Vector2(366,181)
+	lista_scroll.size.x=550 if play_screen else 854
+	linhas = host._menu_linhas(ABAS[aba]["id"])
+	var ids: String = ABAS[aba]["id"] + ("/layout3" if play_screen else "") + ":" + ",".join(linhas.map(func(l): return l["id"]))
+	if ids != assinatura:
+		var trocou_aba: bool = assinatura.get_slice(":", 0) != ABAS[aba]["id"]
+		assinatura = ids
+		_refazer_linhas(trocou_aba)
+		if play_screen: cursor=-1
+	if cursor >= linhas.size() or (cursor >= 0 and not _selecionavel(cursor)) or cursor < 0:
+		cursor = _proxima(-1, 1)            # linhas mudaram (ex.: a conversao terminou): vai para a 1a que da para escolher
+	for i in abas_nos.size():
+		var no: Dictionary = abas_nos[i]
+		var sel := i == aba
+		no["caixa"].add_theme_stylebox_override("panel", estilo_aba_sel if sel else _estilo_aba(false))
+		no["rotulo"].add_theme_color_override("font_color", TEXTO if sel else AZUL)
+		no["icone"].cor = TURQ if sel else AZUL
+		no["icone"].queue_redraw()
+		no["caixa"].queue_redraw()
+	for i in linhas_nos.size():
+		var l: Dictionary = linhas[i]
+		var no: Dictionary = linhas_nos[i]
+		var sel := i == cursor and not foco_abas
+		var tipo: String = l.get("tipo", "")
+		no["caixa"].add_theme_stylebox_override("panel", estilo_sel if sel else _estilo_linha(tipo))
+		no["nome"].text = l["nome"]
+		no["nome"].add_theme_color_override("font_color", TEXTO if tipo != "info" else AZUL)
+		var v: String = l.get("valor", "")
+		if tipo == "escolha" or tipo == "estado":
+			v = "<   " + v + "   >"
+		elif tipo == "acao" and v == "":
+			v = "›"
+		no["valor"].text = v
+		no["descricao"].text = l.get("desc", "")
+		no["descricao"].visible = not play_screen and not no["descricao"].text.is_empty()
+		no["caixa"].custom_minimum_size.x=0 if play_screen else 580
+		no["valor"].custom_minimum_size.x=170 if play_screen else 240
+		no["descricao"].add_theme_font_size_override("font_size", roundi(15 * escala_texto))
+		no["valor"].add_theme_color_override("font_color", TURQ if tipo != "info" else TEXTO)
+		no["caixa"].queue_redraw()
+	var compacto := linhas.size() > 5
+	lista.add_theme_constant_override("separation", 4 if compacto else 10)
+	for no in linhas_nos:
+		var st: StyleBoxFlat = no["caixa"].get_theme_stylebox("panel").duplicate()
+		st.content_margin_top = 5 if compacto else 11
+		st.content_margin_bottom = 5 if compacto else 11
+		no["caixa"].add_theme_stylebox_override("panel", st)
+		for k in ["nome", "valor"]:
+			no[k].add_theme_font_size_override("font_size", roundi((18 if compacto else 21) * escala_texto))
+	for i in linhas_nos.size():             # linha "grande" (ex.: JOGAR no fim da importacao): letra maior e caixa turquesa
+		if linhas[i].get("grande", false):
+			var g: StyleBoxFlat = estilo_sel.duplicate() if (i == cursor and not foco_abas) else _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
+			g.content_margin_top = 16
+			g.content_margin_bottom = 16
+			linhas_nos[i]["caixa"].add_theme_stylebox_override("panel", g)
+			linhas_nos[i]["nome"].add_theme_font_size_override("font_size", roundi(28 * escala_texto))
+			linhas_nos[i]["nome"].add_theme_color_override("font_color", TEXTO)
+	var show_preview: bool = not foco_abas and cursor >= 0 and linhas[cursor].get("id", "") == "video_style"
+	var tx: Texture2D = host._menu_previa("video_style") if show_preview else null
+	lista_scroll.size.y=144 if tx!=null else (372 if play_screen else 390)   # DEV08: the play list stops above the status line
+	previa.position=Vector2(500,338)
+	previa_img.custom_minimum_size=Vector2(582,226)
+	previa.visible = tx != null
+	previa_img.texture = tx
+	var mat: Material = host._menu_previa_mat(linhas[cursor]["id"]) if (tx != null) else null
+	previa_img.material = mat
+	previa_img.texture_filter = host._video_preview_filter() if tx != null else CanvasItem.TEXTURE_FILTER_NEAREST
+	concha_grande.visible = false
+	if foco_abas or cursor < 0:
+		desc.text = ABAS[aba]["desc"] + "  ·  A: entrar"
+	else:
+		desc.text = "← →: troca o filtro na hora (MMPX: A aplica, B cancela)" if show_preview else ABAS[aba]["nome"] + "  /  " + ("← → para alterar" if linhas[cursor].get("tipo", "") == "escolha" else "Enter ou A para confirmar")
+	if play_screen:
+		desc.text="A: selecionar  ·  B: voltar"
+		var selected: Dictionary=linhas[cursor] if cursor>=0 and cursor<linhas.size() else {}
+		play_heading.text=selected.get("nome","Jogar")
+		play_context.text=selected.get("desc","Selecione uma opção.")
+		var live: Texture2D=host.embed_texture if selected.get("id", "")=="continuar" and host._game_running() else null
+		var selected_id := String(selected.get("id", ""))
+		if selected_id.begins_with("native_slot:") and host.has_method("_native_slot_preview"):
+			live=host._native_slot_preview(int(selected_id.trim_prefix("native_slot:")))
+			if live==null: play_context.text += "\nSem captura vinculada a este slot."
+		play_preview.texture=live
+		play_preview.visible=live!=null
+		play_context.position.y=468 if live!=null else 290
+		play_context.size.y=174 if live!=null else 260
+		play_preview.position.y=288
+		play_preview.size.y=168
+	pendente.position=Vector2(64,556) if play_screen else Vector2(368,584)
+	pendente.max_lines_visible=2   # DEV08: long statuses were cut on the play screen
+	pendente.custom_minimum_size.x=530 if play_screen else 850
+	pendente.size.x=530 if play_screen else 850
+	pendente.text = host._menu_pendente()
+	pendente.tooltip_text = pendente.text
+	situacao.text = host._menu_situacao()
+	if cursor >= 0 and cursor < linhas_nos.size() and not foco_abas:
+		call_deferred("_garantir_visivel", linhas_nos[cursor]["caixa"].get_instance_id())
+
+
+func _garantir_visivel(instance_id: int) -> void:
+	# Aguarde o Container organizar os novos filhos antes de calcular a rolagem.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_id_valid(instance_id): return
+	var cx := instance_from_id(instance_id) as Control
+	if not is_instance_valid(cx) or na_casa or foco_abas or not lista_scroll.is_ancestor_of(cx) or cursor < 0 or cursor >= linhas_nos.size() or linhas_nos[cursor]["caixa"] != cx:
+		return
+	if cursor == 0:
+		lista_scroll.scroll_vertical = 0
+	else:
+		lista_scroll.ensure_control_visible(cx)
+
+func _refazer_linhas(animar: bool) -> void:
+	for no in linhas_nos:
+		lista.remove_child(no["caixa"])
+		no["caixa"].queue_free()
+	linhas_nos = []
+	for i in linhas.size():
+		var cx := PanelContainer.new()
+		cx.custom_minimum_size = Vector2(580, 0)
+		var hb := HBoxContainer.new()
+		var nm := _rotulo("", 21, TEXTO)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var vl := _rotulo("", 21, TURQ)
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		vl.custom_minimum_size = Vector2(240,0)
+		vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hb.add_child(nm)
+		hb.add_child(vl)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation",4)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(hb)
+		var detail := _rotulo("", 15, AZUL)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(detail)
+		cx.add_child(vb)
+		cx.mouse_filter = Control.MOUSE_FILTER_STOP
+		cx.gui_input.connect(_clique_linha.bind(i))
+		cx.draw.connect(_desenhar_linha.bind(cx, i))
+		lista.add_child(cx)
+		linhas_nos.append({"caixa": cx, "nome": nm, "valor": vl, "descricao": detail})
+	if animar and is_inside_tree() and not efeitos_reduzidos:
+		lista.modulate.a = 0.0
+		var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(lista, "modulate:a", 1.0, 0.2)
+
+
+func _process(dt: float) -> void:
+	if not visible:
+		return
+	t += dt
+	fase = 0.0 if efeitos_reduzidos else fmod(t * 0.12, 1.0)
+	_encaixar()
+	if not efeitos_reduzidos:
+		luzes.t = t
+		luzes.queue_redraw()
+	if na_casa:
+		casa_nos[casa_cursor]["caixa"].queue_redraw()
+		concha.fase = fase
+		concha.queue_redraw()
+		return
+	concha_grande.fase = fase
+	concha_grande.queue_redraw()
+	if cursor >= 0 and cursor < linhas_nos.size():
+		linhas_nos[cursor]["caixa"].queue_redraw()
+	abas_nos[aba]["caixa"].queue_redraw()
+
+
+# Filete nacarado estático da linha escolhida.
+func _desenhar_linha(cx: Control, i: int) -> void:
+	if i == cursor and not foco_abas:
+		_filete(cx, 3.0)
+
+
+# Aba escolhida: filete nacarado à esquerda.
+func _desenhar_aba(cx: Control, i: int) -> void:
+	if i != aba:
+		return
+	_filete(cx, 4.0 if foco_abas else 2.5)
+
+
+# TE-11: aplica as preferencias de acessibilidade do launcher (chamado pelo host; o main.gd antigo nao chama e fica igual).
+# Escala so o texto dos rotulos do proprio menu; titulos com arco-iris (shader) ficam no tamanho original.
+func aplicar_acessibilidade(reduzir: bool, escala: float) -> void:
+	efeitos_reduzidos = reduzir
+	escala_texto = clampf(escala, 1.0, 1.25)
+	if luzes != null:
+		luzes.visible = not reduzir and not cena_visivel
+	if reduzir:
+		fase = 0.0
+		modulate.a = 1.0
+		subida = 0.0
+		if lista != null:
+			lista.modulate.a = 1.0
+	if palco != null:
+		_escalar_rotulos(palco)
+	assinatura = ""                         # refaz as linhas com o tamanho novo no proximo atualizar()
+
+
+func _escalar_rotulos(n: Node) -> void:
+	for c in n.get_children():
+		if c is Label and c.has_meta("tam_base") and c.material == null:
+			c.add_theme_font_size_override("font_size", roundi(int(c.get_meta("tam_base")) * escala_texto))
+		_escalar_rotulos(c)
+
+
+func _estilo_linha(tipo: String) -> StyleBoxFlat:
+	if tipo == "info":
+		return _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
+	return _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
+
+
+static func _estilo_aba(sel: bool) -> StyleBoxFlat:
+	var st := _caixa(Color(TURQ, 0.10) if sel else Color.TRANSPARENT, Color.TRANSPARENT, 0)
+	st.content_margin_top = 3
+	st.content_margin_bottom = 3
+	return st
+
+
+static func _caixa(bg: Color, borda: Color, largura: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = borda
+	s.set_border_width_all(largura)
+	s.set_corner_radius_all(2)
+	s.content_margin_left = 22
+	s.content_margin_right = 22
+	s.content_margin_top = 11
+	s.content_margin_bottom = 11
+	s.anti_aliasing = true
+	return s
+
+
+static func _rotulo(texto: String, tam: int, cor: Color, espaco: int = 0) -> Label:
+	var l := Label.new()
+	l.text = texto
+	l.set_meta("tam_base", tam)                # TE-11: base para a escala do texto do launcher
+	l.add_theme_font_size_override("font_size", tam)
+	l.add_theme_color_override("font_color", cor)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if espaco > 0:
+		var fv := FontVariation.new()
+		fv.base_font = ThemeDB.fallback_font
+		fv.spacing_glyph = espaco
+		l.add_theme_font_override("font", fv)
+	return l
+
+
+# Titulo com o arco-iris (turquesa -> azul -> magenta) da esquerda para a direita, por shader (o texto continua texto).
+static func _titulo_arco(texto: String, tam: int, espaco: int) -> Label:
+	var l := _rotulo(texto, tam, Color.WHITE, espaco)
+	var sh := Shader.new()
+	sh.code = SHADER_ARCO
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("largura", l.get_minimum_size().x)
+	l.material = m
+	return l
+
+
+# Estilo do painel de controles (F1), para combinar com o menu.
+static func estilo_painel() -> StyleBoxFlat:
+	var s := _caixa(Color(FUNDO_ESCURO, 0.96), Color(TURQ, 0.7), 2)
+	s.content_margin_left = 24
+	s.content_margin_right = 24
+	s.content_margin_top = 18
+	s.content_margin_bottom = 18
+	return s
+
+
+# Abertura: o nome aparece no centro por 3 s enquanto o jogo ja roda por baixo (so desenho, nao pausa nada).
+static func abertura(pai: Control, antes: Node = null) -> void:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var caixa := VBoxContainer.new()
+	caixa.set_anchors_preset(Control.PRESET_CENTER)
+	caixa.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	caixa.grow_vertical = Control.GROW_DIRECTION_BOTH
+	caixa.alignment = BoxContainer.ALIGNMENT_CENTER
+	var n := _titulo_arco(Nome.NOME.to_upper(), 54, 10)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	n.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	n.add_theme_constant_override("outline_size", 10)
+	caixa.add_child(n)
+	var d := _rotulo("F2  ou  Select + Start: opções e mods", 18, TEXTO)
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	d.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	d.add_theme_constant_override("outline_size", 6)
+	caixa.add_child(d)
+	c.add_child(caixa)
+	pai.add_child(c)
+	if antes != null:
+		pai.move_child(c, antes.get_index())   # fica por baixo do menu, se o jogador abrir o menu logo
+	c.modulate.a = 0.0
+	var tw := c.create_tween()
+	tw.tween_property(c, "modulate:a", 1.0, 0.6)
+	tw.tween_interval(1.6)
+	tw.tween_property(c, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(c.queue_free)
+
+
+# ---- desenhos originais --------------------------------------------------------------------------------
+# Desenhos de destaque usados pelo menu e pelos blocos (arco-iris turquesa -> azul -> magenta).
+class Desenho:
+	# Cor do arco-iris (turquesa -> azul -> magenta) em k de 0 a 1.
+	static func arco(k: float, a: float = 1.0) -> Color:
+		k = clampf(k, 0.0, 1.0)
+		var c := Color("53d5b6").lerp(Color("79bfe8"), k * 2.0) if k < 0.5 else Color("79bfe8").lerp(Color("e595c5"), k * 2.0 - 1.0)
+		return Color(c, a)
+
+
+	# Contorno de retangulo arredondado com o arco-iris correndo em volta (fase de 0 a 1).
+	static func borda_arco(ci: CanvasItem, r: Rect2, raio: float, larg: float, fase_: float, a: float = 1.0) -> void:
+		var pts := PackedVector2Array()
+		var meio := larg / 2.0
+		r = r.grow(-meio)
+		raio = minf(raio, minf(r.size.x, r.size.y) / 2.0)
+		var cantos := [[r.end - Vector2(raio, raio), 0.0], [Vector2(r.position.x + raio, r.end.y - raio), PI / 2.0], [r.position + Vector2(raio, raio), PI], [Vector2(r.end.x - raio, r.position.y + raio), PI * 1.5]]
+		for c in cantos:
+			for k in 7:
+				var ang: float = c[1] + k * (PI / 2.0) / 6.0
+				pts.append(c[0] + Vector2(cos(ang), sin(ang)) * raio)
+		pts.append(pts[0])
+		var cores := PackedColorArray()
+		for p in pts:
+			var u := ((p.x - r.position.x) / maxf(r.size.x, 1.0)) * 0.8 + ((p.y - r.position.y) / maxf(r.size.y, 1.0)) * 0.2
+			cores.append(arco(absf(fposmod(u - fase_ * 2.0, 2.0) - 1.0), a))
+		ci.draw_polyline_colors(pts, cores, larg, true)
+
+
+# Concha (vieira) so de contorno, com o degrade turquesa -> azul -> magenta. Desenho proprio: leque de costelas,
+# borda ondulada e as duas "orelhas" junto da dobradica.
+class Concha extends Control:
+	var fase := 0.0
+	var alfa := 1.0
+	var largura := 2.0
+	const COSTELAS := 9
+
+	func _cor(x: float) -> Color:
+		var k := clampf(x / maxf(size.x, 1.0), 0.0, 1.0)
+		var c := Color("53d5b6").lerp(Color("79bfe8"), k * 2.0) if k < 0.5 else Color("79bfe8").lerp(Color("e595c5"), k * 2.0 - 1.0)
+		return Color(c, alfa * (0.85 + 0.15 * sin(TAU * fase + x * 0.02)))
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var base := Vector2(w * 0.5, h * 0.80)          # dobradica
+		var raio := minf(w * 0.48, h * 0.74)
+		var a0 := PI + 0.42                              # leque de ~150 graus, aberto para cima
+		var a1 := TAU - 0.42
+		var borda := PackedVector2Array()
+		var pontas := []
+		for i in COSTELAS:
+			var ia := a0 + (a1 - a0) * i / COSTELAS
+			var fa := a0 + (a1 - a0) * (i + 1) / COSTELAS
+			for k in 9:
+				var f := k / 8.0
+				var ang := lerpf(ia, fa, f)
+				var rr := raio * (1.0 + 0.07 * sin(PI * f))   # cada costela termina numa ondinha
+				borda.append(base + Vector2(cos(ang), sin(ang)) * rr)
+			pontas.append(base + Vector2(cos(fa), sin(fa)) * raio)
+		var cores := PackedColorArray()
+		for p in borda:
+			cores.append(_cor(p.x))
+		draw_polyline_colors(borda, cores, largura, true)
+		var esq := base + Vector2(cos(a0), sin(a0)) * raio
+		draw_line(esq, base, _cor(esq.x), largura, true)
+		draw_line(pontas[-1], base, _cor(pontas[-1].x), largura, true)
+		for i in COSTELAS - 1:                           # costelas: do perto da dobradica ate a borda
+			var p: Vector2 = pontas[i]
+			var q := base + (p - base) * 0.18
+			draw_line(q, p, _cor(p.x), largura * 0.7, true)
+		var o := raio * 0.24                             # orelhas: uma asinha de cada lado da dobradica
+		var e := raio * 0.10
+		var ore := PackedVector2Array([base + Vector2(-o * 0.55, -e * 1.6), base + Vector2(-o, -e * 0.6), base + Vector2(-o * 0.8, e), base + Vector2(o * 0.8, e), base + Vector2(o, -e * 0.6), base + Vector2(o * 0.55, -e * 1.6)])
+		var oc := PackedColorArray()
+		for p in ore:
+			oc.append(_cor(p.x))
+		draw_polyline_colors(ore, oc, largura, true)
+
+
+# Pontinhos de luz subindo devagar pela tela inteira.
+class Luzes extends Control:
+	var t := 0.0
+
+	func _draw() -> void:
+		for i in 18:
+			var fx := fmod(i * 0.6180339 + 0.13, 1.0)
+			var vel := 0.012 + fmod(i * 0.3819, 1.0) * 0.02
+			var fy := 1.0 - fmod(i * 0.4142 + t * vel, 1.0)
+			var bx := sin(t * 0.7 + i) * 6.0
+			var a := 0.15 + 0.35 * (0.5 + 0.5 * sin(t * 1.3 + i * 2.1))
+			var k := fmod(i * 0.37, 1.0)            # cada luz com uma cor do arco-iris
+			var c := Color("53d5b6").lerp(Color("79bfe8"), k * 2.0) if k < 0.5 else Color("79bfe8").lerp(Color("e595c5"), k * 2.0 - 1.0)
+			draw_circle(Vector2(fx * size.x + bx, fy * size.y), 1.2 + fmod(i * 0.77, 1.0) * 1.4, Color(c, a * 0.35))
+
+
+# Icones simples das abas (desenho proprio, formas basicas).
+class Icone extends Control:
+	var tipo := ""
+	var cor := Color.WHITE
+
+	func _draw() -> void:
+		var s := size
+		var c := s / 2.0
+		match tipo:
+			"jogar":
+				draw_colored_polygon(PackedVector2Array([Vector2(5, 3), Vector2(19, 11), Vector2(5, 19)]), cor)
+			"mods":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -10), c + Vector2(3, -3), c + Vector2(10, 0), c + Vector2(3, 3), c + Vector2(0, 10), c + Vector2(-3, 3), c + Vector2(-10, 0), c + Vector2(-3, -3)]), cor)
+			"tela":
+				draw_rect(Rect2(2, 4, 18, 12), cor, false, 2.0)
+				draw_line(Vector2(7, 19), Vector2(15, 19), cor, 2.0)
+			"controles":
+				draw_rect(Rect2(1, 6, 20, 11), cor, false, 2.0)
+				draw_line(Vector2(5, 11.5), Vector2(10, 11.5), cor, 2.0)
+				draw_line(Vector2(7.5, 9), Vector2(7.5, 14), cor, 2.0)
+				draw_circle(Vector2(15, 10), 1.6, cor)
+				draw_circle(Vector2(17.5, 13), 1.6, cor)
+			"estado":
+				draw_rect(Rect2(3, 3, 16, 16), cor, false, 2.0)
+				draw_rect(Rect2(6, 3, 10, 6), cor, true)
+				draw_rect(Rect2(6, 12, 10, 7), cor, false, 1.5)
+			"sair":
+				draw_arc(c, 8.0, -PI / 2.0 + 0.6, 1.5 * PI - 0.6, 24, cor, 2.0, true)
+				draw_line(Vector2(c.x, 1), Vector2(c.x, 11), cor, 2.0)
+			"rom":
+				draw_rect(Rect2(4, 2, 14, 18), cor, false, 2.0)
+				for k in 4:
+					draw_line(Vector2(7 + k * 2.7, 16), Vector2(7 + k * 2.7, 19), cor, 1.5)
+				draw_rect(Rect2(7, 5, 8, 6), cor, true)

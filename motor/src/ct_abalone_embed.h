@@ -1,0 +1,75 @@
+#ifndef CT_ABALONE_EMBED_H
+#define CT_ABALONE_EMBED_H
+/* Linux local single-window transport. No network, no game data persisted.
+ * Only the Abalone host has a visible window. Atomic rename publishes a full
+ * RGB frame or input record; a reader never observes a partially written file. */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <signal.h>
+#include <errno.h>
+static inline int CtEmbedPath(const char *name, char out[4096]) {
+    const char *dir=getenv("TRS_SESSION_DIR"); struct stat st;
+    if (!dir || dir[0]!='/' || lstat(dir,&st) || !S_ISDIR(st.st_mode) || st.st_uid!=geteuid() || (st.st_mode&077)) return 0;
+    int n=snprintf(out,4096,"%s/%s",dir,name); return n>0 && n<4096;
+}
+static inline int CtEmbedEnabled(void) {
+    const char *v=getenv("TRS_EMBEDDED"); return v && !strcmp(v,"1");
+}
+static inline int CtEmbedAlive(void) {
+    const char *v=getenv("TRS_HOST_PID"); char *end=NULL; long pid=v?strtol(v,&end,10):0;
+    return pid>1 && pid<=2147483647L && end && !*end && (kill((pid_t)pid,0)==0 || errno==EPERM);
+}
+static inline int CtEmbedTake(const char *name) {
+    char p[4096]; struct stat st; return CtEmbedPath(name,p) && !lstat(p,&st) && S_ISREG(st.st_mode) && st.st_uid==geteuid() && unlink(p)==0;
+}
+static inline int CtEmbedWrite(const char *name,const char *tmp,const void *a,size_t an,const void *b,size_t bn) {
+    char p[4096],t[4096]; if(!CtEmbedPath(name,p)||!CtEmbedPath(tmp,t))return 0;
+    int fd=open(t,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600); if(fd<0)return 0;
+    FILE *f=fdopen(fd,"wb"); if(!f){close(fd);unlink(t);return 0;}
+    int ok=fwrite(a,1,an,f)==an && (!bn || fwrite(b,1,bn,f)==bn);
+    if(fclose(f))ok=0;
+    if(ok && rename(t,p)==0)return 1;
+    unlink(t);return 0;
+}
+static inline void CtEmbedLe32(uint8_t *p,uint32_t n){for(int i=0;i<4;i++)p[i]=(uint8_t)(n>>(i*8));}
+static inline uint32_t CtEmbedU32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
+#define CT_EMBED_INPUT_SIZE 60
+/* TAI1, held 12-bit pad word, 12 independent rising-edge counters. */
+typedef struct {uint32_t counters[12];uint16_t level,edges;} CtEmbedInput;
+static inline int CtEmbedReadInput(CtEmbedInput *state,int discard) {
+    char p[4096]; uint8_t b[CT_EMBED_INPUT_SIZE]; state->edges=0; state->level=0;
+    if(!CtEmbedPath("input",p))return 0;
+    int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK); if(fd<0)return 0;
+    struct stat st; int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size==sizeof b;
+    ssize_t n=ok?read(fd,b,sizeof b):-1; close(fd);
+    if(n!=sizeof b || memcmp(b,"TAI1",4) || CtEmbedU32(b+4)>4095 || CtEmbedU32(b+56)!=0) return 0;
+    state->level=discard?0:(uint16_t)CtEmbedU32(b+4);
+    for(int i=0;i<12;i++){uint32_t v=CtEmbedU32(b+8+4*i); if(!discard&&v!=state->counters[i])state->edges|=1u<<i; state->counters[i]=v;}
+    return 1;
+}
+/* Exact loop used by the game's modal and the synthetic transport fixture.
+ * No simulation callback is run while paused. */
+static inline int CtEmbedWaitResume(CtEmbedInput *state,void (*delay_ms)(uint32_t)) {
+    CtEmbedTake("resume"); CtEmbedTake("paused");
+    if(!CtEmbedWrite("paused","paused.tmp","1",1,NULL,0))return 1;
+    int quit=0;
+    while(CtEmbedAlive()){
+        if(CtEmbedTake("quit")){quit=1;break;}
+        CtEmbedReadInput(state,1);
+        if(CtEmbedTake("resume"))break;
+        delay_ms(8);
+    }
+    quit=quit||!CtEmbedAlive();
+    CtEmbedTake("paused"); CtEmbedTake("resume");
+    return quit;
+}
+#else
+static inline int CtEmbedEnabled(void){return 0;}
+#endif
+#endif

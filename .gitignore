@@ -1,0 +1,35 @@
+# The Rainbow Shell: nothing of the game ever enters this repository.
+# Nada do jogo entra neste repositório: ROM, saves, estados e dados montados da ROM ficam na máquina de cada um.
+*.sfc
+*.smc
+*.srm
+*.state
+*.dat
+*.ctmd
+*.rsave
+*.spc
+*.brr
+rom/
+saves/
+dados/
+
+# build and packages / compilação e pacotes
+build/
+build_*/
+out/
+dist/
+*.tar.gz
+*.tar.gz.sha256
+*.trsmod
+
+# engine: files the first-run setup generates from your ROM / gerados da sua ROM pela preparação
+motor/build/
+motor/third_party/
+motor/src/data/*.h
+motor/src/xlat/*.c
+motor/ct_debug*
+
+# Godot and Python caches
+.godot/
+__pycache__/
+*.pyc

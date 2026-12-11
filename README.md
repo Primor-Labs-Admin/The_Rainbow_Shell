@@ -1,2 +1,215 @@
-# The_Rainbow_Shell
-A custom motor for the Classic SNES version of Chrono Triggger
+<p align="center">
+  <img src="abalone/project/branding/capivara-eletrica-dark.png" alt="Capivara Elétrica" width="160">
+</p>
+
+<h1 align="center">The Rainbow Shell</h1>
+
+<p align="center">
+  A native Linux engine and a new interface for your own copy of the classic SNES game <i>Chrono Trigger</i> (USA).<br>
+  Um motor nativo para Linux e uma interface nova para a sua cópia do clássico <i>Chrono Trigger</i> de SNES (EUA).
+</p>
+
+<p align="center">
+  <b>Executive production and creative direction / Produção executiva e direção criativa: Capivara Elétrica</b> ·
+  <a href="https://www.youtube.com/@CapivaraEletricaLab">YouTube @CapivaraEletricaLab</a>
+</p>
+
+*English first · [Português mais abaixo](#português)*
+
+> **Unofficial fan project.** Not affiliated with, endorsed by or sponsored by Square Enix, Nintendo or any owner of
+> the *Chrono Trigger* trademarks. This repository contains **no part of the game**: no ROM, no saves, no graphics,
+> no music or sound, no text and no data extracted from the game. You need your own, legally obtained copy of
+> *Chrono Trigger* (SNES, USA). *Chrono Trigger* is named here only to say which game this works with.
+
+## What it is
+
+The Rainbow Shell runs *Chrono Trigger* on Linux as a native C program, with a new interface on top:
+
+- **The engine** (`motor/`) is a C re-implementation of the game's logic, checked frame by frame against the original
+  program running in an embedded SNES core. It started from the MIT-licensed [BelthasarProject](https://github.com/TemplarServant/BelthasarProject)
+  (see [`motor/ORIGEM.md`](motor/ORIGEM.md)).
+- **Abalone** (`abalone/`) is the interface, built with [Godot 4.4](https://godotengine.org/): start screen, settings,
+  saves, mods, and the in-game interface. Menus, dialogue boxes, battle commands, shops and the world map are drawn by
+  Abalone with its own panels and font ([`docs/TUI1.md`](docs/TUI1.md)); the game's rules, timing and numbers stay the
+  engine's.
+
+**Nothing of the game is shipped.** On first run you point the program at **your own** ROM file. It checks the file,
+then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
+never modified and nothing is sent anywhere.
+
+## Version 1.0 — what is in it
+
+- In-game interface drawn by Abalone (dialogue, choices, item/equipment/technique menus, settings, party, save,
+  battle, shops, world map, name screen, pause).
+- Wide screen 16:9 or the original 4:3, window or full screen.
+- Picture styles: sharp, smooth, smooth outlines (xBR-like), CRT, analog TV (composite cable), cinematic, and others.
+- An optional 3D "diorama" view of the field (voxel, "Maquete" style), off by default.
+- Native saves (9 slots, with a picture of the moment), saving at the game's save points, and import of an existing
+  `.srm` battery save into a slot of your choice (the original file is never changed).
+- Optional mods in `.trsmod` packages, installed from the `mods` folder next to the game
+  ([`docs/MODS.md`](docs/MODS.md)). The classic game, without mods, is one button away.
+- Screenshot with F12 (what you see, interface included).
+
+**Honest status.** Tested on Linux x86_64 only (an automated 16-step play test with a real cartridge dump passes 16 of
+16). Windows, macOS and real SNES hardware are **not tested**. This is not a remaster: art and music are the ones
+built from your own copy, and no complete translation is promised.
+
+## Play (Linux x86_64)
+
+1. Download `TheRainbowShell-Linux-x86_64.tar.gz` from the [Releases](../../releases) page and check it with the
+   `.sha256` file next to it.
+2. Extract it into a folder of yours and double-click **JOGAR** (or run `./iniciar.sh`).
+3. First time only: choose *Jogar > Abrir ROM* and point to your *Chrono Trigger* (USA) ROM — `.sfc` or `.smc`,
+   4 MiB, a 512-byte copier header is accepted:
+
+   | | |
+   |---|---|
+   | CRC32 | `2D206BF7` |
+   | SHA-1 | `de5822f4f2f7a55acb8926d4c0eaa63d5d989312` |
+
+   The first preparation needs Python 3, CMake, Ninja, a C compiler and the SDL2 development files:
+
+   ```sh
+   sudo apt install python3 cmake ninja-build build-essential libsdl2-dev      # Debian, Ubuntu, Mint
+   sudo pacman -S --needed python cmake ninja base-devel sdl2                  # Arch, CachyOS, Manjaro
+   ```
+
+Default controls: arrows move · Z confirm · X cancel · A run · S menu · Enter pause · F11 full screen · F12
+screenshot. Gamepads work out of the box; everything can be remapped in *Configurações*.
+
+Your files: `~/.local/share/the-rainbow-shell/` (saves in `dados/saves/`); start-up log in
+`~/.local/state/the-rainbow-shell/inicializacao.log`.
+
+## Build from source
+
+See [`docs/COMPILAR.md`](docs/COMPILAR.md): build the engine, fetch the two runtime dependencies (Godot 4.4.1 and a
+portable SDL2), and assemble the same package that is published in Releases.
+
+## Mods
+
+The Linux package comes with four official mod packages, installed on first start and also published on the
+[Releases](../../releases) page. Each one can be switched off:
+
+| Package | What it does |
+|---|---|
+| **Idioma** | Brazilian Portuguese: the interface, item, technique and enemy names, descriptions, menus, shops, places, battle messages and the game's dialogue (a fan translation; not every text is reviewed yet). Also the optional "Crono speaks" lines, off by default. |
+| **Vozes** | Spoken lines in Brazilian Portuguese for the seven playable characters (attacks, critical hits, techniques, double and triple techniques). Synthetic voices made with [ElevenLabs](https://elevenlabs.io). |
+| **Widescreen** | The 16:9 picture: wide menus, objects at the sides, map adjustments. |
+| **Extensoes** | Picture effects, transparent windows, faster magic animations, 2.5D depth on the field, timing options. |
+
+A `.trsmod` is a ZIP with one folder per mod, each with a `mod.json`. Mods only carry **new** content (or settings),
+never bytes of the game. Format, rules and how to make your own: [`docs/MODS.md`](docs/MODS.md).
+
+## Contributing
+
+Bug reports and code are welcome. **Never** attach ROMs, saves, game art, game audio or game text. Read
+[`CONTRIBUTING.md`](CONTRIBUTING.md) first.
+
+## Credits and licenses
+
+The Rainbow Shell's own code is under the [MIT license](LICENSE) (Copyright (c) 2026 Capivara Elétrica). The engine
+keeps the MIT license and copyright notice of the project it came from ([`motor/LICENSE`](motor/LICENSE)). Every
+third-party piece, what it is used for and its license: [`AVISOS_DE_TERCEIROS.md`](AVISOS_DE_TERCEIROS.md) and
+[`motor/CREDITS.md`](motor/CREDITS.md).
+
+*Chrono Trigger* © Square Enix. "Chrono Trigger" is a trademark of Square Enix. SNES is a trademark of Nintendo.
+
+Much of the code and documentation was written with the help of AI assistants:
+[Claude Code](https://claude.com/claude-code) (Anthropic) and ChatGPT / Codex (OpenAI), under the direction of the
+producer.
+
+---
+
+## Português
+
+> **Projeto de fã, não oficial.** Sem ligação com a Square Enix, a Nintendo ou qualquer dona das marcas de *Chrono
+> Trigger*, e sem o apoio delas. Este repositório **não traz nenhuma parte do jogo**: nem ROM, nem saves, nem gráficos,
+> nem música ou som, nem texto, nem dados extraídos do jogo. Você precisa da sua própria cópia legal de *Chrono
+> Trigger* (SNES, EUA). O nome *Chrono Trigger* aparece aqui só para dizer com qual jogo isto funciona.
+
+### O que é
+
+O The Rainbow Shell roda *Chrono Trigger* no Linux como programa nativo em C, com uma interface nova por cima:
+
+- **O motor** (`motor/`) reimplementa em C a lógica do jogo e é conferido quadro a quadro contra o programa
+  original rodando num núcleo de SNES embutido.
+  Começou do [BelthasarProject](https://github.com/TemplarServant/BelthasarProject), de licença MIT (ver
+  [`motor/ORIGEM.md`](motor/ORIGEM.md)).
+- **O Abalone** (`abalone/`) é a interface, feita em [Godot 4.4](https://godotengine.org/): tela inicial,
+  configurações, saves, mods e a interface dentro do jogo. Menus, caixas de diálogo, comandos de combate, lojas e
+  mapa-múndi são desenhados pelo Abalone, com os painéis e a fonte dele ([`docs/TUI1.md`](docs/TUI1.md)); as regras,
+  o tempo e os números do jogo continuam com o motor.
+
+**Nada do jogo é distribuído.** Na primeira vez você indica a **sua** ROM. O programa confere o arquivo e monta os dados
+que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
+alterada e nada é enviado para a internet.
+
+### Versão 1.0 — o que tem
+
+- Interface do Abalone dentro do jogo (diálogos, escolhas, menus de itens, equipamento e técnicas, ajustes, grupo,
+  salvar, combate, lojas, mapa-múndi, tela de nome, pausa).
+- Tela larga 16:9 ou a 4:3 original, em janela ou tela cheia.
+- Estilos de imagem: nítido, suave, contornos suaves (no estilo xBR), CRT, TV analógica (cabo composto),
+  cinematográfico e outros.
+- Vista "diorama" 3D opcional do campo (voxel, estilo "Maquete"), desligada por padrão.
+- Saves próprios (9 espaços, com a imagem do momento), salvar nos pontos de salvar do jogo e importar um save `.srm`
+  para o espaço que você escolher (o arquivo original nunca é alterado).
+- Mods opcionais em pacotes `.trsmod`, instalados da pasta `mods` ao lado do jogo ([`docs/MODS.md`](docs/MODS.md)).
+  O jogo clássico, sem mods, fica a um botão.
+- Captura de tela com F12 (o que você vê, com a interface).
+
+**Situação, sem exagero.** Testado só em Linux x86_64 (um teste automático de 16 passos jogando com a cópia real de um
+cartucho passa 16 de 16). Windows, macOS e o SNES de verdade **não foram testados**. Não é remasterização: a arte e a
+música são as montadas da sua própria cópia, e não há promessa de tradução completa.
+
+### Jogar (Linux x86_64)
+
+1. Baixe `TheRainbowShell-Linux-x86_64.tar.gz` na página [Releases](../../releases) e confira com o arquivo `.sha256`
+   ao lado.
+2. Extraia numa pasta sua e dê dois cliques em **JOGAR** (ou rode `./iniciar.sh`).
+3. Só na primeira vez: escolha *Jogar > Abrir ROM* e aponte a sua ROM de *Chrono Trigger* (EUA) — `.sfc` ou `.smc`,
+   4 MiB, cabeçalho de 512 bytes é aceito (CRC32 `2D206BF7`). A preparação precisa de Python 3, CMake, Ninja, um
+   compilador C e os arquivos de desenvolvimento do SDL2 (comandos na seção em inglês acima).
+
+Controles padrão: setas movem · Z confirma · X cancela · A corre · S menu · Enter pausa · F11 tela cheia · F12 captura.
+Controle (gamepad) funciona direto; tudo pode ser trocado em *Configurações*.
+
+Seus arquivos: `~/.local/share/the-rainbow-shell/` (saves em `dados/saves/`); registro da abertura em
+`~/.local/state/the-rainbow-shell/inicializacao.log`.
+
+### Compilar
+
+Ver [`docs/COMPILAR.md`](docs/COMPILAR.md): compilar o motor, baixar as duas dependências do pacote (Godot 4.4.1 e um
+SDL2 portátil) e montar o mesmo pacote publicado em Releases.
+
+### Mods
+
+O pacote para Linux vem com quatro pacotes de mod oficiais, instalados na primeira abertura e também publicados na
+página [Releases](../../releases). Cada um pode ser desligado:
+
+| Pacote | O que faz |
+|---|---|
+| **Idioma** | Português do Brasil: interface, nomes de itens, técnicas e inimigos, descrições, menus, lojas, lugares, mensagens de combate e os diálogos do jogo (tradução de fã; nem todo texto foi revisado ainda). Traz também as falas opcionais do "Crono falante", desligadas por padrão. |
+| **Vozes** | Falas em português dos sete personagens jogáveis (ataques, críticos, técnicas, técnicas duplas e triplas). Vozes sintéticas feitas com [ElevenLabs](https://elevenlabs.io). |
+| **Widescreen** | A imagem 16:9: menus largos, objetos nas laterais, ajustes de mapa. |
+| **Extensoes** | Efeitos de imagem, janelas transparentes, magias mais rápidas, profundidade 2.5D no campo, opções de tempo. |
+
+Um `.trsmod` é um ZIP com uma pasta por mod, cada uma com o seu `mod.json`. Mods só levam conteúdo **novo** (ou
+ajustes), nunca bytes do jogo. Formato, regras e como fazer o seu: [`docs/MODS.md`](docs/MODS.md).
+
+### Como contribuir
+
+Relatos de erro e código são bem-vindos. **Nunca** anexe ROM, saves, arte, áudio ou texto do jogo. Leia antes o
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+### Créditos e licenças
+
+O código do The Rainbow Shell está sob a [licença MIT](LICENSE) (Copyright (c) 2026 Capivara Elétrica). O motor mantém a
+licença MIT e o aviso de copyright do projeto de onde veio ([`motor/LICENSE`](motor/LICENSE)). Cada peça de terceiros,
+para que serve e a licença dela: [`AVISOS_DE_TERCEIROS.md`](AVISOS_DE_TERCEIROS.md) e
+[`motor/CREDITS.md`](motor/CREDITS.md).
+
+*Chrono Trigger* © Square Enix. "Chrono Trigger" é marca da Square Enix. SNES é marca da Nintendo.
+
+Boa parte do código e da documentação foi escrita com a ajuda de assistentes de IA:
+[Claude Code](https://claude.com/claude-code) (Anthropic) e ChatGPT / Codex (OpenAI), sob a direção do produtor.

@@ -1,0 +1,48 @@
+extends RefCounted
+# Generic external battle audio event table. No game-specific mappings here.
+static func parsear(txt: String) -> Dictionary:
+	var linhas: Array[String] = []
+	var vistos := {}
+	var ev := RegEx.new()
+	ev.compile("^(ataque|critico|t[1-9][0-9]{0,2})$")
+	var person := RegEx.new()
+	person.compile("^(\\*|[a-z]{1,15})$")
+	var path_re := RegEx.new()
+	path_re.compile("^[a-zA-Z0-9_./-]+\\.(wav|mp3)$")
+	var delay := RegEx.new()
+	delay.compile("^[0-9]{1,4}$")
+	if txt.to_utf8_buffer().size() > 262144:
+		return {"ok":false,"linhas":[]}
+	for raw in txt.split("\n"):
+		var l := raw.trim_suffix("\r")
+		if l.is_empty() or l.begins_with("#"):
+			continue
+		var p := l.split("\t")
+		if (p.size() != 4 and p.size() != 5) or person.search(p[0]) == null or ev.search(p[1]) == null or delay.search(p[2]) == null or path_re.search(p[3]) == null:
+			return {"ok":false,"linhas":[]}
+		var phase := "abertura" if p.size() == 4 else p[4]
+		if phase not in ["abertura","animacao","efeito","dano0","dano1","dano2","dano3"] or (phase != "abertura" and not p[1].begins_with("t")):
+			return {"ok":false,"linhas":[]}
+		var identity := "\t".join(p.slice(0,4)) + "\t" + phase
+		var path := p[3].split("/")
+		if path.has("") or path.has(".") or path.has("..") or p[3].length() > 150 or vistos.has(identity):
+			return {"ok":false,"linhas":[]}
+		vistos[identity] = true
+		linhas.append(l)
+		if linhas.size() > 512:
+			return {"ok":false,"linhas":[]}
+	return {"ok":not linhas.is_empty(),"linhas":linhas}
+
+static func arquivo_seguro(raiz: String, rel: String) -> bool:
+	if not raiz.is_absolute_path() or rel.is_absolute_path() or rel.contains("\\") or rel.contains(":"):
+		return false
+	var cur := raiz
+	var partes := rel.split("/")
+	if partes.has("") or partes.has(".") or partes.has(".."):
+		return false
+	for i in partes.size():
+		var d := DirAccess.open(cur)
+		if d == null or d.is_link(partes[i]):
+			return false
+		cur = cur.path_join(partes[i])
+	return FileAccess.file_exists(cur)

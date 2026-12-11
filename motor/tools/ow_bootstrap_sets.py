@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+r"""Run the overworld's object bootstrap for every world and report the set of objects it builds.
+
+    python tools/ow_bootstrap_sets.py
+
+The ROM does not restore an object array when it enters an overworld: it allocates one object
+(class $0F63, script $7F:0400) and that bootstrap script builds the rest
+(disasm/notes/sequence_table.md sec. 9). This drives the port's own object VM through that
+bootstrap in each of the eight worlds and asks whether the multiset of classes it produces is the
+one the cartridge produced (objSnap, the live oracle capture each world asset was packed from).
+
+Note: this grades the set, not the placement. Which slot an object lands in is decided by C2/048A's
+first-fit, which depends on how the spawns interleave across frames; worlds 1 and 4 differ there. The
+six per-slot checks (`ow-object-bootstrap*-vs-oracle`) cover placement where it matches.
+"""
+import os
+import subprocess
+import sys
+
+FIELD = os.path.abspath('build/TheRainbowShell.exe')
+FRAMES = '90'
+
+
+def main():
+    bad = 0
+    for w in range(8):
+        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy',
+                   CT_OWBOOTSTRAP=str(w), CT_OWBOOTSTRAP_FRAMES=FRAMES)
+        out = subprocess.run([FIELD, '--assets', 'ct_assets.dat'], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        line = [l.strip() for l in out.decode('utf-8', 'replace').splitlines()
+                if ' SET ' in l]
+        if not line:
+            print('owboot: world %d produced no SET line' % w)
+            bad += 1
+            continue
+        print(line[0])
+        if 'MATCHES' not in line[0]:
+            bad += 1
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

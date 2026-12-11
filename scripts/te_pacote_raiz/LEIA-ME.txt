@@ -1,0 +1,44 @@
+THE RAINBOW SHELL
+Capivara Elétrica — pacote para Linux (x86_64) · youtube.com/@CapivaraEletricaLab
+
+Projeto de fã, não oficial, sem ligação com a Square Enix ou a Nintendo. Este pacote NÃO contém a ROM, dados extraídos
+do jogo nem saves: você precisa da sua própria cópia de Chrono Trigger (SNES, EUA).
+
+COMO JOGAR
+1. Extraia este arquivo numa pasta sua (pode ter espaços no nome).
+2. Dê dois cliques em JOGAR (ou rode ./iniciar.sh).
+3. Na primeira vez, escolha Jogar > Abrir ROM e aponte a sua ROM de Chrono Trigger (EUA, .sfc ou .smc, 4 MiB;
+   cabeçalho de 512 bytes é aceito; CRC32 2D206BF7). Também pode copiá-la antes para:
+       ~/.local/share/the-rainbow-shell/rom/
+   O jogo confere a ROM e prepara os dados no seu computador (de 10 a 30 minutos, uma vez só). A ROM não é alterada
+   e nada é enviado para a internet. Quando terminar, o menu Jogar volta com Novo jogo e Importar save.
+
+O QUE PRECISA ESTAR INSTALADO (só para a preparação da primeira vez)
+   Python 3, CMake, Ninja, um compilador C e o SDL2 de desenvolvimento:
+     Debian/Ubuntu/Mint:   sudo apt install python3 cmake ninja-build build-essential libsdl2-dev
+     Arch/CachyOS/Manjaro: sudo pacman -S --needed python cmake ninja base-devel sdl2
+   O jogo em si já traz o Godot e a biblioteca SDL2 dentro do pacote.
+
+CONTROLES PADRÃO
+   Setas: mover | Z: aceitar | X: cancelar | A: correr | S: menu | Enter: pausa (Start) | F11: tela cheia/janela
+   F12: captura de tela. Controle (gamepad) funciona direto. Tudo pode ser trocado em Configurações > Controle e Teclado.
+
+SAVES
+   Seus saves ficam em ~/.local/share/the-rainbow-shell/dados/saves/ (9 espaços).
+   Importar save (.srm) copia a partida para um espaço escolhido; o arquivo original nunca é alterado.
+   Quem testou uma versão anterior: saves e ROM das pastas antigas são copiados sozinhos para as pastas novas na
+   primeira abertura. As pastas antigas ficam intactas; apague só se quiser.
+
+MODS (na pasta mods, separados do jogo)
+   Os pacotes .trsmod que vêm na pasta mods são instalados na primeira abertura e o perfil recomendado é ligado.
+   Ajuste em Configurações. Para pôr outros, copie o .trsmod para a pasta mods e use
+   Configurações > Recursos > Gerenciar arquivos adicionais. O modo clássico (sem mods) fica a um botão.
+
+SE ALGO DER ERRADO
+   Registro da abertura: ~/.local/state/the-rainbow-shell/inicializacao.log
+   Registro dos mods no jogo: ~/.local/share/the-rainbow-shell/dados/mods-motor.log
+   Relate em: github.com/Primor-Labs-Admin/The_Rainbow_Shell/issues (sem anexar ROM, saves ou imagens do jogo).
+
+Código-fonte (licença MIT): github.com/Primor-Labs-Admin/The_Rainbow_Shell
+Licenças de terceiros: pasta LICENCAS. Conferência de integridade: SHA256SUMS.txt (sha256sum -c SHA256SUMS.txt).
+Chrono Trigger © Square Enix. "Chrono Trigger" é marca da Square Enix. SNES é marca da Nintendo.

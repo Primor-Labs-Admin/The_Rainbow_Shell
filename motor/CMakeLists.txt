@@ -1,0 +1,318 @@
+cmake_minimum_required(VERSION 3.15)
+project(chrono_trigger_c C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Debug)
+endif()
+
+# Oracle core: vendored LakeSnes (snes/*.c). main.c from LakeSnes is NOT included
+# (it pulls in SDL); ct and ct_oracle are headless.
+file(GLOB SNES_SRC CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/snes/*.c")
+
+# DETERMINISTIC BUILD (MSVC): the same sources link the same code bytes. The suite's oracle cache
+# (tools/ctlib/oracle_cache.py) is keyed by the sha256 of the exe it runs, and MSVC stamps a time into every PE it
+# writes -- so a rebuild that changed nothing (a touch, the restore at the end of a --mutate run) threw the whole cache
+# away. /Brepro drops the stamps from the objects; incremental linking pads the image differently on every link, so
+# it goes too. The linker still writes a fresh identity per link (the PE stamp, the PDB GUID, the repro hash: 69 bytes,
+# the code identical), which the cache's key leaves out (oracle_cache._exe_sha). /PDBALTPATH:%_PDB% names the PDB by
+# its file name alone: the full path of the build tree sat in the image and moved .rdata by its length, so the same code
+# built in another folder (a mutation lab, build/_mutlabs/<k>; tools/regress.py --mutate) keyed apart.
+if(MSVC)
+  add_compile_options(/Brepro)
+  add_link_options(/Brepro /INCREMENTAL:NO /PDBALTPATH:%_PDB%)
+endif()
+
+# PORTABLE C (MSVC): what gcc 14 and clang 16 refuse by default is an error here too, so a Windows build cannot pass
+# code a Unix clone does not compile (PR #2: three static functions called before their declaration -- C4013 is a
+# level-3 warning, below every target's /W2, so nobody saw it). C4013 a call to an undeclared function, C4431 implicit
+# int, C4047 int <-> pointer, C4133 / C4024 incompatible pointer types (assignment / argument), C4020 too many
+# arguments, C4716 / C4033 a missing return value. /we raises each whatever the /W level.
+if(MSVC)
+  add_compile_options(/we4013 /we4431 /we4047 /we4133 /we4024 /we4020 /we4716 /we4033)
+endif()
+
+# THE PLAYABLE HOST'S SOURCES (TheRainbowShell below; the Android app's libmain.so, android/CMakeLists.cmake), by subsystem.
+# Plain lists, not OBJECT libraries: each target's own defines (CT_DATAFREE, CT_XLAT_NO_GWARP, CT_AUDIO_SPC_DEFAULT)
+# change how the shared files preprocess, so every target compiles them itself.
+# The sequence stages, native (disasm/notes/sequence_table.md): the $C3 stage machine they share, the race, the ending,
+# entries 3 / 4 / 5 / 6 / 7, the gate warp, and the compositor that draws their pictures.
+set(CT_SRC_SEQ src/seq_stage.c src/seq_stagelib.c src/seq_race.c src/seq_racepic.c src/seq_pic.c src/seq_ending.c
+               src/seq_endingpic.c src/seq_entry3.c src/seq_entry3pic.c src/seq_entry4.c src/seq_entry4pic.c src/seq_entry6.c
+               src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c src/seq_gwarp.c)
+# The engine: the scene renderer and its data, the field VM, the overworld, the battle, the menus.
+set(CT_SRC_ENGINE src/scene.c src/lz.c src/assets.c src/sprite_png.c src/ct_vm.c src/collision.c src/player.c src/world.c src/vwf.c
+                  src/battle.c src/objslot.c src/tileanim.c src/menu.c src/menu_cost.c src/field_cost.c src/oam.c
+                  src/debug_sections.c)
+# The host's presentation: the options, the picture (SDL_Renderer / OpenGL / Vulkan), the frames between, the
+# widescreen and its art.
+set(CT_SRC_HOST src/settings.c src/present.c src/present_vk.c src/motion.c src/vis25d.c src/fieldnative.c src/widext.c
+                src/scene_art.c src/menu_wide.c)
+# The sound machine in C (src/audio.c; disasm/notes/audio_spc_driver.md).
+set(CT_SRC_SOUND src/audio.c src/sound/driver.c src/sound/lockstep.c src/sound/machine.c src/sound/coro.c
+                 src/sound/timing.c src/sound/timing_build.c src/sound/mixer.c src/sound/mixer_dsp.c src/sound/external_pcm.c src/sound/external_playback.c)
+# The rule's CPU infra, the ROM reader and checks, the oracle-state loader.
+set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c src/ct_mods.c src/ct_lake_state.c)
+# The link order is the order below (it lays out the image): the files between the lists (move.c, title_intro.c,
+# seq_ppu.c, seq_xlat.c, hdma_table.c, wipe.c, touchpad.c) stand where they always stood, outside the named lists, so
+# grouping them by subsystem would move code in the image.
+set(CT_FIELD_SRC src/field.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
+                 src/title_intro.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
+                 src/touchpad.c ${SNES_SRC} src/voz.c src/idioma.c src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c)   # voz.c e idioma.c (The Rainbow Shell) por último: não movem o resto da imagem
+# The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
+# wide picture): drawn on every core -- MSVC's /openmp below, Android's -fopenmp (android/CMakeLists.cmake).
+set(CT_OMP_SRC src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c)
+
+# THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
+# SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui)
+set(CT_IMGUI_SRC ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp
+                 ${IMGUI_DIR}/imgui_widgets.cpp ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
+                 ${IMGUI_DIR}/backends/imgui_impl_sdlrenderer2.cpp ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
+
+# CT_DATAFREE=ON: TheRainbowShell loads the generated tables (src/data/*.h) from the player's pack instead of compiling them
+# in (docs/ROM.md). ct.exe and the other tools always compile the real headers.
+option(CT_DATAFREE "TheRainbowShell without the generated tables compiled in (loads ct_tables.dat)" OFF)
+
+# ANDROID (docs/ANDROID.md): only the playable host, as the shared library SDL's Java activity loads. The NDK's CMake
+# reaches this file through android/app/build.gradle.
+if(ANDROID)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/android/CMakeLists.cmake)
+  return()
+endif()
+
+# The MSVC defaults of ct, ct_oracle, ct_viewer, TheRainbowShell and ct_world: the CRT's "secure" warnings off, and /W2 with
+# the benign implicit-conversion warnings the LakeSnes core emits quieted. Extra options (ct_oracle's /wd4505) follow
+# the set. ct_tables_proof takes the define only (below).
+function(ct_msvc_defaults tgt)
+  if(MSVC)
+    target_compile_definitions(${tgt} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(${tgt} PRIVATE /W2 /wd4244 /wd4267 /wd4018 /wd4146 /wd4334 /wd4101 ${ARGN})
+  endif()
+endfunction()
+
+# Windows: SDL2.dll next to the exe that links it (CT_SDL_DLL, set below). The system SDL2 of a Unix build has none.
+function(ct_copy_sdl_dll tgt)
+  if(CT_SDL_DLL)
+    add_custom_command(TARGET ${tgt} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CT_SDL_DLL} $<TARGET_FILE_DIR:${tgt}>)
+  endif()
+endfunction()
+
+# CT_SO_JOGO=ON (The Rainbow Shell): só o jogo (TheRainbowShell), numa árvore SEM os arquivos que o setup gera da ROM (src/xlat, src/data).
+# O ct.exe (oráculo) precisa deles e fica de fora; com CT_DATAFREE=ON o jogo lê as tabelas do ct_assets.dat do jogador.
+# scripts/sprite_mod_teste.sh usa isto. Nada muda no build normal (padrão OFF).
+option(CT_SO_JOGO "Only the playable host: skip ct.exe (needs the setup's generated src/xlat)" OFF)
+if(NOT CT_SO_JOGO)
+add_executable(ct
+  src/main.c
+  src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c
+  src/ct_shadow.c  # --shadow: the routine-level shadow (docs/SHADOW_PROPOSAL.md)
+  src/ct_lake_state.c
+  src/harness_drive.c
+  src/boot.c
+  src/lz.c
+  src/scene.c
+  src/assets.c src/sprite_png.c
+  src/ct_vm.c
+  src/oam.c
+  src/move.c
+  src/input.c
+  src/player.c
+  src/collision.c
+  src/world.c src/vwf.c
+  src/wipe.c     # the window wipe C3/01E4 + C3/02DD and the overworld's window object, native (ct_vm.c; --wipeaudit)
+  src/audio.c
+  src/sound/driver.c src/sound/machine.c src/sound/coro.c src/sound/timing.c src/sound/timing_build.c   # the sound machine in C (CT_AUDIO_SPC)
+  src/sound/lockstep.c src/sound/fuzz.c   # ... against the vendored SPC700, instruction by instruction (CT_AUDIO_SPC=lockstep)
+  src/sound/mixer.c src/sound/mixer_dsp.c src/sound/mixer_replay.c   # --mixreplay: the native mixer against the vendored S-DSP
+  src/field_cost.c   # ct_vm.c: the load's object pass, priced op by op (ct_vm_op_cycles)
+  src/menu.c src/menu_cost.c   # --shadow: the inventory routines C2/8791 / C2/87D5 (ct_shadow.c)
+  src/battle.c   # --sweepaitarget: the first bank-$C1 micro-execution harness needs the battle port
+  src/objslot.c  # FD/E39C, the palette-effect records -- one body for the battle and the field VM
+  src/tileanim.c # FD/DE98 + FD/E022, the field's animated BG tiles (--sweepbganim)
+  src/hdma_table.c # FD/C2C1, the field's HDMA table builder, native (--hdmabuild); src/xlat/hdma_fd.c stays here as its reference (--hdmafuzz)
+  src/seq_xlat.c src/xlat/seq_c3.c src/xlat/wipe_c3.c src/xlat/hdma_fd.c src/xlat/owwin_c6.c src/xlat/gwarp_fd.c  # --xlatcmp: the race's program translated from the ROM, lockstepped per instruction
+  src/seq_stage.c src/seq_stagelib.c # the $C3 stage machine every entry shares (seq_race.h: CtRaceIo, CtSeq*)
+  src/seq_race.c src/seq_racepic.c # --racestep: the race's tasks, native (sequence_table.md sec. 12)
+  src/seq_ending.c src/seq_endingpic.c # --seqstage: the ending's stage, native (sequence_table.md sec. 13)
+  src/seq_entry3.c src/seq_entry3pic.c # --seqstage: entry 3 from the story (FF 23), native (sequence_table.md sec. 14)
+  src/seq_entry4.c src/seq_entry4pic.c src/seq_entry6.c src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c # --seqstage: entry 4 (FF 24, the Tyranno Lair: Lavos falls), native (sequence_table.md sec. 15)
+  src/seq_ppu.c  # --seqppucmp: the sequence stages' vendored-PPU picture, graded against the oracle's own frame
+  src/seq_gwarp.c  # --gwarpcmp: the gate warp, native (seq_gwarp.c), lockstepped against the oracle
+  src/seq_pic.c  # --seqpiccmp: the sequence stages' NATIVE picture, graded against the oracle's own frame
+  src/scene_art.c src/widext.c # --racepiccmp RACEPICCMP_ART / _STEAM: the stage's art past its edge (mods), previewed
+  ${SNES_SRC}
+  src/voz.c      # The Rainbow Shell: battle.c chama o gancho das vozes (por último: não move o resto da imagem)
+  src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c   # DEV09: menu.c/battle.c publicam a interface Abalone (TUI1); sem eles o ct.exe da preparação não liga
+)
+target_include_directories(ct PRIVATE snes src)
+target_compile_definitions(ct PRIVATE CT_XLAT_HDMA_REF)   # seq_xlat.c's CtXlatHdmaBuild: the translated FD/C2C1, ct.exe's reference only
+target_compile_definitions(ct PRIVATE CT_XLAT_SEQ_C3)   # src/xlat/seq_c3.c: --xlatcmp's lockstep (the play path is native)
+if(UNIX)
+  target_link_libraries(ct m)   # lround (ct_vm.c); MSVC's CRT carries libm itself
+endif()
+
+ct_msvc_defaults(ct)
+endif()
+
+# The ORACLE alone: main.c with only --peek / --monitor / --hdma / --fb dispatched (CT_ORACLE_ONLY, src/main.c). The
+# suite's oracle cache runs it for those modes and keys on its bytes, so a change to the port does not throw the
+# cartridge's runs away (tools/ctlib/oracle_cache.py). Its sources are what those four modes LINK -- the linker's list,
+# not a guess (2026-10-16: nothing else resolves a symbol they reach): the vendored core, the rule's CPU infra, the ROM
+# reader, the state loader and --fb's play script. `ct` depends on it, so the two are always built together.
+add_executable(ct_oracle
+  src/main.c
+  src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/ct_lake_state.c src/harness_drive.c
+  ${SNES_SRC}
+)
+target_compile_definitions(ct_oracle PRIVATE CT_ORACLE_ONLY)
+target_include_directories(ct_oracle PRIVATE snes src)
+if(UNIX)
+  target_link_libraries(ct_oracle m)
+endif()
+ct_msvc_defaults(ct_oracle /wd4505)
+if(TARGET ct)
+  add_dependencies(ct ct_oracle)
+endif()
+
+# The table pack's byte-for-byte proof (tools/gen/tables_proof.py): the data-free storage filled from a pack, against
+# the same tables compiled from the real headers. Built only when named, in a tree that holds the generated headers.
+add_executable(ct_tables_proof EXCLUDE_FROM_ALL
+  tests/tables_proof.c src/datapack.c src/tables/tables_storage.c src/tables/tables_real.c)
+target_include_directories(ct_tables_proof PRIVATE src)
+target_compile_definitions(ct_tables_proof PRIVATE CT_DATAFREE)   # tables_real.c includes src/data/ directly
+if(MSVC)
+  target_compile_definitions(ct_tables_proof PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
+# Interactive SDL2 viewer for the C scene engine. Built only when SDL2 is present
+# in third_party/SDL2 (downloaded, git-ignored). The headless 'ct' stays SDL-free;
+# ct_viewer only needs the renderer (scene.c/lz.c/assets.c), not the oracle core.
+set(SDL2_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL2)
+if(WIN32 AND EXISTS ${SDL2_DIR}/include/SDL.h)
+  set(CT_SDL_INC ${SDL2_DIR}/include)
+  set(CT_SDL_LIB ${SDL2_DIR}/lib/x64/SDL2.lib)
+  set(CT_SDL_DLL ${SDL2_DIR}/SDL2.dll)
+elseif(UNIX)
+  # Linux/macOS: the system SDL2 (e.g. libsdl2-dev). No DLL to copy next to the exes.
+  find_package(SDL2 QUIET)
+  if(SDL2_FOUND)
+    set(CT_SDL_INC ${SDL2_INCLUDE_DIRS})
+    set(CT_SDL_LIB ${SDL2_LIBRARIES} m)
+  endif()
+endif()
+if(CT_SDL_INC)
+  add_executable(ct_viewer src/viewer.c src/scene.c src/lz.c src/assets.c src/sprite_png.c src/romview.c)
+  target_include_directories(ct_viewer PRIVATE src ${CT_SDL_INC})
+  target_link_libraries(ct_viewer ${CT_SDL_LIB})
+  ct_msvc_defaults(ct_viewer)
+  ct_copy_sdl_dll(ct_viewer)
+  # Native interactive field: VM scheduler (ct_vm.c) + renderer + sprite compositor + SDL.
+  # TheRainbowShell also links the SOUND system: src/audio.c plays the sound machine in C (src/sound/machine.c), the vendored
+  # SPC700/DSP its reference (CT_AUDIO_SPC=ref / lockstep); the whole vendored core (snes/*.c) is linked for that
+  # and for the files that still reach it (src/seq_ppu.c, the stages' PPU reference; src/ct_cpu_infra.c, the oracle
+  # for field.c's lockstep; src/seq_xlat.c). `snes` goes AFTER `src` on the
+  # include path so an ambiguous name (input.h exists in both) still resolves to the engine's.
+  # src/move.c runs live: ct_vm.c drives the ported C0/CAD9 animation tree through it (CtAnimDrainPass,
+  # CtAnimDrawPass), the field runner CtFieldRunnerOne (which reaches the object loader CtObjLoad) and
+  # most of the VM's op families (CtVm*).
+  add_executable(TheRainbowShell ${CT_FIELD_SRC} src/ct_te_dynamic.c src/ct_te_stage.c)
+  target_include_directories(TheRainbowShell PRIVATE src ${CT_SDL_INC} snes)
+  target_link_libraries(TheRainbowShell ${CT_SDL_LIB})
+  target_compile_definitions(TheRainbowShell PRIVATE CT_XLAT_NO_GWARP)   # the gate warp is native (src/seq_gwarp.c)
+  target_compile_definitions(TheRainbowShell PRIVATE CT_AUDIO_SPC_DEFAULT=1)   # the sound machine in C (src/audio.c; CT_AUDIO_SPC=ref the vendored core)
+  # DATA-FREE (docs/ROM.md): no generated table compiled in. The engine includes them through src/tables/, which then
+  # declares them; src/tables/tables_storage.c defines them zeroed and src/datapack.c fills them at startup from the
+  # pack made from the player's ROM (tools/gen/pack_tables.py -> ct_tables.dat).
+  if(CT_DATAFREE)
+    target_sources(TheRainbowShell PRIVATE src/datapack.c src/tables/tables_storage.c)
+    target_compile_definitions(TheRainbowShell PRIVATE CT_DATAFREE)
+  endif()
+  if(MSVC)
+    # the host's pictures at the options: drawn on every core (CT_OMP_SRC)
+    set_source_files_properties(${CT_OMP_SRC} PROPERTIES COMPILE_OPTIONS "/openmp")
+    # ...loaded at the first parallel region, after main() has set OMP_WAIT_POLICY (src/field.c, issue #6): the
+    # runtime reads it when the DLL loads, before main() when it is a plain import
+    target_link_options(TheRainbowShell PRIVATE /DELAYLOAD:vcomp140.dll)
+    target_link_libraries(TheRainbowShell delayimp)
+    ct_msvc_defaults(TheRainbowShell)
+    if(DEFINED ENV{CT_ASAN})
+      target_compile_options(TheRainbowShell PRIVATE /fsanitize=address /Zi)
+    endif()
+  endif()
+  # THE F1 OPTIONS OVERLAY (src/overlay.cpp on ct_imgui, CT_IMGUI_SRC above). Without Dear ImGui TheRainbowShell builds the
+  # stub and has no overlay; nothing else changes.
+  # THE VULKAN BACKEND (src/present_vk.c): the Khronos headers only (tools/get_vulkan_headers.ps1 -> third_party/vulkan,
+  # git-ignored); nothing is linked -- the driver's vulkan-1 is loaded at run time through SDL.
+  set(VULKAN_INC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vulkan/include)
+  if(EXISTS ${VULKAN_INC}/vulkan/vulkan.h)
+    target_compile_definitions(TheRainbowShell PRIVATE CT_HAVE_VULKAN)
+    target_include_directories(TheRainbowShell PRIVATE ${VULKAN_INC})
+  endif()
+  # The Rainbow Shell Linux package is managed exclusively by Abalone.
+  # Keep legacy UI available to other builds, never link it into this target.
+  if(CT_DATAFREE AND CT_SO_JOGO AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_definitions(TheRainbowShell PRIVATE CT_TRS_ABALONE_ONLY)
+    target_sources(TheRainbowShell PRIVATE src/overlay_stub.c src/launcher_ui_stub.c)
+  elseif(EXISTS ${IMGUI_DIR}/imgui.h)
+    enable_language(CXX)
+    add_library(ct_imgui STATIC ${CT_IMGUI_SRC})
+    target_include_directories(ct_imgui PUBLIC ${IMGUI_DIR} ${CT_SDL_INC})
+    if(EXISTS ${VULKAN_INC}/vulkan/vulkan.h)                    # ImGui's Vulkan backend, its functions loaded at run time
+      target_sources(ct_imgui PRIVATE ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp)
+      target_include_directories(ct_imgui PUBLIC ${VULKAN_INC})
+      target_compile_definitions(ct_imgui PUBLIC IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
+    endif()
+    target_sources(TheRainbowShell PRIVATE src/overlay.cpp src/launcher_ui.cpp)   # + the ROM screen (src/launcher.h)
+    target_compile_definitions(TheRainbowShell PRIVATE CT_HAVE_IMGUI)
+    target_include_directories(TheRainbowShell PRIVATE ${IMGUI_DIR})
+    target_link_libraries(TheRainbowShell ct_imgui)
+    if(MSVC)
+      set_source_files_properties(src/overlay.cpp PROPERTIES COMPILE_OPTIONS "/utf-8")   # read as UTF-8 (it is ASCII today)
+    endif()
+  else()
+    target_sources(TheRainbowShell PRIVATE src/overlay_stub.c src/launcher_ui_stub.c)
+  endif()
+  if(MSVC)   # the link map: tools/rom_census.py names the function behind each ROM read (CT_ROM_CENSUS)
+    target_link_options(TheRainbowShell PRIVATE "/MAP:$<TARGET_FILE_DIR:TheRainbowShell>/TheRainbowShell.map")
+  endif()
+  # THE PLAYER'S START (src/launcher.h): the data folder, and the ROM screen that makes the game's data from their dump.
+  target_sources(TheRainbowShell PRIVATE src/launcher.c)
+  ct_copy_sdl_dll(TheRainbowShell)
+  # M3-B: interactive overworld camera viewer (live map from a WRAM/VRAM dump + the byte-exact camera).
+  add_executable(ct_world src/ct_world.c src/world.c src/vwf.c src/lz.c src/assets.c src/sprite_png.c src/romview.c)   # lz.c: the world scripts' far call C6/E028
+  target_include_directories(ct_world PRIVATE src ${CT_SDL_INC})
+  target_link_libraries(ct_world ${CT_SDL_LIB})
+  ct_msvc_defaults(ct_world)
+  ct_copy_sdl_dll(ct_world)
+  message(STATUS "SDL2 found: building ct_viewer + TheRainbowShell + ct_world")
+else()
+  message(STATUS "SDL2 not in third_party/SDL2 (nor the system's): skipping ct_viewer/TheRainbowShell (headless ct still builds)")
+endif()
+
+# Native Finder resource lookup and writable Application Support paths.
+if(APPLE AND TARGET TheRainbowShell)
+    enable_language(OBJC)
+    target_sources(TheRainbowShell PRIVATE src/macos_paths.m src/macos_window.m src/macos_menu.m)
+    set_source_files_properties(src/macos_paths.m src/macos_window.m src/macos_menu.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(TheRainbowShell "-framework AppKit")
+endif()
+
+# Keep normal Unix executable names and the .exe aliases used by the shared
+# Python oracle/recipe/regression tools. Both names execute native machine code.
+# Every executable this file defines gets one: a hand-kept list forgot ct_oracle (PR #2), and tools/build.py checks
+# each target by its .exe name.
+if(UNIX)
+    get_property(ct_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target ${ct_targets})
+        get_target_property(ct_target_type ${target} TYPE)
+        if(ct_target_type STREQUAL "EXECUTABLE")
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E remove -f "$<TARGET_FILE_DIR:${target}>/${target}.exe"
+                COMMAND ${CMAKE_COMMAND} -E create_symlink "$<TARGET_FILE_NAME:${target}>"
+                    "$<TARGET_FILE_DIR:${target}>/${target}.exe")
+        endif()
+    endforeach()
+endif()

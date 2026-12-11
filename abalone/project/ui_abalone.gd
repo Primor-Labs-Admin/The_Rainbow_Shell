@@ -1,0 +1,523 @@
+extends Control
+## DEV09 — interface Abalone dentro do jogo (protocolo TUI1, docs/TUI1.md). Código e desenhos próprios.
+##
+## O motor descreve as janelas, letras, cursores, barras e ícones de cada quadro no arquivo "ui" da pasta da sessão
+## (publicado ANTES do "frame", com o mesmo número de sequência). Este nó desenha tudo com a identidade do Abalone —
+## painéis e cantos do menu.gd, fonte lisa do tema (a mesma do launcher), paleta turquesa → azul → magenta — na
+## resolução da janela (as letras nunca são ampliadas da imagem do jogo), sobre a mesma área e escala do quadro.
+##
+## Duas camadas, filhas do TextureRect do quadro (que, com o TAF2, ocupa exatamente a área do jogo — _view_fit):
+##  - `fundo` (show_behind_parent: por baixo do quadro): na tela de menu cheio, o fundo e os painéis do Abalone; o
+##    quadro tem ali a cor-chave 255,0,254, que os filtros deixam transparente (filtros_video.gd);
+##  - esta camada (por cima do quadro): letras, cursores, barras e ícones; no campo, mapa e combate, também os painéis.
+## Arquivo ausente ou inválido = nada é desenhado. Casamento com o quadro: usa o "ui" mais recente com sequência ≤ à
+## do quadro mostrado; um "ui" adiantado (do próximo quadro) espera o quadro dele.
+const Menu = preload("res://menu.gd")
+
+const TELA_CAMPO := 0
+const TELA_MENU := 1
+const TELA_COMBATE := 2
+const TELA_TITULO := 3
+const LIMITE_ARQUIVO := 1048576
+const LIMITE_REGISTROS := 4096
+
+# Paleta Abalone (menu.gd) e o mapa das cores do jogo (CT_UI_C_*) para ela.
+const FUNDO_ESCURO := Color("081419")
+const MAR := Color("10352f")
+const VIOLETA := Color("29213d")
+const TURQ := Color("53d5b6")
+const AZUL_VIVO := Color("79bfe8")
+const MAGENTA := Color("e595c5")
+const OURO := Color("e4c58b")
+const TEXTO := Color("e9f7f4")
+const AZUL := Color("b9d8d6")
+const CORES := {
+	0: Color("e9f7f4"),   # normal: texto do Abalone
+	1: Color("7d97a3"),   # apagado / indisponível
+	2: Color("f4d58d"),   # destaque (o amarelo do jogo: item usável, atual)
+	3: Color("7fe3ee"),   # ciano: atributo que sobe
+	4: Color("53d5b6"),   # título: arco-íris do Abalone (esta é só a cor de reserva)
+	5: Color("ff8f8f"),   # aviso
+	6: Color("e595c5"),   # atributo que desce: magenta do Abalone
+}
+
+var atual: Dictionary = {}     # registros do quadro mostrado (sequência ≤ quadro)
+var prox: Dictionary = {}      # registros adiantados (sequência > quadro)
+var ligado := true
+var fundo: Control
+var _lido_seq := -1
+var _lido_tam := -1
+var _grad: GradientTexture2D
+var desenhos := 0              # quadros desenhados (testes)
+
+
+class Camada extends Control:
+	var dono
+	func _draw() -> void:
+		dono._desenhar(self, true)
+
+
+func _init() -> void:
+	name = "InterfaceAbalone"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR    # o quadro usa vizinho mais próximo; as letras não
+	fundo = Camada.new()
+	fundo.name = "InterfaceAbaloneFundo"
+	fundo.dono = self
+	fundo.show_behind_parent = true
+	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fundo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+
+
+## Põe as duas camadas sobre o TextureRect do quadro.
+func instalar(quadro: Control) -> void:
+	quadro.add_child(fundo)
+	quadro.add_child(self)
+	for c in [fundo, self]:
+		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	resized.connect(_redesenhar)
+
+
+func limpar() -> void:
+	var havia := not atual.is_empty() or not prox.is_empty()
+	atual = {}
+	prox = {}
+	_lido_seq = -1
+	_lido_tam = -1
+	if havia: _redesenhar()
+
+
+func valido() -> bool:
+	return ligado and not atual.is_empty()
+
+
+func tela() -> int:
+	return int(atual.get("tela", -1))
+
+
+func _redesenhar() -> void:
+	# Brilho da tela do jogo (0-15, como o INIDISP do SNES): as esmaecidas do jogo (fuga, derrota, fim de combate)
+	# escurecem também os painéis e as letras, como a imagem.
+	var k := float(atual.get("brilho", 15)) / 15.0
+	modulate = Color(k, k, k, 1.0)
+	if fundo != null: fundo.modulate = modulate
+	queue_redraw()
+	if fundo != null: fundo.queue_redraw()
+
+
+## Lê o "ui" da sessão e casa com o quadro mostrado (sequência seq_quadro).
+func atualizar(sessao: String, seq_quadro: int) -> void:
+	var mudou := false
+	var caminho := sessao.path_join("ui") if not sessao.is_empty() else ""
+	if caminho.is_empty() or not FileAccess.file_exists(caminho):
+		limpar()
+		return
+	var f := FileAccess.open(caminho, FileAccess.READ)
+	if f == null:
+		return
+	var n := f.get_length()
+	var cab := f.get_buffer(24) if n >= 24 else PackedByteArray()
+	if n < 24 or n > LIMITE_ARQUIVO or cab.size() != 24 or cab.slice(0, 4).get_string_from_ascii() != "TUI1":
+		if not atual.is_empty() or not prox.is_empty() or _lido_tam != -2:
+			limpar()
+			_lido_tam = -2
+		return
+	var seq := int(cab.decode_u32(4))
+	if seq != _lido_seq or n != _lido_tam:
+		_lido_seq = seq
+		_lido_tam = n
+		var b := cab + f.get_buffer(n - 24)
+		var u := ler(b)
+		if u.is_empty():
+			atual = {}
+			prox = {}
+			mudou = true
+		elif seq_quadro < 0 or int(u["seq"]) > seq_quadro:
+			prox = u
+		elif atual.is_empty() or int(u["seq"]) >= int(atual["seq"]):
+			atual = u
+			mudou = true
+	if not prox.is_empty() and seq_quadro >= 0 and int(prox["seq"]) <= seq_quadro:
+		if atual.is_empty() or int(prox["seq"]) >= int(atual["seq"]):
+			atual = prox
+			mudou = true
+		prox = {}
+	# O quadro voltou atrás (outra sessão/reinício): registros "do futuro" não servem para ele.
+	if not atual.is_empty() and seq_quadro >= 0 and int(atual["seq"]) > seq_quadro:
+		atual = {}
+		mudou = true
+	if mudou: _redesenhar()
+
+
+## Lê um arquivo TUI1 inteiro. Devolve {} se a estrutura for inválida (cabeçalho, tamanhos, versão, bytes sobrando).
+static func ler(b: PackedByteArray) -> Dictionary:
+	if b.size() < 24 or b.slice(0, 4).get_string_from_ascii() != "TUI1":
+		return {}
+	var sw := b.decode_u16(8)
+	var sh := b.decode_u16(10)
+	var tela_ := int(b[12])
+	var n := b.decode_u16(14)
+	if b[13] != 1 or sw < 1 or sh < 1 or sw > 4096 or sh > 4096 or tela_ > 3 or n > LIMITE_REGISTROS:
+		return {}
+	var recs: Array = []
+	var p := 24
+	for i in n:
+		if p + 20 > b.size():
+			return {}
+		var ln := b.decode_u16(p + 16)
+		if p + 20 + ln > b.size():
+			return {}
+		var t := int(b[p])
+		if t >= 1 and t <= 5:
+			recs.append({"t": t, "a": int(b[p + 1]), "b": int(b[p + 2]), "c": int(b[p + 3]),
+				"x": b.decode_s16(p + 4), "y": b.decode_s16(p + 6), "w": b.decode_s16(p + 8), "h": b.decode_s16(p + 10),
+				"v1": b.decode_u16(p + 12), "v2": b.decode_u16(p + 14),
+				"txt": b.slice(p + 20, p + 20 + ln).get_string_from_utf8() if ln > 0 else ""})
+		p += 20 + ln
+	if p != b.size():
+		return {}
+	_marcar_folga(recs)
+	_marcar_apertados(recs)
+	# byte 16: brilho + 1 (1-16); 0 = arquivo sem o campo = tela cheia
+	var brilho := clampi(int(b[16]) - 1, 0, 15) if b[16] > 0 else 15
+	return {"seq": int(b.decode_u32(4)), "w": sw, "h": sh, "tela": tela_, "recs": recs, "brilho": brilho}
+
+
+## Texto de menu com outro texto de menu colado em cima ou embaixo (as telas clássicas empilham linhas a cada 8 px:
+## "HP", "MP", "MP Usado"): a letra lisa, mais alta que a do jogo, encostaria na linha vizinha. Esses ficam "apertados"
+## e saem um pouco menores; telas com folga mantêm o tamanho normal.
+static func _marcar_apertados(recs: Array) -> void:
+	var menu: Array = []
+	for r in recs:
+		if int(r["t"]) == 2 and (int(r["a"]) == 0 or int(r["a"]) <= 8) and not String(r["txt"]).contains("\n"):
+			menu.append(r)
+	for r in menu:
+		var x0 := float(r["x"])
+		var x1 := x0 + _extensao(r)
+		for o in menu:
+			if o == r: continue
+			var dy := absf(float(o["y"]) - float(r["y"]))
+			if dy < 1.0 or dy > 10.0: continue
+			var ox0 := float(o["x"])
+			var ox1 := ox0 + _extensao(o)
+			if ox0 < x1 and x0 < ox1:
+				r["apertado"] = true
+				break
+
+
+## Quanto a letra lisa ocupa de fato: ~6,2 unidades por letra (a fonte é proporcional; 8 por letra, a do jogo, achava
+## vizinhos que a palavra não alcança: "# Equipado" com o "1" embaixo, à direita), nunca além da célula ou da folga.
+static func _extensao(r: Dictionary) -> float:
+	var txt := String(r["txt"])
+	var cabe := maxf(float(r["w"]), float(r.get("folga", 0.0)))
+	var est := 6.2 * txt.length()
+	if int(r["c"]) == 1: return float(r["w"])                 # alinhado à direita: termina no fim da célula
+	return minf(cabe, est) if cabe > 0.0 else est
+
+
+## Folga à direita (DEV09): a célula de um texto é a largura da palavra original ("Buy" = 3 letras); a palavra em
+## português costuma ser maior ("Comprar") e encolhia até 55%. Um texto de menu alinhado à esquerda, de uma linha, pode
+## seguir pelo espaço vazio à sua direita: até o próximo registro na mesma linha (texto, cursor, barra ou ícone) ou até
+## a borda do menor painel que o contém. Fora de painel, nada muda (a célula continua sendo o limite).
+static func _marcar_folga(recs: Array) -> void:
+	for r in recs:
+		if int(r["t"]) != 2 or int(r["c"]) != 0 or int(r["a"]) > 8 or String(r["txt"]).contains("\n"):
+			continue
+		var x0 := float(r["x"])
+		var y0 := float(r["y"])
+		var lim := INF
+		var area := INF
+		for o in recs:
+			if int(o["t"]) != 1: continue
+			var px := float(o["x"]); var py := float(o["y"]); var pw := float(o["w"]); var ph := float(o["h"])
+			if x0 >= px and x0 < px + pw and y0 + 4.0 >= py and y0 + 4.0 < py + ph and pw * ph < area:
+				area = pw * ph
+				lim = px + pw - 4.0
+		if lim == INF: continue
+		for o in recs:
+			if o == r or int(o["t"]) == 1: continue
+			if absf(float(o["y"]) - y0) >= 8.0: continue
+			var ox := float(o["x"])
+			if ox > x0: lim = minf(lim, ox - 3.0)
+		var folga := lim - x0
+		if folga > float(r["w"]): r["folga"] = folga
+
+
+func _draw() -> void:
+	_desenhar(self, false)
+
+
+# ---- desenho ----------------------------------------------------------------------------------------------------------
+func _quadro_ok() -> bool:
+	var q := get_parent() as TextureRect
+	return q != null and q.stretch_mode == TextureRect.STRETCH_SCALE and size.x > 1.0 and size.y > 1.0
+
+
+func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
+	if not ligado or atual.is_empty() or not _quadro_ok():
+		return
+	var s := Vector2(size.x / float(atual["w"]), size.y / float(atual["h"]))
+	var menu_cheio := int(atual["tela"]) == TELA_MENU
+	if embaixo:
+		if not menu_cheio: return
+		_fundo_menu(ci)
+		for r in atual["recs"]:
+			if r["t"] == 1: _painel(ci, r, s, true)
+		return
+	desenhos += 1
+	for r in atual["recs"]:
+		match int(r["t"]):
+			1:
+				if not menu_cheio: _painel(ci, r, s, false)
+			2: _texto(ci, r, s)
+			3: _cursor(ci, r, s)
+			4: _barra(ci, r, s)
+			5: _icone(ci, r, s)
+
+
+# Fundo da tela de menu cheio: o degradê do Abalone em toda a janela (sem tarjas pretas), um véu nas bordas.
+func _fundo_menu(ci: CanvasItem) -> void:
+	if _grad == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+		g.colors = PackedColorArray([MAR, FUNDO_ESCURO, VIOLETA])
+		_grad = GradientTexture2D.new()
+		_grad.gradient = g
+		_grad.fill = GradientTexture2D.FILL_LINEAR
+		_grad.fill_from = Vector2(0, 0)
+		_grad.fill_to = Vector2(1, 1)
+		_grad.width = 256
+		_grad.height = 256
+	var vp := get_viewport_rect().size
+	var janela := Rect2(-get_global_position(), vp)
+	ci.draw_texture_rect(_grad, janela, false)
+
+
+static func _caixa(bg: Color, borda: Color, largura: float, raio: float) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = borda
+	st.set_border_width_all(int(ceilf(largura)))
+	st.set_corner_radius_all(int(roundf(raio)))
+	st.anti_aliasing = true
+	return st
+
+
+func _filete(ci: CanvasItem, r: Rect2, largura: float) -> void:
+	var x := r.position.x + largura * 0.5 + 1.0
+	ci.draw_polyline_colors(PackedVector2Array([Vector2(x, r.position.y + r.size.y * 0.18), Vector2(x, r.end.y - r.size.y * 0.18)]),
+		PackedColorArray([TURQ, MAGENTA]), largura, true)
+
+
+func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> void:
+	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxi(int(r["w"]), 1), maxi(int(r["h"]), 1)) * s)
+	if rect.size.x < 2.0 or rect.size.y < 2.0: return
+	var u := s.y                                   # unidades da tela por pixel do jogo
+	var op := clampf(float(r["b"]) / 255.0, 0.35, 1.0)
+	var base := 0.78 if sob_quadro else 0.90 * op  # no menu cheio, translúcido sobre o degradê, como o launcher
+	var raio := clampf(u * 2.4, 3.0, minf(rect.size.x, rect.size.y) * 0.5)
+	match int(r["a"]):
+		1:  # diálogo: painel escuro com o contorno arco-íris do Abalone
+			var st := _caixa(Color(FUNDO_ESCURO, base), Color(0, 0, 0, 0), 0, raio)
+			st.shadow_color = Color(0, 0, 0, 0.30 * op)
+			st.shadow_size = int(u * 2.0)
+			st.draw(ci.get_canvas_item(), rect)
+			Menu.Desenho.borda_arco(ci, rect, raio, maxf(u * 0.55, 1.5), 0.0, 0.95)
+		2:  # comandos do combate: painel com o filete turquesa → magenta
+			var st := _caixa(Color(FUNDO_ESCURO, base), Color(AZUL_VIVO, 0.34), maxf(u * 0.35, 1.0), raio)
+			st.shadow_color = Color(0, 0, 0, 0.28 * op)
+			st.shadow_size = int(u * 2.0)
+			st.draw(ci.get_canvas_item(), rect)
+			_filete(ci, rect, maxf(u * 0.9, 2.0))
+		3:  # mensagem / ajuda: faixa mais escura com contorno turquesa
+			var st := _caixa(Color(Color("0b1c25"), clampf(base + 0.04, 0.0, 1.0)), Color(TURQ, 0.45), maxf(u * 0.3, 1.0), raio * 0.75)
+			st.draw(ci.get_canvas_item(), rect)
+		4:  # barra de seleção: o realce das linhas escolhidas do Abalone
+			var st := _caixa(Color(TURQ, 0.16), Color(TURQ, 0.30), maxf(u * 0.25, 1.0), raio * 0.6)
+			st.draw(ci.get_canvas_item(), rect)
+			_filete(ci, rect, maxf(u * 0.8, 2.0))
+		5:  # faixa de título (lugar, capítulo, era): fio arco-íris em cima e embaixo
+			var st := _caixa(Color(FUNDO_ESCURO, clampf(base, 0.0, 0.92)), Color(0, 0, 0, 0), 0, raio * 0.5)
+			st.draw(ci.get_canvas_item(), rect)
+			var lw := maxf(u * 0.45, 1.5)
+			for y in [rect.position.y + lw * 0.5, rect.end.y - lw * 0.5]:
+				var pts := PackedVector2Array()
+				var cores := PackedColorArray()
+				for k in 9:
+					var f := float(k) / 8.0
+					pts.append(Vector2(lerpf(rect.position.x + raio, rect.end.x - raio, f), y))
+					cores.append(Menu.Desenho.arco(f, 0.95 * (1.0 - absf(f - 0.5) * 0.9)))
+				ci.draw_polyline_colors(pts, cores, lw, true)
+		_:  # 0 menu: o painel contínuo do launcher (menu.gd _painel)
+			var st := _caixa(Color(FUNDO_ESCURO, base), Color(AZUL_VIVO, 0.32), maxf(u * 0.35, 1.0), raio)
+			st.shadow_color = Color(0, 0, 0, 0.28)
+			st.shadow_size = int(u * 2.5)
+			st.draw(ci.get_canvas_item(), rect)
+
+
+func _fonte() -> Font:
+	var f := get_theme_default_font()
+	return f if f != null else ThemeDB.fallback_font
+
+
+# Tamanho da letra na tela para a classe do jogo (8 menu, 12 diálogo, 16 título), em unidades da tela.
+static func tamanho_fonte(classe: int, u: float) -> float:
+	var fator := 1.12 if classe <= 8 else (1.0 if classe <= 12 else 0.95)
+	return float(classe) * u * fator
+
+
+func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
+	var txt: String = r["txt"]
+	if txt.strip_edges().is_empty(): return
+	var fonte := _fonte()
+	var classe := int(r["a"]) if int(r["a"]) > 0 else 8
+	var linhas := txt.split("\n")
+	var cor: Color = CORES.get(int(r["b"]), TEXTO)
+	var arco := int(r["b"]) == 4
+	var entre := float(classe) * 4.0 / 3.0
+	for i in linhas.size():
+		var linha: String = linhas[i]
+		if linha.strip_edges().is_empty(): continue
+		var fs := tamanho_fonte(classe, s.y) * (0.84 if r.get("apertado", false) else 1.0)
+		var tam := maxi(int(roundf(fs)), 6)
+		var largura := fonte.get_string_size(linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+		var caixa := float(r["w"]) * s.x
+		var cabe := maxf(caixa, float(r.get("folga", 0.0)) * s.x)   # (alinhado à esquerda: o espaço vazio ao lado)
+		if caixa > 0.0 and largura > cabe:          # nunca invade a célula vizinha: encolhe até 55%
+			tam = maxi(int(floorf(maxf(fs * cabe / largura, fs * 0.55))), 6)
+			largura = fonte.get_string_size(linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+		var x := float(r["x"]) * s.x
+		if caixa > 0.0:
+			if int(r["c"]) == 1: x = (float(r["x"]) + float(r["w"])) * s.x - largura
+			elif int(r["c"]) == 2: x = (float(r["x"]) + float(r["w"]) * 0.5) * s.x - largura * 0.5
+		# linha de base: as maiúsculas centradas na célula do jogo
+		var y := (float(r["y"]) + entre * i + float(classe) * 0.5) * s.y + float(tam) * 0.36
+		var sombra := Vector2(maxf(s.y * 0.30, 1.0), maxf(s.y * 0.30, 1.0))
+		ci.draw_string(fonte, Vector2(x, y) + sombra, linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0, 0, 0, 0.62))
+		if arco:
+			_texto_arco(ci, fonte, Vector2(x, y), linha, tam, largura)
+		else:
+			ci.draw_string(fonte, Vector2(x, y), linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
+
+
+# Título: o degradê turquesa → azul → magenta dos títulos do Abalone, letra a letra.
+func _texto_arco(ci: CanvasItem, fonte: Font, pos: Vector2, linha: String, tam: int, largura: float) -> void:
+	var x := pos.x
+	for i in linha.length():
+		var ch := linha.unicode_at(i)
+		var k := clampf((x - pos.x) / maxf(largura, 1.0), 0.0, 1.0)
+		x += fonte.draw_char(ci.get_canvas_item(), Vector2(x, pos.y), ch, tam, Menu.Desenho.arco(k))
+
+
+func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
+	var o := Vector2(r["x"], r["y"]) * s
+	var tipo := int(r["a"])
+	if tipo == 3 or tipo == 4:
+		_seta_rolagem(ci, o, s, tipo == 3)
+		return
+	var esc := 0.8 if tipo == 1 else 1.0
+	# Mesmo encaixe do desenho de referência (tools/tui1_ver.py): ponta em (x+6, y+4), base de y a y+8.
+	var pts := PackedVector2Array([
+		o + Vector2(0.4, 4.0 - 3.7 * esc) * s,
+		o + Vector2(6.4, 4.0) * s,
+		o + Vector2(0.4, 4.0 + 3.7 * esc) * s,
+		o + Vector2(1.9, 4.0) * s])
+	var sombra := Vector2(1, 1) * maxf(s.y * 0.35, 1.0)
+	var sp := PackedVector2Array()
+	for p in pts: sp.append(p + sombra)
+	ci.draw_colored_polygon(sp, Color(0, 0, 0, 0.55))
+	var cores := PackedColorArray([TURQ, AZUL_VIVO, MAGENTA, AZUL_VIVO]) if tipo != 2 else PackedColorArray([OURO, Color("fff1c9"), OURO, OURO])
+	ci.draw_polygon(pts, cores)
+	var contorno := pts.duplicate()
+	contorno.append(pts[0])
+	ci.draw_polyline(contorno, Color(TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
+	if tipo == 2:   # alvo: anel em volta da ponta
+		ci.draw_arc(o + Vector2(3.4, 4.0) * s, 5.2 * s.y, 0.0, TAU, 32, Color(OURO, 0.75), maxf(s.y * 0.25, 1.0), true)
+
+
+
+## Setas de rolagem das listas (cursor 3 = sobe, 4 = desce): triângulo pequeno no arco do Abalone, caixa 8x8 a partir de o.
+func _seta_rolagem(ci: CanvasItem, o: Vector2, s: Vector2, sobe: bool) -> void:
+	var c := o + Vector2(4.0, 4.0) * s
+	var dy := -1.0 if sobe else 1.0
+	var pts := PackedVector2Array([
+		c + Vector2(0.0, 3.2 * dy) * s,
+		c + Vector2(3.6, -2.4 * dy) * s,
+		c + Vector2(-3.6, -2.4 * dy) * s])
+	var sombra := Vector2(1, 1) * maxf(s.y * 0.35, 1.0)
+	var sp := PackedVector2Array()
+	for p in pts: sp.append(p + sombra)
+	ci.draw_colored_polygon(sp, Color(0, 0, 0, 0.55))
+	ci.draw_polygon(pts, PackedColorArray([MAGENTA, TURQ, AZUL_VIVO]))
+	var contorno := pts.duplicate()
+	contorno.append(pts[0])
+	ci.draw_polyline(contorno, Color(TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
+
+func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
+	var h := float(r["h"]) if int(r["h"]) > 0 and int(r["h"]) <= 8 else 2.0
+	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxf(float(r["w"]), 1.0) * s.x, maxf(h * s.y, 3.0)))
+	var raio := rect.size.y * 0.5
+	_caixa(Color(AZUL, 0.16), Color(0, 0, 0, 0.35), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
+	var maximo := int(r["v2"])
+	var k := clampf(float(r["v1"]) / float(maximo), 0.0, 1.0) if maximo > 0 else 0.0
+	if k <= 0.0: return
+	var cor: Color
+	match int(r["a"]):
+		1: cor = AZUL_VIVO
+		2: cor = OURO if k >= 1.0 else MAGENTA
+		_: cor = CORES[5] if k < 0.25 else TURQ
+	var cheio := Rect2(rect.position, Vector2(maxf(rect.size.x * k, rect.size.y), rect.size.y))
+	_caixa(cor, Color(0, 0, 0, 0), 0, raio).draw(ci.get_canvas_item(), cheio)
+	ci.draw_line(cheio.position + Vector2(raio, rect.size.y * 0.3), Vector2(cheio.end.x - raio, cheio.position.y + rect.size.y * 0.3), Color(1, 1, 1, 0.35), maxf(rect.size.y * 0.22, 1.0), true)
+
+
+# Ícones do jogo (20–2F), desenho vetorial próprio numa célula 8×8.
+func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
+	var o := Vector2(r["x"], r["y"]) * s
+	var lw := maxf(s.y * 0.75, 1.5)
+	var c: int = int(r["v1"])
+	var cor := TURQ if c <= 0x26 else (AZUL_VIVO if c <= 0x28 else (MAGENTA if c == 0x29 else OURO))
+	var P := func(x: float, y: float) -> Vector2: return o + Vector2(x, y) * s
+	var sombra := Color(0, 0, 0, 0.5)
+	match c:
+		0x20:  # espada
+			ci.draw_line(P.call(1.6, 6.4), P.call(6.6, 1.4), cor, lw, true)
+			ci.draw_line(P.call(1.2, 4.6), P.call(3.4, 6.8), OURO, lw, true)
+			ci.draw_circle(P.call(1.1, 6.9), lw * 0.6, OURO)
+		0x21:  # arco
+			ci.draw_arc(P.call(1.2, 4.0), 3.6 * s.y, -PI * 0.42, PI * 0.42, 16, cor, lw, true)
+			ci.draw_line(P.call(2.2, 0.8), P.call(2.2, 7.2), AZUL, lw * 0.5, true)
+		0x22:  # arma de fogo
+			ci.draw_colored_polygon(PackedVector2Array([P.call(0.8, 2.2), P.call(7.2, 2.2), P.call(7.2, 4.0), P.call(3.6, 4.0), P.call(3.0, 6.8), P.call(1.4, 6.8), P.call(1.8, 4.0), P.call(0.8, 4.0)]), cor)
+		0x23:  # braço (luva mecânica)
+			ci.draw_rect(Rect2(P.call(1.0, 3.0), Vector2(4.2, 3.8) * s), cor)
+			ci.draw_rect(Rect2(P.call(5.2, 3.8), Vector2(2.0, 2.2) * s), AZUL_VIVO)
+			ci.draw_line(P.call(1.0, 4.4), P.call(5.2, 4.4), sombra, lw * 0.4)
+		0x24:  # katana
+			ci.draw_polyline(PackedVector2Array([P.call(1.8, 6.2), P.call(4.0, 3.6), P.call(5.6, 2.2), P.call(7.0, 1.2)]), cor, lw * 0.85, true)
+			ci.draw_circle(P.call(2.2, 5.8), lw * 0.75, OURO)
+			ci.draw_line(P.call(0.8, 7.4), P.call(2.0, 6.0), AZUL, lw, true)
+		0x25:  # punho
+			ci.draw_rect(Rect2(P.call(1.4, 2.2), Vector2(5.2, 4.6) * s), cor)
+			for k in 3: ci.draw_line(P.call(2.9 + k * 1.3, 2.2), P.call(2.9 + k * 1.3, 4.2), sombra, lw * 0.4)
+		0x26:  # foice
+			ci.draw_line(P.call(2.2, 7.4), P.call(4.4, 0.8), AZUL, lw * 0.7, true)
+			ci.draw_arc(P.call(2.6, 3.0), 3.0 * s.y, -PI * 0.95, -PI * 0.15, 14, cor, lw, true)
+		0x27:  # elmo
+			ci.draw_arc(P.call(4.0, 5.0), 3.0 * s.y, PI, TAU, 16, cor, lw, true)
+			ci.draw_line(P.call(0.8, 5.0), P.call(7.2, 5.0), cor, lw, true)
+			ci.draw_line(P.call(4.0, 2.0), P.call(4.0, 5.0), AZUL, lw * 0.5, true)
+		0x28:  # armadura
+			ci.draw_colored_polygon(PackedVector2Array([P.call(1.0, 1.6), P.call(3.0, 1.6), P.call(4.0, 2.6), P.call(5.0, 1.6), P.call(7.0, 1.6), P.call(6.4, 4.2), P.call(6.0, 7.0), P.call(2.0, 7.0), P.call(1.6, 4.2)]), cor)
+		0x29:  # acessório (anel com pedra)
+			ci.draw_arc(P.call(4.0, 4.8), 2.4 * s.y, 0.0, TAU, 20, cor, lw, true)
+			ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 0.6), P.call(5.2, 1.8), P.call(4.0, 3.0), P.call(2.8, 1.8)]), OURO)
+		0x2F:  # estrela (magia)
+			var pts := PackedVector2Array()
+			for k in 10:
+				var ang := -PI * 0.5 + k * PI / 5.0
+				var rr := (3.6 if k % 2 == 0 else 1.5) * s.y
+				pts.append(P.call(4.0, 4.2) + Vector2(cos(ang), sin(ang)) * rr)
+			ci.draw_colored_polygon(pts, OURO)
+		_:     # outros ícones do jogo: losango discreto
+			ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 1.6), P.call(6.4, 4.0), P.call(4.0, 6.4), P.call(1.6, 4.0)]), Color(AZUL, 0.9))

@@ -1,0 +1,30 @@
+// ct_ui_b.h -- DEV09 frente B (combate): the battle's windows and letters as TUI1 records for the Abalone host
+// (docs/TUI1.md, motor/src/ct_ui.h). Presentation only: the fight's state is read, never written; nothing here
+// runs unless TRS_UI_ABALONE is on (CtUiOn), and then the motor draws none of the battle's windows itself.
+#pragma once
+#include <stdint.h>
+
+// The HUD strip (party, commands, Tech list, item list, enemy names), laid out as Abalone panels. What the panels say is
+// read from the strip's image as the fight's NMI last uploaded it (what the cartridge shows this frame: the same moment
+// a window opens, a hand moves or a name lights) and the party's numbers from the fight's WRAM.
+typedef struct {
+  const uint8_t* mem;      // the battle's WRAM bank $7E
+  const uint8_t* vram;     // the strip's image as shown this frame (battle.h CT_BSTRIP_VRAM_SIZE bytes)
+  int src;                 // the list its rows 1..6 came from (CtBattleStripSrc): 0x0CC0, 0xA6E1 or 0x0E80
+  int bandTop, bandLines;  // the strip's band as the HDMA table shows it (bandLines 0 = no strip on screen)
+  int y0;                  // the strip's first screen line (160 at the bottom, 8 at the top); the strip is 48 lines
+  int spaceW;              // the picture's logical width (256, or the widescreen's)
+  int alpha;               // the panels' opacity 0-255
+} CtUiBattleHud;
+void CtUiBattleHudPublish(const CtUiBattleHud* in);
+
+// The message window (tech names, target names, descriptions, system messages, the victory's lines): the window's band
+// in the original (top line, lines: 24 = open) and the words typed so far (CtBattleUiMsgText).
+void CtUiBattleMessage(int top, int lines, int spaceW, int alpha, const char* text);
+
+// A damage / restore number (or a miss) over a combatant: its centre x and top line in the picture's space.
+// kind: 0 damage, 1 miss, 2 restore (HP or MP).
+void CtUiBattlePopup(int centerX, int y, int kind, int value);
+
+// The panels' horizontal frame in the space (shared by the HUD and the message window).
+void CtUiBattleFrame(int spaceW, int* x0, int* w);

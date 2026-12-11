@@ -1,0 +1,5 @@
+Pasta de mods do The Rainbow Shell.
+Coloque aqui apenas arquivos .trsmod. Na primeira abertura, com a pasta .installed vazia, os quatro pacotes
+autorizados (Idioma, Vozes, Widescreen, Extensoes) são conferidos e instalados, e o perfil recomendado é ligado.
+Depois disso o jogo não altera mais a sua seleção: use Configurações > Recursos.
+Retirar um .trsmod desta pasta desliga os módulos dele. Os pacotes são de uso privado; não redistribuir.

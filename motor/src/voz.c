@@ -1,0 +1,340 @@
+// voz.c - The Rainbow Shell: vozes nos golpes da batalha (ver voz.h). Código do The Rainbow Shell.
+#include "voz.h"
+#ifndef _WIN32
+#include "ct_te_state_store.h"
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <limits.h>
+
+#define DR_MP3_IMPLEMENTATION
+#define DR_MP3_NO_STDIO_WARNINGS
+#include "dr_mp3.h"   // decodificador de MP3 de David Reid (domínio público / MIT-0), um cabeçalho só
+
+#define VOZ_MAX_ENTRADAS 512
+#define VOZ_MAX_TOCANDO  16
+
+static const char* const NOME[7] = { "crono", "marle", "lucca", "robo", "frog", "ayla", "magus" };
+
+typedef struct {        // um som decodificado, já na taxa da saída, estéreo
+  int16_t* pcm; long frames; int falhou;
+} VozSom;
+typedef struct {        // uma linha do mapa
+  char quem[16];        // nome do personagem ou "*" (técnicas duplas e triplas: qualquer um)
+  char acao[16];        // "ataque", "critico" ou "t<n>"
+  int atraso;           // frames relative to the declared phase
+  int fase;             // 0=open, 1=animation, 2=target effect, 3..6=damage sets 0..3
+  char arq[200];        // relativo a CT_VOZ_RAIZ
+  VozSom som;
+} VozEntrada;
+typedef struct { VozSom* som; long pos; } VozTocando;   // pos < 0: ainda esperando o atraso
+
+static int g_ini, g_hz = 48000, g_n, g_mapaErro;
+static VozEntrada g_e[VOZ_MAX_ENTRADAS];
+static VozTocando g_toc[VOZ_MAX_TOCANDO];
+static char g_raiz[512];
+static FILE* g_log;
+static int g_opcao;   // a opção do jogador (settings.h vozes), passada pelo field.c a cada quadro de som
+
+void CtVozOpcao(int ligado) { g_opcao = ligado != 0; }
+
+static int vozWav(const uint8_t* d, long n, int16_t** pcm, long* fr, int* ch, int* hz) {
+  if (n < 44 || memcmp(d, "RIFF", 4) || memcmp(d + 8, "WAVE", 4)) return 0;
+  long p = 12; int fmtOk = 0, bits = 0;
+  while (p + 8 <= n) {
+    long len = d[p + 4] | d[p + 5] << 8 | d[p + 6] << 16 | (long)d[p + 7] << 24;
+    if (len > n - p - 8) return 0;
+    const uint8_t* c = d + p + 8;
+    if (!memcmp(d + p, "fmt ", 4) && len >= 16) {
+      int tag = c[0] | c[1] << 8; *ch = c[2] | c[3] << 8; *hz = c[4] | c[5] << 8 | c[6] << 16 | c[7] << 24;
+      bits = c[14] | c[15] << 8; fmtOk = (tag == 1 && bits == 16 && *ch >= 1 && *ch <= 2);
+    } else if (!memcmp(d + p, "data", 4) && fmtOk) {
+      if (p + 8 + len > n) len = n - p - 8;
+      *fr = len / (2 * *ch);
+      *pcm = (int16_t*)malloc((size_t)(*fr) * (size_t)(*ch) * 2 + 2);
+      if (!*pcm) return 0;
+      memcpy(*pcm, c, (size_t)(*fr) * (size_t)(*ch) * 2);   // PCM pequeno-endian (x86/ARM)
+      return 1;
+    }
+    p += 8 + len + (len & 1);
+  }
+  return 0;
+}
+
+// Reject traversal and links in every component below the chosen root.
+static int vozArquivoSeguro(const char* arq) {
+  size_t n=strlen(arq);
+  if (!n || n>199 || strspn(arq,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./-")!=n) return 0;
+  const char* ext=strrchr(arq,'.');
+  if (!ext || (strcmp(ext,".wav") && strcmp(ext,".mp3"))) return 0;
+  char path[720]; size_t used=strlen(g_raiz);
+  memcpy(path,g_raiz,used+1);
+  const char* p=arq;
+  while (*p) {
+    const char* slash=strchr(p,'/'); size_t len=slash?(size_t)(slash-p):strlen(p);
+    if (!len || (len==1 && p[0]=='.') || (len==2 && !memcmp(p,"..",2)) || used+len+2>sizeof path) return 0;
+    path[used++]='/'; memcpy(path+used,p,len); used+=len; path[used]=0;
+    struct stat st;
+    if (lstat(path,&st) || (slash ? !S_ISDIR(st.st_mode) : !S_ISREG(st.st_mode))) return 0;
+    if (!slash) return st.st_size>0 && st.st_size<=16777216L;
+    p=slash+1;
+  }
+  return 0;
+}
+
+// Decodifica e converte para a taxa da saída, estéreo (interpolação linear: vozes curtas, sem pretensão de estúdio).
+static void vozCarrega(VozSom* s, const char* arq) {
+  if (!vozArquivoSeguro(arq)) { s->falhou=1; return; }
+  char cam[720]; snprintf(cam, sizeof cam, "%s/%s", g_raiz, arq);
+  FILE* f = fopen(cam, "rb"); if (!f) { s->falhou = 1; return; }
+  if (fseek(f, 0, SEEK_END)) { fclose(f); s->falhou=1; return; }
+  long n = ftell(f);
+  if (n < 1 || n > 16777216L || fseek(f,0,SEEK_SET)) { fclose(f); s->falhou=1; return; }
+  uint8_t* d = (uint8_t*)malloc((size_t)n + 1);
+  if (!d || fread(d, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(d); s->falhou = 1; return; }
+  fclose(f);
+  int16_t* in = NULL; long fr = 0; int ch = 0, hz = 0;
+  if (!vozWav(d, n, &in, &fr, &ch, &hz)) {
+    drmp3_config cfg; drmp3_uint64 tot = 0;
+    in = drmp3_open_memory_and_read_pcm_frames_s16(d, (size_t)n, &cfg, &tot, NULL);
+    if (in) { fr = (long)tot; ch = (int)cfg.channels; hz = (int)cfg.sampleRate; }
+  }
+  free(d);
+  if (!in || fr <= 0 || hz < 8000 || hz > 192000 || ch < 1 || ch > 2 || fr > (long)hz * 60) { s->falhou = 1; if (in) free(in); return; }
+  long out = (long)((double)fr * g_hz / hz);
+  s->pcm = (int16_t*)malloc((size_t)out * 4 + 4);
+  if (!s->pcm) { free(in); s->falhou = 1; return; }
+  for (long i = 0; i < out; i++) {
+    double t = (double)i * hz / g_hz; long a = (long)t; double k = t - a; long b = a + 1 < fr ? a + 1 : a;
+    for (int c = 0; c < 2; c++) {
+      int cc = ch == 1 ? 0 : c;
+      double v = in[a * ch + cc] * (1 - k) + in[b * ch + cc] * k;
+      s->pcm[i * 2 + c] = (int16_t)v;
+    }
+  }
+  s->frames = out;
+  free(in);   // (drmp3 usa malloc/free por padrão)
+}
+
+void CtVozInit(int outHz) {
+  if (g_ini) return;
+  g_ini = 1;
+  if (outHz >= 8000 && outHz <= 192000) g_hz = outHz;
+  const char* lg = getenv("CT_VOZ_LOG");
+  if (lg && *lg) g_log = fopen(lg, "w");
+  const char* mapa = getenv("CT_VOZ_MAPA");
+  const char* raiz = getenv("CT_VOZ_RAIZ");
+  if (!mapa || !*mapa) return;
+  if (!raiz || !*raiz || strlen(raiz) >= sizeof g_raiz) {
+    g_mapaErro=1; fprintf(stderr,"voz: raiz externa obrigatoria\n"); return;
+  }
+  snprintf(g_raiz,sizeof g_raiz,"%s",raiz);
+  FILE* f = fopen(mapa, "r");
+  if (!f) { g_mapaErro=1; fprintf(stderr,"voz: mapa nao abriu\n"); return; }
+  char l[512]; int good=1;
+  while (fgets(l,sizeof l,f)) {
+    size_t n=strlen(l);
+    if (!n || l[n-1]!='\n') { good=0; break; }
+    l[--n]=0; if(n && l[n-1]=='\r') l[--n]=0;
+    if (!n || l[0]=='#') continue;
+    char* q=l; char* a=strchr(q,'\t');
+    if (!a) {good=0;break;} *a++=0;
+    char* delay=strchr(a,'\t');
+    if (!delay) {good=0;break;} *delay++=0;
+    char* arq=strchr(delay,'\t');
+    if (!arq) {good=0;break;} *arq++=0;
+    int fase=0;
+    char* phase=strchr(arq,'\t');
+    if (phase) {
+      *phase++=0;
+      if (!strcmp(phase,"abertura")) fase=0;
+      else if (!strcmp(phase,"animacao")) fase=1;
+      else if (!strcmp(phase,"efeito")) fase=2;
+      else if (strlen(phase)==5 && !strncmp(phase,"dano",4) && phase[4]>='0' && phase[4]<='3') fase=3+phase[4]-'0';
+      else {good=0;break;}
+      if (a[0]!='t' && fase!=0) {good=0;break;}
+    }
+    if (!*q || strlen(q)>15 || !*a || strlen(a)>15 || !*delay || strlen(delay)>4 || !*arq || strlen(arq)>199 || g_n>=VOZ_MAX_ENTRADAS) {good=0;break;}
+    if (strcmp(q,"*") && strspn(q,"abcdefghijklmnopqrstuvwxyz")!=strlen(q)) {good=0;break;}
+    if (strcmp(a,"ataque") && strcmp(a,"critico") && !(a[0]=='t' && a[1]>='1' && a[1]<='9' && strlen(a)<=4 && strspn(a+1,"0123456789")==strlen(a+1))) {good=0;break;}
+    if (strspn(delay,"0123456789")!=strlen(delay) || !vozArquivoSeguro(arq)) {good=0;break;}
+    int at=atoi(delay);
+    for (int i=0;i<g_n;++i) if (!strcmp(g_e[i].quem,q) && !strcmp(g_e[i].acao,a) && g_e[i].atraso==at && !strcmp(g_e[i].arq,arq) && g_e[i].fase==fase) good=0;
+    if (!good) break;
+    VozEntrada* e=&g_e[g_n++];
+    snprintf(e->quem,sizeof e->quem,"%s",q); snprintf(e->acao,sizeof e->acao,"%s",a);
+    e->atraso=at; e->fase=fase; snprintf(e->arq,sizeof e->arq,"%s",arq);
+  }
+  if (ferror(f) || !g_n) good=0;
+  fclose(f);
+  if (!good) {g_n=0;g_mapaErro=1;fprintf(stderr,"voz: mapa externo recusado integralmente\n");return;}
+  fprintf(stderr,"voz: mapa externo aceito, %d eventos\n",g_n);
+}
+
+int CtVozLigado(void) {
+  if (!g_ini || !g_n || g_mapaErro) return 0;
+  const char* e = getenv("CT_VOZES");
+  if (e && *e) return !strcmp(e,"1");
+  return g_opcao;
+}
+
+#ifndef _WIN32
+/* The lazy loader is NOT forced by a diagnostic. Unread/failed rows are
+ * distinguished from decoded PCM; completeness is separate from the digest.
+ * Row order matters (mix saturation and the sixteen-slot limit). */
+int CtVozEffectiveDigest(uint8_t out[32], unsigned* unresolved, unsigned* playing) {
+  if(unresolved)*unresolved=0;if(playing)*playing=0;
+  if(!out||!unresolved||!playing)return 0;memset(out,0,32);
+  if(!g_ini||g_mapaErro||g_n<0||g_n>VOZ_MAX_ENTRADAS)return 0;
+  uint8_t manifest[20+VOZ_MAX_ENTRADAS*80]={0};
+  memcpy(manifest,"TRSVOZ01",8);CtTeStatePut32(manifest+8,(uint32_t)g_hz);
+  CtTeStatePut32(manifest+12,(uint32_t)CtVozLigado());CtTeStatePut32(manifest+16,(uint32_t)g_n);
+  unsigned missing=0,active=0;
+  for(int i=0;i<g_n;i++){
+    const VozEntrada* e=&g_e[i];const VozSom* s=&e->som;
+    uint8_t* b=manifest+20+80*(size_t)i;
+    memcpy(b,e->quem,strlen(e->quem));memcpy(b+16,e->acao,strlen(e->acao));
+    CtTeStatePut32(b+32,(uint32_t)e->atraso);CtTeStatePut32(b+36,(uint32_t)e->fase);
+    unsigned status=s->falhou?2u:s->pcm?1u:0u;
+    CtTeStatePut32(b+40,status);
+    if(status!=1){missing++;continue;}
+    if(s->frames<=0||s->frames>(long)g_hz*60)return 0;
+    CtTeStatePut32(b+44,(uint32_t)s->frames);
+    size_t bytes=(size_t)s->frames*4;const uint16_t endian=1;
+    if(*(const uint8_t*)&endian)CtTeSha256((const uint8_t*)s->pcm,bytes,b+48);
+    else {uint8_t* le=malloc(bytes);if(!le)return 0;
+      for(size_t j=0;j<bytes/2;j++){uint16_t v=(uint16_t)s->pcm[j];le[j*2]=(uint8_t)v;le[j*2+1]=(uint8_t)(v>>8);}
+      CtTeSha256(le,bytes,b+48);free(le);}
+  }
+  for(int i=0;i<VOZ_MAX_TOCANDO;i++)if(g_toc[i].som)active++;
+  CtTeSha256(manifest,20+80*(size_t)g_n,out);*unresolved=missing;*playing=active;return 1;
+}
+#endif
+
+static int vozCasa(const VozEntrada* e, const char* quem, const char* acao) {
+  return (!strcmp(e->quem, "*") || !strcmp(e->quem, quem)) && !strcmp(e->acao, acao);
+}
+
+static void vozAcao(int frame, int charId, int techId, int crit, int impacto, int fase) {
+  if (!g_ini) CtVozInit(0);
+  if (charId < 0 || charId > 6) return;
+  const char* quem = NOME[charId];
+  char acao[16];
+  if (techId > 0) snprintf(acao, sizeof acao, "t%d", techId);
+  else snprintf(acao, sizeof acao, "%s", crit ? "critico" : "ataque");
+  int n = 0;
+  for (int i = 0; i < g_n; i++) n += vozCasa(&g_e[i], quem, acao) && g_e[i].fase==fase;
+  if (n == 0 && techId == 0 && crit) {       // sem voz própria de crítico: a do ataque
+    snprintf(acao, sizeof acao, "ataque");
+    for (int i = 0; i < g_n; i++) n += vozCasa(&g_e[i], quem, acao);
+  }
+  // Existing maps used action-open offsets. For physical impacts, the earliest
+  // matched sound starts now, retaining spacing between the authored clips.
+  int origem = 0;
+  if (impacto && n > 0) {
+    origem = INT_MAX;
+    for (int i = 0; i < g_n; i++)
+      if (vozCasa(&g_e[i], quem, acao) && g_e[i].atraso < origem) origem = g_e[i].atraso;
+  }
+  int lig = CtVozLigado();
+  if (g_log) { fprintf(g_log, "quadro=%d personagem=%s tecnica=%d critico=%d acao=%s arquivos=%d %s fase=%s\n", frame, quem,
+                       techId, crit, acao, n, lig ? "toca" : "desligado", impacto ? "impacto" : fase==1 ? "animacao" : fase==2 ? "efeito" : fase==3 ? "dano0" : fase==4 ? "dano1" : fase==5 ? "dano2" : fase==6 ? "dano3" : "abertura"); fflush(g_log); }
+  if (!lig || n == 0) return;
+  for (int i = 0; i < g_n; i++) {
+    VozEntrada* e = &g_e[i];
+    if (!vozCasa(e, quem, acao) || e->fase!=fase) continue;
+    if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
+    if (e->som.falhou) continue;
+    int k = 0;
+    for (; k < VOZ_MAX_TOCANDO; k++) if (!g_toc[k].som) break;
+    if (k == VOZ_MAX_TOCANDO) break;
+    g_toc[k].som = &e->som; g_toc[k].pos = -(long)(e->atraso - origem) * g_hz / 60;
+  }
+}
+
+void CtVozAcao(int frame, int charId, int techId, int crit) {
+  vozAcao(frame, charId, techId, crit, 0, 0);
+}
+
+void CtVozImpacto(int frame, int charId, int crit) {
+  vozAcao(frame, charId, 0, crit, 1, 0);
+}
+
+void CtVozFase(int frame, int charId, int techId, int fase) {
+  if (techId>0 && techId<=116 && fase>=1 && fase<=6) vozAcao(frame,charId,techId,0,0,fase);
+}
+
+void CtVozMixGain(int16_t* buf, int frames, int gain) {
+  if (gain<0) gain=0; if (gain>100) gain=100;
+  if (!CtVozLigado()) { memset(g_toc,0,sizeof g_toc); return; }
+  for (int k = 0; k < VOZ_MAX_TOCANDO; k++) {
+    VozTocando* t = &g_toc[k];
+    if (!t->som) continue;
+    for (int i = 0; i < frames; i++, t->pos++) {
+      if (t->pos < 0) continue;
+      if (t->pos >= t->som->frames) { t->som = NULL; break; }
+      for (int c = 0; c < 2; c++) {
+        int v = buf[i * 2 + c] + t->som->pcm[t->pos * 2 + c]*gain/100;
+        buf[i * 2 + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+      }
+    }
+  }
+}
+
+void CtVozMix(int16_t* buf, int frames) { CtVozMixGain(buf,frames,100); }
+
+int CtVozConfere(void) {
+  if (!g_ini) CtVozInit(0);
+  if (g_mapaErro || !g_n) { fprintf(stderr,"voz-confere: mapa ausente ou recusado\n"); return 1; }
+  int ok = 0, falhas = 0; double seg = 0;
+  for (int i = 0; i < g_n; i++) {
+    VozEntrada* e = &g_e[i];
+    if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
+    if (e->som.falhou) { falhas++; fprintf(stderr, "voz: FALHOU %s\n", e->arq); }
+    else { ok++; seg += (double)e->som.frames / g_hz; }
+  }
+  printf("voz-confere: linhas=%d decodificadas=%d falhas=%d duracao_total=%.1fs\n", g_n, ok, falhas, seg);
+  // A mistura: um ataque do Crono com a opção como está (CT_VOZES), 10 s de saída em silêncio; conta as amostras que
+  // deixaram de ser zero. Desligado tem que dar 0 (o controle); ligado, > 0.
+  long naoZero = 0; int fr = g_hz / 60;
+  int16_t* b = (int16_t*)calloc((size_t)fr * 2, sizeof(int16_t));
+  if (b) {
+    CtVozAcao(0, 0, 0, 0);
+    for (int q = 0; q < 600; q++) {
+      memset(b, 0, (size_t)fr * 4);
+      CtVozMix(b, fr);
+      for (int i = 0; i < fr * 2; i++) naoZero += b[i] != 0;
+    }
+    free(b);
+  }
+  printf("voz-mistura: vozes=%s amostras_com_som=%ld\n", CtVozLigado() ? "ligadas" : "desligadas", naoZero);
+  return falhas;
+}
+
+// Agenda das falas, sem som: para cada técnica de `de` a `ate`, abre a ação (como na luta) e imprime, de cada som que
+// entrou na fila de tocar, a amostra em que começa e em que termina (na taxa da saída). Serve para provar que as falas
+// em diálogo das duplas e triplas tocam uma depois da outra. Exige as vozes ligadas (CT_VOZES=1). Volta o nº de falhas.
+int CtVozSequencia(int de, int ate) {
+  if (!g_ini) CtVozInit(0);
+  int falhas = 0;
+  for (int t = de; t <= ate; t++) {
+    memset(g_toc, 0, sizeof g_toc);
+    CtVozAcao(0, 0, t, 0);
+    int n = 0;
+    for (int k = 0; k < VOZ_MAX_TOCANDO; k++) {
+      VozTocando* x = &g_toc[k];
+      if (!x->som) continue;
+      const char* arq = "?";
+      for (int i = 0; i < g_n; i++) if (&g_e[i].som == x->som) { arq = g_e[i].arq; break; }
+      long ini = -x->pos;
+      printf("voz-sequencia: t%d inicio=%ld fim=%ld arquivo=%s\n", t, ini, ini + x->som->frames, arq);
+      n++;
+    }
+    if (n == 0) { printf("voz-sequencia: t%d sem som\n", t); falhas++; }
+  }
+  memset(g_toc, 0, sizeof g_toc);
+  printf("voz-sequencia: taxa=%d tecnicas=%d..%d falhas=%d\n", g_hz, de, ate, falhas);
+  return falhas;
+}

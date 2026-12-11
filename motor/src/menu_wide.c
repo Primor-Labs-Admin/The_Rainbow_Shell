@@ -1,0 +1,578 @@
+#include "texto_jogo.h"
+#include "idioma.h"
+#include "ct_abalone_window.h"
+// menu_wide.c -- see menu_wide.h. The Rainbow Shell, "menus_amplos": the X menu across the whole widescreen picture.
+// Everything drawn here is the layout's own (panels, bars, the font, the icons) except what the game itself shows in
+// its menu at run time: the party's field sprites, the item names, categories and descriptions, the menu's own labels
+// (all read from the player's data, so a translation mod reaches them), and the item-type glyphs of the menu font.
+#include "menu_wide.h"
+#include "sprite_png.h"
+#include "ct_ui.h"
+#include "ct_ui_m.h"
+#ifndef _WIN32
+#include "ct_te_state_store.h"
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <math.h>
+#include <errno.h>
+
+#define WH 224
+#define WMAXW 544    /* motion.h CT_MOT_W: the widest picture the host takes */
+
+typedef struct { float pct; int off; } Coord;          // pct% of the picture's side + off pixels
+typedef struct { Coord c[4]; int ok; } Rect;           // x0 y0 x1 y1
+typedef struct { int x0, y0, x1, y1; } Box;
+
+enum { C_FUNDO1, C_FUNDO2, C_PAINEL, C_BORDA, C_TEXTO, C_FRACO, C_OURO, C_USAVEL, C_SOMBRA, C_BARRA_PV, C_BARRA_PM,
+       C_BARRA_FUNDO, C_N };
+static const char* kCorNome[C_N] = { "fundo1", "fundo2", "painel", "borda", "texto", "fraco", "ouro", "usavel",
+                                     "sombra", "barra_pv", "barra_pm", "barra_fundo" };
+
+static struct {
+  int tried, ready;
+#ifndef _WIN32
+  uint8_t loadedText[32];
+#endif
+  char dir[1024];
+  uint8_t cor[C_N][3];
+  uint8_t arco[8][3]; int nArco;
+  int painelAlfa;                                       // 0..255: the panels over the background
+  Rect opcoes, grupo, previa, tempo;                    // [principal]
+  Rect iGrupo, iLista, iDesc;                           // [itens]
+  char rotulo[6][48];                                   // the six ribbon options (UTF-8)
+  char dica[6][96];
+  char nv[16], pv[16], pm[16];                          // the party card's labels
+  char atrib[7][24];                                    // the seven stats (Equip/Status preview)
+  uint8_t font[256][8]; uint8_t adv[256]; int fontOk;  // fonte.png: rows as bit masks (bit 7 = left), advances
+  uint8_t* icon[6]; uint8_t iconPal[6][768]; int iconW[6], iconH[6];
+} L;
+
+// ---------------------------------------------------------------- layout file
+static void trim(char* s) {
+  char* a = s; while (*a == ' ' || *a == '\t') a++;
+  if (a != s) memmove(s, a, strlen(a) + 1);
+  size_t n = strlen(s); while (n && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\r' || s[n - 1] == '\n')) s[--n] = 0;
+}
+static int hexCor(const char* s, uint8_t out[3]) {
+  while (*s == ' ' || *s == '#') s++;
+  unsigned v; char tail;
+  if (strlen(s) != 6 || strspn(s, "0123456789abcdefABCDEF") != 6 || sscanf(s, "%6x%c", &v, &tail) != 1) return 0;
+  out[0] = (uint8_t)(v >> 16); out[1] = (uint8_t)(v >> 8); out[2] = (uint8_t)v; return 1;
+}
+static int parseCoord(const char* s, Coord* c) {
+  char* e; double v;
+  while (isspace((unsigned char)*s)) s++;
+  errno = 0; v = strtod(s, &e);
+  if (e == s || errno || !isfinite(v) || v < -544 || v > 544) return 0;
+  if (*e == '%') {
+    if (v < 0 || v > 100) return 0;
+    c->pct = (float)v; c->off = 0; e++;
+    while (isspace((unsigned char)*e)) e++;
+    if (*e == '+' || *e == '-') {
+      char* e2; errno = 0; long o = strtol(e, &e2, 10);
+      if (e2 == e || errno || o < -544 || o > 544) return 0;
+      c->off = (int)o; e = e2;
+    }
+  } else { c->pct = (*s == '-') ? 100 : 0; c->off = (int)v; }
+  while (isspace((unsigned char)*e)) e++;
+  return *e == 0;
+}
+static Rect parseRect(const char* s) {
+  Rect r = {0}; char b[256]; char* p;
+  if (strlen(s) >= sizeof b) return r;
+  memcpy(b, s, strlen(s)+1); p = b;
+  for (int i = 0; i < 4; i++) {
+    char* comma = strchr(p, ',');
+    if ((i < 3 && !comma) || (i == 3 && comma)) return r;
+    if (comma) *comma = 0;
+    if (!parseCoord(p, &r.c[i])) return r;
+    if (comma) p = comma + 1;
+  }
+  r.ok = 1; return r;
+}
+static Box boxOf(const Rect* r, int W) {
+  int side[4] = { W, WH, W, WH }, v[4];
+  for (int i = 0; i < 4; i++) v[i] = (int)(r->c[i].pct * side[i] / 100.0f + (r->c[i].pct >= 0 ? 0.5f : -0.5f)) + r->c[i].off;
+  Box b = { v[0], v[1], v[2], v[3] }; return b;
+}
+static void splitBar(const char* v, char out[][48], int n, int cap) {
+  char b[512]; snprintf(b, sizeof b, "%s", v);
+  int i = 0; char* p = b;
+  while (i < n && p) { char* q = strchr(p, '|'); if (q) *q = 0; char t[128]; snprintf(t, sizeof t, "%s", p); trim(t);
+                       snprintf(out[i] , (size_t)cap, "%s", t); i++; p = q ? q + 1 : NULL; }
+}
+
+static uint8_t* readFile(const char* path, long* n) {
+  FILE* f = fopen(path, "rb"); if (!f) return NULL;
+  fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
+  if (len <= 0 || len > (1 << 20)) { fclose(f); return NULL; }
+  uint8_t* b = (uint8_t*)malloc((size_t)len + 1);
+  if (b && fread(b, 1, (size_t)len, f) != (size_t)len) { free(b); b = NULL; }
+  fclose(f); if (b) { b[len] = 0; *n = len; } return b;
+}
+
+static int loadFont(void) {
+  char p[1200]; snprintf(p, sizeof p, "%s/fonte.png", L.dir);
+  int w, h, np; uint8_t* idx = NULL; uint8_t pal[768];
+  if (!CtPngReadIndexed(p, &w, &h, &idx, pal, &np) || w != 128 || h != 128) { free(idx); return 0; }
+  for (int c = 0; c < 256; c++) {
+    int cx = (c % 16) * 8, cy = (c / 16) * 8, last = -1;
+    for (int y = 0; y < 8; y++) { uint8_t m = 0;
+      for (int x = 0; x < 8; x++) if (idx[(size_t)(cy + y) * 128 + cx + x]) { m |= (uint8_t)(0x80 >> x); if (x > last) last = x; }
+      L.font[c][y] = m; }
+    L.adv[c] = (uint8_t)(last < 0 ? 4 : last + 1);         // proportional: the ink (the shadow is the air)
+  }
+  free(idx); return 1;
+}
+static void loadIcons(void) {
+  for (int i = 0; i < 6; i++) {
+    char p[1200]; snprintf(p, sizeof p, "%s/icones/opcao%d.png", L.dir, i);
+    int np; if (!CtPngReadIndexed(p, &L.iconW[i], &L.iconH[i], &L.icon[i], L.iconPal[i], &np)) L.icon[i] = NULL;
+    if (L.icon[i] && (L.iconW[i] > 32 || L.iconH[i] > 32)) { free(L.icon[i]); L.icon[i] = NULL; }
+  }
+}
+
+static int loadLayout(void) {
+  char p[1200]; snprintf(p, sizeof p, "%s/menus.txt", L.dir);
+  long n = 0; uint8_t* txt = readFile(p, &n);
+  if (!txt) { fprintf(stderr, "menus_amplos: sem %s\n", p); return 0; }
+#ifndef _WIN32
+  CtTeSha256(txt,(size_t)n,L.loadedText);
+#endif
+  unsigned colors = 0;
+  L.painelAlfa = -1; L.nArco = 0;
+  int versao = 0;
+  char sec[32] = "";
+  for (char* line = (char*)txt; line && *line; ) {       // (by hand: the values below use strtok)
+    char* nl = strchr(line, '\n'); if (nl) *nl = 0;
+    char l[600]; snprintf(l, sizeof l, "%s", line); line = nl ? nl + 1 : NULL;
+    char* hash = strchr(l, '#'); if (hash && (hash == l || hash[-1] == ' ' || hash[-1] == '\t')) *hash = 0;   // comments
+    trim(l); if (!l[0] || l[0] == ';') continue;
+    if (l[0] == '[') { char* e = strchr(l, ']'); if (e) { *e = 0; snprintf(sec, sizeof sec, "%s", l + 1); } continue; }
+    char* eq = strchr(l, '='); if (!eq) continue;
+    *eq = 0; char k[64], v[512]; snprintf(k, sizeof k, "%s", l); snprintf(v, sizeof v, "%s", eq + 1); trim(k); trim(v);
+    if (!strcmp(sec, "geral")) { if (!strcmp(k, "versao")) { if (strcmp(v, "1")) { free(txt); return 0; } versao = 1; }
+      if (!strcmp(k, "painel_alfa")) { char* e; errno = 0; long a = strtol(v, &e, 10); if (e == v || *e || errno || a < 0 || a > 255) { free(txt); return 0; } L.painelAlfa = (int)a; } }
+    else if (!strcmp(sec, "cores")) {
+      if (!strcmp(k, "arco")) { char b[512]; snprintf(b, sizeof b, "%s", v);
+        for (char* t = strtok(b, ","); t && L.nArco < 8; t = strtok(NULL, ",")) if (hexCor(t, L.arco[L.nArco])) L.nArco++; }
+      else for (int i = 0; i < C_N; i++) if (!strcmp(k, kCorNome[i])) { if ((colors & (1u << i)) || !hexCor(v, L.cor[i])) { free(txt); return 0; } colors |= 1u << i; }
+    }
+    else if (!strcmp(sec, "principal")) {
+      if (!strcmp(k, "opcoes")) L.opcoes = parseRect(v);
+      else if (!strcmp(k, "grupo")) L.grupo = parseRect(v);
+      else if (!strcmp(k, "previa")) L.previa = parseRect(v);
+      else if (!strcmp(k, "tempo")) L.tempo = parseRect(v);
+      else if (!strcmp(k, "rotulos")) splitBar(v, L.rotulo, 6, 48);
+      else if (!strcmp(k, "dicas")) { char t[6][48]; memset(t, 0, sizeof t); (void)t;
+        char b[600]; snprintf(b, sizeof b, "%s", v); int i = 0; char* q = b;
+        while (i < 6 && q) { char* bar = strchr(q, '|'); if (bar) *bar = 0; snprintf(L.dica[i], sizeof L.dica[i], "%s", q); trim(L.dica[i]); i++; q = bar ? bar + 1 : NULL; } }
+      else if (!strcmp(k, "grupo_rotulos")) { char t[3][48]; memset(t, 0, sizeof t); splitBar(v, t, 3, 48);
+        snprintf(L.nv, sizeof L.nv, "%s", t[0]); snprintf(L.pv, sizeof L.pv, "%s", t[1]); snprintf(L.pm, sizeof L.pm, "%s", t[2]); }
+      else if (!strcmp(k, "atributos")) { char t[7][48]; memset(t, 0, sizeof t); splitBar(v, t, 7, 48);
+        for (int i = 0; i < 7; i++) snprintf(L.atrib[i], sizeof L.atrib[i], "%s", t[i]); }
+    }
+    else if (!strcmp(sec, "itens")) {
+      if (!strcmp(k, "grupo")) L.iGrupo = parseRect(v);
+      else if (!strcmp(k, "lista")) L.iLista = parseRect(v);
+      else if (!strcmp(k, "descricao")) L.iDesc = parseRect(v);
+    }
+  }
+  free(txt);
+  if (colors != ((1u << C_N) - 1) || L.painelAlfa < 0 || !L.nv[0] || !L.pv[0] || !L.pm[0]) return 0;
+  for (int i = 0; i < 6; i++) if (!L.rotulo[i][0]) return 0;
+  for (int i = 0; i < 7; i++) if (!L.atrib[i][0]) return 0;
+  if (versao != 1) { fprintf(stderr, "menus_amplos: versao %d (este motor entende 1)\n", versao); return 0; }
+  if (!L.opcoes.ok || !L.grupo.ok || !L.previa.ok || !L.tempo.ok || !L.iGrupo.ok || !L.iLista.ok || !L.iDesc.ok) {
+    fprintf(stderr, "menus_amplos: menus.txt sem algum retangulo\n"); return 0; }
+  if (!L.nArco) { memcpy(L.arco[0], L.cor[C_BORDA], 3); L.nArco = 1; }
+  if (!loadFont()) { fprintf(stderr, "menus_amplos: fonte.png ilegivel (128x128 indexada)\n"); return 0; }
+  loadIcons();
+  return 1;
+}
+
+void CtMenuWideSetDir(const char* dir) {
+  for (int i = 0; i < 6; i++) free(L.icon[i]);
+  memset(&L, 0, sizeof L);
+  if (dir && *dir && strlen(dir) < sizeof L.dir) memcpy(L.dir, dir, strlen(dir)+1);
+}
+int CtMenuWideReady(void) {
+  if (!L.tried) { L.tried = 1; L.ready = L.dir[0] && loadLayout(); }
+  return L.ready;
+}
+#ifndef _WIN32
+/* Only loaded resources: no call to the lazy loader or filesystem. Hash text
+ * as read before parsing (including comments), and the actual decoded art. */
+int CtMenuWideResourceDigest(uint8_t out[32]){
+  if(!out)return 0;memset(out,0,32);
+  uint8_t b[12+32+32+32+6*76]={0};memcpy(b,"TRSMNU01",8);
+  if(!L.dir[0]){CtTeSha256(b,12,out);return 1;}
+  if(!L.tried||!L.ready)return 0;
+  CtTeStatePut32(b+8,1);memcpy(b+12,L.loadedText,32);
+  CtTeSha256(&L.font[0][0],sizeof L.font,b+44);CtTeSha256(L.adv,sizeof L.adv,b+76);
+  for(int i=0;i<6;i++){
+    uint8_t* e=b+108+76*i;if(!L.icon[i])continue;
+    if(L.iconW[i]<1||L.iconW[i]>32||L.iconH[i]<1||L.iconH[i]>32)return 0;
+    CtTeStatePut32(e,1);CtTeStatePut32(e+4,(uint32_t)L.iconW[i]);CtTeStatePut32(e+8,(uint32_t)L.iconH[i]);
+    CtTeSha256(L.icon[i],(size_t)L.iconW[i]*L.iconH[i],e+12);CtTeSha256(L.iconPal[i],sizeof L.iconPal[i],e+44);
+  }
+  CtTeSha256(b,sizeof b,out);return 1;
+}
+#endif
+static int geometryOK(int W) {
+  const Rect* rs[] = {&L.opcoes,&L.grupo,&L.previa,&L.tempo,&L.iGrupo,&L.iLista,&L.iDesc};
+  for (unsigned i = 0; i < sizeof rs / sizeof rs[0]; i++) {
+    Box b = boxOf(rs[i], W);
+    if (b.x0 < 0 || b.y0 < 0 || b.x1 > W || b.y1 > WH || b.x1-b.x0 < 6 || b.y1-b.y0 < 6) return 0;
+  }
+  return 1;
+}
+int CtMenuWideWidth(int hostW) {
+  return hostW > 256 && hostW <= WMAXW && CtMenuWideReady() && geometryOK(hostW) ? hostW : 0;
+}
+
+// ---------------------------------------------------------------- drawing
+static int gW;   // the picture's width this frame
+// DEV09 interface Abalone (TRS_UI_ABALONE=1, frente M): the panels, the letters, the cursors and the bars become TUI1
+// records (ct_ui_m.h) instead of pixels; the background is the key colour, the icons and sprites stay in the picture.
+static int gUi;
+static int uiCol(const uint8_t* c) {
+  return c == L.cor[C_OURO] || c == L.cor[C_USAVEL] ? CT_UI_C_HIGHLIGHT : c == L.cor[C_FRACO] ? CT_UI_C_DIM : CT_UI_C_NORMAL;
+}
+static void uiUtf8(const uint8_t* t, int n, char* out, int cap) {   // Latin-1 -> UTF-8
+  int w = 0;
+  for (int i = 0; i < n && w < cap - 3; i++) {
+    int c = t[i];
+    if (c < 0x80) out[w++] = (char)c;
+    else { out[w++] = (char)(0xC0 | (c >> 6)); out[w++] = (char)(0x80 | (c & 0x3F)); }
+  }
+  out[w] = 0;
+}
+// CT_MENU_VITRINE=1: the layout with stand-ins for everything of the game's (sprites, names, item texts, labels), so a
+// picture of the layout can be shown outside the player's machine. Only the picture changes, as with the mod itself.
+static int vitrine(void) { return 0; }
+static void px(uint8_t* fb, int x, int y, const uint8_t* c) {
+  if (x < 0 || y < 0 || x >= gW || y >= WH) return;
+  memcpy(fb + ((size_t)y * gW + x) * 3, c, 3);
+}
+static void pxA(uint8_t* fb, int x, int y, const uint8_t* c, int a) {
+  if (x < 0 || y < 0 || x >= gW || y >= WH) return;
+  uint8_t* d = fb + ((size_t)y * gW + x) * 3;
+  for (int i = 0; i < 3; i++) d[i] = (uint8_t)((c[i] * a + d[i] * (255 - a)) / 255);
+}
+static void fillA(uint8_t* fb, int x0, int y0, int x1, int y1, const uint8_t* c, int a) {
+  for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) pxA(fb, x, y, c, a);
+}
+static void mix(const uint8_t* a, const uint8_t* b, int t, int n, uint8_t* out) {   // a..b at t/n
+  for (int i = 0; i < 3; i++) out[i] = (uint8_t)(a[i] + (b[i] - a[i]) * t / (n ? n : 1));
+}
+static void background(uint8_t* fb) {   // a diagonal blend of the two background colours
+  if (gUi) { static const uint8_t k[3] = { CT_UI_KEY_R, CT_UI_KEY_G, CT_UI_KEY_B };
+    for (int y = 0; y < WH; y++) for (int x = 0; x < gW; x++) px(fb, x, y, k); return; }
+  int n = gW + WH;
+  for (int y = 0; y < WH; y++) for (int x = 0; x < gW; x++) { uint8_t c[3]; mix(L.cor[C_FUNDO1], L.cor[C_FUNDO2], x + y, n, c); px(fb, x, y, c); }
+}
+static void arcoAt(int t, int n, uint8_t* out) {   // the rainbow at t/n along a closed path
+  if (L.nArco == 1) { memcpy(out, L.arco[0], 3); return; }
+  int seg = L.nArco; long p = (long)t * seg * 256 / (n ? n : 1); int i = (int)(p >> 8) % seg, f = (int)(p & 255);
+  mix(L.arco[i], L.arco[(i + 1) % seg], f, 256, out);
+}
+// A panel: the fill over the background, a 1-pixel border, the corners cut. rainbow = a 2-pixel rainbow border.
+static void panel(uint8_t* fb, Box b, int rainbow, int strong) {
+  int w = b.x1 - b.x0, h = b.y1 - b.y0; if (w < 6 || h < 6) return;
+  if (gUi) { CtUiMPanel(b.x0, b.y0, w, h, CT_UI_P_MENU); if (rainbow || strong) CtUiMPanel(b.x0, b.y0, w, h, CT_UI_P_SELECT); return; }
+  if (CtAbaloneEnabled(getenv("CT_UI_MOD"),getenv("CT_UI_PROFILE"))) {
+    for (int y=0;y<h;y++) for (int x=0;x<w;x++) {
+      uint8_t rgb[3]; int a=CtAbalonePixel(rgb,x,y,w,h);
+      if (a) pxA(fb,b.x0+x,b.y0+y,rgb,a*255/100);
+    }
+    return;
+  }
+  for (int y = b.y0 + 1; y < b.y1 - 1; y++)
+    for (int x = b.x0 + 1; x < b.x1 - 1; x++) {
+      int cx = (x - b.x0 < 2 || b.x1 - 1 - x < 2), cy = (y - b.y0 < 2 || b.y1 - 1 - y < 2);
+      if (cx && cy) continue;
+      pxA(fb, x, y, L.cor[C_PAINEL], strong ? 255 : L.painelAlfa);
+    }
+  int per = 2 * (w + h), t = 0;
+  for (int k = 0; k < (rainbow ? 2 : 1); k++) {
+    int x0 = b.x0 + k, y0 = b.y0 + k, x1 = b.x1 - 1 - k, y1 = b.y1 - 1 - k; t = 0;
+    for (int x = x0 + 2; x <= x1 - 2; x++, t++) { uint8_t c[3]; if (rainbow) arcoAt(t, per, c); else memcpy(c, L.cor[C_BORDA], 3); px(fb, x, y0, c); }
+    for (int y = y0 + 2; y <= y1 - 2; y++, t++) { uint8_t c[3]; if (rainbow) arcoAt(t, per, c); else memcpy(c, L.cor[C_BORDA], 3); px(fb, x1, y, c); }
+    for (int x = x1 - 2; x >= x0 + 2; x--, t++) { uint8_t c[3]; if (rainbow) arcoAt(t, per, c); else memcpy(c, L.cor[C_BORDA], 3); px(fb, x, y1, c); }
+    for (int y = y1 - 2; y >= y0 + 2; y--, t++) { uint8_t c[3]; if (rainbow) arcoAt(t, per, c); else memcpy(c, L.cor[C_BORDA], 3); px(fb, x0, y, c); }
+    uint8_t c[3]; if (rainbow) arcoAt(0, 1, c); else memcpy(c, L.cor[C_BORDA], 3);
+    px(fb, x0 + 1, y0 + 1, c); px(fb, x1 - 1, y0 + 1, c); px(fb, x0 + 1, y1 - 1, c); px(fb, x1 - 1, y1 - 1, c);
+  }
+}
+
+// Text. The layout's strings are UTF-8 (Latin-1 range); the game's are its decoded bytes: ASCII, and 80-9F the font
+// tiles where the PT-BR mods draw accented letters (tools/menufont.py ORDEM), shown here as those letters.
+static const char* kOrdem = "ãíçáÁéâÍúóÉôàêõÀÂÃÊÓÔÕÚÇ";
+static int ordemLatin1(int i) {   // the i-th letter of kOrdem (UTF-8, all two-byte letters) as Latin-1
+  const unsigned char* q = (const unsigned char*)kOrdem;
+  for (int k = 0; q[0] && q[1]; k++, q += 2) if (k == i) return ((q[0] & 0x1F) << 6) | (q[1] & 0x3F);
+  return '?';
+}
+static int toLatin1(const char* s, int game, uint8_t* out, int cap) {
+  int n = 0; const unsigned char* p = (const unsigned char*)s;
+  while (*p && n < cap) {
+    int c = *p++;
+    if (game && c >= 0x80 && c <= 0x9F) c = c - 0x80 < 24 ? ordemLatin1(c - 0x80) : '?';
+    else if (!game && c >= 0xC0 && (c & 0xE0) == 0xC0 && *p) { c = ((c & 0x1F) << 6) | (*p++ & 0x3F); }
+    else if (!game && c >= 0x80) { while ((*p & 0xC0) == 0x80) p++; c = '?'; }
+    out[n++] = (uint8_t)(c > 255 ? '?' : c);
+  }
+  return n;
+}
+static int textW(const uint8_t* t, int n) { int w = 0; for (int i = 0; i < n; i++) w += t[i] == ' ' ? 4 : L.adv[t[i]]; return w; }
+static int drawL1(uint8_t* fb, const uint8_t* t, int n, int x, int y, const uint8_t* col, int maxX) {
+  int x0 = x;
+  for (int i = 0; i < n; i++) {
+    int c = t[i], a = c == ' ' ? 4 : L.adv[c];
+    if (maxX > 0 && x + a > maxX) break;
+    for (int yy = 0; yy < 8; yy++) { uint8_t m = L.font[c][yy];
+      for (int xx = 0; xx < 8; xx++) if (m & (0x80 >> xx)) { px(fb, x + xx + 1, y + yy + 1, L.cor[C_SOMBRA]); } }
+    for (int yy = 0; yy < 8; yy++) { uint8_t m = L.font[c][yy];
+      for (int xx = 0; xx < 8; xx++) if (m & (0x80 >> xx)) px(fb, x + xx, y + yy, col); }
+    x += a;
+  }
+  return x - x0;
+}
+static int txt(uint8_t* fb, const char* s, int game, int x, int y, const uint8_t* col, int maxX) {
+  uint8_t t[160]; int n = toLatin1(s, game, t, (int)sizeof t);
+  if (gUi) {   // one text record: the box as wide as the room it had (maxX) or as the text
+    int w = textW(t, n); char u[400]; uiUtf8(t, n, u, (int)sizeof u);
+    int cells = maxX > x ? (maxX - x) / 8 : (w + 7) / 8; if (cells < 1) cells = 1;
+    if (n > 0) { CtUiMText(x, y, cells, CT_UI_S_MENU, uiCol(col), CT_UI_A_LEFT, u); CtUiMBreak(); }
+    return maxX > 0 && x + w > maxX ? maxX - x : w;
+  }
+  return drawL1(fb, t, n, x, y, col, maxX);
+}
+static int txtWidth(const char* s, int game) { uint8_t t[160]; int n = toLatin1(s, game, t, (int)sizeof t); return textW(t, n); }
+static void txtR(uint8_t* fb, const char* s, int game, int xRight, int y, const uint8_t* col) {
+  if (gUi) {   // right-aligned in a box that ends at xRight
+    uint8_t t[160]; int n = toLatin1(s, game, t, (int)sizeof t), cells = (textW(t, n) + 7) / 8; char u[400];
+    uiUtf8(t, n, u, (int)sizeof u); if (cells < 1) cells = 1;
+    if (n > 0) { CtUiMText(xRight - cells * 8, y, cells, CT_UI_S_MENU, uiCol(col), CT_UI_A_RIGHT, u); CtUiMBreak(); }
+    return;
+  }
+  txt(fb, s, game, xRight - txtWidth(s, game), y, col, 0);
+}
+// A label of the game's menu strings (menu.c CtMenuLabelRun: the codes A0-FE letters, 80-9F the PT-BR tiles), with the
+// layout's text as the fallback.
+static int gameLabel(const CtMenuHost* h, int id, int run, const char* fb_, char* out, int cap) {
+  if (vitrine()) { snprintf(out, (size_t)cap, "%s", id == 0x0C ? (run ? "Organizar" : "Usar/Mover") : (run ? "G" : "Tempo")); return 0; }
+  uint8_t b[48]; int n = CtMenuLabelRun(h, id, run, b, (int)sizeof b), w = 0;
+  if (n <= 0) { snprintf(out, (size_t)cap, "%s", fb_); return 0; }
+  for (int i = 0; i < n && w < cap - 1; i++) { int c = b[i];
+    char ch = c >= 0xA0 && c <= 0xB9 ? (char)('A' + c - 0xA0) : c >= 0xBA && c <= 0xD3 ? (char)('a' + c - 0xBA)
+            : c >= 0xD4 && c <= 0xDD ? (char)('0' + c - 0xD4) : c >= 0x80 && c <= 0x9F ? (char)c
+            : c == 0xEF ? ' ' : c == 0xE8 ? '.' : c == 0xE3 ? ':' : c == 0xE0 ? '/' : c == 0xEB ? '-' : c == 0xE7 ? '\'' : '?';
+    out[w++] = ch; }
+  out[w] = 0; return 1;
+}
+// One glyph of the game's menu font (an item record's type icon), its four shades mapped on the layout's colours.
+static void gameGlyph(const CtMenuHost* h, uint8_t* fb, int code, int x, int y) {
+  if (!h->menuFont2bpp || code == 0xFF || code == 0xEF) return;
+  if (gUi) { CtUiMBreak(); if (code >= 0x20 && code <= 0x2F && code != 0x2D) CtUiMIcon(x, y, code); else CtUiMGlyph(x, y, code, CT_UI_C_NORMAL);
+    CtUiMBreak(); return; }
+  const uint8_t* g = h->menuFont2bpp + (code & 0xFF) * 16;
+  for (int yy = 0; yy < 8; yy++) { int b0 = g[yy * 2], b1 = g[yy * 2 + 1];
+    for (int xx = 0; xx < 8; xx++) { int bit = 7 - xx, v = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1);
+      if (v) px(fb, x + xx, y + yy, v == 1 ? L.cor[C_TEXTO] : v == 2 ? L.cor[C_FRACO] : L.cor[C_SOMBRA]); } }
+}
+static void icon(uint8_t* fb, int i, int x, int y) {
+  if (i < 0 || i > 5 || !L.icon[i]) return;
+  for (int yy = 0; yy < L.iconH[i]; yy++) for (int xx = 0; xx < L.iconW[i]; xx++) {
+    int v = L.icon[i][yy * L.iconW[i] + xx]; if (v) px(fb, x + xx, y + yy, &L.iconPal[i][v * 3]); }
+}
+// A party member's field sprite (the blob the menu draws: [w][h] + RGBA), its feet at (cx, feet).
+static void sprite(const CtMenuHost* h, uint8_t* fb, int charId, int cx, int feet) {
+  if (vitrine()) {                                     // a stand-in: an outlined figure
+    for (int j = 0; j < 30; j++) for (int i = 0; i < 16; i++) {
+      int dx = i - 8, edge = (j == 0 || j == 29 || i == 0 || i == 15), head = j < 12 && dx * dx + (j - 6) * (j - 6) <= 25;
+      if (head || (j >= 13 && (edge || (j == 13 && i > 2 && i < 13)))) px(fb, cx - 8 + i, feet - 30 + j, L.cor[C_FRACO]); }
+    return; }
+  const uint8_t* s = (charId >= 0 && charId < 7) ? h->partySpr[charId] : NULL;
+  if (!s) return;
+  int w = s[0], hh = s[1]; const uint8_t* p = s + 2;
+  for (int j = 0; j < hh; j++) for (int i = 0; i < w; i++) { const uint8_t* q = p + ((size_t)j * w + i) * 4;
+    if (q[3]) px(fb, cx - w / 2 + i, feet - hh + j, q); }
+}
+static void bar(uint8_t* fb, int x, int y, int w, int v, int vmax, const uint8_t* c) {
+  if (gUi) { CtUiMGauge(x, y, w, 4, v < 0 ? 0 : v, vmax < 0 ? 0 : vmax, c == L.cor[C_BARRA_PM] ? CT_UI_G_MP : CT_UI_G_HP); return; }
+  fillA(fb, x, y, x + w, y + 4, L.cor[C_BARRA_FUNDO], 255);
+  int f = vmax > 0 ? (int)((long)w * (v < 0 ? 0 : v > vmax ? vmax : v) / vmax) : 0;
+  fillA(fb, x, y, x + f, y + 4, c, 255);
+  fillA(fb, x, y, x + f, y + 1, L.cor[C_TEXTO], 90);   // a highlight line
+}
+static void marker(uint8_t* fb, int x, int y, const uint8_t* c) {   // the cursor: a small arrow pointing right
+  if (gUi) { CtUiMCursor(x - 1, y - 4, CT_UI_K_ARROW); return; }
+  for (int k = 0; k < 4; k++) for (int j = -k; j <= k; j++) px(fb, x + 3 - k, y + j, c);
+  for (int j = -3; j <= 3; j++) px(fb, x - 1, y + j, c);
+}
+
+// ---------------------------------------------------------------- the screens
+static void optionsBar(uint8_t* fb, int W, int sel) {
+  Box b = boxOf(&L.opcoes, W);
+  int n = 6, gap = 4, tw = (b.x1 - b.x0 - gap * (n - 1)) / n;
+  for (int i = 0; i < n; i++) {
+    Box t = { b.x0 + i * (tw + gap), b.y0, b.x0 + i * (tw + gap) + tw, b.y1 };
+    panel(fb, t, i == sel, i == sel);
+    // the icon above, the name below (a tall bar), or side by side when the bar is short
+    int lw = txtWidth(L.rotulo[i], 0), ih = L.icon[i] ? L.iconH[i] : 0, cx = (t.x0 + t.x1) / 2;
+    const uint8_t* col = i == sel ? L.cor[C_OURO] : L.cor[C_TEXTO];
+    if (t.y1 - t.y0 >= ih + 16) {
+      int y = t.y0 + (t.y1 - t.y0 - ih - 11) / 2;
+      if (L.icon[i]) icon(fb, i, cx - L.iconW[i] / 2, y);
+      int x = cx - lw / 2; if (x < t.x0 + 3) x = t.x0 + 3;
+      txt(fb, L.rotulo[i], 0, x, y + ih + 3, col, t.x1 - 2);
+    } else {
+      int iw = L.icon[i] ? L.iconW[i] + 3 : 0, x = (t.x0 + t.x1 - lw - iw) / 2, cy = (t.y0 + t.y1) / 2;
+      if (x < t.x0 + 3) x = t.x0 + 3;
+      if (L.icon[i]) icon(fb, i, x, cy - ih / 2);
+      txt(fb, L.rotulo[i], 0, x + iw, cy - 4, col, t.x1 - 2);
+    }
+  }
+}
+static void partyCards(const CtMenuHost* h, uint8_t* fb, Box b, int hiChar, int hiSlot) {
+  int gap = 4, ch = (b.y1 - b.y0 - 2 * gap) / 3;
+  for (int s = 0; s < 3; s++) {
+    Box c = { b.x0, b.y0 + s * (ch + gap), b.x1, b.y0 + s * (ch + gap) + ch };
+    CtMenuPanel p; int on = h->mem && CtMenuPanelData(h->mem, s, &p);
+    int hi = on && (hiSlot == s || (hiSlot < 0 && hiChar >= 0 && p.charId == hiChar));
+    panel(fb, c, hi, hi);
+    if (!on) continue;
+    int sx = c.x0 + 18;
+    sprite(h, fb, p.charId, sx, c.y1 - 6);
+    int tx = c.x0 + 38, right = c.x1 - 8, bw = right - tx - 52; if (bw < 20) bw = 20;
+    char vn[16]; snprintf(vn, sizeof vn, "Membro %d", s + 1);
+    // (interface Abalone: the Idioma table's labels, the same HP/MP the battle and the descriptions say)
+    const char* lNv = gUi ? CtTextoSistema("menu.grupo.nivel", L.nv) : L.nv;
+    const char* lPv = gUi ? CtTextoSistema("menu.grupo.hp", L.pv) : L.pv;
+    const char* lPm = gUi ? CtTextoSistema("menu.grupo.mp", L.pm) : L.pm;
+    char s1[32]; snprintf(s1, sizeof s1, "%s %d", lNv, p.lv); txtR(fb, s1, 0, right, c.y0 + 5, L.cor[C_FRACO]);
+    txt(fb, vitrine() ? vn : p.name ? p.name : "", vitrine() ? 0 : 1, tx, c.y0 + 5, hi ? L.cor[C_OURO] : L.cor[C_TEXTO],
+        right - txtWidth(s1, 0) - 3);
+    int ry = c.y0 + 17, step = (c.y1 - 6 - ry) / 2; if (step < 10) step = 10;
+    for (int k = 0; k < 2; k++) {
+      int v = k ? p.mp : p.hp, vm = k ? p.mpMax : p.hpMax, y = ry + k * step;
+      txt(fb, k ? lPm : lPv, 0, tx, y, L.cor[C_FRACO], 0);
+      char nb[24]; snprintf(nb, sizeof nb, "%d/%d", v, vm); txtR(fb, nb, 0, right, y, L.cor[C_TEXTO]);
+      bar(fb, tx + 18, y + 9, right - tx - 18, v, vm, k ? L.cor[C_BARRA_PM] : L.cor[C_BARRA_PV]);
+      (void)bw;
+    }
+    if (hi && hiSlot >= 0) marker(fb, c.x0 - 2, (c.y0 + c.y1) / 2, L.cor[C_OURO]);
+  }
+}
+static void timeGold(const CtMenuHost* h, uint8_t* fb, Box b) {
+  panel(fb, b, 0, 0);
+  const uint8_t* m = h->mem; if (!m) return;
+  int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];
+  if (m[0x406]) { hh = 99; mm = 59; }
+  int gold = m[0x2C53] | (m[0x2C54] << 8) | (m[0x2C55] << 16);
+  char lt[48], lg[48], v[48]; gameLabel(h, 0x02, 0, "TIME", lt, sizeof lt); gameLabel(h, 0x02, 1, "G", lg, sizeof lg);
+  // DEV08: the game's own label is "TIME"; with the Portuguese catalogue selected, say it in Portuguese.
+  if (CtIdioma() == CT_IDIOMA_PT && !strcmp(lt, "TIME")) snprintf(lt, sizeof lt, "Tempo");
+  int cy = (b.y0 + b.y1) / 2 - 4;
+  int x = b.x0 + 8; x += txt(fb, lt, 1, x, cy, L.cor[C_FRACO], 0) + 6;
+  snprintf(v, sizeof v, "%02d:%02d", hh, mm); txt(fb, v, 0, x, cy, L.cor[C_TEXTO], 0);
+  snprintf(v, sizeof v, "%d", gold);
+  int gw = txtWidth(lg, 1); txt(fb, lg, 1, b.x1 - 8 - gw, cy, L.cor[C_OURO], 0);
+  txtR(fb, v, 0, b.x1 - 12 - gw, cy, L.cor[C_TEXTO]);
+}
+// One list row: the type glyph, the name (usable = the layout's colour), the category, the count.
+static void itemRow(const CtMenuHost* h, uint8_t* fb, int id, int cnt, int x0, int x1, int y) {
+  if (!id) return;
+  char nm[32], cat[24], n[12];
+  CtMenuItemName(h->rom, h->romLen, id, nm, sizeof nm);
+  if (vitrine()) snprintf(nm, sizeof nm, "Item %02X", id);
+  else if (h->rom && h->romLen > 0x0C0B5EL + 11L * id) gameGlyph(h, fb, h->rom[0x0C0B5EL + 11L * id], x0, y);
+  txt(fb, nm, 1, x0 + 12, y, CtMenuItemUsable(id) ? L.cor[C_USAVEL] : L.cor[C_TEXTO], x1 - 90);
+  snprintf(n, sizeof n, "%d", cnt); txtR(fb, n, 0, x1, y, L.cor[C_TEXTO]);
+  if (vitrine()) txtR(fb, "Tipo", 0, x1 - 24, y, L.cor[C_FRACO]);
+  else if (CtMenuItemCatName(h->rom, h->romLen, id, cat, sizeof cat)) txtR(fb, cat, 1, x1 - 24, y, L.cor[C_FRACO]);
+}
+static void previewItems(const CtMenuHost* h, uint8_t* fb, Box b, int scroll) {
+  int ids[0xF2], cnts[0xF2]; CtMenuInventory(h->mem, ids, cnts, 0xF2);
+  int rh = 12, rows = (b.y1 - b.y0 - 26) / rh;
+  for (int r = 0; r < rows && scroll + r < 0xF2; r++) itemRow(h, fb, ids[scroll + r], cnts[scroll + r], b.x0 + 10, b.x1 - 10, b.y0 + 22 + r * rh);
+}
+static void previewStats(const CtMenuHost* h, uint8_t* fb, Box b, int charId) {
+  if (!h->mem || charId < 0) return;
+  const uint8_t* sh = h->mem + 0x2600 + (size_t)(charId & 7) * 0x50;
+  int colW = (b.x1 - b.x0 - 20) / 2;
+  for (int i = 0; i < 7; i++) {
+    int x = b.x0 + 10 + (i % 2) * colW, y = b.y0 + 22 + (i / 2) * 13;
+    txt(fb, L.atrib[i], 0, x, y, L.cor[C_FRACO], x + colW - 30);
+    char v[8]; snprintf(v, sizeof v, "%d", sh[0x36 + i]); txtR(fb, v, 0, x + colW - 12, y, L.cor[C_TEXTO]);
+  }
+}
+
+static void renderMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
+  int lead = h->mem ? (h->mem[0x2980] & 7) : 0, sel = s->selChar >= 0 ? s->selChar : lead;
+  optionsBar(fb, W, s->opt);
+  partyCards(h, fb, boxOf(&L.grupo, W), s->opt == 0 ? sel : -1, -1);
+  Box pv = boxOf(&L.previa, W); panel(fb, pv, 0, 0);
+  txt(fb, L.rotulo[s->opt], 0, pv.x0 + 10, pv.y0 + 7, L.cor[C_OURO], pv.x1 - 8);
+  if (s->opt == 1) previewItems(h, fb, pv, s->scroll);
+  else if (s->opt == 0) previewStats(h, fb, pv, sel);
+  if (L.dica[s->opt][0]) txt(fb, L.dica[s->opt], 0, pv.x0 + 10, pv.y1 - 14, L.cor[C_FRACO], pv.x1 - 8);
+  timeGold(h, fb, boxOf(&L.tempo, W));
+}
+
+static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
+  optionsBar(fb, W, 1);
+  int tgt = s->target && s->cell >= 0x0C && s->cell < 0x0F ? s->cell - 0x0C : -1;
+  partyCards(h, fb, boxOf(&L.iGrupo, W), -1, tgt);
+  Box b = boxOf(&L.iLista, W); panel(fb, b, 0, 0);
+  // the header: the two actions of the game's own strings ("Use/Move", "Organize")
+  char a0[48], a1[48]; gameLabel(h, 0x0C, 0, "Use/Move", a0, sizeof a0); gameLabel(h, 0x0C, 1, "Organize", a1, sizeof a1);
+  int hx = b.x0 + 18, hy = b.y0 + 6;
+  int w0 = txt(fb, a0, 1, hx, hy, s->cell == 0x0A ? L.cor[C_OURO] : L.cor[C_TEXTO], 0);
+  int x1 = hx + w0 + 28; txt(fb, a1, 1, x1, hy, s->cell == 0x0B ? L.cor[C_OURO] : L.cor[C_TEXTO], 0);
+  if (s->cell == 0x0A && !s->target) marker(fb, hx - 8, hy + 3, L.cor[C_OURO]);
+  if (s->cell == 0x0B && !s->target) marker(fb, x1 - 8, hy + 3, L.cor[C_OURO]);
+  if (!gUi) fillA(fb, b.x0 + 6, b.y0 + 18, b.x1 - 6, b.y0 + 19, L.cor[C_BORDA], 160);
+  // ten rows: the game's window ($0416 .. +9), as tall as the panel allows
+  int ids[0xF2], cnts[0xF2]; CtMenuInventory(h->mem, ids, cnts, 0xF2);
+  int top = b.y0 + 23, rh = (b.y1 - 4 - top) / 10; if (rh < 10) rh = 10;
+  int lx0 = b.x0 + 18, lx1 = b.x1 - 14;
+  for (int r = 0; r < 10; r++) {
+    int slot = s->scroll + r, y = top + r * rh;
+    if (slot < 0 || slot >= 0xF2) continue;
+    if (r == s->cell && !s->target) {
+      if (gUi) CtUiMPanel(b.x0 + 4, y - 2, b.x1 - 10 - (b.x0 + 4), rh, CT_UI_P_SELECT);
+      else fillA(fb, b.x0 + 4, y - 2, b.x1 - 10, y + rh - 2, L.cor[C_BORDA], 70);
+    }
+    itemRow(h, fb, ids[slot], cnts[slot], lx0, lx1, y + (rh - 8) / 2 - 1);
+    if (slot == s->picked && s->pickBlink) marker(fb, b.x0 + 8, y + rh / 2 - 2, L.cor[C_FRACO]);
+    if (r == s->cell && !s->target) marker(fb, b.x0 + 8, y + rh / 2 - 2, L.cor[C_OURO]);
+  }
+  // the scroll bar: where the window is in the 242 slots
+  { int ty0 = top, ty1 = top + 10 * rh, tx = b.x1 - 7, th = (ty1 - ty0) * 10 / 242; if (th < 6) th = 6;
+    int ty = ty0 + (int)((long)(ty1 - ty0 - th) * (s->scroll < 0 ? 0 : s->scroll) / 232);
+    fillA(fb, tx, ty0, tx + 2, ty1, L.cor[C_BARRA_FUNDO], 255); fillA(fb, tx, ty, tx + 2, ty + th, L.cor[C_BORDA], 255); }
+  // the description: what the game has typed of it so far
+  Box d = boxOf(&L.iDesc, W); panel(fb, d, 0, 0);
+  char desc[64];
+  if (vitrine() && s->descN > 0) txt(fb, "Descrição do item (texto do jogo)", 0, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_TEXTO], d.x1 - 8);
+  else if (s->descN > 0 && CtMenuItemDescText(s->descId, desc, sizeof desc)) {
+    if (s->descN < (int)strlen(desc)) desc[s->descN] = 0;
+    txt(fb, desc, 1, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_TEXTO], d.x1 - 8);
+  }
+}
+
+int CtMenuWideRender(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
+  if (!h || !h->mem || !fb || !s || !CtMenuWideWidth(W) || s->opt < 0 || s->opt > 5 || s->scroll < 0 || s->scroll > 232 || s->descId < 0 || s->descId > 255) return 0;
+  if (s->screen != 0 && s->screen != 2) return 0;
+  gW = W; gUi = CtUiMOn();
+  if (gUi) CtUiMTarget(fb);
+  background(fb);
+  if (s->screen == 0) renderMain(h, fb, W, s); else renderItem(h, fb, W, s);
+  return 1;
+}
