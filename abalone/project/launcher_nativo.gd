@@ -653,7 +653,7 @@ func _browser_rows() -> Array:
 func _menu_linhas(tab: String) -> Array:
 	var rows: Array = []
 	if _game_running() and (not converter.embedded or tab=="jogar"):
-		rows.append(_line("continuar","Retomar partida","","acao","Volta à mesma partida, na mesma janela. Home do controle também retoma." if converter.embedded else "Volta à janela do jogo sem reiniciar."))
+		rows.append(_line("continuar","Retomar partida","","acao","Volta à mesma partida, na mesma janela. Home (teclado ou controle) também retoma." if converter.embedded else "Volta à janela do jogo sem reiniciar."))
 		if converter.embedded:
 			rows.append(_line("encerrar_partida","Salvar e sair","","acao","Retomada exata exige serialização integral; bloqueado até validação."))
 		rows.append(_line("info","Partida pausada","","info","As opções podem ser consultadas. Alterações que exigem reinício estão bloqueadas até encerrar a partida."))
@@ -774,7 +774,7 @@ func _menu_linhas(tab: String) -> Array:
 			for acao in CTRL_ACOES:
 				rows.append(_line("ctrl:"+acao,String(CTRL_NOMES[acao]),_ctrl_valor(acao),"acao","Confirme e pressione a nova %s. Esc cancela. Teclas/botões já usados são recusados." % ("tecla" if ctrl_dispositivo == 0 else "botão do controle")))
 			rows.append(_line("ctrl_restaurar","Restaurar padrão","","acao","Volta ao mapa oficial do jogo: A aceita, B cancela, X corre, Y abre o menu, Start pausa."))
-			rows.append(_line("info","Mapa do jogo","Personalizado" if ctrl_personalizado else "Padrão","info","Home abre o Abalone. Os comandos especiais do jogo continuam separados das ações de navegação."))
+			rows.append(_line("info","Mapa do jogo","Personalizado" if ctrl_personalizado else "Padrão","info","Home ou F1 abre o Abalone; no controle, também Start > Menu do Rainbow Shell (no Windows o botão central do controle pode abrir a Xbox Game Bar). Os comandos especiais do jogo continuam separados das ações de navegação."))
 	return rows
 
 func _feature_description(id: String, blocked: bool) -> Array:
@@ -2207,10 +2207,7 @@ func _input(event: InputEvent) -> void:
 		var home: bool = (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_GUIDE) or (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_HOME,KEY_F1])
 		if home:
 			if (start_pause_panel.visible or journal_panel.visible) and converter.sessao_pausada():
-				journal_panel.hide()
-				start_pause_panel.hide()
-				menu.definir_cena_visivel(view.visible)
-				menu.abrir_inicio()
+				_start_pause_abrir_menu()
 			elif converter.sessao_pausada():
 				_resume_game()
 			elif not embed_pause_pending:
@@ -2697,7 +2694,9 @@ func _start_pause_build() -> void:
 	var title := Menu._titulo_arco("PAUSA",32,6)
 	list.add_child(title)
 	list.add_child(PainelAbalone.Fio.new())
-	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)"]:
+	# "Menu do Rainbow Shell" (índice 5, no fim para não mudar os outros): o mesmo que o Home. No Windows a Xbox Game Bar
+	# toma o botão central do controle e o Home nunca chega ao jogo; por aqui qualquer controle abre o menu do Abalone.
+	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell"]:
 		var button := Button.new()
 		button.text=label
 		button.custom_minimum_size=Vector2(0,48)
@@ -2712,6 +2711,7 @@ func _start_pause_build() -> void:
 	start_pause_buttons[2].pressed.connect(func(): _embed_confirm_exit(false))
 	start_pause_buttons[4].pressed.connect(func():
 		if not live_original and _embed_marker("f9"): _resume_game())
+	start_pause_buttons[5].pressed.connect(_start_pause_abrir_menu)
 	list.add_child(PainelAbalone.Fio.new())
 	var note := Menu._rotulo("Salvar e Salvar e sair: estados rápidos independentes.\nAinda indisponíveis nesta candidata.",15,Menu.AZUL)
 	list.add_child(note)
@@ -2726,6 +2726,15 @@ func _start_pause_show() -> void:
 	start_pause_panel.show()
 	start_pause_buttons[4].disabled=live_original
 	start_pause_buttons[0].grab_focus()
+
+# Com a partida pausada (painel PAUSA ou diário abertos), abre o menu do Abalone por cima dela: o mesmo caminho do Home.
+func _start_pause_abrir_menu() -> void:
+	if not converter.sessao_pausada():
+		return
+	journal_panel.hide()
+	start_pause_panel.hide()
+	menu.definir_cena_visivel(view.visible)
+	menu.abrir_inicio()
 
 func _start_pause_action(event: InputEvent, action: String) -> bool:
 	if event is InputEventJoypadButton:

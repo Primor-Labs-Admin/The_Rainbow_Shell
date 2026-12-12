@@ -45,6 +45,8 @@ never modified and nothing is sent anywhere.
   by default; *Sound > Audio: Sons novos > Original* brings back the game's own sounds. Normal attacks and critical
   hits no longer have a voice or shout: only the new strike sound plays. The voices of the techniques stay, without
   their old effect on top. Sounds that repeat until they stop (like the flame of Fire) are still the game's own.
+- **Also in 1.0.4:** the Start pause panel has *Menu do Rainbow Shell*, which opens the Abalone menu. On Windows the
+  controller's Home (guide) button is taken by the Xbox Game Bar; the keyboard's Home key still works.
 - 1.0.3: the 3D diorama view was remade with a look of its own (a scale model with a low sun and real shadows, now
   also in battles), off by default: *Vídeo > Diorama voxel (experimental)*. Idea inspired by the Dramatic Shape Voxel
   Mod (MIT); no code copied.
@@ -185,6 +187,8 @@ alterada e nada é enviado para a internet.
   padrão; *Som > Áudio: Sons novos > Original* volta aos sons do próprio jogo. O ataque normal e o crítico não têm
   mais voz nem grito: toca só o som de golpe novo. As vozes das técnicas continuam, sem o efeito antigo por cima. Os
   sons que repetem até parar (como a chama do Fogo) continuam os do jogo.
+- **Também na 1.0.4:** o painel de pausa do Start tem *Menu do Rainbow Shell*, que abre o menu do Abalone. No Windows
+  o botão Home (guia) do controle é tomado pela Xbox Game Bar; a tecla Home do teclado continua funcionando.
 - 1.0.3: a vista 3D "diorama" foi refeita com cara própria (uma maquete com sol baixo e sombras de verdade, agora
   também nas lutas), desligada por padrão: *Vídeo > Diorama voxel (experimental)*. Ideia inspirada no Dramatic Shape
   Voxel Mod (MIT); nenhum código copiado.

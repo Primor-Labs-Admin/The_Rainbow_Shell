@@ -311,6 +311,27 @@ func run() -> void:
 	await captura("pausa")
 	h._start_pause_input(key(KEY_DOWN))
 	ck(h.start_pause_buttons[2].has_focus(), "pausa: ↓ pula as opções desligadas")
+	# Menu do Rainbow Shell: no Windows o botão central do controle vai para a Xbox Game Bar; o Start chega ao menu por aqui.
+	ck(h.start_pause_buttons.size() == 6 and h.start_pause_buttons[5].text == "Menu do Rainbow Shell" and not h.start_pause_buttons[5].disabled, "pausa: opção Menu do Rainbow Shell")
+	for i in 6:
+		if h.start_pause_buttons[5].has_focus(): break
+		h._start_pause_input(key(KEY_DOWN))
+	ck(h.start_pause_buttons[5].has_focus(), "pausa: ↓ chega ao Menu do Rainbow Shell")
+	# controle negativo: sem a partida pausada (sem o arquivo paused da sessão) nada muda
+	h.start_pause_buttons[5].pressed.emit()
+	await process_frame
+	ck(h.start_pause_panel.visible and not h.menu.visible, "pausa: sem partida pausada o menu não abre")
+	var pausado := FileAccess.open(h.converter.session_dir.path_join("paused"), FileAccess.WRITE)
+	pausado.store_string("1"); pausado.close()
+	h._start_pause_input(key(KEY_Z))   # A do jogador (Z); Enter é o Start do jogo e retoma
+	for i in 5: await process_frame
+	ck(not h.start_pause_panel.visible and h.menu.visible and h.menu.na_casa, "pausa: Menu do Rainbow Shell abre o menu do Abalone")
+	await captura("pausa-menu-rainbow-shell")
+	DirAccess.remove_absolute(h.converter.session_dir.path_join("paused"))
+	h.menu.hide()
+	h.menu.definir_cena_visivel(false)
+	h._start_pause_show()
+	await process_frame
 	h.start_pause_panel.hide()
 	await process_frame
 	ck(not h.start_pause_veu.visible, "véu some com o painel")
