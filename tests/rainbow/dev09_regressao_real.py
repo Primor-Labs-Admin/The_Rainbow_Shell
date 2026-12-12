@@ -41,7 +41,7 @@ ITENS = [
     (1, "JOGAR abre o Abalone"), (2, "Preparação dos dados a partir da ROM"), (3, "Instalação automática dos módulos"),
     (4, "Novo jogo"), (5, "Importar save (.srm)"), (6, "Carregar o jogo importado"), (7, "Salvar no jogo (convencional)"),
     (8, "Cópias de segurança"), (9, "Diálogo traduzido"), (10, "Tela ampla real"), (11, "Janelas transparentes"),
-    (12, "Menu moderno do jogo"), (13, "Minimapa"), (14, "Sair para o Abalone"), (15, "Vozes R14.1"),
+    (12, "Menu moderno do jogo"), (13, "Minimapa"), (14, "Sair para o Abalone"), (15, "Vozes R14.4"),
     (16, "Derrota em combate (fim de jogo)"),
 ]
 
@@ -424,12 +424,13 @@ class Teste:
         linhas = sel.read_text().splitlines() if sel.exists() else []
         r141 = any(l.endswith("voz_ayla/chutetriplo_voz.mp3") for l in linhas)
         ptbr = sum(1 for l in linhas if "_ptbr_voz.mp3" in l)
-        gritos = sum(1 for l in linhas if "_grito_voz.mp3" in l)   # R14.2: gritos sem palavras nos ataques normais
+        # 1.0.4 (R14.4-TECNICAS): o ataque normal e o crítico não têm voz (antes, R14.2: gritos sem palavras).
+        ataque = sum(1 for l in linhas if l.count("\t") >= 3 and l.split("\t")[1] in ("ataque", "critico"))
         arquivos = [self.jogo / "mods/.installed" / l.split("\t")[3] for l in linhas if l.count("\t") >= 3]
         ausentes = [str(p) for p in arquivos if not p.exists() or p.stat().st_size == 0]
-        ok = bool(m) and int(m.group(1)) >= 200 and r141 and ptbr >= 10 and not ausentes
-        self.confere(15, ok, f"mapa de vozes com {m.group(1) if m else 0} eventos; Chute Triplo R14.1, {ptbr} falas PT e {gritos} gritos de ataque; {len(arquivos)} arquivos presentes",
-                     f"vozes incompletas (eventos={m.group(1) if m else 0}, R14.1={r141}, PT={ptbr}, ausentes={ausentes[:3]})")
+        ok = bool(m) and int(m.group(1)) >= 180 and r141 and ptbr >= 10 and not ausentes and ataque == 0
+        self.confere(15, ok, f"mapa de vozes com {m.group(1) if m else 0} eventos; Chute Triplo R14.1, {ptbr} falas PT, ataque e crítico sem voz; {len(arquivos)} arquivos presentes",
+                     f"vozes incompletas ou ataque com voz (eventos={m.group(1) if m else 0}, R14.1={r141}, PT={ptbr}, ataque/crítico={ataque}, ausentes={ausentes[:3]})")
 
     def item16(self, jogo):
         # Reabre o Abalone com a equipe a 1 de vida (gancho de teste do motor) e perde a luta da Floresta de Guardia.
