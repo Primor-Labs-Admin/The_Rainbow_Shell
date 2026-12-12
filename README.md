@@ -37,10 +37,15 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
-## Version 1.0.1 — what is in it
+## Version 1.0.2 — what is in it
 
-- **New in 1.0.1:** in normal attacks the characters only shout (no words), right on the game's own attack sound;
-  before, the voice could come almost a second after the hit.
+- **New in 1.0.2:** new battle sounds: the weapons and critical hits of the seven characters, the most common monster
+  attacks (blows, kicks, claws, bites, pecks, slime) and the defeated monster, plus a softer, lower menu cursor and
+  "time bar full" sound. Synthetic sounds made with [ElevenLabs](https://elevenlabs.io), in the **Vozes** package,
+  on by default; *Sound > Audio: Golpes novos > Original* brings back the game's own sounds. A new sound may now ring
+  to its end even when it is longer than the original one, and the sound output is smoother (better resampling, less
+  high-pitched hiss).
+- 1.0.1: in normal attacks the characters only shout (no words), right on the game's own attack sound.
 
 - In-game interface drawn by Abalone (dialogue, choices, item/equipment/technique menus, settings, party, save,
   battle, shops, world map, name screen, pause).
@@ -113,7 +118,7 @@ The Linux and Windows packages come with four official mod packages, installed o
 | Package | What it does |
 |---|---|
 | **Idioma** | Brazilian Portuguese: the interface, item, technique and enemy names, descriptions, menus, shops, places, battle messages and the game's dialogue (a fan translation; not every text is reviewed yet). Also the optional "Crono speaks" lines, off by default. |
-| **Vozes** | Voices for the seven playable characters: short shouts on attacks and critical hits, Brazilian Portuguese lines on techniques, double and triple techniques. Synthetic voices made with [ElevenLabs](https://elevenlabs.io). |
+| **Vozes** | Voices for the seven playable characters: short shouts on attacks and critical hits, Brazilian Portuguese lines on techniques, double and triple techniques. Also the new battle sounds (hits, cursor, time bar full). Synthetic voices and sounds made with [ElevenLabs](https://elevenlabs.io). |
 | **Widescreen** | The 16:9 picture: wide menus, objects at the sides, map adjustments. |
 | **Extensoes** | Picture effects, transparent windows, faster magic animations, 2.5D depth on the field, timing options. |
 
@@ -164,10 +169,15 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
 
-### Versão 1.0.1 — o que tem
+### Versão 1.0.2 — o que tem
 
-- **Novo na 1.0.1:** nos ataques normais os personagens só gritam (sem palavras), junto do som do golpe do próprio jogo;
-  antes, a voz podia chegar quase um segundo depois do golpe.
+- **Novo na 1.0.2:** sons novos de combate: as armas e os críticos dos sete personagens, os golpes mais comuns dos
+  monstros (pancadas, chutes, garras, mordidas, bicadas, gosmas) e o monstro derrotado, e um som de cursor e de "barra
+  de tempo cheia" mais grave e suave. Sons sintéticos feitos com [ElevenLabs](https://elevenlabs.io), no pacote
+  **Vozes**, ligados por padrão; *Som > Áudio: Golpes novos > Original* volta aos sons do próprio jogo. Um som novo
+  agora pode tocar até o fim mesmo sendo mais longo que o original, e a saída de som ficou mais limpa (reamostragem
+  melhor, menos chiado agudo).
+- 1.0.1: nos ataques normais os personagens só gritam (sem palavras), junto do som do golpe do próprio jogo.
 
 - Interface do Abalone dentro do jogo (diálogos, escolhas, menus de itens, equipamento e técnicas, ajustes, grupo,
   salvar, combate, lojas, mapa-múndi, tela de nome, pausa).
@@ -230,7 +240,7 @@ página [Releases](../../releases). Cada um pode ser desligado:
 | Pacote | O que faz |
 |---|---|
 | **Idioma** | Português do Brasil: interface, nomes de itens, técnicas e inimigos, descrições, menus, lojas, lugares, mensagens de combate e os diálogos do jogo (tradução de fã; nem todo texto foi revisado ainda). Traz também as falas opcionais do "Crono falante", desligadas por padrão. |
-| **Vozes** | Vozes dos sete personagens jogáveis: gritos curtos nos ataques e críticos, falas em português nas técnicas, técnicas duplas e triplas. Vozes sintéticas feitas com [ElevenLabs](https://elevenlabs.io). |
+| **Vozes** | Vozes dos sete personagens jogáveis: gritos curtos nos ataques e críticos, falas em português nas técnicas, técnicas duplas e triplas. Traz também os sons novos de combate (golpes, cursor, barra de tempo cheia). Vozes e sons sintéticos feitos com [ElevenLabs](https://elevenlabs.io). |
 | **Widescreen** | A imagem 16:9: menus largos, objetos nas laterais, ajustes de mapa. |
 | **Extensoes** | Efeitos de imagem, janelas transparentes, magias mais rápidas, profundidade 2.5D no campo, opções de tempo. |
 
