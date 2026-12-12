@@ -28,10 +28,14 @@ var marked := {}
 var inbox := ""
 var inbox_entries: Array = []
 const SOURCE_RECEIPT := ".trs-source-sha256"
+const VOZES_ANTERIORES := [
+	"642bae7d387d0c26ccf54ece52ccfc301bf7409674ebfef6a5fc11bf8dd41bac",
+	"24a3ebf65dfce0828b6e38ee72669ac27de14c5cad3bc6552c42fbe978f4e3ec",
+]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
 	"Idioma.trsmod": "65234b718fcdce6e5b0eb5c9dfb67b25010368c8fb09f93d9e0721bf273b1f0c",
-	"Vozes.trsmod": "24a3ebf65dfce0828b6e38ee72669ac27de14c5cad3bc6552c42fbe978f4e3ec",
+	"Vozes.trsmod": "8496ad62d9ff5f8ef21a8ab42398702e2293b94b227db624d8a7e9e1d5e14953",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -192,9 +196,9 @@ func _play_first_run() -> void:
 		if not PLAY_BUNDLED.has(name_):
 			return
 		var hash_ := FileAccess.get_sha256(path)
-		# Verified private 9782ebf voice archive is a compatible older variant.
-		# Keep the R14.1 checksum as the preferred version; never overwrite an installed version.
-		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_=="642bae7d387d0c26ccf54ece52ccfc301bf7409674ebfef6a5fc11bf8dd41bac"):
+		# Older verified voice archives stay accepted: the private 9782ebf one and the 1.0 (R14.1) one.
+		# R14.2-GRITOS (shouts without words on normal attacks) is the preferred version; never overwrite an installed version.
+		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
 		var check := Mods.pacote_conferir(path)

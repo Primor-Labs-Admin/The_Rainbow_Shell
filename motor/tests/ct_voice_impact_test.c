@@ -8,6 +8,7 @@
 void CtBattleTestVoiceImpact(CtBattleHost* h,int target);
 void CtBattleTestVoicePhase(CtBattleHost* h,int phase);
 void CtBattleTestVoiceTarget(CtBattleHost* h,int target);
+void CtBattleTestVoiceSwing(CtBattleHost* h);
 static CtBattleHost h;
 static uint8_t mem[65536];
 static int checks;
@@ -44,6 +45,25 @@ int main(void) {
         for(int f=1;f<=12;f++) CK(mix()==((c==0&&!critical&&f==12)?1600*200:0));
         drain();
     }
+    // The weapon's own sound (op 7C: swing/shot) now carries the voice; the later flash/popup cannot repeat it.
+    for(int c=0;c<7;c++) for(int critical=0;critical<2;critical++) {
+        arm(c,c%3,critical);
+        for(int f=0;f<3+c*5;f++){h.frames=f;CK(mix()==0);}   // approach: silent
+        h.frames+=1;CtBattleTestVoiceSwing(&h);
+        CK(!h.actVoicePending);
+        CK(mix()==1600*(100+c+critical*20));                  // on the swing frame itself, no wait for the hit
+        CtBattleTestVoiceSwing(&h);                            // a second 7C (no repeat)
+        CtBattleTestVoiceImpact(&h,5);                         // the hit flash afterwards (no repeat)
+        for(int f=1;f<=12;f++) CK(mix()==((c==0&&!critical&&f==12)?1600*200:0));
+        drain();
+    }
+    arm(0,0,0);h.actMiss=1;CtBattleTestVoiceSwing(&h);CK(h.actVoicePending && mix()==0);
+    arm(0,0,0);h.actActive=0;CtBattleTestVoiceSwing(&h);CK(mix()==0);
+    arm(0,0,0);h.actIsTech=1;h.actTechId=1;CtBattleTestVoiceSwing(&h);CK(mix()==0);
+    arm(0,0,0);h.actItemId=1;CtBattleTestVoiceSwing(&h);CK(mix()==0);
+    arm(0,0,0);h.actAttacker=3;CtBattleTestVoiceSwing(&h);CK(mix()==0);
+    arm(0,0,0);h.actVoicePending=0;CtBattleTestVoiceSwing(&h);CK(mix()==0);
+    arm(0,0,0);mem[0xaeff]=255;CtBattleTestVoiceSwing(&h);CK(mix()==0);
     arm(0,0,0);h.actMiss=1;CtBattleTestVoiceImpact(&h,5);CK(mix()==0);
     arm(0,0,0);h.actActive=0;CtBattleTestVoiceImpact(&h,5);CK(mix()==0);
     arm(0,0,0);h.actIsTech=1;h.actTechId=1;CtBattleTestVoiceImpact(&h,5);CK(mix()==0);
@@ -70,7 +90,7 @@ int main(void) {
     CtBattleTestVoiceTarget(&h,5);CK(mix()==0);
     h.actMiss=0;h.actItemId=1;CtBattleTestVoicePhase(&h,1);CK(mix()==0);
     h.actItemId=0;h.actAttacker=3;CtBattleTestVoicePhase(&h,1);CK(mix()==0);
-    puts("VOZ: impacto confirmado, sete personagens, críticos, distâncias, efeitos relativos, miss, duplicação e técnicas: OK");
+    puts("VOZ: golpe (7C) e impacto confirmados, sete personagens, críticos, distâncias, efeitos relativos, miss, duplicação e técnicas: OK");
     printf("CONTROLES IMPACTO VOZ: %d\n",checks);
     return 0;
 }

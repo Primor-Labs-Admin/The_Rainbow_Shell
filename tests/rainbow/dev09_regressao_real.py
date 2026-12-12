@@ -424,10 +424,11 @@ class Teste:
         linhas = sel.read_text().splitlines() if sel.exists() else []
         r141 = any(l.endswith("voz_ayla/chutetriplo_voz.mp3") for l in linhas)
         ptbr = sum(1 for l in linhas if "_ptbr_voz.mp3" in l)
+        gritos = sum(1 for l in linhas if "_grito_voz.mp3" in l)   # R14.2: gritos sem palavras nos ataques normais
         arquivos = [self.jogo / "mods/.installed" / l.split("\t")[3] for l in linhas if l.count("\t") >= 3]
         ausentes = [str(p) for p in arquivos if not p.exists() or p.stat().st_size == 0]
         ok = bool(m) and int(m.group(1)) >= 200 and r141 and ptbr >= 10 and not ausentes
-        self.confere(15, ok, f"mapa de vozes com {m.group(1) if m else 0} eventos; Chute Triplo R14.1 e {ptbr} falas PT de Crono/Marle; {len(arquivos)} arquivos presentes",
+        self.confere(15, ok, f"mapa de vozes com {m.group(1) if m else 0} eventos; Chute Triplo R14.1, {ptbr} falas PT e {gritos} gritos de ataque; {len(arquivos)} arquivos presentes",
                      f"vozes incompletas (eventos={m.group(1) if m else 0}, R14.1={r141}, PT={ptbr}, ausentes={ausentes[:3]})")
 
     def item16(self, jogo):

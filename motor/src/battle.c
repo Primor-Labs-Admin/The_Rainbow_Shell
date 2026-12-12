@@ -9225,6 +9225,15 @@ static void battleVoiceImpact(CtBattleHost* h, int target) {
   h->actVoicePending = 0; // consume before audio: multiple flashes/popups cannot repeat the voice
   CtVozImpacto(h->frames, h->mem[0xAEFF + actor], h->actCrit);
 }
+// The same voice, anchored on the weapon's own sound (the 7C: the swing, the shot) -- the moment the cartridge plays the
+// attack sound. The hit flash (battleVoiceImpact) stays the fallback for a physical whose script posts no 7C.
+static void battleVoiceSwing(CtBattleHost* h) {
+  int actor = h->actAttacker;
+  if (!h->actVoicePending || !h->actActive || h->actIsTech || h->actTechId || h->actItemId ||
+      h->actMiss || actor < 0 || actor >= 3 || h->mem[0xAEFF + actor] >= 7) return;
+  h->actVoicePending = 0; // consumed: the later flash/popup no longer repeats it
+  CtVozImpacto(h->frames, h->mem[0xAEFF + actor], h->actCrit);
+}
 // Only a committed player technique may emit external phase cues. No action IDs alone.
 static void battleVoiceTechPhase(CtBattleHost* h, int phase) {
   int a = h->actAttacker;
@@ -9247,6 +9256,7 @@ static void battleVoiceTechTarget(CtBattleHost* h, int target) {
 void CtBattleTestVoicePhase(CtBattleHost* h, int phase) { battleVoiceTechPhase(h,phase); }
 void CtBattleTestVoiceTarget(CtBattleHost* h, int target) { battleVoiceTechTarget(h,target); }
 void CtBattleTestVoiceImpact(CtBattleHost* h, int target) { battleVoiceImpact(h,target); }
+void CtBattleTestVoiceSwing(CtBattleHost* h) { battleVoiceSwing(h); }
 #endif
 
 static void battleSpawnActionPopups(CtBattleHost* h, int set) {
@@ -13888,6 +13898,7 @@ static void battleAscTick(CtBattleHost* h, int rel) {
           if (battleSfxPostScript(h, 0x18, id, pan) || !gBattleSndOn)
             if (getenv("CT_BATTLE_TRACE"))
               fprintf(stderr, "battlesfx f%d rel=%d op%02X wpn=%02X id=%02X pan=%02X\n", h->frames, rel, op, h->mem[0xA4E7], id, pan);
+          if (op == 0x7C && a == h->actAttacker) battleVoiceSwing(h);   // the hero's shout lands with the swing/shot
           break;
         }
         case 0xC0: case 0xC1: case 0xC2: case 0xC3: {               // C1 a b c: the orbit (C1/6F31 -> C1/6D10, effect arm C1/6E8F)
@@ -15370,6 +15381,7 @@ static void battleAdvanceAction(CtBattleHost* h) {
         if (srom && ROM_SFX_TBL_7C + wpn < (unsigned long)rl) {
           uint8_t id = CtRomByte(srom, 0x400000L, (long)(ROM_SFX_TBL_7C + wpn));                 // CD/6D4C[$A4E7]  (C1/61EB)
           battleSfxPost(h, 0x18, id, pan);                         // cmd $18 (C1/61EB `LDA #18`)
+          battleVoiceSwing(h);                                     // the hero's shout lands with the swing/shot
           h->sfxAtkRel = rel;
           if (getenv("CT_BATTLE_TRACE"))
             fprintf(stderr, "battlesfx f%d rel=%d op7C slot=%d wpn=%02X id=%02X pan=%02X\n",
