@@ -59,7 +59,7 @@ set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.
 # grouping them by subsystem would move code in the image.
 set(CT_FIELD_SRC src/field.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
                  src/title_intro.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
-                 src/touchpad.c ${SNES_SRC} src/voz.c src/idioma.c src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c)   # voz.c e idioma.c (The Rainbow Shell) por último: não movem o resto da imagem
+                 src/touchpad.c ${SNES_SRC} src/voz.c src/idioma.c src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c src/efeitos_extrai.c)   # voz.c e idioma.c (The Rainbow Shell) por último: não movem o resto da imagem
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp below, Android's -fopenmp (android/CMakeLists.cmake).
 set(CT_OMP_SRC src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c)

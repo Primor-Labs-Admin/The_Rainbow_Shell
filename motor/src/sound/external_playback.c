@@ -14,7 +14,11 @@
 #include <sys/stat.h>
 #define MAX_PCM (64u*1024u*1024u)
 typedef struct Track { CtExternalPcm pcm; unsigned gain; size_t loop; } Track;
-typedef struct Voice { Track* t; size_t pos; unsigned pan; } Voice;
+typedef struct Voice { Track* t; size_t pos; unsigned pan, fade; size_t tail; } Voice;
+/* An effect file may ring past the original sound: once the driver lets the pair go ($86), the file keeps playing
+   (at the last fade the driver gave it) for up to TAIL_MAX samples, without silencing the music that takes the
+   voices back. A new effect on the pair, or the driver's stop (id FF), ends it. */
+#define TAIL_MAX (32040u*3u/4u)
 struct CtPlayback {
   Track music[255], effects[2][256]; Voice fx[2]; int song; size_t pos, age;
   Track* outgoing; size_t outgoingPos; int musicPlaying;
@@ -113,7 +117,7 @@ int CtPlaybackEffectiveDigest(const CtPlayback* p,uint8_t out[32]){
 #endif
 static void event(void* ctx,int pair,unsigned id,uint8_t pan,int set,uint64_t sample){
   (void)sample;CtPlayback* p=ctx;if(pair<0||pair>1)return;
-  Voice* v=&p->fx[pair];v->t=NULL;v->pos=0;v->pan=pan;
+  Voice* v=&p->fx[pair];v->t=NULL;v->pos=0;v->pan=pan;v->fade=255;v->tail=0;
   if(set>=0&&set<2&&id<256&&p->effects[set][id].pcm.samples)v->t=&p->effects[set][id];
 }
 static void before(void* ctx,const uint8_t* ram,uint8_t* music,uint8_t* drop){
@@ -135,7 +139,9 @@ static void before(void* ctx,const uint8_t* ram,uint8_t* music,uint8_t* drop){
   p->musicPlaying=*music;
   if(!*music)p->outgoing=NULL;
   *drop=0;
-  for(int j=0;j<2;j++){Voice* v=&p->fx[j];if(v->t&&v->pos<v->t->pcm.frames)*drop|=j?0x30:0xc0;}
+  // Silence the chip's pair only while the driver holds it: in the tail the music may take the voices back.
+  for(int j=0;j<2;j++){Voice* v=&p->fx[j];unsigned mask=j?0x30:0xc0;
+    if(v->t&&v->pos<v->t->pcm.frames&&(ram[0x86]&mask))*drop|=(uint8_t)mask;}
 }
 static int16_t clip(int x){return x>32767?32767:x< -32768?-32768:(int16_t)x;}
 static void after(void* ctx,const uint8_t* ram,int16_t* lr){
@@ -161,8 +167,10 @@ static void after(void* ctx,const uint8_t* ram,int16_t* lr){
   }
   for(int j=0;j<2;j++){
     Voice* v=&p->fx[j];unsigned mask=j?0x30:0xc0;
-    if(!v->t||v->pos>=v->t->pcm.frames||!(ram[0x86]&mask))continue;
-    unsigned pan[2]={255-v->pan,v->pan};unsigned fade=ram[j?0xf165:0xf163];
+    if(!v->t||v->pos>=v->t->pcm.frames)continue;
+    if(ram[0x86]&mask){v->fade=ram[j?0xf165:0xf163];v->tail=0;}
+    else if(++v->tail>TAIL_MAX){v->t=NULL;continue;}
+    unsigned pan[2]={255-v->pan,v->pan};unsigned fade=v->fade;
     for(int c=0;c<2;c++)sum[c]+=(int)((int64_t)v->t->pcm.samples[v->pos*2+c]*v->t->gain*CtSettingsGet()->effectsExternalVolume*(pan[c]>128?128:pan[c])*fade/(10000LL*128*255));
     v->pos++;
   }

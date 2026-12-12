@@ -7,6 +7,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 #ifdef _WIN32
 #include <process.h>     // getpid: CT_SPC_COVERAGE's per-process file
@@ -114,6 +118,9 @@ struct CtAudio {
   const uint8_t* blk[C7_NBLOCKS];    // each block's bytes (after the size word): the ROM's or the container's
   const CtAssets* snd;               // the asset container the sound's data comes from, or NULL (the ROM)
   int ninst;                         // the instruments the sample table holds
+  // The Rainbow Shell: the output resampler (CtAudioSamplesPair, rsResample): the last CT_RS_TAPS input samples of
+  // each stream (0 = out, 1 = alternate), L,R interleaved, carried from frame to frame.
+  int16_t rsHist[2][64 * 2];
 };
 
 // ---- The sound processor ----
@@ -2025,6 +2032,53 @@ void CtAudioFrame(CtAudio* a) {
   if (a->spc == SPC_BOTH) CtSndLockstepRam(a->apu);
 }
 
+// ---- The Rainbow Shell: the output resampler ----
+// The DSP's 32040 Hz stream reaches the device (48000 Hz) here. The vendored reference copied the nearest sample
+// (dsp_getSamples), which repeats and drops samples unevenly: images above 16 kHz and a jitter noise about 16 dB under
+// the music (measured on the opening, 2026-12-12). A windowed sinc (32 taps, Kaiser beta 8, cutoff 14.7 kHz, 512
+// phases) gives the band-limited signal the console's own DAC would. It runs only on the output: CT_AUDIO_PCM, the
+// tests' 32040 Hz stream, is taken before it and stays the same. CT_AUDIO_VIZINHO=1 brings back the nearest sample.
+#define CT_RS_HALF 16
+#define CT_RS_TAPS (2 * CT_RS_HALF)
+#define CT_RS_PHASES 512
+static float g_rsK[CT_RS_PHASES + 1][CT_RS_TAPS];
+static int g_rsReady = 0;
+static double rsBesselI0(double x) { double s = 1, t = 1; for (int k = 1; k < 40; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; } return s; }
+static void rsInit(void) {
+  const double fc = 14700.0 / 32040.0 / 2.0, beta = 8.0, i0b = rsBesselI0(beta);
+  for (int p = 0; p <= CT_RS_PHASES; p++) {
+    double frac = (double)p / CT_RS_PHASES, sum = 0;
+    for (int j = 0; j < CT_RS_TAPS; j++) {
+      double x = frac - (double)(j - (CT_RS_HALF - 1));          // distance from tap j to the output instant
+      double sinc = fabs(x) < 1e-9 ? 2 * fc : sin(2 * M_PI * fc * x) / (M_PI * x);
+      double r = x / CT_RS_HALF, w = fabs(r) >= 1 ? 0 : rsBesselI0(beta * sqrt(1 - r * r)) / i0b;
+      g_rsK[p][j] = (float)(sinc * w); sum += sinc * w;
+    }
+    for (int j = 0; j < CT_RS_TAPS; j++) g_rsK[p][j] = (float)(g_rsK[p][j] / sum);   // unity gain at DC
+  }
+  g_rsReady = 1;
+}
+static int rsWanted(void) { static int w = -1; if (w < 0) { const char* e = getenv("CT_AUDIO_VIZINHO"); w = !(e && *e && *e != '0'); } return w; }
+// take input frames (in) -> samples output frames (dst), the stream's history in hist (CT_RS_TAPS frames, updated).
+static void rsResample(int16_t* hist, const int16_t* in, int take, int16_t* dst, int samples) {
+  if (!g_rsReady) rsInit();
+  int16_t buf[(CT_RS_TAPS + 536) * 2];
+  memcpy(buf, hist, CT_RS_TAPS * 2 * sizeof(int16_t));
+  memcpy(buf + CT_RS_TAPS * 2, in, (size_t)take * 2 * sizeof(int16_t));
+  double step = (double)take / samples;
+  for (int i = 0; i < samples; i++) {
+    double t = CT_RS_HALF + i * step;
+    int n = (int)t; double fr = (t - n) * CT_RS_PHASES; int ph = (int)fr; float mu = (float)(fr - ph);
+    const float* k0 = g_rsK[ph]; const float* k1 = g_rsK[ph + 1];
+    const int16_t* x = buf + (n - (CT_RS_HALF - 1)) * 2;
+    float l = 0, r = 0;
+    for (int j = 0; j < CT_RS_TAPS; j++) { float k = k0[j] + mu * (k1[j] - k0[j]); l += k * x[j * 2]; r += k * x[j * 2 + 1]; }
+    long li = lrintf(l), ri = lrintf(r);
+    dst[i * 2] = (int16_t)(li > 32767 ? 32767 : li < -32768 ? -32768 : li);
+    dst[i * 2 + 1] = (int16_t)(ri > 32767 ? 32767 : ri < -32768 ? -32768 : ri);
+  }
+  memcpy(hist, buf + (size_t)take * 2, CT_RS_TAPS * 2 * sizeof(int16_t));
+}
 void CtAudioSamplesPair(CtAudio* a, int16_t* out, int16_t* alternate, int samples) {
   if (!a || !out || samples <= 0) return;
   audTake(a);                                          // a translated stage's bus runs this SPC without apuRun
@@ -2074,12 +2128,24 @@ void CtAudioSamplesPair(CtAudio* a, int16_t* out, int16_t* alternate, int sample
     if (pcm) { int16_t pf[534 * 2];
                for (int i = 0; i < 534; i++) { int r = (int)((i + 0.5) * take / 534.0); pf[i * 2] = fr[r * 2]; pf[i * 2 + 1] = fr[r * 2 + 1]; }
                fwrite(pf, sizeof pf, 1, pcm); fflush(pcm); } }
+  // CT_AUDIO_PCM_ALT=<path>: the same for the second stream (the shadow mix: a sound package's effects and songs over
+  // the chip), in the same layout, so a run with a package and one without can be compared frame by frame.
+  if (alternate) { static FILE* pcm2 = (FILE*)1;
+    if (pcm2 == (FILE*)1) { const char* pp = getenv("CT_AUDIO_PCM_ALT"); pcm2 = (pp && *pp) ? fopen(pp, "wb") : NULL; }
+    if (pcm2) { int16_t pf[534 * 2];
+                for (int i = 0; i < 534; i++) { int r = (int)((i + 0.5) * take / 534.0); pf[i * 2] = alt[r * 2]; pf[i * 2 + 1] = alt[r * 2 + 1]; }
+                fwrite(pf, sizeof pf, 1, pcm2); fflush(pcm2); } }
+  if (samples != take && samples <= 4096 && rsWanted()) {      // the device's rate: the band-limited resampler
+    rsResample(a->rsHist[0], fr, take, out, samples);
+    if (alternate && alternate != out) rsResample(a->rsHist[1], alt, take, alternate, samples);
+  } else {
   double adder = (double)take / samples, location = 0.0;
   for (int i = 0; i < samples; i++) {
     int r = (int)location; if (r > take - 1) r = take - 1;
     out[i * 2] = fr[r * 2]; out[i * 2 + 1] = fr[r * 2 + 1];
     if (alternate && alternate != out) { alternate[i*2] = alt[r*2]; alternate[i*2+1] = alt[r*2+1]; }
     location += adder;
+  }
   }
 }
 void CtAudioSamples(CtAudio* a, int16_t* out, int samples) { CtAudioSamplesPair(a, out, NULL, samples); }
@@ -2515,6 +2581,11 @@ static void externalSfx(void* ctx, int par, unsigned id, uint8_t pan) {
       if (data && n && n <= 0x1800 && !memcmp(ram+0x2f00,data,n)) { set=b; break; }
     }
   }
+  // CT_AUDIO_SFXLOG=1 (diagnóstico): cada efeito que o driver começa, com o conjunto achado (o pacote de áudio troca
+  // `B id` só quando o conjunto é o da batalha).
+  { static int lg = -1; if (lg < 0) lg = getenv("CT_AUDIO_SFXLOG") ? 1 : 0;
+    if (lg) fprintf(stderr, "sfxext par=%d id=%02X conj=%s\n", par, id & 0xff,
+                    id == 0xffff ? "parar" : set == 1 ? "batalha" : set == 0 ? "campo" : "?"); }
   // A new event never inherits a previous replacement's mute mask.
   if (a->shadow) a->shadow->drop &= (uint8_t)~(par ? 0x30 : 0xc0);
   a->externalEvent(a->externalCtx, par, id, pan, set, a->mach->mixed);

@@ -17,6 +17,7 @@
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "ct_mods.h"     // a ponte de mods do The Rainbow Shell (B4)
 #include "texto_jogo.h"   // DEV09: textos do jogo em PT (CT_TEXTO_JOGO, frente T)
+#include "efeitos_extrai.h" // ferramenta: cada efeito sonoro para um WAV (CT_EFEITOS_EXTRAI)
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -13870,6 +13871,9 @@ int main(int argc, char** argv) {
       if (audio && CtAudioReady(audio) && f.vm) {
         if (!ruleSeeded && !stateApu[0]) CtAudioSeedMailboxPage(audio, CtSceneMem7E(f.vm));     // the $C7:00FF tail incl. the $1E05 latch
         g_fieldAudio = audio;
+        { const char* ex = getenv("CT_EFEITOS_EXTRAI");   // The Rainbow Shell: cada efeito sonoro para um WAV (efeitos_extrai.c)
+          if (ex && *ex) { if (powerOn) { fprintf(stderr, "efeitos-extrai: rode sem --boot (o chip ainda não tem o driver)\n"); exit(2); }
+                           exit(CtEfeitosExtrai(audio, CtSceneMem7E(f.vm), ex) ? 0 : 1); } }
         CtWorldSetJsl(owSoundJsl);                    // the overworld pass's inline JSL (C2/2F0F)
         { static CtSoundSink sink; sink.ctx = audio; sink.post = fieldSoundPostVm; sink.port = fieldSoundPort; sink.songBytes = fieldSoundSongBytes;
           CtSceneSetSoundSink(&sink); CtSceneLoadPostsMode(1); }   // the VM's six sound ops reach the SPC (a load's
