@@ -109,6 +109,14 @@ var start_pause_panel: PanelContainer
 var start_pause_veu: Control
 var ui_abalone: Control
 var start_pause_buttons: Array[Button] = []
+# 1.0.5: Salvar / Salvar e sair da pausa. O motor grava o jogo onde ele está em <saves>/ct_sram.srm.estado (slot 0 de
+# uma imagem de 8 KB, à parte dos 9 jogos) e responde em "save-result": 1 salvo, L luta, C lugar sem salvar, F falha.
+const ESTADO_ARQ := "ct_sram.srm.estado"
+const ESTADO_NOTA := "Salvar guarda o jogo neste ponto, à parte dos 9 jogos.\nPara voltar: Jogar › Continuar de onde parei."
+var start_pause_note: Label
+var estado_pedido := ""          # "", "salvar" ou "sair": espera a resposta do motor
+var estado_pedido_ms := 0
+var estado_saiu := false         # a partida terminou por Salvar e sair (mensagem da volta ao início)
 const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":512,"y":2,"l":1024,"r":2048,"select":4,"start":8}
 
 
@@ -654,8 +662,9 @@ func _menu_linhas(tab: String) -> Array:
 	var rows: Array = []
 	if _game_running() and (not converter.embedded or tab=="jogar"):
 		rows.append(_line("continuar","Retomar partida","","acao","Volta à mesma partida, na mesma janela. Home (teclado ou controle) também retoma." if converter.embedded else "Volta à janela do jogo sem reiniciar."))
-		if converter.embedded:
-			rows.append(_line("encerrar_partida","Salvar e sair","","acao","Retomada exata exige serialização integral; bloqueado até validação."))
+		if converter.embedded and not pending_recovery:
+			rows.append(_line("salvar_partida","Salvar","","acao","Grava o jogo neste ponto, à parte dos 9 jogos (substitui o anterior salvo pela pausa). Em luta, cena ou transição não dá: o motivo aparece aqui."))
+			rows.append(_line("encerrar_partida","Salvar e sair","","acao","Grava o jogo neste ponto e fecha a partida. Para voltar: Jogar › Continuar de onde parei."))
 		rows.append(_line("info","Partida pausada","","info","As opções podem ser consultadas. Alterações que exigem reinício estão bloqueadas até encerrar a partida."))
 		return rows
 	if (browser_kind=="mod" and tab=="rom") or (browser_kind in ["rom","rom_preparo"] and tab=="jogar"):
@@ -1383,6 +1392,107 @@ func _native_slot_preview(n: int) -> Texture2D:
 	var image := Image.create_from_data(256,224,false,Image.FORMAT_RGB8,rgb)
 	return ImageTexture.create_from_image(image)
 
+# ---- 1.0.5: o jogo salvo pela pausa (ct_sram.srm.estado) ------------------------------------------------------------
+func _estado_bytes() -> PackedByteArray:
+	var b := _save_bytes(Converter.pasta_save(data).path_join(ESTADO_ARQ))
+	# Selo do motor fora do slot (0x1FE4 "TRSE"): só um arquivo que o próprio Salvar gravou.
+	if b.size()!=8192 or not _slot_valid(b,0) or b.slice(0x1fe4,0x1fe8).get_string_from_ascii()!="TRSE":
+		return PackedByteArray()
+	return b
+
+func _estado_request() -> Dictionary:
+	var b := _estado_bytes()
+	if b.is_empty(): return {}
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(b.slice(0,0xa00))
+	return {"pick":"estado","sha":hash.finish().hex_encode()}
+
+func _estado_info() -> Dictionary:
+	var req := _estado_request()
+	if req.is_empty(): return {}
+	var path := Converter.pasta_save(data).path_join(ESTADO_ARQ)
+	var mtime := FileAccess.get_modified_time(path)
+	var quando := Time.get_datetime_string_from_unix_time(mtime + int(Time.get_time_zone_from_system().get("bias",0))*60, true)
+	return {"sha":req["sha"],"mtime":mtime,"quando":quando.substr(8,2)+"/"+quando.substr(5,2)+" "+quando.substr(11,5),"desc":_slot_desc(_estado_bytes(),0)}
+
+func _save_latest_mtime() -> int:
+	var base := Converter.pasta_save(data).path_join("ct_sram.srm")
+	var latest := 0
+	for pg in range(3):
+		var path := base + ("" if pg==0 else ".page%d" % (pg+1))
+		if _save_slots(_save_bytes(path))>0: latest=maxi(latest,FileAccess.get_modified_time(path))
+	return latest
+
+func _estado_previa_textura() -> Texture2D:
+	var path := Converter.pasta_save(data).path_join(ESTADO_ARQ+".png")
+	if _estado_bytes().is_empty() or not FileAccess.file_exists(path): return null
+	var img := Image.load_from_file(path)
+	return ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null
+
+func _estado_aviso(texto: String) -> void:
+	if start_pause_note != null and start_pause_panel != null and start_pause_panel.visible:
+		start_pause_note.text = texto
+	_msg(texto)
+
+# Pede ao motor (parado na pausa) que grave o jogo. A resposta chega em _estado_tick.
+func _estado_salvar(sair: bool) -> void:
+	if not estado_pedido.is_empty() or embed_exit_pending or embed_dialog != null: return
+	if not _game_running() or not converter.embedded or not converter.sessao_pausada():
+		_estado_aviso("Pause a partida (Start ou Home) para salvar.")
+		return
+	if pending_recovery:
+		_estado_aviso("Sessão de recuperação: Salvar fica para a partida normal.")
+		return
+	DirAccess.remove_absolute(converter.session_dir.path_join("save-result"))
+	if not _embed_marker("save-state"):
+		_estado_aviso("Não foi possível pedir o salvamento. Tente de novo.")
+		return
+	estado_pedido = "sair" if sair else "salvar"
+	estado_pedido_ms = Time.get_ticks_msec()
+	_estado_aviso("Salvando…")
+
+func _estado_tick() -> void:
+	if estado_pedido.is_empty() or converter.session_dir.is_empty(): return
+	var path: String = converter.session_dir.path_join("save-result")
+	if not FileAccess.file_exists(path):
+		if Time.get_ticks_msec() - estado_pedido_ms > 5000:
+			estado_pedido = ""
+			DirAccess.remove_absolute(converter.session_dir.path_join("save-state"))
+			_estado_aviso("O jogo não respondeu. Nada foi salvo; tente de novo.")
+		return
+	var r := FileAccess.get_file_as_string(path)
+	DirAccess.remove_absolute(path)
+	var sair := estado_pedido == "sair"
+	estado_pedido = ""
+	match r:
+		"1":
+			_estado_guardar_previa()
+			if sair:
+				_embed_send(0)
+				if _embed_marker("quit"):
+					estado_saiu = true
+					embed_close_app = false
+					embed_exit_pending = true
+					_estado_aviso("Jogo salvo. Saindo da partida…")
+				else:
+					_estado_aviso("Jogo salvo, mas não foi possível sair. Use Sair.")
+			else:
+				_estado_aviso("Jogo salvo neste ponto. Para voltar: Jogar › Continuar de onde parei.")
+		"L": _estado_aviso("Durante a luta não dá para salvar. Termine a luta e salve de novo.")
+		"C": _estado_aviso("Aqui não dá para salvar (cena, transição ou tela de título). Ande um pouco e tente de novo.")
+		_: _estado_aviso("Não foi possível gravar. O jogo salvo antes e os 9 jogos continuam como estavam.")
+
+# Uma foto do momento, só para a lista do início (o motor não depende dela).
+func _estado_guardar_previa() -> void:
+	if embed_texture == null: return
+	var img := embed_texture.get_image()
+	if img == null or img.is_empty(): return
+	var path := Converter.pasta_save(data).path_join(ESTADO_ARQ+".png")
+	var d := DirAccess.open(path.get_base_dir())
+	if d == null or d.is_link(path.get_file()): return
+	img.save_png(path)
+
 func _native_slot_request(n: int) -> Dictionary:
 	if n<0 or n>=9: return {}
 	var path := Converter.pasta_save(data).path_join("ct_sram.srm")
@@ -1399,7 +1509,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 		_msg("Aguarde a operação em curso ou feche o jogo.")
 		return
 	if not boot_pick.is_empty() and boot_pick!="new":
-		var request := _native_slot_request(int(boot_pick)-1)
+		var request := _estado_request() if boot_pick=="estado" else _native_slot_request(int(boot_pick)-1)
 		if request.is_empty() or request["pick"]!=boot_pick or request["sha"]!=boot_sha:
 			_msg("A partida selecionada mudou ou está inválida. Escolha novamente.")
 			return
@@ -1485,9 +1595,8 @@ func _menu_ativar(id: String) -> void:
 	if id=="sair" and _game_running() and converter.embedded:
 		_embed_confirm_exit(false)
 		return
-	if id == "encerrar_partida" and _game_running() and converter.embedded:
-		# Producer requires exact resume. Never silently terminate with only SRAM.
-		_msg("Salvar e sair indisponível: o estado integral ainda não foi validado. Retome a partida ou use Start > Sair para encerrar sem estado rápido.")
+	if id in ["salvar_partida","encerrar_partida"] and _game_running() and converter.embedded:
+		_estado_salvar(id=="encerrar_partida")
 		return
 	if id == "continuar" and _game_running():
 		_resume_game()
@@ -1497,7 +1606,14 @@ func _menu_ativar(id: String) -> void:
 		return
 	if id=="play_back":
 		_play_back(); _msg("Seleção cancelada."); return
+	if id=="load_state":
+		var est := _estado_info()
+		if est.is_empty(): _msg("Nenhum jogo salvo pela pausa."); return
+		_play(false,false,"estado",String(est["sha"])); return
 	if id=="continue_saved":
+		var est := _estado_info()
+		if not est.is_empty() and int(est["mtime"])>=_save_latest_mtime():
+			_play(false,false,"estado",String(est["sha"])); return
 		var n := _continue_slot()
 		var req := _native_slot_request(n)
 		if req.is_empty():
@@ -1845,12 +1961,17 @@ func _play_rows() -> Array:
 		rows.append(_line("srm_commit","Confirmar substituição" if srm_overwrite else "Confirmar importação","","acao",detail))
 	else:
 		var slots:=_save_total_slots()
+		var estado:=_estado_info()
+		# A linha fica sempre no mesmo lugar (2ª): com o jogo salvo pela pausa é ação; sem ele, só explica.
+		var estado_linha:=_line("load_state","Continuar de onde parei",String(estado["quando"]),"acao","O jogo salvo pela pausa (Salvar ou Salvar e sair), à parte dos 9 jogos.\n"+String(estado["desc"])+"\nVolta ao mesmo lugar; a música e os inimigos do lugar recomeçam.") if not estado.is_empty() else \
+			_line("load_state","Continuar de onde parei","Nenhum","info","Na partida, aperte Start e escolha Salvar (ou Salvar e sair): o jogo fica guardado onde você está, à parte dos 9 jogos, e volta por aqui.")
 		if slots==0:
+			if not estado.is_empty(): rows.append(estado_linha)
 			rows.append(_line("new_game","Novo jogo","","acao","Inicia o motor para uma nova aventura."))
 			rows.append(_line("srm_open","Importar save",".srm / .rsave","acao","Importa uma partida convencional para um dos nove slots. O arquivo original é preservado."))
 		else:
-			rows.append(_line("continue_saved","Continuar jogo","","acao","Carrega o último salvamento convencional identificado. Se houver dúvida, permite selecionar um slot. Não é retomada instantânea."))
-			rows.append(_line("load_state","Carregar estado salvo","Indisponível","info","A restauração integral ainda não foi homologada. Use Continuar jogo ou Carregar jogo nativo."))
+			rows.append(_line("continue_saved","Continuar jogo","","acao","Carrega o mais recente: o jogo salvo pela pausa ou o último dos 9 jogos. Se houver dúvida, permite selecionar um slot."))
+			rows.append(estado_linha)
 			rows.append(_line("native_slots","Carregar jogo nativo",("1 válido" if slots==1 else "%d válidos" % slots),"acao","Selecione um dos nove espaços convencionais para carregar diretamente."))
 			rows.append(_line("srm_open","Importar save",".srm / .rsave","acao","Importa uma partida convencional para um dos nove slots."))
 			rows.append(_line("new_game","Novo jogo","","acao","Inicia a nova aventura sem apagar partidas existentes."))
@@ -2142,7 +2263,7 @@ func _input_bloqueado() -> bool:
 	return converter.pid_jogo > 0 and (not _game_running() or not get_window().has_focus() or (converter.embedded and embed_active))
 
 func _resume_game() -> void:
-	if embed_exit_pending or embed_confirm_pending or embed_dialog!=null: return
+	if embed_exit_pending or embed_confirm_pending or embed_dialog!=null or not estado_pedido.is_empty(): return
 	if not _game_running():
 		return
 	if converter.embedded:
@@ -2297,8 +2418,10 @@ func _process(_delta: float) -> void:
 				get_tree().quit()
 				return
 		menu.eixo = Vector2i.ZERO
+		var saiu_salvo := estado_saiu
+		estado_saiu = false
 		match code:
-			0: _msg("Partida encerrada. Dados locais preservados.")
+			0: _msg("Jogo salvo e partida encerrada. Para voltar: Jogar › Continuar de onde parei." if saiu_salvo else "Partida encerrada. Dados locais preservados.")
 			73: _msg("Outra sessão está usando os salvamentos ou o bloqueio é inseguro. Feche a outra instância do jogo e tente novamente. Não apague o arquivo .lock.")
 			74: _msg("A partida selecionada mudou ou está inválida. Escolha um slot válido novamente.")
 			75: _msg("O motor recusou os dados preparados. Consulte o log de inicialização. Nenhum save foi substituído.")
@@ -2526,6 +2649,8 @@ func _embed_frame() -> void:
 
 func _embed_tick() -> void:
 	if embed_exit_pending: return
+	_estado_tick()
+	if embed_exit_pending: return
 	var paused := converter.sessao_pausada()
 	var speed := FileAccess.get_file_as_string(converter.session_dir.path_join("fast-status")) if FileAccess.file_exists(converter.session_dir.path_join("fast-status")) else "1"
 	fast_status.visible=not paused and speed in ["2","R"] and not live_original
@@ -2701,20 +2826,20 @@ func _start_pause_build() -> void:
 		button.text=label
 		button.custom_minimum_size=Vector2(0,48)
 		PainelAbalone.estilizar_botao(button,22)
-		button.disabled=label in ["Salvar","Salvar e sair"]
-		if button.disabled: button.tooltip_text="Save state ainda não habilitado. Use o salvamento convencional do menu Y."
 		button.mouse_entered.connect(func():
 			if not button.disabled: button.grab_focus())
 		list.add_child(button)
 		start_pause_buttons.append(button)
 	start_pause_buttons[0].pressed.connect(_resume_game)
+	start_pause_buttons[1].pressed.connect(func(): _estado_salvar(false))
 	start_pause_buttons[2].pressed.connect(func(): _embed_confirm_exit(false))
+	start_pause_buttons[3].pressed.connect(func(): _estado_salvar(true))
 	start_pause_buttons[4].pressed.connect(func():
 		if not live_original and _embed_marker("f9"): _resume_game())
 	start_pause_buttons[5].pressed.connect(_start_pause_abrir_menu)
 	list.add_child(PainelAbalone.Fio.new())
-	var note := Menu._rotulo("Salvar e Salvar e sair: estados rápidos independentes.\nAinda indisponíveis nesta candidata.",15,Menu.AZUL)
-	list.add_child(note)
+	start_pause_note = Menu._rotulo(ESTADO_NOTA,15,Menu.AZUL)
+	list.add_child(start_pause_note)
 	list.add_child(PainelAbalone.dica([["↑ ↓","escolher"],["A","confirmar"],["B · Start · Esc","continuar"]]))
 	add_child(start_pause_panel)
 	start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
@@ -2725,6 +2850,10 @@ func _start_pause_show() -> void:
 	menu.hide()
 	start_pause_panel.show()
 	start_pause_buttons[4].disabled=live_original
+	# Numa sessão de recuperação a bateria é outra: o estado não teria como voltar pelo Continuar.
+	start_pause_buttons[1].disabled=pending_recovery
+	start_pause_buttons[3].disabled=pending_recovery
+	start_pause_note.text=ESTADO_NOTA if not pending_recovery else "Sessão de recuperação: Salvar fica para a partida normal."
 	start_pause_buttons[0].grab_focus()
 
 # Com a partida pausada (painel PAUSA ou diário abertos), abre o menu do Abalone por cima dela: o mesmo caminho do Home.
@@ -2744,6 +2873,8 @@ func _start_pause_action(event: InputEvent, action: String) -> bool:
 	return false
 
 func _start_pause_input(event: InputEvent) -> bool:
+	if not estado_pedido.is_empty():
+		return true   # salvando: espera a resposta do motor (poucos milissegundos)
 	if _start_pause_action(event,"start") or _start_pause_action(event,"b") or (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE):
 		_resume_game()
 		return true

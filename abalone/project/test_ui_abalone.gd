@@ -310,7 +310,7 @@ func run() -> void:
 	ck(h.start_pause_buttons[0].has_focus(), "pausa: foco visível em Continuar")
 	await captura("pausa")
 	h._start_pause_input(key(KEY_DOWN))
-	ck(h.start_pause_buttons[2].has_focus(), "pausa: ↓ pula as opções desligadas")
+	ck(h.start_pause_buttons[1].has_focus(), "pausa: ↓ chega a Salvar")
 	# Menu do Rainbow Shell: no Windows o botão central do controle vai para a Xbox Game Bar; o Start chega ao menu por aqui.
 	ck(h.start_pause_buttons.size() == 6 and h.start_pause_buttons[5].text == "Menu do Rainbow Shell" and not h.start_pause_buttons[5].disabled, "pausa: opção Menu do Rainbow Shell")
 	for i in 6:

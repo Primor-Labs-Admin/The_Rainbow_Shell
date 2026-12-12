@@ -62,7 +62,9 @@ func run():
 	ck(not Prefs.valid({"versao":1,"mode":"bad","ratio":"auto","vsync":true}),"invalid mode refused")
 	ck(not Prefs.valid({"versao":1,"mode":"window","ratio":"bad","vsync":true}),"invalid ratio refused")
 	ck(not Prefs.valid({"versao":1,"mode":"window","ratio":"auto","vsync":1}),"invalid vsync refused")
-	ck(h.start_pause_buttons[1].disabled and h.start_pause_buttons[3].disabled,"save state gate preserved")
+	h._start_pause_show();ck(not h.start_pause_buttons[1].disabled and not h.start_pause_buttons[3].disabled,"pause Save and Save and quit enabled")
+	h.pending_recovery=true;h._start_pause_show();ck(h.start_pause_buttons[1].disabled and h.start_pause_buttons[3].disabled,"recovery session keeps pause saves off")
+	h.pending_recovery=false;h.start_pause_panel.hide()
 	if DisplayServer.get_name()!="headless":
 		h._display_commit(Prefs.defaults().merged({"mode":"window"},true));root.size=Vector2i(1280,720);m.ir_aba("opcoes");await create_timer(0.3).timeout;await RenderingServer.frame_post_draw
 		var cap:=OS.get_environment("TRS_TEST_CAPTURE")

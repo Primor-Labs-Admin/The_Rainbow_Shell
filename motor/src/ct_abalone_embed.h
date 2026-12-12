@@ -64,19 +64,24 @@ static inline int CtEmbedReadInput(CtEmbedInput *state,int discard) {
 }
 /* Exact loop used by the game's modal and the synthetic transport fixture.
  * No simulation callback is run while paused. */
-static inline int CtEmbedWaitResume(CtEmbedInput *state,void (*delay_ms)(uint32_t)) {
+/* hook: called on every turn of the wait, for the host's requests made during the pause (Salvar). NULL = none. */
+static inline int CtEmbedWaitResumeHook(CtEmbedInput *state,void (*delay_ms)(uint32_t),void (*hook)(void)) {
     CtEmbedTake("resume"); CtEmbedTake("paused");
     if(!CtEmbedWrite("paused","paused.tmp","1",1,NULL,0))return 1;
     int quit=0;
     while(CtEmbedAlive()){
         if(CtEmbedTake("quit")){quit=1;break;}
         CtEmbedReadInput(state,1);
+        if(hook)hook();
         if(CtEmbedTake("resume"))break;
         delay_ms(8);
     }
     quit=quit||!CtEmbedAlive();
     CtEmbedTake("paused"); CtEmbedTake("resume");
     return quit;
+}
+static inline int CtEmbedWaitResume(CtEmbedInput *state,void (*delay_ms)(uint32_t)) {
+    return CtEmbedWaitResumeHook(state,delay_ms,NULL);
 }
 #else
 static inline int CtEmbedEnabled(void){return 0;}

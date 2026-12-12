@@ -47,7 +47,7 @@ func run():
 	ck(h.play_mode=="main" and m.play_screen and h.play_ready,"successful import returns to Play")
 	ck(h.status.contains("Jogo 5 importado") and h._save_total_slots()==1,"success shows destination")
 	ck(m.linhas.map(func(r):return r.id)==["continue_saved","load_state","native_slots","srm_open","new_game"],"five approved actions")
-	ck(m.linhas[1].tipo=="info","integral state disabled")
+	ck(m.linhas[1].tipo=="info","no pause save yet: info row")
 	ck(h._continue_slot()==4,"continue latest imported slot")
 	var saved:=FileAccess.get_file_as_bytes(base+".page2");ck(saved.size()==8192 and saved[0x1fe0]==1 and h._slot_valid(saved,1),"correct page and native marker")
 	m.acao("accept");ck(h.requests.back()[2]=="5" and h.requests.back()[3]==h._native_slot_request(4).sha,"continue exact slot and SHA")

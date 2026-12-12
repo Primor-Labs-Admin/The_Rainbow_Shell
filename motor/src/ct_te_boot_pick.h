@@ -2,9 +2,12 @@
 #define CT_TE_BOOT_PICK_H
 #include "ct_te_r14.h"
 /* A strict, session-local launch request. Never accept arbitrary paths. */
+/* "estado": the pause's saved state (<battery>.estado, slot 0), separate from the nine games. */
+#define CT_TE_BOOT_ESTADO (-3)
 static inline int CtTeBootPickParse(const char *s) {
   if (!s) return -2;
   if (!strcmp(s,"new")) return -1;
+  if (!strcmp(s,"estado")) return CT_TE_BOOT_ESTADO;
   return s[0]>='1' && s[0]<='9' && !s[1] ? s[0]-'1' : -2;
 }
 static inline int CtTeBootPickMatches(const uint8_t *b,size_t n,int slot,const char *expected) {
