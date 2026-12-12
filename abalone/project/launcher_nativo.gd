@@ -32,11 +32,12 @@ const VOZES_ANTERIORES := [
 	"642bae7d387d0c26ccf54ece52ccfc301bf7409674ebfef6a5fc11bf8dd41bac",
 	"24a3ebf65dfce0828b6e38ee72669ac27de14c5cad3bc6552c42fbe978f4e3ec",
 	"8496ad62d9ff5f8ef21a8ab42398702e2293b94b227db624d8a7e9e1d5e14953",
+	"6c6d8959dfd3742de160f99df0fa1c6eb9e723970020c462a43683ed4cb0a4cc",
 ]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
 	"Idioma.trsmod": "65234b718fcdce6e5b0eb5c9dfb67b25010368c8fb09f93d9e0721bf273b1f0c",
-	"Vozes.trsmod": "6c6d8959dfd3742de160f99df0fa1c6eb9e723970020c462a43683ed4cb0a4cc",
+	"Vozes.trsmod": "55b42fecf1430e8eb4fdd7da60dbda2db933296c1fed63440ffafd49d9523db2",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -202,8 +203,9 @@ func _play_first_run() -> void:
 			return
 		var hash_ := FileAccess.get_sha256(path)
 		# Older verified voice archives stay accepted: the private 9782ebf one, the 1.0 (R14.1) one and the 1.0.1
-		# (R14.2-GRITOS) one. R14.3-GOLPES (1.0.2: the same voices plus golpes_novos, the new battle hits, cursor and
-		# full time bar) is the preferred version; never overwrite an installed version.
+		# (R14.2-GRITOS) one and the 1.0.2 (R14.3-GOLPES) one. R14.4-TECNICAS (1.0.4: golpes_novos also carries the
+		# 135 new technique and attack sounds, the voices no longer play their old _fx over those techniques, and normal
+		# attacks and critical hits have no voice at all) is the preferred version; never overwrite an installed version.
 		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
@@ -225,7 +227,7 @@ func _play_first_run() -> void:
 	choices["janelas_transparentes"] = "medio"
 	converter.map_history=true
 	_save_choices()
-	_msg("Recursos iniciais instalados: português, vozes, golpes novos, tela ampla e perfil visual. Ajuste-os nas configurações.")
+	_msg("Recursos iniciais instalados: português, vozes, sons novos de batalha, tela ampla e perfil visual. Ajuste-os nas configurações.")
 
 func _prepare_inbox() -> bool:
 	if not Mods.native_root_safe(inbox.get_base_dir()):

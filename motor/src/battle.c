@@ -9975,6 +9975,8 @@ static int battleAnimOpClass(const uint8_t* rom, long romLen, int op) {
 // function the live interpreter uses -- so an op it cannot size here stops the track there too. One line per distinct
 // script: `asccensus <kind> <id> sel=<$9877> CE/<ptr> tracks=<n> ops=<hex,...> stop=<op@CE/addr|->`, the op list
 // in first-seen order. tools/battle_asc_census.py classifies each op against battleAscTick's own cases.
+// CT_ASCCENSUS_SFX=1: --asccensus also lists the 78-7B sound ids each script posts (to find which sounds a tech plays).
+static int* g_ascCensusSfx; static int g_ascCensusSfxN;
 static void ascCensusWalk(const uint8_t* rom, long romLen, long q, int depth, uint8_t* seen, char* order, int* on,
                           char* stop, int stopLen) {
   for (int guard = 0; guard < 512 && q >= 0 && q < romLen; guard++) {
@@ -9988,6 +9990,8 @@ static void ascCensusWalk(const uint8_t* rom, long romLen, long q, int depth, ui
       if (!stop[0]) snprintf(stop, (size_t)stopLen, "%02X@%02X/%04X", op, (int)(0xC0 + (q >> 16)), (int)(q & 0xFFFF));
       return;
     }
+    if (op >= 0x78 && op <= 0x7B && q + 1 < romLen && g_ascCensusSfx && g_ascCensusSfxN < 64)   // the script's sound ids
+      g_ascCensusSfx[g_ascCensusSfxN++] = (op << 8) | CtRomByte(rom, 0x400000L, (long)(q + 1));   // (C1/619E, C1/61C1)
     if (op == 0x1E && depth < 3 && q + 1 < romLen) {                   // C1/56CC: CE/0000[ss*2]
       long tb = (long)ROM_CE_SUPER_TBL + (long)CtRomByte(rom, 0x400000L, (long)(q + 1)) * 2;
       if (tb + 1 < romLen) ascCensusWalk(rom, romLen, (long)ROM_CE_BASE | (CtRomByte(rom, 0x400000L, (long)(tb)) | (CtRomByte(rom, 0x400000L, (long)(tb + 1)) << 8)), depth + 1,
@@ -10021,6 +10025,8 @@ void CtBattleAscCensus(void) {
       if (nDone < 512) donePtr[nDone++] = hdr;
       int m1 = (CtRomByte(rom, 0x400000L, (long)(hdr)) << 8) | CtRomByte(rom, 0x400000L, (long)(hdr + 1));
       uint8_t seen[256]; memset(seen, 0, sizeof seen);
+      static int sfxBuf[64]; g_ascCensusSfxN = 0;
+      { const char* e = getenv("CT_ASCCENSUS_SFX"); g_ascCensusSfx = (e && *e && *e != '0') ? sfxBuf : NULL; }
       char order[1024]; order[0] = 0; int on = 0; char stop[32]; stop[0] = 0;
       long tp = hdr + 4; int nt = 0;
       for (int b = 15; b >= 0; b--) {
@@ -10029,8 +10035,34 @@ void CtBattleAscCensus(void) {
         long trk = ROM_PC_ANIM_BANK | (CtRomByte(rom, 0x400000L, (long)(tp)) | (CtRomByte(rom, 0x400000L, (long)(tp + 1)) << 8)); tp += 2; nt++;
         ascCensusWalk(rom, romLen, trk, 0, seen, order, &on, stop, (int)sizeof stop);
       }
-      printf("asccensus %s %02X sel=%02X CE/%04X tracks=%d ops=%s stop=%s\n", kn, kid, sel, ptr, nt, order,
+      printf("asccensus %s %02X sel=%02X CE/%04X tracks=%d ops=%s stop=%s", kn, kid, sel, ptr, nt, order,
              stop[0] ? stop : "-");
+      if (g_ascCensusSfx) { printf(" sfx="); for (int k = 0; k < g_ascCensusSfxN; k++) printf("%s%02X:%02X", k ? "," : "", g_ascCensusSfx[k] >> 8, g_ascCensusSfx[k] & 0xFF); }
+      printf("\n");
+    }
+  }
+  if (getenv("CT_ASCCENSUS_SFX")) {                                  // the bank-CD scripts: CD/5FF0 (attacks) and
+    for (int kind = 0; kind < 2; kind++) {                           // CD/61F0 (techs), every selector, word-1 tracks
+      for (int sel = 0; sel < 0x100; sel++) {
+        long pte = (kind == 0 ? ROM_ATK_ANIM_TBL : ROM_TEC_ANIM_TBL) + (long)sel * 2;
+        int ptr = CtRomByte(rom, 0x400000L, pte) | (CtRomByte(rom, 0x400000L, pte + 1) << 8);
+        long hdr = 0x0D0000L | ptr;
+        if (hdr + 4 >= romLen) continue;
+        int m1 = (CtRomByte(rom, 0x400000L, hdr) << 8) | CtRomByte(rom, 0x400000L, hdr + 1);
+        uint8_t seen[256]; memset(seen, 0, sizeof seen);
+        static int sfxBuf2[64]; g_ascCensusSfx = sfxBuf2; g_ascCensusSfxN = 0;
+        char order[1024]; order[0] = 0; int on = 0; char stop[32]; stop[0] = 0;
+        long tp = hdr + 4; int nt = 0;
+        for (int b = 15; b >= 0; b--) {
+          if (!(m1 & (1 << b))) continue;
+          if (tp + 1 >= romLen) break;
+          long trk = 0x0D0000L | (CtRomByte(rom, 0x400000L, tp) | (CtRomByte(rom, 0x400000L, tp + 1) << 8)); tp += 2; nt++;
+          ascCensusWalk(rom, romLen, trk, 0, seen, order, &on, stop, (int)sizeof stop);
+        }
+        printf("asccensus %s %02X CD/%04X tracks=%d stop=%s sfx=", kind == 0 ? "cdatk" : "cdtec", sel, ptr, nt, stop[0] ? stop : "-");
+        for (int k = 0; k < g_ascCensusSfxN; k++) printf("%s%02X:%02X", k ? "," : "", g_ascCensusSfx[k] >> 8, g_ascCensusSfx[k] & 0xFF);
+        printf("\n");
+      }
     }
   }
 }

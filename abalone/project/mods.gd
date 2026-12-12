@@ -391,7 +391,7 @@ static func audio_arquivos(raw: PackedByteArray) -> Array[String]:
 	if not txt.begins_with("TRSAUDIO/1\n") or not txt.ends_with("\n"):
 		return out
 	var rows := txt.split("\n")
-	if rows.size() < 3 or rows.size() > 130:
+	if rows.size() < 3 or rows.size() > 769:   # até 767 linhas: toda música (255) e todo efeito de campo e de batalha (256 + 256)
 		return out
 	var hx := RegEx.new()
 	hx.compile("^[0-9A-F]{2}$")

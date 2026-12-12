@@ -13,6 +13,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #define MAX_PCM (64u*1024u*1024u)
+/* One row per track: up to every music id (255) and every field and battle effect id (256 + 256). Was 128 until the
+   technique sounds (2026-12-12) needed more; a map of up to 128 rows reads and digests exactly as before. */
+#define MAX_TRACKS (255u+256u+256u)
 typedef struct Track { CtExternalPcm pcm; unsigned gain; size_t loop; } Track;
 typedef struct Voice { Track* t; size_t pos; unsigned pan, fade; size_t tail; } Voice;
 /* An effect file may ring past the original sound: once the driver lets the pair go ($86), the file keeps playing
@@ -77,7 +80,7 @@ CtPlayback* CtPlaybackLoad(const char* root,const char* sel){
     char kind[4],id[8],gain[16],loop[16],extra[2];unsigned i,g,l=0;
     int fields=sscanf(line,"%3s %7s %15s %15s %1s",kind,id,gain,loop,extra);
     if(fields!=3&&fields!=4){ok=0;break;}
-    if(!hexid(id,&i)||!number(gain,200,&g)||++count>128){ok=0;break;}
+    if(!hexid(id,&i)||!number(gain,200,&g)||++count>MAX_TRACKS){ok=0;break;}
     Track* t=NULL;
     if(!strcmp(kind,"M")&&fields==4&&i<255&&number(loop,32040u*300u,&l)){
       t=&p->music[i];snprintf(path,sizeof path,"%s/audio/%02X.wav",dir,i);
@@ -98,21 +101,21 @@ CtPlayback* CtPlaybackLoad(const char* root,const char* sel){
  * NULL is explicitly the empty accepted set. No file is reopened. */
 int CtPlaybackEffectiveDigest(const CtPlayback* p,uint8_t out[32]){
   if(!out)return 0;memset(out,0,32);
-  uint8_t manifest[12+128*52]={0};memcpy(manifest,"TRSPCM01",8);unsigned count=0;size_t used=0;
+  uint8_t* manifest=calloc(1,12+MAX_TRACKS*52);if(!manifest)return 0;memcpy(manifest,"TRSPCM01",8);unsigned count=0;size_t used=0;
   if(p)for(unsigned kind=0;kind<3;kind++)for(unsigned id=0;id<(kind==0?255u:256u);id++){
     const Track* t=kind==0?&p->music[id]:&p->effects[kind-1][id];
-    if(!t->pcm.samples){if(t->pcm.frames)return 0;continue;}
-    if(count>=128||!t->pcm.frames||t->pcm.frames>(MAX_PCM-used)/4||t->gain>200||t->loop>=t->pcm.frames)return 0;
+    if(!t->pcm.samples){if(t->pcm.frames){free(manifest);return 0;}continue;}
+    if(count>=MAX_TRACKS||!t->pcm.frames||t->pcm.frames>(MAX_PCM-used)/4||t->gain>200||t->loop>=t->pcm.frames){free(manifest);return 0;}
     size_t bytes=t->pcm.frames*4;used+=bytes;
     uint8_t* e=manifest+12+52*count++;CtTeStatePut32(e,kind);CtTeStatePut32(e+4,id);
     CtTeStatePut32(e+8,t->gain);CtTeStatePut32(e+12,(uint32_t)t->loop);CtTeStatePut32(e+16,(uint32_t)t->pcm.frames);
     const uint16_t endian=1;
     if(*(const uint8_t*)&endian)CtTeSha256((const uint8_t*)t->pcm.samples,bytes,e+20);
-    else {uint8_t* le=malloc(bytes);if(!le)return 0;
+    else {uint8_t* le=malloc(bytes);if(!le){free(manifest);return 0;}
       for(size_t i=0;i<bytes/2;i++){uint16_t v=(uint16_t)t->pcm.samples[i];le[2*i]=(uint8_t)v;le[2*i+1]=(uint8_t)(v>>8);}
       CtTeSha256(le,bytes,e+20);free(le);}
   }
-  if(p&&!count)return 0;CtTeStatePut32(manifest+8,count);CtTeSha256(manifest,12+52*count,out);return 1;
+  if(p&&!count){free(manifest);return 0;}CtTeStatePut32(manifest+8,count);CtTeSha256(manifest,12+52*count,out);free(manifest);return 1;
 }
 #endif
 static void event(void* ctx,int pair,unsigned id,uint8_t pan,int set,uint64_t sample){
