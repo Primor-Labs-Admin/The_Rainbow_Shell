@@ -37,9 +37,15 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
-## Version 1.0.2 — what is in it
+## Version 1.0.3 — what is in it
 
-- **New in 1.0.2:** new battle sounds: the weapons and critical hits of the seven characters, the most common monster
+- **New in 1.0.3:** the 3D diorama view was remade with a look of its own. The room becomes a scale model standing on
+  a cut base, over a sky or studio backdrop; a low sun casts real shadows from walls, stalls and people; the
+  characters are built of small blocks; the picture is drawn at twice the resolution, on several processor cores. It
+  now stays in 3D during battles too (a full-screen effect shows in 2D for that moment only). Off by default:
+  *Vídeo > Diorama voxel (experimental)*. With it off, the picture is the same as before. Idea inspired by the
+  Dramatic Shape Voxel Mod (MIT); no code copied.
+- 1.0.2: new battle sounds: the weapons and critical hits of the seven characters, the most common monster
   attacks (blows, kicks, claws, bites, pecks, slime) and the defeated monster, plus a softer, lower menu cursor and
   "time bar full" sound. Synthetic sounds made with [ElevenLabs](https://elevenlabs.io), in the **Vozes** package,
   on by default; *Sound > Audio: Golpes novos > Original* brings back the game's own sounds. A new sound may now ring
@@ -51,7 +57,7 @@ never modified and nothing is sent anywhere.
   battle, shops, world map, name screen, pause).
 - Wide screen 16:9 or the original 4:3, window or full screen.
 - Picture styles: sharp, smooth, smooth outlines (xBR-like), CRT, analog TV (composite cable), cinematic, and others.
-- An optional 3D "diorama" view of the field (voxel, "Maquete" style), off by default.
+- An optional 3D "diorama" view of the field and of battles (a scale model with sun and shadows), off by default.
 - Native saves (9 slots, with a picture of the moment), saving at the game's save points, and import of an existing
   `.srm` battery save into a slot of your choice (the original file is never changed).
 - Optional mods in `.trsmod` packages, installed from the `mods` folder next to the game
@@ -169,9 +175,15 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
 
-### Versão 1.0.2 — o que tem
+### Versão 1.0.3 — o que tem
 
-- **Novo na 1.0.2:** sons novos de combate: as armas e os críticos dos sete personagens, os golpes mais comuns dos
+- **Novo na 1.0.3:** a vista 3D "diorama" foi refeita com cara própria. A sala vira uma maquete sobre uma base
+  recortada, com céu ou estúdio ao fundo; um sol baixo projeta sombras de paredes, barracas e pessoas; os personagens
+  são feitos de blocos pequenos; a imagem sai com o dobro da resolução, desenhada em vários núcleos do processador.
+  Agora ela continua em 3D também nas lutas (um efeito de tela inteira aparece em 2D só naquele momento). Desligada
+  por padrão: *Vídeo > Diorama voxel (experimental)*. Desligada, a imagem é a mesma de antes. Ideia inspirada no
+  Dramatic Shape Voxel Mod (MIT); nenhum código copiado.
+- 1.0.2: sons novos de combate: as armas e os críticos dos sete personagens, os golpes mais comuns dos
   monstros (pancadas, chutes, garras, mordidas, bicadas, gosmas) e o monstro derrotado, e um som de cursor e de "barra
   de tempo cheia" mais grave e suave. Sons sintéticos feitos com [ElevenLabs](https://elevenlabs.io), no pacote
   **Vozes**, ligados por padrão; *Som > Áudio: Golpes novos > Original* volta aos sons do próprio jogo. Um som novo
@@ -184,7 +196,7 @@ alterada e nada é enviado para a internet.
 - Tela larga 16:9 ou a 4:3 original, em janela ou tela cheia.
 - Estilos de imagem: nítido, suave, contornos suaves (no estilo xBR), CRT, TV analógica (cabo composto),
   cinematográfico e outros.
-- Vista "diorama" 3D opcional do campo (voxel, estilo "Maquete"), desligada por padrão.
+- Vista "diorama" 3D opcional do campo e das lutas (uma maquete com sol e sombras), desligada por padrão.
 - Saves próprios (9 espaços, com a imagem do momento), salvar nos pontos de salvar do jogo e importar um save `.srm`
   para o espaço que você escolher (o arquivo original nunca é alterado).
 - Mods opcionais em pacotes `.trsmod`, instalados da pasta `mods` ao lado do jogo ([`docs/MODS.md`](docs/MODS.md)).

@@ -738,7 +738,7 @@ func _menu_linhas(tab: String) -> Array:
 						if not _option_for(m,"profundidade").is_empty():
 							var opt: Dictionary = Mods.chosen(m,choices)
 							rows.append(_line("mod:"+String(m["id"]),"Profundidade e iluminação (HD-2D)",String(opt.get("name",opt["id"])),"escolha","Perfil externo de luz e profundidade, incompatível com diorama voxel."))
-				rows.append(_line("native_voxel","Diorama voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Geometria de tiles e sprites em campo. Requer a interface Abalone; cenários incompatíveis voltam ao 2D. Vale na próxima partida."))
+				rows.append(_line("native_voxel","Diorama voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Maquete 3D com sol e sombras, no campo e nas lutas. Requer a interface Abalone; cenas incompatíveis voltam ao 2D. Vale na próxima partida."))
 				_append_video_rows(rows)
 				rows.append(_line("ui_abalone","Interface Abalone no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do Abalone, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
 				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta escala do HD-2D conforme custo medido, somente sem interpolação. Vale na próxima partida."))

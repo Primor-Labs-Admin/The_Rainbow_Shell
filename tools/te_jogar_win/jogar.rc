@@ -1,12 +1,14 @@
 // JOGAR.exe: ícone, manifesto (sem pedir administrador) e versão.
 // jogar.ico é gerado na hora por icone.py (o repositório não leva binários); scripts/te_pacote_windows.sh faz:
 // python3 -I icone.py jogar.ico && x86_64-w64-mingw32-windres jogar.rc -O coff -o jogar.res
+// e escreve ao lado o trs_versao_rc.h com a versão do pacote (TRS_VERSAO).
 #include <winver.h>
+#include "trs_versao_rc.h"
 1 ICON "jogar.ico"
 1 24 "jogar.manifest"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,0,1,0
-PRODUCTVERSION 1,0,1,0
+FILEVERSION TRS_VERSAO_NUM
+PRODUCTVERSION TRS_VERSAO_NUM
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -16,11 +18,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Capivara Eletrica"
       VALUE "FileDescription", "The Rainbow Shell - JOGAR"
-      VALUE "FileVersion", "1.0.1"
+      VALUE "FileVersion", TRS_VERSAO_TXT
       VALUE "InternalName", "JOGAR"
       VALUE "OriginalFilename", "JOGAR.exe"
       VALUE "ProductName", "The Rainbow Shell"
-      VALUE "ProductVersion", "1.0.1"
+      VALUE "ProductVersion", TRS_VERSAO_TXT
     END
   END
   BLOCK "VarFileInfo"
