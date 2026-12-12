@@ -226,11 +226,12 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 			env["CT_MAPEDITS"] = raiz.path_join(rel)
 			continue
 		if opt.has("mapa_voz"):
-			if opt["mapa_voz"] != "eventos_voz.txt" or not opt["patches"].is_empty() or opt.has("rom_tamanho") or opt.has("catalogo_interface"):
+			if not AudioMapa.mapa_voz_ok(opt["mapa_voz"]) or not opt["patches"].is_empty() or opt.has("rom_tamanho") or opt.has("catalogo_interface"):
 				return recusar("Mapa de áudio inválido: " + id)
-			if not AudioMapa.arquivo_seguro(raiz, id + "/eventos_voz.txt"):
+			var arq_mapa := String(opt["mapa_voz"])
+			if not AudioMapa.arquivo_seguro(raiz, id + "/" + arq_mapa):
 				return recusar("Mapa externo ausente ou link: " + id)
-			var mapa := AudioMapa.parsear(FileAccess.get_file_as_string(dir.path_join("eventos_voz.txt")))
+			var mapa := AudioMapa.parsear(FileAccess.get_file_as_string(dir.path_join(arq_mapa)))
 			if not mapa["ok"]:
 				return recusar("Eventos de áudio inválidos: " + id)
 			for linha in mapa["linhas"]:

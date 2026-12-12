@@ -1,5 +1,14 @@
 extends RefCounted
 # Generic external battle audio event table. No game-specific mappings here.
+
+# Nomes aceitos para o mapa de eventos de uma opção (mod.json "mapa_voz"). O segundo é o das técnicas duplas e triplas em
+# uníssono (2026-12-12): o mesmo módulo oferece o modo diálogo (eventos_voz.txt, sem mudança) e o uníssono, e o
+# jogador escolhe um dos dois; os dois nunca tocam juntos porque um módulo tem uma opção escolhida só.
+const MAPAS_VOZ := ["eventos_voz.txt", "eventos_voz_unissono.txt"]
+const MAPA_UNISSONO := "eventos_voz_unissono.txt"
+
+static func mapa_voz_ok(nome) -> bool:
+	return nome is String and MAPAS_VOZ.has(nome)
 static func parsear(txt: String) -> Dictionary:
 	var linhas: Array[String] = []
 	var vistos := {}

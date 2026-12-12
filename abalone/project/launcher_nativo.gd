@@ -3,6 +3,7 @@ extends Control
 const Menu = preload("res://menu.gd")
 const Mods = preload("res://mods.gd")
 const Bridge = preload("res://mods_nativo.gd")
+const AudioMapa = preload("res://mods_audio.gd")  # mapas de voz aceitos (diálogo e uníssono das duplas e triplas)
 const Converter = preload("res://importar_rom.gd")
 const DisplayPrefs = preload("res://video_display.gd")
 const FiltrosVideo = preload("res://filtros_video.gd")
@@ -33,11 +34,12 @@ const VOZES_ANTERIORES := [
 	"24a3ebf65dfce0828b6e38ee72669ac27de14c5cad3bc6552c42fbe978f4e3ec",
 	"8496ad62d9ff5f8ef21a8ab42398702e2293b94b227db624d8a7e9e1d5e14953",
 	"6c6d8959dfd3742de160f99df0fa1c6eb9e723970020c462a43683ed4cb0a4cc",
+	"55b42fecf1430e8eb4fdd7da60dbda2db933296c1fed63440ffafd49d9523db2",
 ]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
-	"Idioma.trsmod": "65234b718fcdce6e5b0eb5c9dfb67b25010368c8fb09f93d9e0721bf273b1f0c",
-	"Vozes.trsmod": "55b42fecf1430e8eb4fdd7da60dbda2db933296c1fed63440ffafd49d9523db2",
+	"Idioma.trsmod": "5bbd9ad0406e3e158ed3337bdef5dab4026ca75ee8769beee38071536bf07102",
+	"Vozes.trsmod": "4906f9f518bc7dc9f701ed260a70ac010a2efddac0ebe695eb3da9f1b0e3f213",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -109,6 +111,14 @@ var start_pause_panel: PanelContainer
 var start_pause_veu: Control
 var ui_abalone: Control
 var start_pause_buttons: Array[Button] = []
+# 1.0.5: Salvar / Salvar e sair da pausa. O motor grava o jogo onde ele está em <saves>/ct_sram.srm.estado (slot 0 de
+# uma imagem de 8 KB, à parte dos 9 jogos) e responde em "save-result": 1 salvo, L luta, C lugar sem salvar, F falha.
+const ESTADO_ARQ := "ct_sram.srm.estado"
+const ESTADO_NOTA := "Salvar guarda o jogo neste ponto, à parte dos 9 jogos.\nPara voltar: Jogar › Continuar de onde parei."
+var start_pause_note: Label
+var estado_pedido := ""          # "", "salvar" ou "sair": espera a resposta do motor
+var estado_pedido_ms := 0
+var estado_saiu := false         # a partida terminou por Salvar e sair (mensagem da volta ao início)
 const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":512,"y":2,"l":1024,"r":2048,"select":4,"start":8}
 
 
@@ -203,9 +213,9 @@ func _play_first_run() -> void:
 			return
 		var hash_ := FileAccess.get_sha256(path)
 		# Older verified voice archives stay accepted: the private 9782ebf one, the 1.0 (R14.1) one and the 1.0.1
-		# (R14.2-GRITOS) one and the 1.0.2 (R14.3-GOLPES) one. R14.4-TECNICAS (1.0.4: golpes_novos also carries the
-		# 135 new technique and attack sounds, the voices no longer play their old _fx over those techniques, and normal
-		# attacks and critical hits have no voice at all) is the preferred version; never overwrite an installed version.
+		# (R14.2-GRITOS) one, the 1.0.2 (R14.3-GOLPES) one and the 1.0.4 (R14.4-TECNICAS) one. R14.5-UNISSONO (1.0.6:
+		# voz_duplas gains the "unissono" option, all participants say the new long technique name at once, while the
+		# dialogue option stays byte for byte the same) is the preferred version; never overwrite an installed version.
 		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
@@ -298,6 +308,7 @@ func _load_choices() -> void:
 	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
 	converter.ui_abalone = v.get(".ui_abalone",true)!=false   # DEV09: padrão ligado
 	converter.crono_falante = v.get(".crono_falante",false) == true
+	vozes_duplas = "dialogo" if v.get(".vozes_duplas","unissono") == "dialogo" else "unissono"   # 1.0.6: padrão Uníssono
 	native_voxel = false
 	var native = v.get(".native_visual",{})
 	if native is Dictionary:
@@ -319,6 +330,11 @@ func _load_choices() -> void:
 		for opt in m["options"]:
 			if want is String and opt["id"] == want and opt["id"] != m["options"][0]["id"] and not opt.has("sprites_hd"):
 				choices[m["id"]] = want
+	# Voices on: the duo/trio module follows the "Falas das técnicas em dupla e trio" preference, so a choices file
+	# from 1.0.4 (no preference yet, duo module on "ligado") moves to the new default; voices off stay off.
+	for m in mods:
+		if choices.has(m["id"]) and not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty():
+			choices[m["id"]] = _option_voz(m)["id"]
 	if native_voxel: _voxel_normalize()
 
 func _save_choices() -> void:
@@ -342,6 +358,7 @@ func _save_choices() -> void:
 	saved[".filtro_abalone"] = filtro_abalone
 	saved[".ui_abalone"] = converter.ui_abalone
 	saved[".crono_falante"] = converter.crono_falante
+	saved[".vozes_duplas"] = vozes_duplas
 	saved[".native_visual"] = {"effect":native_effect,"wide":native_wide,"depth":native_depth,"voxel":native_voxel}
 	f.store_string(JSON.stringify(saved))
 	var err := f.get_error()
@@ -485,10 +502,36 @@ func _group_on(key: String) -> bool:
 func _group_set(key: String, on: bool) -> void:
 	for m in mods:
 		var opt := _option_for(m,key)
+		if key == "mapa_voz":
+			opt = _option_voz(m)
 		if not opt.is_empty():
 			choices.erase(m["id"])
 			if on:
 				choices[m["id"]] = opt["id"]
+
+# Falas das técnicas duplas e triplas (2026-12-12): "unissono" = todos dizem o nome da técnica juntos (o padrão novo);
+# "dialogo" = um chama e o outro responde (a gravação anterior, sem mudança). Vale para o módulo que oferece as duas.
+var vozes_duplas := "unissono"
+
+func _option_mapa(m: Dictionary, arquivo: String) -> Dictionary:
+	for opt in m["options"]:
+		if opt.has("mapa_voz") and String(opt["mapa_voz"]) == arquivo:
+			return opt
+	return {}
+
+func _option_voz(m: Dictionary) -> Dictionary:
+	if vozes_duplas == "unissono":
+		var uni := _option_mapa(m,AudioMapa.MAPA_UNISSONO)
+		if not uni.is_empty():
+			return uni
+	var dial := _option_mapa(m,"eventos_voz.txt")
+	return dial if not dial.is_empty() else _option_for(m,"mapa_voz")
+
+func _tem_unissono() -> bool:
+	for m in mods:
+		if not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty():
+			return true
+	return false
 
 func _language_set(on: bool) -> void:
 	# Historical ROM patches remain blocked until full native translation is proven.
@@ -654,8 +697,9 @@ func _menu_linhas(tab: String) -> Array:
 	var rows: Array = []
 	if _game_running() and (not converter.embedded or tab=="jogar"):
 		rows.append(_line("continuar","Retomar partida","","acao","Volta à mesma partida, na mesma janela. Home (teclado ou controle) também retoma." if converter.embedded else "Volta à janela do jogo sem reiniciar."))
-		if converter.embedded:
-			rows.append(_line("encerrar_partida","Salvar e sair","","acao","Retomada exata exige serialização integral; bloqueado até validação."))
+		if converter.embedded and not pending_recovery:
+			rows.append(_line("salvar_partida","Salvar","","acao","Grava o jogo neste ponto, à parte dos 9 jogos (substitui o anterior salvo pela pausa). Em luta, cena ou transição não dá: o motivo aparece aqui."))
+			rows.append(_line("encerrar_partida","Salvar e sair","","acao","Grava o jogo neste ponto e fecha a partida. Para voltar: Jogar › Continuar de onde parei."))
 		rows.append(_line("info","Partida pausada","","info","As opções podem ser consultadas. Alterações que exigem reinício estão bloqueadas até encerrar a partida."))
 		return rows
 	if (browser_kind=="mod" and tab=="rom") or (browser_kind in ["rom","rom_preparo"] and tab=="jogar"):
@@ -746,6 +790,8 @@ func _menu_linhas(tab: String) -> Array:
 				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta escala do HD-2D conforme custo medido, somente sem interpolação. Vale na próxima partida."))
 			if option_group==1:
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
+				if _tem_unissono():
+					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono" if vozes_duplas == "unissono" else "Diálogo","escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo. Vale na próxima partida."))
 				_append_audio_rows(rows)
 				return rows
 			if option_group==4:
@@ -994,6 +1040,15 @@ func _menu_mudar(id: String, delta: int) -> void:
 	if id=="browser_page":
 		browser_page = posmod(browser_page+delta,maxi(1,ceili(float(_browser_entries().size())/PAGE)))
 		_msg("Página de arquivos atualizada.")
+		return
+	if id=="vozes_duplas":
+		vozes_duplas = "dialogo" if vozes_duplas == "unissono" else "unissono"
+		if _group_on("mapa_voz"):
+			for m in mods:
+				if not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty():
+					choices[m["id"]] = _option_voz(m)["id"]
+		_save_choices()
+		_msg("Falas das técnicas em dupla e trio: " + ("todos juntos (uníssono)." if vozes_duplas == "unissono" else "um chama e o outro responde (diálogo).") + " Vale na próxima partida.")
 		return
 	if id=="crono_falante":
 		converter.crono_falante = not converter.crono_falante
@@ -1383,6 +1438,107 @@ func _native_slot_preview(n: int) -> Texture2D:
 	var image := Image.create_from_data(256,224,false,Image.FORMAT_RGB8,rgb)
 	return ImageTexture.create_from_image(image)
 
+# ---- 1.0.5: o jogo salvo pela pausa (ct_sram.srm.estado) ------------------------------------------------------------
+func _estado_bytes() -> PackedByteArray:
+	var b := _save_bytes(Converter.pasta_save(data).path_join(ESTADO_ARQ))
+	# Selo do motor fora do slot (0x1FE4 "TRSE"): só um arquivo que o próprio Salvar gravou.
+	if b.size()!=8192 or not _slot_valid(b,0) or b.slice(0x1fe4,0x1fe8).get_string_from_ascii()!="TRSE":
+		return PackedByteArray()
+	return b
+
+func _estado_request() -> Dictionary:
+	var b := _estado_bytes()
+	if b.is_empty(): return {}
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(b.slice(0,0xa00))
+	return {"pick":"estado","sha":hash.finish().hex_encode()}
+
+func _estado_info() -> Dictionary:
+	var req := _estado_request()
+	if req.is_empty(): return {}
+	var path := Converter.pasta_save(data).path_join(ESTADO_ARQ)
+	var mtime := FileAccess.get_modified_time(path)
+	var quando := Time.get_datetime_string_from_unix_time(mtime + int(Time.get_time_zone_from_system().get("bias",0))*60, true)
+	return {"sha":req["sha"],"mtime":mtime,"quando":quando.substr(8,2)+"/"+quando.substr(5,2)+" "+quando.substr(11,5),"desc":_slot_desc(_estado_bytes(),0)}
+
+func _save_latest_mtime() -> int:
+	var base := Converter.pasta_save(data).path_join("ct_sram.srm")
+	var latest := 0
+	for pg in range(3):
+		var path := base + ("" if pg==0 else ".page%d" % (pg+1))
+		if _save_slots(_save_bytes(path))>0: latest=maxi(latest,FileAccess.get_modified_time(path))
+	return latest
+
+func _estado_previa_textura() -> Texture2D:
+	var path := Converter.pasta_save(data).path_join(ESTADO_ARQ+".png")
+	if _estado_bytes().is_empty() or not FileAccess.file_exists(path): return null
+	var img := Image.load_from_file(path)
+	return ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null
+
+func _estado_aviso(texto: String) -> void:
+	if start_pause_note != null and start_pause_panel != null and start_pause_panel.visible:
+		start_pause_note.text = texto
+	_msg(texto)
+
+# Pede ao motor (parado na pausa) que grave o jogo. A resposta chega em _estado_tick.
+func _estado_salvar(sair: bool) -> void:
+	if not estado_pedido.is_empty() or embed_exit_pending or embed_dialog != null: return
+	if not _game_running() or not converter.embedded or not converter.sessao_pausada():
+		_estado_aviso("Pause a partida (Start ou Home) para salvar.")
+		return
+	if pending_recovery:
+		_estado_aviso("Sessão de recuperação: Salvar fica para a partida normal.")
+		return
+	DirAccess.remove_absolute(converter.session_dir.path_join("save-result"))
+	if not _embed_marker("save-state"):
+		_estado_aviso("Não foi possível pedir o salvamento. Tente de novo.")
+		return
+	estado_pedido = "sair" if sair else "salvar"
+	estado_pedido_ms = Time.get_ticks_msec()
+	_estado_aviso("Salvando…")
+
+func _estado_tick() -> void:
+	if estado_pedido.is_empty() or converter.session_dir.is_empty(): return
+	var path: String = converter.session_dir.path_join("save-result")
+	if not FileAccess.file_exists(path):
+		if Time.get_ticks_msec() - estado_pedido_ms > 5000:
+			estado_pedido = ""
+			DirAccess.remove_absolute(converter.session_dir.path_join("save-state"))
+			_estado_aviso("O jogo não respondeu. Nada foi salvo; tente de novo.")
+		return
+	var r := FileAccess.get_file_as_string(path)
+	DirAccess.remove_absolute(path)
+	var sair := estado_pedido == "sair"
+	estado_pedido = ""
+	match r:
+		"1":
+			_estado_guardar_previa()
+			if sair:
+				_embed_send(0)
+				if _embed_marker("quit"):
+					estado_saiu = true
+					embed_close_app = false
+					embed_exit_pending = true
+					_estado_aviso("Jogo salvo. Saindo da partida…")
+				else:
+					_estado_aviso("Jogo salvo, mas não foi possível sair. Use Sair.")
+			else:
+				_estado_aviso("Jogo salvo neste ponto. Para voltar: Jogar › Continuar de onde parei.")
+		"L": _estado_aviso("Durante a luta não dá para salvar. Termine a luta e salve de novo.")
+		"C": _estado_aviso("Aqui não dá para salvar (cena, transição ou tela de título). Ande um pouco e tente de novo.")
+		_: _estado_aviso("Não foi possível gravar. O jogo salvo antes e os 9 jogos continuam como estavam.")
+
+# Uma foto do momento, só para a lista do início (o motor não depende dela).
+func _estado_guardar_previa() -> void:
+	if embed_texture == null: return
+	var img := embed_texture.get_image()
+	if img == null or img.is_empty(): return
+	var path := Converter.pasta_save(data).path_join(ESTADO_ARQ+".png")
+	var d := DirAccess.open(path.get_base_dir())
+	if d == null or d.is_link(path.get_file()): return
+	img.save_png(path)
+
 func _native_slot_request(n: int) -> Dictionary:
 	if n<0 or n>=9: return {}
 	var path := Converter.pasta_save(data).path_join("ct_sram.srm")
@@ -1399,7 +1555,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 		_msg("Aguarde a operação em curso ou feche o jogo.")
 		return
 	if not boot_pick.is_empty() and boot_pick!="new":
-		var request := _native_slot_request(int(boot_pick)-1)
+		var request := _estado_request() if boot_pick=="estado" else _native_slot_request(int(boot_pick)-1)
 		if request.is_empty() or request["pick"]!=boot_pick or request["sha"]!=boot_sha:
 			_msg("A partida selecionada mudou ou está inválida. Escolha novamente.")
 			return
@@ -1485,9 +1641,8 @@ func _menu_ativar(id: String) -> void:
 	if id=="sair" and _game_running() and converter.embedded:
 		_embed_confirm_exit(false)
 		return
-	if id == "encerrar_partida" and _game_running() and converter.embedded:
-		# Producer requires exact resume. Never silently terminate with only SRAM.
-		_msg("Salvar e sair indisponível: o estado integral ainda não foi validado. Retome a partida ou use Start > Sair para encerrar sem estado rápido.")
+	if id in ["salvar_partida","encerrar_partida"] and _game_running() and converter.embedded:
+		_estado_salvar(id=="encerrar_partida")
 		return
 	if id == "continuar" and _game_running():
 		_resume_game()
@@ -1497,7 +1652,14 @@ func _menu_ativar(id: String) -> void:
 		return
 	if id=="play_back":
 		_play_back(); _msg("Seleção cancelada."); return
+	if id=="load_state":
+		var est := _estado_info()
+		if est.is_empty(): _msg("Nenhum jogo salvo pela pausa."); return
+		_play(false,false,"estado",String(est["sha"])); return
 	if id=="continue_saved":
+		var est := _estado_info()
+		if not est.is_empty() and int(est["mtime"])>=_save_latest_mtime():
+			_play(false,false,"estado",String(est["sha"])); return
 		var n := _continue_slot()
 		var req := _native_slot_request(n)
 		if req.is_empty():
@@ -1845,12 +2007,17 @@ func _play_rows() -> Array:
 		rows.append(_line("srm_commit","Confirmar substituição" if srm_overwrite else "Confirmar importação","","acao",detail))
 	else:
 		var slots:=_save_total_slots()
+		var estado:=_estado_info()
+		# A linha fica sempre no mesmo lugar (2ª): com o jogo salvo pela pausa é ação; sem ele, só explica.
+		var estado_linha:=_line("load_state","Continuar de onde parei",String(estado["quando"]),"acao","O jogo salvo pela pausa (Salvar ou Salvar e sair), à parte dos 9 jogos.\n"+String(estado["desc"])+"\nVolta ao mesmo lugar; a música e os inimigos do lugar recomeçam.") if not estado.is_empty() else \
+			_line("load_state","Continuar de onde parei","Nenhum","info","Na partida, aperte Start e escolha Salvar (ou Salvar e sair): o jogo fica guardado onde você está, à parte dos 9 jogos, e volta por aqui.")
 		if slots==0:
+			if not estado.is_empty(): rows.append(estado_linha)
 			rows.append(_line("new_game","Novo jogo","","acao","Inicia o motor para uma nova aventura."))
 			rows.append(_line("srm_open","Importar save",".srm / .rsave","acao","Importa uma partida convencional para um dos nove slots. O arquivo original é preservado."))
 		else:
-			rows.append(_line("continue_saved","Continuar jogo","","acao","Carrega o último salvamento convencional identificado. Se houver dúvida, permite selecionar um slot. Não é retomada instantânea."))
-			rows.append(_line("load_state","Carregar estado salvo","Indisponível","info","A restauração integral ainda não foi homologada. Use Continuar jogo ou Carregar jogo nativo."))
+			rows.append(_line("continue_saved","Continuar jogo","","acao","Carrega o mais recente: o jogo salvo pela pausa ou o último dos 9 jogos. Se houver dúvida, permite selecionar um slot."))
+			rows.append(estado_linha)
 			rows.append(_line("native_slots","Carregar jogo nativo",("1 válido" if slots==1 else "%d válidos" % slots),"acao","Selecione um dos nove espaços convencionais para carregar diretamente."))
 			rows.append(_line("srm_open","Importar save",".srm / .rsave","acao","Importa uma partida convencional para um dos nove slots."))
 			rows.append(_line("new_game","Novo jogo","","acao","Inicia a nova aventura sem apagar partidas existentes."))
@@ -2142,7 +2309,7 @@ func _input_bloqueado() -> bool:
 	return converter.pid_jogo > 0 and (not _game_running() or not get_window().has_focus() or (converter.embedded and embed_active))
 
 func _resume_game() -> void:
-	if embed_exit_pending or embed_confirm_pending or embed_dialog!=null: return
+	if embed_exit_pending or embed_confirm_pending or embed_dialog!=null or not estado_pedido.is_empty(): return
 	if not _game_running():
 		return
 	if converter.embedded:
@@ -2297,8 +2464,10 @@ func _process(_delta: float) -> void:
 				get_tree().quit()
 				return
 		menu.eixo = Vector2i.ZERO
+		var saiu_salvo := estado_saiu
+		estado_saiu = false
 		match code:
-			0: _msg("Partida encerrada. Dados locais preservados.")
+			0: _msg("Jogo salvo e partida encerrada. Para voltar: Jogar › Continuar de onde parei." if saiu_salvo else "Partida encerrada. Dados locais preservados.")
 			73: _msg("Outra sessão está usando os salvamentos ou o bloqueio é inseguro. Feche a outra instância do jogo e tente novamente. Não apague o arquivo .lock.")
 			74: _msg("A partida selecionada mudou ou está inválida. Escolha um slot válido novamente.")
 			75: _msg("O motor recusou os dados preparados. Consulte o log de inicialização. Nenhum save foi substituído.")
@@ -2526,6 +2695,8 @@ func _embed_frame() -> void:
 
 func _embed_tick() -> void:
 	if embed_exit_pending: return
+	_estado_tick()
+	if embed_exit_pending: return
 	var paused := converter.sessao_pausada()
 	var speed := FileAccess.get_file_as_string(converter.session_dir.path_join("fast-status")) if FileAccess.file_exists(converter.session_dir.path_join("fast-status")) else "1"
 	fast_status.visible=not paused and speed in ["2","R"] and not live_original
@@ -2701,20 +2872,20 @@ func _start_pause_build() -> void:
 		button.text=label
 		button.custom_minimum_size=Vector2(0,48)
 		PainelAbalone.estilizar_botao(button,22)
-		button.disabled=label in ["Salvar","Salvar e sair"]
-		if button.disabled: button.tooltip_text="Save state ainda não habilitado. Use o salvamento convencional do menu Y."
 		button.mouse_entered.connect(func():
 			if not button.disabled: button.grab_focus())
 		list.add_child(button)
 		start_pause_buttons.append(button)
 	start_pause_buttons[0].pressed.connect(_resume_game)
+	start_pause_buttons[1].pressed.connect(func(): _estado_salvar(false))
 	start_pause_buttons[2].pressed.connect(func(): _embed_confirm_exit(false))
+	start_pause_buttons[3].pressed.connect(func(): _estado_salvar(true))
 	start_pause_buttons[4].pressed.connect(func():
 		if not live_original and _embed_marker("f9"): _resume_game())
 	start_pause_buttons[5].pressed.connect(_start_pause_abrir_menu)
 	list.add_child(PainelAbalone.Fio.new())
-	var note := Menu._rotulo("Salvar e Salvar e sair: estados rápidos independentes.\nAinda indisponíveis nesta candidata.",15,Menu.AZUL)
-	list.add_child(note)
+	start_pause_note = Menu._rotulo(ESTADO_NOTA,15,Menu.AZUL)
+	list.add_child(start_pause_note)
 	list.add_child(PainelAbalone.dica([["↑ ↓","escolher"],["A","confirmar"],["B · Start · Esc","continuar"]]))
 	add_child(start_pause_panel)
 	start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
@@ -2725,6 +2896,10 @@ func _start_pause_show() -> void:
 	menu.hide()
 	start_pause_panel.show()
 	start_pause_buttons[4].disabled=live_original
+	# Numa sessão de recuperação a bateria é outra: o estado não teria como voltar pelo Continuar.
+	start_pause_buttons[1].disabled=pending_recovery
+	start_pause_buttons[3].disabled=pending_recovery
+	start_pause_note.text=ESTADO_NOTA if not pending_recovery else "Sessão de recuperação: Salvar fica para a partida normal."
 	start_pause_buttons[0].grab_focus()
 
 # Com a partida pausada (painel PAUSA ou diário abertos), abre o menu do Abalone por cima dela: o mesmo caminho do Home.
@@ -2744,6 +2919,8 @@ func _start_pause_action(event: InputEvent, action: String) -> bool:
 	return false
 
 func _start_pause_input(event: InputEvent) -> bool:
+	if not estado_pedido.is_empty():
+		return true   # salvando: espera a resposta do motor (poucos milissegundos)
 	if _start_pause_action(event,"start") or _start_pause_action(event,"b") or (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE):
 		_resume_game()
 		return true

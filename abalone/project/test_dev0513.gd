@@ -53,7 +53,7 @@ func run():
 	h._menu_ativar("srm_open");ck(m.play_screen and h.play_mode=="srm_files","save import accessible without prepared game")
 	m.acao("cancel");ck(not m.play_screen and m.ABAS[m.aba].id=="estados","import returns to settings")
 	m.ir_aba("rom");ck(not m.linhas.any(func(r):return r.id in ["importar_rom","continuar"]),"no ROM setup shortcut in resources")
-	m.ir_aba("sobre");ck(m.linhas[0].valor=="DEV07.1","version and credits")
+	m.ir_aba("sobre");ck(m.linhas[0].valor=="DEV09","version and credits")
 	m.abrir_inicio();m.acao("accept")
 	# Test only the prepared UI branch without pretending to have a real commercial asset.
 	h.play_ready=true;m.atualizar()
@@ -62,6 +62,12 @@ func run():
 	var battery:=PackedByteArray();battery.resize(8192);battery.fill(0);battery.encode_u16(0x1ff8,0xe41b)
 	put(folder.path_join("ct_sram.srm"),battery);m.atualizar()
 	ck(m.linhas.map(func(r):return r.id)==["continue_saved","load_state","native_slots","srm_open","new_game"],"prepared with save: approved five options")
+	ck(m.linhas[1].tipo=="info","no pause save: Continue from where I stopped only explains")
+	var estado:=battery.duplicate();estado[0x1fe4]=0x54;estado[0x1fe5]=0x52;estado[0x1fe6]=0x53;estado[0x1fe7]=0x45
+	put(folder.path_join("ct_sram.srm.estado"),estado);m.atualizar()
+	ck(m.linhas.map(func(r):return r.id)==["continue_saved","load_state","native_slots","srm_open","new_game"],"pause save keeps the five options")
+	ck(m.linhas[1].tipo=="acao","pause save: Continue from where I stopped is an action")
+	DirAccess.remove_absolute(folder.path_join("ct_sram.srm.estado"));m.atualizar()
 	h._menu_ativar("native_slots");ck(m.linhas[0].id=="native_slot:0" and m.linhas.size()==2,"native slot preserved")
 	ck(h._save_bytes(folder.path_join("ct_sram.srm"))==battery,"save unchanged")
 	m.abrir_inicio()

@@ -906,7 +906,7 @@ static func _validate(m) -> String:
 				if o.has(k):
 					return "edições de mapa incompatíveis"
 		if o.has("mapa_voz"):
-			if o == m["options"][0] or o["mapa_voz"] != "eventos_voz.txt" or not o["patches"].is_empty() or o.has("core") or o.has("sprites") or o.has("catalogo_interface") or o.has("rom_tamanho"):
+			if o == m["options"][0] or not AudioMapa.mapa_voz_ok(o["mapa_voz"]) or not o["patches"].is_empty() or o.has("core") or o.has("sprites") or o.has("catalogo_interface") or o.has("rom_tamanho"):
 				return "mapa de áudio inválido ou ativo por padrão"
 		if o.has("catalogo_interface"):
 			if o == m["options"][0] or o["catalogo_interface"] != "catalogo.txt" or not o["patches"].is_empty() or o.has("core") or o.has("voz") or o.has("sprites") or o.has("rom_tamanho"):
@@ -1196,7 +1196,7 @@ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteAr
 				if not r["arquivos"].has(tj) or not PackedByteArray(r["arquivos"][tj]).get_string_from_utf8().begins_with("TRSTXT/1\n"):
 					r["erros"].append("%s: tabela de textos do jogo ausente ou inválida" % p)
 			if o.has("mapa_voz"):
-				var arquivo: String = String(p) + "/eventos_voz.txt"
+				var arquivo: String = String(p) + "/" + (String(o["mapa_voz"]) if AudioMapa.mapa_voz_ok(o["mapa_voz"]) else "eventos_voz.txt")
 				var mapa := AudioMapa.parsear(PackedByteArray(r["arquivos"].get(arquivo, PackedByteArray())).get_string_from_utf8())
 				if not mapa["ok"]:
 					r["erros"].append("%s: mapa de áudio ausente ou inválido" % p)
