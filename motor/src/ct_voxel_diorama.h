@@ -18,10 +18,13 @@
 #include <stddef.h>
 #include <math.h>
 #include <string.h>
+#include <stdlib.h>
+#include "motion.h"
 
 #define CT_DIO_CELLS 64          /* cells per side, at most (a map is <= 64 x 64 tiles) */
 #define CT_DIO_W 544             /* widest picture */
 #define CT_DIO_H 224
+#define CT_DIO_SCALE_MAX 3       /* V5: the diorama is drawn at up to 3x the picture (CtDioView.scale) */
 
 typedef struct {
   float pitch;     /* camera elevation in degrees (40..75): 90 would be straight down */
@@ -31,6 +34,10 @@ typedef struct {
   int light;       /* 0 neutral, 1 warm, 2 cool */
   int tilt;        /* 1 = miniature (tilt-shift) blur away from the focus band */
   int shadow;      /* 1 = soft shadow under each sprite */
+  /* V5 (identity of its own, not the HD-2D look): */
+  int sun;         /* 1 = a low sun from the south-west: boxes and figures cast real shadows (CtDioSun) */
+  int plinth;      /* 1 = the room stands on a model's base, cut at the room's edges, over a studio backdrop */
+  int voxel;       /* figure thickness in texels (0 = flat cards as in V4, else 1..6: each sprite texel a block) */
 } CtDioStyle;
 
 /* The three looks offered to the producer (a creative decision, not final):
@@ -43,13 +50,17 @@ static inline CtDioStyle CtDioStylePreset(int k) {
     case 2:  s.pitch = 64; s.fov = 26; s.cap = 24; s.overhang = 24; s.light = 2; s.tilt = 0; s.shadow = 1; break;
     default: s.pitch = 55; s.fov = 28; s.cap = 32; s.overhang = 32; s.light = 0; s.tilt = 0; s.shadow = 1; break;
   }
+  s.sun = 1; s.plinth = 1; s.voxel = 2;
   return s;
 }
 static inline int CtDioStyleValid(const CtDioStyle *s) {
   return s && isfinite(s->pitch) && s->pitch >= 40 && s->pitch <= 75 && isfinite(s->fov) && s->fov >= 16 &&
          s->fov <= 50 && s->cap >= 16 && s->cap <= 64 && (s->overhang == 0 || (s->overhang >= 16 && s->overhang <= 48)) &&
-         s->light >= 0 && s->light <= 2 && (s->tilt == 0 || s->tilt == 1) && (s->shadow == 0 || s->shadow == 1);
+         s->light >= 0 && s->light <= 2 && (s->tilt == 0 || s->tilt == 1) && (s->shadow == 0 || s->shadow == 1) &&
+         (s->sun == 0 || s->sun == 1) && (s->plinth == 0 || s->plinth == 1) && s->voxel >= 0 && s->voxel <= 6;
 }
+
+struct CtDioSun;                 /* V5: the sun's shadow line over the room (below) */
 
 /* One room, already cut to the scroll mask: rgb/prio are (cols*16) x (rows*16). */
 typedef struct {
@@ -67,6 +78,7 @@ typedef struct {
   uint8_t h[CT_DIO_CELLS * CT_DIO_CELLS];         /* a box's height (texels) */
   uint8_t top[CT_DIO_CELLS * CT_DIO_CELLS];       /* the first row of the box's run (cells) */
   uint8_t bot[CT_DIO_CELLS * CT_DIO_CELLS];       /* the last row of the box's run (cells) */
+  uint8_t wall[CT_DIO_CELLS * CT_DIO_CELLS];      /* V5: 1 = the room's back wall (a run against the backdrop) */
   int boxes, voids, overs, floors;
   uint8_t back[3];                                 /* the backdrop's colour (black when the room shows none) */
 } CtDioScene;
@@ -84,7 +96,18 @@ typedef struct {
    * the floating foreground (an overhang), which a sprite the original showed
    * in front of that foreground may still cover */
   uint8_t *over; size_t over_count;
+  /* V5, optional (0 / NULL = V4's): pixels a texel at the target (1..CT_DIO_SCALE_MAX), and the sun's shadows */
+  int scale;
+  const struct CtDioSun *sun;
+  /* V5, optional: this view is the band of rows y0.. of a picture fullH rows high (0 = the whole picture) */
+  int y0, fullH;
 } CtDioView;
+/* Coordinates stay those of the whole picture: a band only clips rows to
+ * [y0, y0 + h) and keeps its row y at buffer row y - y0, so the bands of a
+ * frame draw exactly the pixels one pass would. */
+static inline float CtDioCY(const CtDioView *v) { return (v->fullH ? v->fullH : v->h) * 0.5f; }
+static inline int CtDioRowEnd(const CtDioView *v) { return v->y0 + v->h; }
+static inline size_t CtDioAt(const CtDioView *v, int x, int y) { return (size_t)(y - v->y0) * v->w + x; }
 
 static inline int CtDioOverlap(const void *a, size_t an, const void *b, size_t bn) {
   uintptr_t x = (uintptr_t)a, y = (uintptr_t)b;
@@ -109,7 +132,9 @@ static inline int CtDioCellDark(const CtDioRoom *r, int cx, int cy, uint32_t *co
       dark += m <= 40; same += !memcmp(p, p0, 3);
     }
   if (col) *col = (uint32_t)p0[0] << 16 | (uint32_t)p0[1] << 8 | p0[2];
-  return dark >= 240 && same >= 200;
+  /* V5: a backdrop cell may carry a sliver of the wall's edge art (the room's
+   * outline): mostly dark is backdrop too */
+  return (dark >= 240 && same >= 200) || dark >= 224;
 }
 static inline int CtDioCellPrio(const CtDioRoom *r, int cx, int cy) {
   int rw = r->cols * 16; unsigned n = 0;
@@ -151,7 +176,12 @@ static inline int CtDioBuildScene(const CtDioRoom *r, const CtDioStyle *st, CtDi
       } else if (solid) s->kind[i] = CT_DIO_BOX;
       else {
         walk++;
-        if (st->overhang && CtDioCellPrio(r, x, y) >= 96) { s->kind[i] = CT_DIO_OVER; over++; }
+        if (st->overhang && CtDioCellPrio(r, x, y) >= 96) {
+          /* (V5: a dark foreground frame round the room -- the black border the
+           *  game lays over a room's edge -- is backdrop, not a roof) */
+          if (st->plinth && CtDioCellDark(r, x, y, NULL)) s->kind[i] = CT_DIO_VOID;
+          else { s->kind[i] = CT_DIO_OVER; over++; }
+        }
       }
     }
   /* A room whose whole foreground is priority 1 (the layer used as the floor)
@@ -164,7 +194,10 @@ static inline int CtDioBuildScene(const CtDioRoom *r, const CtDioStyle *st, CtDi
       int y0 = y; while (y < R && s->kind[y * C + x] == CT_DIO_BOX) y++;
       int back = y0 == 0 || s->kind[(y0 - 1) * C + x] == CT_DIO_VOID;
       int wall = back ? (y - y0 < 3 ? y - y0 : 3) : 0;
-      if (wall) CtDioRunSet(s, C, x, y0, y0 + wall, CtDioRunHeight(wall, st->cap, 1));
+      if (wall) {
+        CtDioRunSet(s, C, x, y0, y0 + wall, CtDioRunHeight(wall, st->cap, 1));
+        for (int k = y0; k < y0 + wall; k++) s->wall[k * C + x] = 1;
+      }
       if (y0 + wall < y) CtDioRunSet(s, C, x, y0 + wall, y, CtDioRunHeight(y - y0 - wall, st->cap, 0));
     }
   s->back[0] = (uint8_t)(backCol >> 16); s->back[1] = (uint8_t)(backCol >> 8); s->back[2] = (uint8_t)backCol;
@@ -180,16 +213,18 @@ static inline int CtDioBuildScene(const CtDioRoom *r, const CtDioStyle *st, CtDi
 /* (tx, ty): the ground point the original screen centres, in room texels. At
  * that point one texel across is one pixel, as in the original picture. */
 static inline int CtDioViewSetup(CtDioView *v, const CtDioStyle *st, float tx, float ty) {
-  if (!v || !CtDioStyleValid(st) || !v->rgb || !v->depth || v->w < 1 || v->w > CT_DIO_W || v->h < 1 ||
-      v->h > CT_DIO_H || v->rgb_bytes < (size_t)v->w * v->h * 3 || v->depth_count < (size_t)v->w * v->h ||
+  int sc = v ? (v->scale ? v->scale : 1) : 1;
+  if (!v || !CtDioStyleValid(st) || sc < 1 || sc > CT_DIO_SCALE_MAX || !v->rgb || !v->depth || v->w < 1 ||
+      v->w > CT_DIO_W * sc || v->h < 1 || v->h > CT_DIO_H * sc || v->y0 < 0 || v->fullH < 0 ||
+      v->fullH > CT_DIO_H * sc || (v->fullH && v->y0 + v->h > v->fullH) || v->rgb_bytes < (size_t)v->w * v->h * 3 || v->depth_count < (size_t)v->w * v->h ||
       CtDioOverlap(v->rgb, v->rgb_bytes, v->depth, v->depth_count * sizeof(float)) || !isfinite(tx) || !isfinite(ty) ||
       fabsf(tx) > 4096 || fabsf(ty) > 4096) return 0;
   if (v->over && (v->over_count < (size_t)v->w * v->h || CtDioOverlap(v->over, v->over_count, v->rgb, v->rgb_bytes) ||
                   CtDioOverlap(v->over, v->over_count, v->depth, v->depth_count * sizeof(float)))) return 0;
   const float rad = 3.14159265f / 180.0f;
   v->sp = sinf(st->pitch * rad); v->cp = cosf(st->pitch * rad);
-  v->f = (v->h * 0.5f) / tanf(st->fov * 0.5f * rad);
-  float D = v->f;                 /* one texel = one pixel at the target */
+  v->f = ((v->fullH ? v->fullH : v->h) * 0.5f) / tanf(st->fov * 0.5f * rad);
+  float D = v->f / (float)sc;     /* one texel = one pixel at the target (scale pixels, V5) */
   v->px = tx; v->py = ty + D * v->cp; v->pz = D * v->sp;
   static const float tints[3][3] = { { 1.f, 1.f, 1.f }, { 1.07f, 1.0f, 0.88f }, { 0.88f, 0.96f, 1.10f } };
   for (int c = 0; c < 3; c++) v->tint[c] = tints[st->light][c];
@@ -213,7 +248,10 @@ typedef struct {
   float aoV;            /* mode 0/2: darken texels just below this texel row (a wall's foot), < 0 = none */
   const uint8_t *kind;  /* optional: the scene's cells (kc a row); mode 0 then leaves out the art of what floats */
   int kc;
+  /* V5: where a texel (u, t) of this face is in the room, for the sun: x = u, y = wa t + wb, z = wc t + wd */
+  int sunq; float wa, wb, wc, wd;
 } CtDioPaint;
+static inline float CtDioSunShade(const struct CtDioSun *sun, float x, float y, float z);
 
 /* The floor beside a floating thing's texel ti (column tu) on its own texel
  * row, mirrored across the thing's edge so it keeps its grain; (size_t)-1
@@ -232,11 +270,11 @@ static inline void CtDioTri(CtDioView *v, const CtDioPaint *p, const float s[3][
   /* s[k] = { sx, sy, 1/z, u/z, v/z } */
   float minx = fminf(s[0][0], fminf(s[1][0], s[2][0])), maxx = fmaxf(s[0][0], fmaxf(s[1][0], s[2][0]));
   float miny = fminf(s[0][1], fminf(s[1][1], s[2][1])), maxy = fmaxf(s[0][1], fmaxf(s[1][1], s[2][1]));
-  if (maxx < 0 || maxy < 0 || minx >= v->w || miny >= v->h) return;
+  if (maxx < 0 || maxy < v->y0 || minx >= v->w || miny >= CtDioRowEnd(v)) return;
   float area = (s[1][0] - s[0][0]) * (s[2][1] - s[0][1]) - (s[2][0] - s[0][0]) * (s[1][1] - s[0][1]);
   if (fabsf(area) < 1e-6f) return;
   int x0 = (int)fmaxf(0, floorf(minx)), x1 = (int)fminf(v->w - 1, ceilf(maxx));
-  int y0 = (int)fmaxf(0, floorf(miny)), y1 = (int)fminf(v->h - 1, ceilf(maxy));
+  int y0 = (int)fmaxf((float)v->y0, floorf(miny)), y1 = (int)fminf((float)(CtDioRowEnd(v) - 1), ceilf(maxy));
   float ia = 1.0f / area;
   /* w0 = A0 x + B0 y + C0 (and w1), stepped along each row */
   float A0 = (s[1][1] - s[2][1]) * ia, B0 = (s[2][0] - s[1][0]) * ia;
@@ -250,7 +288,7 @@ static inline void CtDioTri(CtDioView *v, const CtDioPaint *p, const float s[3][
       float w2 = 1.0f - w0 - w1;
       if (w0 < -1e-5f || w1 < -1e-5f || w2 < -1e-5f) continue;
       float iz = w0 * s[0][2] + w1 * s[1][2] + w2 * s[2][2];
-      size_t at = (size_t)y * v->w + x;
+      size_t at = CtDioAt(v, x, y);
       if (iz <= v->depth[at]) continue;
       float u = (w0 * s[0][3] + w1 * s[1][3] + w2 * s[2][3]) / iz;
       float t = (w0 * s[0][4] + w1 * s[1][4] + w2 * s[2][4]) / iz;
@@ -281,6 +319,7 @@ static inline void CtDioTri(CtDioView *v, const CtDioPaint *p, const float s[3][
         if (alt != (size_t)-1) ti = alt;
       }
       if (p->aoV >= 0) { float d = t - p->aoV; if (d >= 0 && d < 8) k *= 0.62f + 0.38f * d / 8.0f; }
+      if (p->sunq && v->sun) k *= CtDioSunShade(v->sun, u, p->wa * t + p->wb, p->wc * t + p->wd);
       const uint8_t *c = p->tex + ti * 3;
       for (int ch = 0; ch < 3; ch++) {
         float o = c[ch] * k * v->tint[ch];
@@ -315,7 +354,7 @@ static inline void CtDioPoly(CtDioView *v, const CtDioPaint *p, const CtDioVert 
   for (int k = 0; k < m; k++) {
     float iz = 1.0f / cam[k][2];
     s[k][0] = v->w * 0.5f + v->f * cam[k][0] * iz;
-    s[k][1] = v->h * 0.5f - v->f * cam[k][1] * iz;
+    s[k][1] = CtDioCY(v) - v->f * cam[k][1] * iz;
     s[k][2] = iz; s[k][3] = cam[k][3] * iz; s[k][4] = cam[k][4] * iz;
   }
   for (int k = 1; k + 1 < m; k++) {
@@ -331,16 +370,42 @@ static inline void CtDioQuad(CtDioView *v, const CtDioPaint *p, float x0, float 
   CtDioPoly(v, p, q, 4);
 }
 
-/* Draw the room. The buffer starts at the backdrop colour, empty (depth 0). */
+/* V5: the studio behind the model -- a soft vertical gradient from the scene's
+ * own backdrop colour (indoors) or a pale sky (a room with no backdrop cells). */
+static inline void CtDioBackdrop(CtDioView *v, const CtDioScene *s, int plinth) {
+  size_t n = (size_t)v->w * v->h;
+  if (!plinth) { for (size_t i = 0; i < n; i++) memcpy(v->rgb + i * 3, s->back, 3); return; }
+  float top[3], bot[3];
+  if (s->voids) {
+    for (int c = 0; c < 3; c++) { top[c] = s->back[c] * 0.6f + 30.0f + (c == 2 ? 10.0f : 0.0f); bot[c] = s->back[c] * 0.4f + 6.0f; }
+  } else {
+    static const float st[3] = { 124, 164, 214 }, sb[3] = { 206, 220, 232 };
+    for (int c = 0; c < 3; c++) { top[c] = st[c]; bot[c] = sb[c]; }
+  }
+  const int fh = v->fullH ? v->fullH : v->h;
+  for (int y = v->y0; y < CtDioRowEnd(v); y++) {
+    float t = (y + 0.5f) / fh; uint8_t col[3];
+    for (int c = 0; c < 3; c++) { float o = top[c] + (bot[c] - top[c]) * t; col[c] = (uint8_t)(o > 255 ? 255 : o < 0 ? 0 : o); }
+    uint8_t *row = v->rgb + CtDioAt(v, 0, y) * 3;
+    for (int x = 0; x < v->w; x++) memcpy(row + x * 3, col, 3);
+  }
+}
+#define CT_DIO_PLINTH 20         /* V5: how deep the model's base is cut, texels */
+
+/* Draw the room. The buffer starts at the backdrop, empty (depth 0). */
 static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene *s, const CtDioStyle *st) {
   if (!v || !CtDioRoomValid(r) || !s || !CtDioStyleValid(st) || !v->rgb || !v->depth || v->f <= 0) return 0;
   size_t n = (size_t)v->w * v->h;
-  for (size_t i = 0; i < n; i++) memcpy(v->rgb + i * 3, s->back, 3);
+  CtDioBackdrop(v, s, st->plinth);
   memset(v->depth, 0, n * sizeof(float));
   if (v->over) memset(v->over, 0, n);
   int C = r->cols, R = r->rows, tw = C * 16, th = R * 16;
-  CtDioPaint paint = { r->rgb, r->prio, tw, th, 1.0f, 0, { 0, 0, 0 }, -1.0f, s->kind, C };
+  CtDioPaint paint = { r->rgb, r->prio, tw, th, 1.0f, 0, { 0, 0, 0 }, -1.0f, s->kind, C, 0, 0, 0, 0, 0 };
+  const int sun = st->sun && v->sun;
+  /* face light: V4's, or with the sun in the south-west the west and south faces lit, the east one in shade */
+  const float fFront = sun ? 0.84f : 0.80f, fWest = sun ? 0.76f : 0.64f, fEast = sun ? 0.54f : 0.64f;
   /* floors (and the floor under an overhang) */
+  paint.sunq = sun; paint.wa = 1; paint.wb = 0; paint.wc = 0; paint.wd = 0;
   for (int y = 0; y < R; y++)
     for (int x = 0; x < C; x++) {
       int i = y * C + x, k = s->kind[i];
@@ -364,29 +429,67 @@ static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene
        * which the original view never showed, so continues what lies north
        * of the run: the floor behind a table, a terrace's upper ground, the
        * backdrop behind a room's wall. */
+      /* V5: the room's back wall is a thin wall, as a model's is: its top is
+       * the art's own top trim (the rows above the front), and behind it the
+       * backdrop shows, not a dark lid as deep as the run */
+      const int thin = st->plinth && s->wall[i];
+      if (thin) {
+        float d = yb - ty0 - h; if (d < 4) d = 4; if (d > 16) d = 16;
+        ty0 = yb - d;
+        if (y != s->bot[i]) continue;
+      }
       if (y == s->bot[i]) {
-        paint.mode = 0; paint.shade = 0.80f;
+        paint.mode = 0; paint.shade = fFront;
+        paint.sunq = sun; paint.wa = 0; paint.wb = yb + 1.0f; paint.wc = -1; paint.wd = yb;   /* (the face's foot row: the sun asks south of it) */
         CtDioQuad(v, &paint, X0, yb, 0, X0, yb, X1, yb, 0, X1, yb, X1, yb, h, X1, vtop, X0, yb, h, X0, vtop);
         paint.shade = 1.0f;
+        paint.wa = 1; paint.wb = h; paint.wc = 0; paint.wd = h;
         CtDioQuad(v, &paint, X0, ty0, h, X0, ty0 - h, X1, ty0, h, X1, ty0 - h, X1, yb, h, X1, yb - h, X0, yb, h, X0, yb - h);
+        paint.sunq = 0;
       }
       /* sides, a cell at a time (the neighbour's height can change down the
        * run): the top's edge texel column */
-      float Y0 = y * 16.f, Y1 = Y0 + 16, va = Y0 - h, vb = Y1 - h;
-      paint.shade = 0.64f;
+      float Y0 = thin ? ty0 : y * 16.f, Y1 = y * 16.f + 16, va = Y0 - h, vb = Y1 - h;
       for (int side = 0; side < 2; side++) {
         int nx = side ? x + 1 : x - 1;
         float hn = (nx >= 0 && nx < C && s->kind[y * C + nx] == CT_DIO_BOX) ? s->h[y * C + nx] : 0;
         if (hn >= h) continue;
+        paint.shade = side ? fEast : fWest;
         float ex = side ? X1 : X0, eu = side ? X1 - 0.5f : X0 + 0.5f;
         CtDioQuad(v, &paint, ex, Y0, hn, eu, va, ex, Y1, hn, eu, vb, ex, Y1, h, eu, vb, ex, Y0, h, eu, va);
       }
     }
+  /* V5: the model's base, cut where the room ends (or meets the backdrop):
+   * the south, west and east cuts, the edge texels stretched down, darker */
+  if (st->plinth) {
+    const float P = CT_DIO_PLINTH;
+    paint.mode = 0; paint.sunq = 0;
+    for (int y = 0; y < R; y++)
+      for (int x = 0; x < C; x++) {
+        int i = y * C + x;
+        if (s->kind[i] == CT_DIO_VOID) continue;
+        float X0 = x * 16.f, X1 = X0 + 16, Y0 = y * 16.f, Y1 = Y0 + 16;
+        int south = y == R - 1 || s->kind[i + C] == CT_DIO_VOID;
+        int west = x == 0 || s->kind[i - 1] == CT_DIO_VOID, east = x == C - 1 || s->kind[i + 1] == CT_DIO_VOID;
+        if (south) {
+          float tv = Y1 - 0.5f; paint.shade = 0.50f;
+          CtDioQuad(v, &paint, X0, Y1, 0, X0, tv, X1, Y1, 0, X1, tv, X1, Y1, -P, X1, tv, X0, Y1, -P, X0, tv);
+        }
+        if (west) {
+          float tu = X0 + 0.5f; paint.shade = 0.44f;
+          CtDioQuad(v, &paint, X0, Y0, 0, tu, Y0, X0, Y1, 0, tu, Y1, X0, Y1, -P, tu, Y1, X0, Y0, -P, tu, Y0);
+        }
+        if (east) {
+          float tu = X1 - 0.5f; paint.shade = 0.34f;
+          CtDioQuad(v, &paint, X1, Y0, 0, tu, Y0, X1, Y1, 0, tu, Y1, X1, Y1, -P, tu, Y1, X1, Y0, -P, tu, Y0);
+        }
+      }
+  }
   /* overhangs: the priority texels float at the style's height, a texel row
    * for a texel row shifted south by it (the 3/4 view they were drawn in) */
   if (st->overhang) {
     float H = (float)st->overhang;
-    paint.mode = 1; paint.shade = 0.96f;
+    paint.mode = 1; paint.shade = 0.96f; paint.sunq = 0;
     for (int y = 0; y < R; y++)
       for (int x = 0; x < C; x++) {
         if (s->kind[y * C + x] != CT_DIO_OVER) continue;
@@ -401,7 +504,7 @@ static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene
 static inline int CtDioProject(const CtDioView *v, float x, float y, float z, float *sx, float *sy, float *iz) {
   float cx, cy, cz; CtDioToCam(v, x, y, z, &cx, &cy, &cz);
   if (cz < 2.0f) return 0;
-  *iz = 1.0f / cz; *sx = v->w * 0.5f + v->f * cx * *iz; *sy = v->h * 0.5f - v->f * cy * *iz;
+  *iz = 1.0f / cz; *sx = v->w * 0.5f + v->f * cx * *iz; *sy = CtDioCY(v) - v->f * cy * *iz;
   return 1;
 }
 /* A soft shadow on the ground under a foot. */
@@ -409,11 +512,11 @@ static inline void CtDioShadow(CtDioView *v, float fx, float fy, float fz) {
   float sx, sy, iz; if (!CtDioProject(v, fx, fy, fz, &sx, &sy, &iz)) return;
   float k = v->f * iz, rx = 7.0f * k, ry = 7.0f * k * v->sp * 0.55f + 0.5f;
   int x0 = (int)floorf(sx - rx), x1 = (int)ceilf(sx + rx), y0 = (int)floorf(sy - ry), y1 = (int)ceilf(sy + ry);
-  for (int y = y0 < 0 ? 0 : y0; y <= y1 && y < v->h; y++)
+  for (int y = y0 < v->y0 ? v->y0 : y0; y <= y1 && y < CtDioRowEnd(v); y++)
     for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < v->w; x++) {
       float dx = (x + 0.5f - sx) / rx, dy = (y + 0.5f - sy) / ry, d = dx * dx + dy * dy;
       if (d >= 1) continue;
-      size_t at = (size_t)y * v->w + x;
+      size_t at = CtDioAt(v, x, y);
       float dz = v->depth[at];
       if (dz <= 0 || fabsf(dz - iz) > iz * 0.06f) continue;     /* only the ground around the foot */
       float m = 1.0f - 0.42f * (1.0f - d);
@@ -443,9 +546,9 @@ static inline void CtDioSpriteTexel(CtDioView *v, float fx, float fy, float fz, 
   int x0 = (int)ceilf(ax - 0.5f), x1 = (int)ceilf(ax + k - 0.5f), y0 = (int)ceilf(ay - 0.5f), y1 = (int)ceilf(ay + k - 0.5f);
   if (x1 <= x0) x1 = x0 + 1;
   if (y1 <= y0) y1 = y0 + 1;
-  for (int y = y0 < 0 ? 0 : y0; y < y1 && y < v->h; y++)
+  for (int y = y0 < v->y0 ? v->y0 : y0; y < y1 && y < CtDioRowEnd(v); y++)
     for (int x = x0 < 0 ? 0 : x0; x < x1 && x < v->w; x++) {
-      size_t at = (size_t)y * v->w + x;
+      size_t at = CtDioAt(v, x, y);
       if (zt <= v->depth[at] && !(front && v->over && v->over[at])) continue;
       if (zt > v->depth[at]) v->depth[at] = zt;
       if (v->over) v->over[at] = 0;
@@ -455,16 +558,152 @@ static inline void CtDioSpriteTexel(CtDioView *v, float fx, float fy, float fz, 
       }
     }
 }
+
+/* ---- V5: the sun (south-west, low) and the shadows it casts ----
+ *
+ * The room on a grid of CT_DIO_SG texels: occ is the top of whatever stands
+ * there (a box, an overhang, a figure's column); up is the sun's shadow line,
+ * swept from the sun side: a point at height z under up does not see the sun.
+ * The light travels north-east, so the upwind neighbour of a cell is its
+ * south-west one, and the line falls by `drop` a diagonal step. */
+#define CT_DIO_SG 2
+#define CT_DIO_SUNMAX (CT_DIO_CELLS * 16 / CT_DIO_SG)
+typedef struct CtDioSun {
+  float occ[CT_DIO_SUNMAX * CT_DIO_SUNMAX], up[CT_DIO_SUNMAX * CT_DIO_SUNMAX];
+  int gw, gh;
+  float drop;
+} CtDioSun;
+#define CT_DIO_SUN_ELEV 42.0f    /* the sun's elevation, degrees */
+#define CT_DIO_SUN_DARK 0.60f    /* light left in a shadow */
+static inline int CtDioSunBegin(CtDioSun *sun, const CtDioScene *s, int cols, int rows, const CtDioStyle *st) {
+  if (!sun || !s || cols < 1 || cols > CT_DIO_CELLS || rows < 1 || rows > CT_DIO_CELLS) return 0;
+  sun->gw = cols * 16 / CT_DIO_SG; sun->gh = rows * 16 / CT_DIO_SG;
+  sun->drop = 1.41421356f * CT_DIO_SG * tanf(CT_DIO_SUN_ELEV * 3.14159265f / 180.0f);
+  const int per = 16 / CT_DIO_SG;
+  for (int gy = 0; gy < sun->gh; gy++)
+    for (int gx = 0; gx < sun->gw; gx++) {
+      int i = (gy / per) * cols + gx / per; float o = 0;
+      if (s->kind[i] == CT_DIO_BOX) o = s->h[i];
+      else if (s->kind[i] == CT_DIO_OVER && st && st->overhang) o = (float)st->overhang;
+      sun->occ[(size_t)gy * sun->gw + gx] = o;
+    }
+  return 1;
+}
+/* something standing at room point (x, y) up to height top (a figure's column) */
+static inline void CtDioSunColumn(CtDioSun *sun, float x, float y, float top) {
+  int gx = (int)floorf(x / CT_DIO_SG), gy = (int)floorf(y / CT_DIO_SG);
+  if (!sun || gx < 0 || gy < 0 || gx >= sun->gw || gy >= sun->gh || !(top > 0)) return;
+  float *o = &sun->occ[(size_t)gy * sun->gw + gx];
+  if (top > *o) *o = top;
+}
+static inline void CtDioSunSweep(CtDioSun *sun) {
+  const int W = sun->gw;
+  for (int gy = sun->gh - 1; gy >= 0; gy--)
+    for (int gx = 0; gx < W; gx++) {
+      float u = 0;
+      if (gx > 0 && gy + 1 < sun->gh) {
+        size_t q = (size_t)(gy + 1) * W + gx - 1;
+        float a = sun->occ[q] > sun->up[q] ? sun->occ[q] : sun->up[q];
+        u = a - sun->drop; if (u < 0) u = 0;
+      }
+      sun->up[(size_t)gy * W + gx] = u;
+    }
+}
+static inline float CtDioSunShade(const struct CtDioSun *sun, float x, float y, float z) {
+  int gx = (int)floorf(x / CT_DIO_SG), gy = (int)floorf(y / CT_DIO_SG);
+  if (!sun || gx < 0 || gy < 0 || gx >= sun->gw || gy >= sun->gh) return 1.0f;
+  float d = sun->up[(size_t)gy * sun->gw + gx] - z;
+  if (d <= 0.5f) return 1.0f;
+  if (d >= 3.5f) return CT_DIO_SUN_DARK;
+  return 1.0f - (1.0f - CT_DIO_SUN_DARK) * (d - 0.5f) / 3.0f;
+}
+
+/* ---- V5: figures made of blocks ----
+ *
+ * A figure is the picture's own sprite texels, gathered into a bitmap with its
+ * foot. Each texel is a block `thick` texels deep standing behind its face:
+ * the face is the texel as the game drew it (rows stay face-on, as V4's card),
+ * and where a neighbour is empty the block's top and inner side show, lit
+ * from above and shaded on the side, with a darker back edge -- the look of
+ * pixel art built out of cubes, which a flat card (the HD-2D look) has not. */
+typedef struct {
+  int w, h;                /* bitmap size (texels) */
+  float ax, ay;            /* the foot inside the bitmap: column ax, row ay (the first row below the feet) */
+  const uint8_t *rgb;      /* w * h * 3 */
+  const uint8_t *a;        /* w * h: 0 empty, 1 a texel, 2 a texel the original showed in front of its foreground */
+} CtDioFig;
+static inline void CtDioBlock(CtDioView *v, float x0f, float y0f, float k, float z, const float rgb[3], int front) {
+  int x0 = (int)ceilf(x0f - 0.5f), x1 = (int)ceilf(x0f + k - 0.5f), y0 = (int)ceilf(y0f - 0.5f), y1 = (int)ceilf(y0f + k - 0.5f);
+  if (x1 <= x0) x1 = x0 + 1;
+  if (y1 <= y0) y1 = y0 + 1;
+  uint8_t c[3];
+  for (int ch = 0; ch < 3; ch++) { float o = rgb[ch] * v->tint[ch]; c[ch] = (uint8_t)(o > 255 ? 255 : o < 0 ? 0 : o); }
+  for (int y = y0 < v->y0 ? v->y0 : y0; y < y1 && y < CtDioRowEnd(v); y++)
+    for (int x = x0 < 0 ? 0 : x0; x < x1 && x < v->w; x++) {
+      size_t at = CtDioAt(v, x, y);
+      if (z <= v->depth[at] && !(front && v->over && v->over[at])) continue;
+      if (z > v->depth[at]) v->depth[at] = z;
+      if (v->over) v->over[at] = 0;
+      memcpy(v->rgb + at * 3, c, 3);
+    }
+}
+static inline void CtDioFigureDraw(CtDioView *v, const CtDioFig *g, float fx, float fy, float fz, int thick,
+                                   const CtDioSun *sun) {
+  float sx, sy, iz;
+  if (!v || !g || !g->rgb || !g->a || g->w < 1 || g->h < 1 || !CtDioProject(v, fx, fy, fz, &sx, &sy, &iz)) return;
+  const float k = v->f * iz;
+  /* the block's depth seen from the camera (the card stands upright, V4's): a
+   * texel deeper shows sin(pitch) of a texel higher, and moves off the centre
+   * of the picture by the perspective */
+  const float tUp = v->sp * k, tSide = -(sx - v->w * 0.5f) * v->cp * iz;
+  int steps = 0;
+  if (thick > 0) {
+    float m = fmaxf(fabsf(tUp), fabsf(tSide)) * thick;
+    steps = (int)ceilf(m); if (steps < 1) steps = 1; if (steps > 24) steps = 24;
+  }
+  for (int j = 0; j < g->h; j++)
+    for (int i = 0; i < g->w; i++) {
+      size_t ti = (size_t)j * g->w + i;
+      int a = g->a[ti]; if (!a) continue;
+      float dx = i - g->ax, dy = j - g->ay;              /* dy < 0: above the foot */
+      float px = sx + dx * k, py = sy + dy * k, zt = CtDioCardDepth(v, iz, (int)floorf(dy));
+      const uint8_t *c = g->rgb + ti * 3;
+      float lit = sun ? CtDioSunShade(sun, fx + dx + 0.5f, fy + 1.0f, fz - dy) : 1.0f;
+      float face[3] = { c[0] * lit, c[1] * lit, c[2] * lit };
+      if (steps) {
+        int openUp = j == 0 || !g->a[ti - g->w];
+        int openL = i == 0 || !g->a[ti - 1], openR = i == g->w - 1 || !g->a[ti + 1];
+        int openSide = tSide < 0 ? openL : openR;
+        if (openUp || openSide) {
+          float top[3], edge[3];
+          for (int ch = 0; ch < 3; ch++) {
+            float t = c[ch] * 1.12f * lit + 8.0f; top[ch] = t > 255 ? 255 : t;
+            edge[ch] = c[ch] * 0.78f * lit;
+          }
+          for (int st = steps; st >= 1; st--) {
+            float f = (float)st / steps, ox = tSide * thick * f, oy = -tUp * thick * f;
+            const float *col = st == steps ? edge : (openUp && fabsf(oy) >= fabsf(ox)) ? top : face;
+            float side[3];
+            if (col == face) { for (int ch = 0; ch < 3; ch++) side[ch] = face[ch] * 0.68f; col = side; }
+            CtDioBlock(v, px + ox, py + oy, k, zt * (1.0f - 0.0006f * st), col, a == 2);
+          }
+        }
+      }
+      CtDioBlock(v, px, py, k, zt, face, a == 2);
+    }
+}
+
 /* The miniature look: rows blur more the farther they are from the band
  * around focusY. Uses tmp (w*h*3 bytes). */
 static inline void CtDioTiltShift(CtDioView *v, float focusY, uint8_t *tmp, size_t tmp_bytes) {
   size_t n = (size_t)v->w * v->h * 3;
   if (!tmp || tmp_bytes < n || CtDioOverlap(tmp, tmp_bytes, v->rgb, n)) return;
-  int rad[CT_DIO_H];
+  int rad[CT_DIO_H * CT_DIO_SCALE_MAX], sc = v->scale > 1 ? v->scale : 1;
+  if (v->h > CT_DIO_H * CT_DIO_SCALE_MAX) return;
   for (int y = 0; y < v->h; y++) {
-    float d = fabsf(y + 0.5f - focusY) - 44.0f;
-    int r = d <= 0 ? 0 : (int)(d / 22.0f) + 1;
-    rad[y] = r > 3 ? 3 : r;
+    float d = fabsf(y + 0.5f - focusY) - 44.0f * sc;
+    int r = d <= 0 ? 0 : (int)(d / (22.0f * sc)) + 1;
+    rad[y] = (r > 3 ? 3 : r) * sc;
   }
   memcpy(tmp, v->rgb, n);
   for (int y = 0; y < v->h; y++) {
@@ -494,4 +733,293 @@ static inline void CtDioTiltShift(CtDioView *v, float focusY, uint8_t *tmp, size
     }
   }
 }
+
+/* ---- V5: one frame of the game drawn as the diorama ----
+ *
+ * The caller (field.c) hands the room cut to the scroll mask, where the
+ * picture's (0,0) is on the map, and the frame's own motion record (its
+ * sprites' texels and feet, its owners); out comes the diorama at `scale`
+ * times the picture, with every screen-fixed overlay (text boxes, the battle's
+ * HUD and effects drawn over the arena) put back where the game drew it, and
+ * the same picture reduced to the game's size. NULL and *why: the caller
+ * presents the original 2D frame. In a fight (battle = 1) the same room is the
+ * arena: the combatants (keys 0x30000 + c) stand on it as figures. */
+typedef struct {
+  const uint8_t *rgb, *prio, *shape; int cols, rows, ox, oy;  /* the room, and its texel (0,0) on the map */
+  int w;                         /* the picture's width (256..CT_DIO_W), CT_DIO_H lines */
+  float camX, camY;              /* the map pixel at the picture's (0,0) */
+  float sprDX, sprDY;            /* added to the record's sprX / sprY to make map pixels */
+  float leadX, leadY;            /* the lead, map pixels (the miniature's focus) */
+  int bright, blank, battle;
+  const CtMotFrame *m;
+  const uint8_t *shown, *pic;    /* the final picture, and the picture before the overlays */
+} CtDioFrameIn;
+#define CT_DIO_FIGMAX 64         /* figures a frame */
+typedef struct {
+  int scale;                     /* 1..CT_DIO_SCALE_MAX */
+  uint8_t *rgb; float *depth; uint8_t *over, *tmp; size_t pixels;   /* the big buffers: pixels each (w*scale x 224*scale) */
+  uint8_t *small;                /* w x 224 x 3: the diorama at the game's size */
+  CtDioScene *scene; CtDioSun *sun;
+  uint8_t *keep;                 /* CT_DIO_CELLS^2 */
+  uint8_t *figRgb, *figA; size_t figN;   /* scratch for the figures' bitmaps: figN texels */
+  int outW, outH;                /* set: the big picture's size */
+  uint8_t *arenaOver;            /* optional, CT_DIO_W x 224: (a fight) 1 where the arena shows what the room does not */
+  int arenaOverN;                /* set: how many */
+  /* the frame between CtDioFramePrep and CtDioFrameFinish (CtDioFrameBand reads it, from any thread) */
+  struct {
+    CtDioFrameIn in; CtDioStyle st; CtDioRoom room; CtDioView view; const CtDioSun *sun;
+    int nf; struct { int w, h, thick, contact; size_t at; float ax, ay, fx, fy, fz; } fig[CT_DIO_FIGMAX];
+  } fr;
+} CtDioWork;
+/* 1: the frame is prepared (the scene, the sun, the figures); 0 and *why: keep the 2D frame */
+static inline int CtDioFramePrep(const CtDioFrameIn *in, const CtDioStyle *st0, CtDioWork *wk, const char **why) {
+  static const char *dummy; if (!why) why = &dummy; *why = NULL;
+#define CT_DIO_NO(r) do { *why = (r); return 0; } while (0)
+  if (!in || !st0 || !wk || !in->m || !in->shown || !in->pic || !in->rgb || !in->prio || !in->shape) CT_DIO_NO("inputs");
+  const CtMotFrame *m = in->m;
+  const int w = in->w, H = CT_DIO_H, S = wk->scale, C = in->cols, R = in->rows, rw = C * 16, rh = R * 16;
+  if (w < 256 || w > CT_DIO_W || m->w != w || C < 1 || C > CT_DIO_CELLS || R < 1 || R > CT_DIO_CELLS) CT_DIO_NO("size");
+  if (S < 1 || S > CT_DIO_SCALE_MAX || wk->pixels < (size_t)w * S * H * S || !wk->rgb || !wk->depth || !wk->over ||
+      !wk->small || !wk->scene || !wk->keep || !wk->figRgb || !wk->figA || wk->figN < 64) CT_DIO_NO("work");
+  if (m->nspr < 0 || m->nspr > CT_MOT_MAXSPR || m->nspx < 0 || m->nspx > CT_MOT_MAXSPX) CT_DIO_NO("sprites");
+  if (!isfinite(in->camX) || !isfinite(in->camY) || fabsf(in->camX) > 8192 || fabsf(in->camY) > 8192) CT_DIO_NO("camera");
+  const float cx = in->camX - in->ox, cy = in->camY - in->oy;      /* picture -> room */
+  /* (a fight: the arena is the room, but an effect may draw on it -- a spell's
+   *  layer, a flash. Where the picture's arena is not the room's texel, the
+   *  game's own pixels stay, as for any overlay; a mostly changed arena is the
+   *  effect's whole screen: the caller keeps the 2D frame) */
+  wk->arenaOverN = 0;
+  if (in->battle && wk->arenaOver) {
+    int arena = 0;
+    for (int y = 0; y < H; y++)
+      for (int x = 0; x < w; x++) {
+        size_t i = (size_t)y * w + x; wk->arenaOver[i] = 0;
+        if ((m->own[i] & 0x7f) >= CT_MOT_SPR || m->own[i] == CT_MOT_FIXED || (in->blank && y >= 211)) continue;
+        int rx = (int)floorf(x + cx), ry = (int)floorf(y + cy);
+        if (rx < 0 || ry < 0 || rx >= rw || ry >= rh) continue;
+        arena++;
+        const uint8_t *tp = in->rgb + ((size_t)ry * rw + rx) * 3, *sp = in->shown + i * 3;
+        int d = 0;
+        for (int c = 0; c < 3; c++) {
+          int e = in->bright >= 15 ? tp[c] : in->bright <= 0 ? 0 : tp[c] * in->bright / 15;
+          d |= abs(sp[c] - e) > 6;
+        }
+        if (d) { wk->arenaOver[i] = 1; wk->arenaOverN++; }
+      }
+    if (arena && wk->arenaOverN * 10 > arena * 6) CT_DIO_NO("arenafx");
+  }
+  /* The sprites: each one's foot, and the box of its texels (an OAM entry
+   * without an object stands at the bottom centre of what it drew). */
+  int bx0[CT_MOT_MAXSPR], by0[CT_MOT_MAXSPR], bx1[CT_MOT_MAXSPR], by1[CT_MOT_MAXSPR], cnt[CT_MOT_MAXSPR], grp[CT_MOT_MAXSPR];
+  float footX[CT_MOT_MAXSPR], footY[CT_MOT_MAXSPR], footZ[CT_MOT_MAXSPR]; int prop[CT_MOT_MAXSPR], obj[CT_MOT_MAXSPR];
+  for (int i = 0; i < m->nspr; i++) {
+    bx0[i] = by0[i] = 1 << 20; bx1[i] = by1[i] = -(1 << 20); cnt[i] = 0; grp[i] = i;
+    int key = m->sprKey[i];
+    obj[i] = in->battle ? (key >= 0x30000 && key < 0x30100) : (key >= 0 && key < 0x10000);
+  }
+  for (int k = 0; k < m->nspx; k++) {
+    int i = (m->spx[k].own & 0x7f) - CT_MOT_SPR;
+    if (i < 0 || i >= m->nspr) CT_DIO_NO("spriteown");
+    if (m->spx[k].hole) continue;
+    int x = m->spx[k].x, y = m->spx[k].y;
+    if (x < bx0[i]) { bx0[i] = x; } if (x > bx1[i]) { bx1[i] = x; } if (y < by0[i]) { by0[i] = y; } if (y > by1[i]) { by1[i] = y; } cnt[i]++;
+  }
+  /* One object is drawn as several OAM pieces, each recorded with the same
+   * key: they share one foot and one size. Pieces of no object that touch
+   * share one foot (a balloon, a sparkle). */
+  for (int i = 0; i < m->nspr; i++) {
+    if (!obj[i]) continue;
+    for (int j = 0; j < i; j++) if (grp[j] == j && obj[j] && m->sprKey[j] == m->sprKey[i]) { grp[i] = j; break; }
+    int g = grp[i];
+    if (g != i && cnt[i]) {
+      if (!cnt[g]) { bx0[g] = bx0[i]; by0[g] = by0[i]; bx1[g] = bx1[i]; by1[g] = by1[i]; }
+      if (bx0[i] < bx0[g]) { bx0[g] = bx0[i]; } if (bx1[i] > bx1[g]) { bx1[g] = bx1[i]; }
+      if (by0[i] < by0[g]) { by0[g] = by0[i]; } if (by1[i] > by1[g]) { by1[g] = by1[i]; }
+      cnt[g] += cnt[i];
+    }
+  }
+  for (int i = 0; i < m->nspr; i++) {
+    if (!cnt[i] || obj[i]) continue;
+    for (int j = 0; j < i; j++) {
+      if (!cnt[j] || obj[j]) continue;
+      if (bx0[i] > bx1[j] + 1 || bx0[j] > bx1[i] + 1 || by0[i] > by1[j] + 1 || by0[j] > by1[i] + 1) continue;
+      int a = i, b = j; while (grp[a] != a) a = grp[a]; while (grp[b] != b) b = grp[b];
+      if (a != b) { int lo = a < b ? a : b, hi = a < b ? b : a; grp[hi] = lo;
+        if (bx0[hi] < bx0[lo]) { bx0[lo] = bx0[hi]; } if (bx1[hi] > bx1[lo]) { bx1[lo] = bx1[hi]; }
+        if (by0[hi] < by0[lo]) { by0[lo] = by0[hi]; } if (by1[hi] > by1[lo]) { by1[lo] = by1[hi]; } cnt[lo] += cnt[hi]; }
+    }
+  }
+  memset(wk->keep, 0, (size_t)C * R);
+  for (int i = 0; i < m->nspr; i++) {
+    footZ[i] = 0; prop[i] = 0;
+    int g = i; while (grp[g] != g) g = grp[g];
+    if (!cnt[g]) { footX[i] = footY[i] = -1; continue; }
+    float fx = obj[i] ? m->sprX[i] + in->sprDX - in->ox : (bx0[g] + bx1[g] + 1) * 0.5f + cx;
+    float fy = obj[i] ? m->sprY[i] + in->sprDY - in->oy : (float)(by1[g] + 1) + cy;
+    footX[i] = fx; footY[i] = fy;
+    /* A small object (a plate, a pot) sits on what it stands on; a person
+     * standing in a blocked cell (behind a counter) keeps that cell flat. */
+    prop[i] = by1[g] - by0[g] < 20;
+    int kx = (int)floorf(fx / 16), ky = (int)floorf((fy - 1) / 16);
+    if (obj[i] && !prop[i] && kx >= 0 && kx < C && ky >= 0 && ky < R) wk->keep[ky * C + kx] = 1;
+  }
+  wk->fr.in = *in; wk->fr.st = *st0;
+  CtDioStyle *st = &wk->fr.st;
+  CtDioRoom room = { in->rgb, in->prio, in->shape, wk->keep, C, R };
+  wk->fr.room = room;
+  if (!CtDioBuildScene(&room, st, wk->scene)) CT_DIO_NO("scene");
+  const CtDioScene *scene = wk->scene;
+  for (int i = 0; i < m->nspr; i++) {
+    if (!prop[i] || footX[i] < 0 || footY[i] < 0 || footX[i] >= rw || footY[i] >= rh) continue;
+    int c = (int)floorf((footY[i] - 1) / 16) * C + (int)floorf(footX[i] / 16);
+    if (c >= 0 && c < C * R && scene->kind[c] == CT_DIO_BOX) footZ[i] = scene->h[c];
+  }
+  const int bw = w * S, bh = H * S;
+  CtDioView view = { wk->rgb, wk->depth, (size_t)bw * bh * 3, (size_t)bw * bh, bw, bh, 0, 0, 0, 0, 0, 0, { 1, 1, 1 },
+                     wk->over, (size_t)bw * bh, S, NULL, 0, 0 };
+  float tx = cx + w * 0.5f, ty = cy + H * 0.5f;
+  if (!CtDioViewSetup(&view, st, tx, ty)) CT_DIO_NO("view");
+  /* The figures, as bitmaps (a group's texels; the one the picture shows wins a place two pieces share) */
+  int nf = 0; size_t used = 0; int figG[CT_DIO_FIGMAX], figX0[CT_DIO_FIGMAX], figY0[CT_DIO_FIGMAX];
+  for (int i = 0; i < m->nspr && nf < CT_DIO_FIGMAX; i++) {
+    if (grp[i] != i || !cnt[i] || footX[i] < 0 || footY[i] < 0 || footX[i] >= rw || footY[i] >= rh) continue;
+    int fw = bx1[i] - bx0[i] + 1, fh = by1[i] - by0[i] + 1;
+    if (fw < 1 || fh < 1 || fw > 256 || fh > CT_DIO_H || used + (size_t)fw * fh > wk->figN) continue;
+    figG[nf] = i; figX0[nf] = bx0[i]; figY0[nf] = by0[i];
+    wk->fr.fig[nf].w = fw; wk->fr.fig[nf].h = fh; wk->fr.fig[nf].at = used;
+    memset(wk->figA + used, 0, (size_t)fw * fh);
+    used += (size_t)fw * fh; nf++;
+  }
+  int figOf[CT_MOT_MAXSPR];
+  for (int i = 0; i < m->nspr; i++) {
+    int g = i; while (grp[g] != g) g = grp[g]; figOf[i] = -1;
+    for (int q = 0; q < nf; q++) if (figG[q] == g) { figOf[i] = q; break; }
+  }
+  for (int k = 0; k < m->nspx; k++) {
+    if (m->spx[k].hole) continue;
+    int i = (m->spx[k].own & 0x7f) - CT_MOT_SPR, q = figOf[i];
+    if (q < 0) continue;
+    int x = m->spx[k].x, y = m->spx[k].y, fi = x - figX0[q], fj = y - figY0[q];
+    if (fi < 0 || fj < 0 || fi >= wk->fr.fig[q].w || fj >= wk->fr.fig[q].h) continue;
+    size_t at = wk->fr.fig[q].at + (size_t)fj * wk->fr.fig[q].w + fi;
+    int shownHere = x >= 0 && x < w && y >= 0 && y < H && m->own[(size_t)y * w + x] == m->spx[k].own;
+    if (wk->figA[at] == 2 && !shownHere) continue;
+    wk->figA[at] = shownHere ? 2 : 1;
+    wk->figRgb[at * 3] = m->spx[k].r; wk->figRgb[at * 3 + 1] = m->spx[k].g; wk->figRgb[at * 3 + 2] = m->spx[k].b;
+  }
+  /* (shown in front: only the texels the original drew in front of the foreground keep that power) */
+  for (int q = 0; q < nf; q++)
+    for (int j = 0; j < wk->fr.fig[q].h; j++)
+      for (int i2 = 0; i2 < wk->fr.fig[q].w; i2++) {
+        size_t at = wk->fr.fig[q].at + (size_t)j * wk->fr.fig[q].w + i2;
+        if (wk->figA[at] != 2) continue;
+        int x = figX0[q] + i2, y = figY0[q] + j;
+        if (!(x >= 0 && x < w && y >= 0 && y < H && (m->own[(size_t)y * w + x] & CT_MOT_FRONT))) wk->figA[at] = 1;
+      }
+  for (int q = 0; q < nf; q++) {
+    int g = figG[q];
+    wk->fr.fig[q].ax = footX[g] - (figX0[q] + cx); wk->fr.fig[q].ay = footY[g] - (figY0[q] + cy);
+    wk->fr.fig[q].fx = footX[g]; wk->fr.fig[q].fy = footY[g]; wk->fr.fig[q].fz = footZ[g];
+    wk->fr.fig[q].thick = prop[g] && !obj[g] ? (st->voxel > 1 ? st->voxel - 1 : st->voxel) : st->voxel;
+    wk->fr.fig[q].contact = st->shadow && cnt[g] >= 8 && !prop[g] && obj[g];
+  }
+  wk->fr.nf = nf;
+  /* the sun: what stands (boxes, what floats, each figure's columns), swept */
+  CtDioSun *sun = (st->sun && wk->sun && CtDioSunBegin(wk->sun, scene, C, R, st)) ? wk->sun : NULL;
+  if (sun) {
+    for (int q = 0; q < nf; q++) {
+      int g = figG[q]; if (prop[g] && !obj[g]) continue;
+      for (int i2 = 0; i2 < wk->fr.fig[q].w; i2++) {
+        int top = -1;
+        for (int j = 0; j < wk->fr.fig[q].h; j++) if (wk->figA[wk->fr.fig[q].at + (size_t)j * wk->fr.fig[q].w + i2]) { top = j; break; }
+        if (top < 0) continue;
+        float ht = wk->fr.fig[q].ay - top; if (ht < 1) continue;
+        CtDioSunColumn(sun, footX[g] + (i2 - wk->fr.fig[q].ax) + 0.5f, footY[g] - 1.0f, footZ[g] + ht);
+      }
+    }
+    CtDioSunSweep(sun);
+  }
+  view.sun = sun; wk->fr.sun = sun; wk->fr.view = view;
+  wk->outW = bw; wk->outH = bh;
+  return 1;
+#undef CT_DIO_NO
+}
+/* Draw the prepared frame's rows y0..y1 (of the big picture): bands of one
+ * frame touch disjoint rows, so they may be drawn at once on several threads. */
+static inline int CtDioFrameBand(CtDioWork *wk, int y0, int y1) {
+  CtDioView v = wk->fr.view;
+  if (y0 < 0) { y0 = 0; }
+  if (y1 > v.h) { y1 = v.h; }
+  if (y1 <= y0) return 1;
+  size_t off = (size_t)y0 * v.w;
+  v.rgb = wk->rgb + off * 3; v.depth = wk->depth + off; v.over = wk->over + off;
+  v.rgb_bytes = (size_t)(y1 - y0) * v.w * 3; v.depth_count = v.over_count = (size_t)(y1 - y0) * v.w;
+  v.fullH = v.h; v.y0 = y0; v.h = y1 - y0;
+  if (!CtDioRender(&v, &wk->fr.room, wk->scene, &wk->fr.st)) return 0;
+  for (int q = 0; q < wk->fr.nf; q++)
+    if (wk->fr.fig[q].contact) CtDioShadow(&v, wk->fr.fig[q].fx, wk->fr.fig[q].fy, wk->fr.fig[q].fz);
+  for (int q = 0; q < wk->fr.nf; q++) {
+    CtDioFig fig = { wk->fr.fig[q].w, wk->fr.fig[q].h, wk->fr.fig[q].ax, wk->fr.fig[q].ay,
+                     wk->figRgb + wk->fr.fig[q].at * 3, wk->figA + wk->fr.fig[q].at };
+    CtDioFigureDraw(&v, &fig, wk->fr.fig[q].fx, wk->fr.fig[q].fy, wk->fr.fig[q].fz, wk->fr.fig[q].thick, wk->fr.sun);
+  }
+  /* A door's fade dims the diorama the way the original dims its picture
+   * (the same per-channel rule), so the scene stays 3D through it. */
+  const int bright = wk->fr.in.bright;
+  if (bright < 15 && !wk->fr.st.tilt) {
+    size_t n3 = (size_t)v.w * v.h * 3;
+    for (size_t i = 0; i < n3; i++) v.rgb[i] = bright <= 0 ? 0 : (uint8_t)(v.rgb[i] * bright / 15);
+  }
+  return 1;
+}
+/* The overlays and the game-size picture; returns the big picture. */
+static inline const uint8_t *CtDioFrameFinish(CtDioWork *wk) {
+  const CtDioFrameIn *in = &wk->fr.in; const CtMotFrame *m = in->m;
+  const int w = in->w, H = CT_DIO_H, S = wk->scale, bw = w * S, bh = H * S;
+  CtDioView view = wk->fr.view;
+  if (wk->fr.st.tilt && wk->tmp) {
+    float sx, sy, iz, fy = bh * 0.5f;
+    if (CtDioProject(&view, in->leadX - in->ox, in->leadY - in->oy, 0, &sx, &sy, &iz)) fy = sy - 12 * S;
+    CtDioTiltShift(&view, fy, wk->tmp, wk->pixels * 3);
+    if (in->bright < 15) {
+      size_t n3 = (size_t)bw * bh * 3;
+      for (size_t i = 0; i < n3; i++) wk->rgb[i] = in->bright <= 0 ? 0 : (uint8_t)(wk->rgb[i] * in->bright / 15);
+    }
+  }
+  /* All screen-fixed overlays stay where the game drew them (scaled by
+   * whole pixels); the IRQ's blank lines at the bottom stay blank. */
+  for (int y = 0; y < H; y++)
+    for (int x = 0; x < w; x++) {
+      size_t i = (size_t)y * w + x;
+      const uint8_t *sp = in->shown + i * 3, *mp = in->pic + i * 3;
+      int over = m->own[i] == CT_MOT_FIXED && !m->world[i];
+      if (over) {
+        over = 0;
+        for (int c = 0; c < 3; c++) { int d = in->bright >= 15 ? mp[c] : in->bright <= 0 ? 0 : mp[c] * in->bright / 15; over |= sp[c] != d; }
+      } else if (in->battle && (m->own[i] & 0x7f) < CT_MOT_SPR && wk->arenaOver) over = wk->arenaOver[i];
+      if ((in->blank && y >= 211) || over)
+        for (int yy = 0; yy < S; yy++)
+          for (int xx = 0; xx < S; xx++) memcpy(wk->rgb + ((size_t)(y * S + yy) * bw + x * S + xx) * 3, sp, 3);
+    }
+  /* the same picture at the game's size (what the probes and the recorders read) */
+  for (int y = 0; y < H; y++)
+    for (int x = 0; x < w; x++) {
+      unsigned acc[3] = { 0, 0, 0 };
+      for (int yy = 0; yy < S; yy++)
+        for (int xx = 0; xx < S; xx++) {
+          const uint8_t *p = wk->rgb + ((size_t)(y * S + yy) * bw + x * S + xx) * 3;
+          acc[0] += p[0]; acc[1] += p[1]; acc[2] += p[2];
+        }
+      uint8_t *o = wk->small + ((size_t)y * w + x) * 3;
+      for (int c = 0; c < 3; c++) o[c] = (uint8_t)(acc[c] / (unsigned)(S * S));
+    }
+  return wk->rgb;
+}
+/* One frame on one thread: prepare, draw every row, finish. */
+static inline const uint8_t *CtDioDrawFrame(const CtDioFrameIn *in, const CtDioStyle *st0, CtDioWork *wk, const char **why) {
+  if (!CtDioFramePrep(in, st0, wk, why)) return NULL;
+  if (!CtDioFrameBand(wk, 0, wk->outH)) { if (why) *why = "render"; return NULL; }
+  return CtDioFrameFinish(wk);
+}
+
 #endif

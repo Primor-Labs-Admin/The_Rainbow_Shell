@@ -2969,7 +2969,22 @@ static void hostCapturePng(const uint8_t* pic,int w,int h){
     fprintf(stderr,"[capture] PNG %dx%d: %s\n",w,h,path);
   else fprintf(stderr,"[capture] PNG refused or failed\n");
 }
+static int g_upShotFrame = -1;                     // (CT_UPLOAD_SHOTS: the presented frame's number, hostPresentMot's)
+static void hostUploadShot(const uint8_t* pic, int w, int h) {
+  // CT_UPLOAD_SHOTS=<prefix> (probe): the picture as uploaded (after every presentation transform: the 2.5D, the
+  // diorama at its scale) at the presented frames in CT_UPLOAD_SHOTS_AT, as PPM. Local test pictures of the player's
+  // own game: never published.
+  const char* pre = getenv("CT_UPLOAD_SHOTS"), *at = getenv("CT_UPLOAD_SHOTS_AT");
+  if (!pre || !*pre || !at || g_upShotFrame < 0) return;
+  int hit = 0;
+  for (const char* p = at; *p && !hit;) { char* e; long v = strtol(p, &e, 10); if (e == p) break; hit = v == g_upShotFrame; p = *e ? e + 1 : e; }
+  if (!hit) return;
+  char path[600]; snprintf(path, sizeof path, "%s_f%d.ppm", pre, g_upShotFrame);
+  FILE* o = fopen(path, "wb");
+  if (o) { fprintf(o, "P6 %d %d 255\n", w, h); fwrite(pic, 1, (size_t)w * h * 3, o); fclose(o); }
+}
 static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
+  hostUploadShot(pic, w, h);
   static uint8_t* scan = NULL;
   static size_t capacity = 0;
   if (g_hostInteractive && !(CtEmbedEnabled() && getenv("TRS_HOST_FILTERS")) && CtSettingsGet()->scanlines && w > 0 && h > 0 &&
@@ -3006,7 +3021,9 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
 // frames with the matrix interpolated. g_hostTi is that frame's machine; g_hostTiPrev the latch the frame before it drew.
 static const CtTitleIntro* g_hostTi;
 static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
+static const uint8_t *g_voxBig, *g_voxSmall; static int g_voxBigW, g_voxBigH, g_voxSmallW;
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
+  if (g_voxBig && fb == g_voxSmall && w == g_voxSmallW) { hostUpload(pr, g_voxBig, g_voxBigW, g_voxBigH); return; }   // TE-16 V5
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
   if (k < 1) k = 1; if (k > 4) k = 4;
   // TE19: optional palette-preserving 2x filter at the original composed frame.
@@ -3220,6 +3237,7 @@ static int g_presentFrame0 = 0;                   // the first present's number:
 static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   static int frameNo = INT_MIN;
   if (frameNo == INT_MIN) frameNo = g_presentFrame0;
+  g_upShotFrame = frameNo;
   g_lastShown = fb; g_lastShownW = w;
   { static const char* ws = (const char*)1; static int wsEvery = 0, wsFrom = 0;   // CT_WIDESHOTS=<prefix> (probe): every
     if (ws == (const char*)1) { ws = getenv("CT_WIDESHOTS");                     //   CT_WIDESHOTS_EVERY (60) presented frames
@@ -5679,27 +5697,72 @@ static int fieldVoxelStyle(void) {
   const char *e = getenv("CT_TE_VOXEL_STYLE");
   return (e && e[0] >= '0' && e[0] <= '2' && !e[1]) ? e[0] - '0' : 0;
 }
-static const uint8_t *fieldVoxelPicture(const Field *f,const CtMotFrame *m,
-                                       const uint8_t *shown,int w,float px,float py,int blank,int bright) {
-  static uint8_t rgb[CT_DIO_W*CT_DIO_H*3], tmp[CT_DIO_W*CT_DIO_H*3];
-  static float depth[CT_DIO_W*CT_DIO_H];
-  static uint8_t overMask[CT_DIO_W*CT_DIO_H];
-  static CtDioScene scene;
-  if (!f || !m || !shown || !f->sd || !f->vm || !f->base || !f->prio ||
-      !f->C.shp || f->C.cw<1 || f->C.cw>CT_DIO_CELLS || f->C.ch<1 || f->C.ch>CT_DIO_CELLS ||
-      f->W!=f->C.cw*16 || f->H!=f->C.ch*16) return fieldVoxelNo("inputs");
-  if (!m->valid) return fieldVoxelNo("fixedframe");
-  if (m->canvas!=f->base || m->w!=w || (w!=256 && w!=398)) return fieldVoxelNo("canvas");
-  if (!isfinite(px) || !isfinite(py) || px<0 || py<0 || px>=f->W || py>=f->H) return fieldVoxelNo("lead");
-  /* The tilemap may contain several rooms. Use the field scroll mask,
-   * not the whole backing texture, to avoid exposing another room. */
+/* V5 (the diorama's own look, 12/2026): the whole frame is drawn by the header's
+ * CtDioDrawFrame at CT_TE_VOXEL_SCALE (1..3, default 2) times the picture; the
+ * host uploads that big picture in place of the frame (hostUploadPictureAt).
+ * g_voxSmall is the same diorama at the game's size, what the frame's probes and
+ * recorders read. Test probes: CT_TE_VOXEL_SHOTS=<prefix> writes the big picture
+ * (PPM) at the frames in CT_TE_VOXEL_SHOTS_AT; CT_TE_VOXEL_DUMP=<prefix> writes
+ * the frame's inputs there too (local test data from the player's own game:
+ * never published). */
+static int fieldVoxelScale(void) {
+  const char *e = getenv("CT_TE_VOXEL_SCALE");
+  return (e && e[0] >= '1' && e[0] <= '3' && !e[1]) ? e[0] - '0' : 2;
+}
+static int fieldVoxelAt(int frameNo) {
+  const char *at = getenv("CT_TE_VOXEL_SHOTS_AT");
+  if (!at) return 0;
+  for (const char *p = at; *p;) { char *e; long v = strtol(p, &e, 10); if (e == p) break; if (v == frameNo) return 1; p = *e ? e + 1 : e; }
+  return 0;
+}
+static void fieldVoxelProbe(const CtDioFrameIn *in, const CtDioWork *wk, int frameNo) {
+  if (!fieldVoxelAt(frameNo)) return;
+  const char *shots = getenv("CT_TE_VOXEL_SHOTS"), *dump = getenv("CT_TE_VOXEL_DUMP");
+  char path[600];
+  if (shots && *shots) {
+    snprintf(path, sizeof path, "%s_f%d.ppm", shots, frameNo);
+    FILE *o = fopen(path, "wb");
+    if (o) { fprintf(o, "P6 %d %d 255\n", wk->outW, wk->outH); fwrite(wk->rgb, 1, (size_t)wk->outW * wk->outH * 3, o); fclose(o); }
+  }
+  if (dump && *dump) {
+    snprintf(path, sizeof path, "%s_f%d.dio", dump, frameNo);
+    FILE *o = fopen(path, "wb");
+    if (o) {
+      const CtMotFrame *m = in->m; int hdr[16] = { 0x44494f35, in->cols, in->rows, in->ox, in->oy, in->w, in->bright, in->blank,
+        in->battle, m->nspr, m->nspx, 0, 0, 0, 0, 0 };
+      float fh[6] = { in->camX, in->camY, in->sprDX, in->sprDY, in->leadX, in->leadY };
+      size_t rn = (size_t)in->cols * 16 * in->rows * 16, pn = (size_t)in->w * CT_DIO_H;
+      fwrite(hdr, sizeof hdr, 1, o); fwrite(fh, sizeof fh, 1, o);
+      fwrite(m->sprKey, sizeof(int), (size_t)m->nspr, o); fwrite(m->sprX, sizeof(int), (size_t)m->nspr, o);
+      fwrite(m->sprY, sizeof(int), (size_t)m->nspr, o);
+      fwrite(m->spx, sizeof m->spx[0], (size_t)m->nspx, o);
+      fwrite(m->own, 1, pn, o); fwrite(m->world, 1, pn, o); fwrite(in->shown, 3, pn, o); fwrite(in->pic, 3, pn, o);
+      fwrite(in->rgb, 3, rn, o); fwrite(in->prio, 1, rn, o); fwrite(in->shape, 1, (size_t)in->cols * in->rows, o);
+      fclose(o);
+    }
+  }
+}
+static CtDioWork *fieldVoxelWork(void) {
+  static uint8_t rgb[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX * 3], tmp[sizeof rgb];
+  static float depth[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX];
+  static uint8_t over[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX], small[CT_DIO_W * CT_DIO_H * 3];
+  static CtDioScene scene; static CtDioSun sun; static uint8_t keep[CT_DIO_CELLS * CT_DIO_CELLS];
+  static uint8_t figRgb[96 * 1024 * 3], figA[96 * 1024], arenaOver[CT_DIO_W * CT_DIO_H];
+  static CtDioWork wk;
+  wk.scale = fieldVoxelScale(); wk.rgb = rgb; wk.depth = depth; wk.over = over; wk.tmp = tmp;
+  wk.pixels = sizeof over; wk.small = small; wk.scene = &scene; wk.sun = &sun; wk.keep = keep;
+  wk.figRgb = figRgb; wk.figA = figA; wk.figN = sizeof figA; wk.arenaOver = arenaOver;
+  return &wk;
+}
+/* The room under the camera, cut to the field's scroll mask (a tilemap may hold several rooms). */
+static int fieldVoxelRoom(const Field *f, CtDioFrameIn *in) {
+  static uint8_t roomRGB[CT_DIO_CELLS*16*CT_DIO_CELLS*16*3], roomMask[CT_DIO_CELLS*16*CT_DIO_CELLS*16];
+  static uint8_t roomShape[CT_DIO_CELLS*CT_DIO_CELLS];
+  if (!f || !f->sd || !f->vm || !f->base || !f->prio || !f->C.shp || f->C.cw<1 || f->C.cw>CT_DIO_CELLS || f->C.ch<1 ||
+      f->C.ch>CT_DIO_CELLS || f->W!=f->C.cw*16 || f->H!=f->C.ch*16) return 0;
   int ox=f->mx0,oy=f->my0,ex=f->mx1,ey=f->my1;
-  if(ox<0||oy<0||ex>f->W||ey>f->H||ex<=ox||ey<=oy||
-     ((ox|oy|ex|ey)&15)||px<ox||py<oy||px>=ex||py>=ey)return fieldVoxelNo("mask");
+  if(ox<0||oy<0||ex>f->W||ey>f->H||ex<=ox||ey<=oy||((ox|oy|ex|ey)&15))return 0;
   int rw=ex-ox,rh=ey-oy,cols=rw/16,rows=rh/16;
-  static uint8_t roomRGB[CT_DIO_CELLS*16*CT_DIO_CELLS*16*3];
-  static uint8_t roomMask[CT_DIO_CELLS*16*CT_DIO_CELLS*16];
-  static uint8_t roomShape[CT_DIO_CELLS*CT_DIO_CELLS], keep[CT_DIO_CELLS*CT_DIO_CELLS];
   const uint8_t *tex=f->base,*mask=f->prio,*shape=f->C.shp;
   if(ox||oy||ex!=f->W||ey!=f->H){
     for(int y=0;y<rh;y++){
@@ -5711,117 +5774,111 @@ static const uint8_t *fieldVoxelPicture(const Field *f,const CtMotFrame *m,
       memcpy(roomShape+(size_t)y*cols,f->C.shp+(size_t)(oy/16+y)*f->C.cw+ox/16,(size_t)cols);
     tex=roomRGB;mask=roomMask;shape=roomShape;
   }
-  /* The sprites: each one's foot, and the box of its texels (an OAM entry
-   * without an object stands at the bottom centre of what it drew). */
-  if(m->nspr<0||m->nspr>CT_MOT_MAXSPR||m->nspx<0||m->nspx>=CT_MOT_MAXSPX||
-     m->camX< -2048||m->camX>2048||m->camY< -2048||m->camY>2048)return fieldVoxelNo("sprites");
-  int bx0[CT_MOT_MAXSPR],by0[CT_MOT_MAXSPR],bx1[CT_MOT_MAXSPR],by1[CT_MOT_MAXSPR],cnt[CT_MOT_MAXSPR];
-  float footX[CT_MOT_MAXSPR],footY[CT_MOT_MAXSPR];
-  for(int i=0;i<m->nspr;i++){bx0[i]=by0[i]=1<<20;bx1[i]=by1[i]=-(1<<20);cnt[i]=0;}
-  for(int k=0;k<m->nspx;k++){
-    int i=(m->spx[k].own&0x7f)-CT_MOT_SPR;
-    if(i<0||i>=m->nspr)return fieldVoxelNo("spriteown");
-    if(m->spx[k].hole)continue;
-    int cx=m->spx[k].x+m->camX,cy=m->spx[k].y+m->camY;
-    if(cx<bx0[i])bx0[i]=cx; if(cx>bx1[i])bx1[i]=cx; if(cy<by0[i])by0[i]=cy; if(cy>by1[i])by1[i]=cy; cnt[i]++;
+  in->rgb=tex; in->prio=mask; in->shape=shape; in->cols=cols; in->rows=rows; in->ox=ox; in->oy=oy;
+  return 1;
+}
+/* V5: the bands of one diorama frame on several cores. Each band draws its own
+ * rows of the same prepared frame (CtDioFrameBand), so the picture is the
+ * same as one pass draws (tests/rainbow/test_voxel_diorama.c checks it); the
+ * workers start on the first frame drawn with more than one core. */
+#define CT_VOX_MAXTHREADS 8
+static struct {
+  int n;                         /* threads, the caller's included: 1 = no workers */
+  SDL_Thread *th[CT_VOX_MAXTHREADS]; SDL_sem *go, *done;
+  CtDioWork *wk; int bands, H; SDL_atomic_t next, fail;
+} g_voxPool;
+static void fieldVoxelBands(void) {
+  for (;;) {
+    int b = SDL_AtomicAdd(&g_voxPool.next, 1);
+    if (b >= g_voxPool.bands) return;
+    if (!CtDioFrameBand(g_voxPool.wk, g_voxPool.H * b / g_voxPool.bands, g_voxPool.H * (b + 1) / g_voxPool.bands))
+      SDL_AtomicSet(&g_voxPool.fail, 1);
   }
-  /* One object is drawn as several OAM pieces, each recorded with the same
-   * key: they share one foot and one size (a person is not a pot). An OAM
-   * entry without an object is often one piece of a bigger picture (a
-   * balloon, a sparkle): pieces that touch share one foot. */
-  int grp[CT_MOT_MAXSPR];
-  for(int i=0;i<m->nspr;i++)grp[i]=i;
-  for(int i=0;i<m->nspr;i++){
-    if(!(m->sprKey[i]>=0&&m->sprKey[i]<0x10000))continue;
-    for(int j=0;j<i;j++)
-      if(grp[j]==j&&m->sprKey[j]==m->sprKey[i]){grp[i]=j;break;}
-    int g=grp[i];
-    if(g!=i&&cnt[i]){
-      if(!cnt[g]){bx0[g]=bx0[i];by0[g]=by0[i];bx1[g]=bx1[i];by1[g]=by1[i];}
-      if(bx0[i]<bx0[g])bx0[g]=bx0[i]; if(bx1[i]>bx1[g])bx1[g]=bx1[i];
-      if(by0[i]<by0[g])by0[g]=by0[i]; if(by1[i]>by1[g])by1[g]=by1[i];
-      cnt[g]+=cnt[i];
-    }
+}
+static int fieldVoxelWorker(void *arg) {
+  (void)arg;
+  for (;;) { SDL_SemWait(g_voxPool.go); fieldVoxelBands(); SDL_SemPost(g_voxPool.done); }
+  return 0;
+}
+static int fieldVoxelThreads(void) {
+  static int ready = 0;
+  if (ready) return g_voxPool.n;
+  ready = 1; g_voxPool.n = 1;
+  int n = SDL_GetCPUCount() - 1;                  /* one core stays with the game and the sound */
+  const char *e = getenv("CT_TE_VOXEL_THREADS");  /* test only: 1 = one pass on the caller */
+  if (e && *e) n = atoi(e);
+  if (n > 4) n = 4;
+  if (n < 2) return 1;
+  g_voxPool.go = SDL_CreateSemaphore(0); g_voxPool.done = SDL_CreateSemaphore(0);
+  if (!g_voxPool.go || !g_voxPool.done) return 1;
+  int made = 1;
+  for (int i = 1; i < n; i++) {
+    g_voxPool.th[i] = SDL_CreateThread(fieldVoxelWorker, "diorama", NULL);
+    if (!g_voxPool.th[i]) break;
+    SDL_DetachThread(g_voxPool.th[i]); made++;
   }
-  for(int i=0;i<m->nspr;i++){
-    if(!cnt[i]||(m->sprKey[i]>=0&&m->sprKey[i]<0x10000))continue;
-    for(int j=0;j<i;j++){
-      if(!cnt[j]||(m->sprKey[j]>=0&&m->sprKey[j]<0x10000))continue;
-      if(bx0[i]>bx1[j]+1||bx0[j]>bx1[i]+1||by0[i]>by1[j]+1||by0[j]>by1[i]+1)continue;
-      int a=i,b=j;while(grp[a]!=a)a=grp[a];while(grp[b]!=b)b=grp[b];
-      if(a!=b){int lo=a<b?a:b,hi=a<b?b:a;grp[hi]=lo;
-        if(bx0[hi]<bx0[lo])bx0[lo]=bx0[hi]; if(bx1[hi]>bx1[lo])bx1[lo]=bx1[hi];
-        if(by0[hi]<by0[lo])by0[lo]=by0[hi]; if(by1[hi]>by1[lo])by1[lo]=by1[hi];}
-    }
-  }
-  memset(keep,0,(size_t)cols*rows);
-  float footZ[CT_MOT_MAXSPR]; int prop[CT_MOT_MAXSPR];
-  for(int i=0;i<m->nspr;i++){
-    footZ[i]=0;prop[i]=0;
-    int obj=m->sprKey[i]>=0&&m->sprKey[i]<0x10000,g=i;
-    while(grp[g]!=g)g=grp[g];
-    if(!cnt[g]){footX[i]=footY[i]=-1;continue;}
-    float fx=obj?(float)m->sprX[i]:(bx0[g]+bx1[g]+1)*0.5f, fy=obj?(float)m->sprY[i]:(float)(by1[g]+1);
-    footX[i]=fx-ox;footY[i]=fy-oy;
-    /* A small object (a plate, a pot) sits on what it stands on; a person
-     * standing in a blocked cell (behind a counter) keeps that cell flat. */
-    prop[i]=by1[g]-by0[g]<20;
-    int kx=(int)floorf(footX[i]/16),ky=(int)floorf((footY[i]-1)/16);
-    if(obj&&!prop[i]&&kx>=0&&kx<cols&&ky>=0&&ky<rows)keep[ky*cols+kx]=1;
-  }
-  CtDioStyle st=CtDioStylePreset(fieldVoxelStyle());
+  g_voxPool.n = made;
+  return made;
+}
+static const uint8_t *fieldVoxelRun(const CtDioFrameIn *in, const CtDioStyle *st, CtDioWork *wk, const char **why) {
+  int n = fieldVoxelThreads();
+  if (n < 2) return CtDioDrawFrame(in, st, wk, why);
+  if (!CtDioFramePrep(in, st, wk, why)) return NULL;
+  g_voxPool.wk = wk; g_voxPool.H = wk->outH; g_voxPool.bands = n * 2;
+  SDL_AtomicSet(&g_voxPool.next, 0); SDL_AtomicSet(&g_voxPool.fail, 0);
+  for (int i = 1; i < n; i++) SDL_SemPost(g_voxPool.go);
+  fieldVoxelBands();
+  for (int i = 1; i < n; i++) SDL_SemWait(g_voxPool.done);
+  if (SDL_AtomicGet(&g_voxPool.fail)) { if (why) *why = "render"; return NULL; }
+  return CtDioFrameFinish(wk);
+}
+static const uint8_t *fieldVoxelDraw(CtDioFrameIn *in, int frameNo) {
+  CtDioWork *wk = fieldVoxelWork();
+  CtDioStyle st = CtDioStylePreset(fieldVoxelStyle());
   { const char *pe=getenv("CT_TE_VOXEL_PITCH");     /* test only: try another camera angle */
     if(pe&&*pe){float pv=strtof(pe,NULL);if(pv>=40&&pv<=75)st.pitch=pv;} }
-  CtDioRoom room={tex,mask,shape,keep,cols,rows};
-  if(!CtDioBuildScene(&room,&st,&scene))return fieldVoxelNo("scene");
-  for(int i=0;i<m->nspr;i++){
-    if(!cnt[i]||!prop[i]||footX[i]<0||footY[i]<0||footX[i]>=rw||footY[i]>=rh)continue;
-    int c=(int)floorf((footY[i]-1)/16)*cols+(int)floorf(footX[i]/16);
-    if(c>=0&&c<cols*rows&&scene.kind[c]==CT_DIO_BOX)footZ[i]=scene.h[c];
-  }
-  CtDioView view={rgb,depth,sizeof rgb,sizeof depth/sizeof *depth,w,CAMH,0,0,0,0,0,0,{1,1,1},overMask,sizeof overMask};
-  float tx=(float)(m->camX+w/2-ox),ty=(float)(m->camY+CAMH/2-oy);
-  if(!CtDioViewSetup(&view,&st,tx,ty)||!CtDioRender(&view,&room,&scene,&st))return fieldVoxelNo("view");
-  if(st.shadow)
-    for(int i=0;i<m->nspr;i++)
-      if(grp[i]==i&&cnt[i]>=8&&!prop[i]&&m->sprKey[i]>=0&&m->sprKey[i]<0x10000&&footX[i]>=0&&footY[i]>=0&&footX[i]<rw&&footY[i]<rh)
-        CtDioShadow(&view,footX[i],footY[i],footZ[i]);
-  for(int k=0;k<m->nspx;k++){
-    if(m->spx[k].hole)continue;
-    int i=(m->spx[k].own&0x7f)-CT_MOT_SPR;
-    if(footX[i]<0||footY[i]<0||footX[i]>=rw||footY[i]>=rh)continue;   /* another room's: not shown */
-    int dx=(int)lroundf(m->spx[k].x+m->camX-ox-footX[i]),dy=(int)lroundf(m->spx[k].y+m->camY-oy-footY[i]);
-    if(dx< -272||dx>272||dy< -272||dy>272)return fieldVoxelNo("spritefar");
-    uint8_t color[3]={m->spx[k].r,m->spx[k].g,m->spx[k].b};
-    /* the original picture showed this texel (in front of its foreground) */
-    int sx=m->spx[k].x,sy=m->spx[k].y;
-    int front=sx>=0&&sx<w&&sy>=0&&sy<CAMH&&m->own[(size_t)sy*w+sx]==m->spx[k].own;
-    CtDioSpriteTexel(&view,footX[i],footY[i],footZ[i],dx,dy,color,front);
-  }
-  if(st.tilt){
-    float sx,sy,iz,fy=CAMH*0.5f;
-    if(CtDioProject(&view,px-ox,py-oy,0,&sx,&sy,&iz))fy=sy-12;
-    CtDioTiltShift(&view,fy,tmp,sizeof tmp);
-  }
-  /* A door's fade dims the diorama the way the original dims its picture
-   * (the same per-channel rule), so the scene stays 3D through it. */
-  if(bright<15){
-    size_t n3=(size_t)w*CAMH*3;
-    for(size_t i=0;i<n3;i++)rgb[i]=bright<=0?0:(uint8_t)(rgb[i]*bright/15);
-  }
-  /* All screen-fixed overlays stay in original coordinates. TUI1 itself
-   * has not been changed. Preserve the IRQ blank at the bottom. */
-  for (int y=0;y<CAMH;y++) for(int x=0;x<w;x++){
-    size_t i=(size_t)y*w+x;
-    const uint8_t *sp=shown+i*3,*mp=g_motPic+i*3;
-    int over=m->own[i]==CT_MOT_FIXED && !m->world[i];
-    if (over) {   /* drawn over the picture: differs from the picture dimmed */
-      over=0;
-      for(int c=0;c<3;c++){int d=bright>=15?mp[c]:bright<=0?0:mp[c]*bright/15; over|=sp[c]!=d;}
-    }
-    if ((blank && y>=211) || over) memcpy(rgb+i*3,sp,3);
-  }
-  return rgb;
+  { const char *ve=getenv("CT_TE_VOXEL_DEPTH");     /* test only: the figures' blocks (0 = V4's flat cards) */
+    if(ve&&ve[0]>='0'&&ve[0]<='6'&&!ve[1])st.voxel=ve[0]-'0'; }
+  { const char *se=getenv("CT_TE_VOXEL_SUN");       /* test only: 0 = no cast shadows, no base (V4's light) */
+    if(se&&se[0]=='0'&&!se[1]){st.sun=0;st.plinth=0;} }
+  const char *why = NULL;
+  const uint8_t *big = fieldVoxelRun(in, &st, wk, &why);
+  if (!big) return fieldVoxelNo(why ? why : "frame");
+  fieldVoxelProbe(in, wk, frameNo);
+  g_voxBig = big; g_voxBigW = wk->outW; g_voxBigH = wk->outH; g_voxSmall = wk->small; g_voxSmallW = in->w;
+  return wk->small;
+}
+static const uint8_t *fieldVoxelPicture(const Field *f,const CtMotFrame *m,
+                                       const uint8_t *shown,int w,float px,float py,int blank,int bright,int frameNo) {
+  if (!f || !m || !shown) return fieldVoxelNo("inputs");
+  if (!m->valid) return fieldVoxelNo("fixedframe");
+  if (m->canvas!=f->base || m->w!=w || (w!=256 && w!=398)) return fieldVoxelNo("canvas");
+  if (!isfinite(px) || !isfinite(py) || px<0 || py<0 || px>=f->W || py>=f->H) return fieldVoxelNo("lead");
+  CtDioFrameIn in; memset(&in, 0, sizeof in);
+  if (!fieldVoxelRoom(f, &in)) return fieldVoxelNo("mask");
+  if (px<in.ox || py<in.oy || px>=in.ox+in.cols*16 || py>=in.oy+in.rows*16) return fieldVoxelNo("mask");
+  in.w=w; in.camX=(float)m->camX; in.camY=(float)m->camY; in.leadX=px; in.leadY=py;
+  in.bright=bright; in.blank=blank; in.m=m; in.shown=shown; in.pic=g_motPic;
+  return fieldVoxelDraw(&in, frameNo);
+}
+/* V5: a fight on the same model. The arena is the room under the camera the
+ * fight began on (g_voxBatCX/CY: the map pixel at the 256 view's (0,0), and the
+ * origin its sprites are placed from, raised as the SNES has them); the
+ * combatants stand on it as figures; the HUD, the numbers, the cursor and every
+ * effect drawn over the arena stay where the game drew them. */
+static int g_voxBatCX, g_voxBatCY, g_voxBatSY, g_voxBatOk;
+static const uint8_t *fieldVoxelBattle(const Field *f,const CtMotFrame *m,const uint8_t *shown,int w,int viewX,
+                                      int blank,int bright,int frameNo) {
+  if (!f || !m || !shown || !g_voxBatOk) return fieldVoxelNo("inputs");
+  if (!m->valid || m->scene!=0x20000) return fieldVoxelNo("fixedframe");
+  if (m->w!=w || (w!=256 && w!=398)) return fieldVoxelNo("canvas");
+  CtDioFrameIn in; memset(&in, 0, sizeof in);
+  if (!fieldVoxelRoom(f, &in)) return fieldVoxelNo("mask");
+  in.w=w; in.camX=(float)(g_voxBatCX-viewX); in.camY=(float)g_voxBatCY;
+  in.sprDX=(float)g_voxBatCX; in.sprDY=(float)g_voxBatSY;
+  in.leadX=in.camX+w*0.5f; in.leadY=in.camY+CAMH*0.5f;
+  in.bright=bright; in.blank=blank; in.battle=1; in.m=m; in.shown=shown; in.pic=g_motPic;
+  return fieldVoxelDraw(&in, frameNo);
 }
 // The canvas pixel the screen shows at map pixel (x, y): the BG tilemap repeats the map (C0/7612 `AND $1E` / `AND $1F`
 // over the metatile column and row), so a camera whose screen runs past the canvas reads the map again from its start.
@@ -23113,6 +23170,7 @@ int main(int argc, char** argv) {
       const size_t bRow = (size_t)CAMW * 3;
       if (bRaise) { memcpy(bRaiseTop, fb, bRow * (size_t)bRaise); memmove(fb, fb + bRow * (size_t)bRaise, bRow * (size_t)(CAMH - bRaise)); }
       const int bcamy = camy + bRaise;                 // (the SNES's origin, for what is drawn raised)
+      g_voxBatCX = camx; g_voxBatCY = camy; g_voxBatSY = bcamy; g_voxBatOk = 1;   // (TE-16 V5: the fight's model)
       // The run-off's mosaic (battleMosaicApply), before the effect layer and the sprites. The line above the picture is
       // the arena's own, as the rows below were drawn: the canvas at the row's scroll, under the frame's brightness.
       static uint8_t mosFb[CAMW * CAMH * 3];           // (the mosaic's picture: the foreground pass puts its blocks back)
@@ -23917,6 +23975,7 @@ int main(int argc, char** argv) {
        * Complex effects use the original 2D frame immediately. */
       const char *vox = nativeVisual ? getenv("CT_TE_NATIVE_VOXEL") : NULL;
       const uint8_t *diorama = NULL;
+      g_voxBig = NULL; g_voxSmall = NULL;
       /* CT_TE_VOXEL_WHY=1 (test only): count, by its first reason, each field
        * frame the diorama hands back to the original 2D picture. Metadata only. */
       if (vox && !strcmp(vox,"1") && getenv("CT_TE_VOXEL_WHY")) {
@@ -23948,7 +24007,7 @@ int main(int argc, char** argv) {
           int measure=bench&&!strcmp(bench,"1");
           double started=measure?hostNowMs():0;
           g_voxNo=NULL;
-          diorama=fieldVoxelPicture(&f,mot,shown,shownW,(float)px,(float)py,fieldBlank,motBright);
+          diorama=fieldVoxelPicture(&f,mot,shown,shownW,(float)px,(float)py,fieldBlank,motBright,frameNo);
           if(getenv("CT_TE_VOXEL_WHY")&&!diorama&&g_voxNo){
             static const char *nn[16]; static unsigned nc[16]; static unsigned nt; int k=0;
             while(k<16&&nn[k]&&strcmp(nn[k],g_voxNo))k++;
@@ -23970,6 +24029,28 @@ int main(int argc, char** argv) {
           }
         }
       }
+      /* V5: a fight on the model (battle phase, the same gates otherwise) */
+      if (!diorama && vox && !strcmp(vox,"1") && CtEmbedEnabled() && CtUiOn() &&
+          !inWorld && battlePhase && !menuPhase && !fieldEntry && !fieldResume &&
+          fade!=3 && !gwPhase && !gwN && !seqOpen && !coldResetHold && ldrCur<0 && nameId<0 &&
+          !gameOver && !defeatHold && !g_hostTi && motBright>=0 && motBright<=15 && !CtSettingsGet()->interpolate && !CtSettingsGet()->linearFilter &&
+          !Ct25dOn(NULL) && !(nativeMmpx && !strcmp(nativeMmpx,"1")) &&
+          !g_bgWinOn && !g_bg3RowOn && !g_objSubMixed && !fieldColPassOn() && !bg3Plane &&
+          f.sd && !CtFieldSceneRingCells(f.sd,NULL) && g_voxBatOk) {
+        int wipe=0;for(int y=0;y<CAMH;y++)wipe|=g_wipeOn[y];
+        if(!wipe) {
+          g_voxNo=NULL;
+          diorama=fieldVoxelBattle(&f,mot,shown,shownW,shownW>CAMW?g_bwX:0,fieldBlank,motBright,frameNo);
+          if(getenv("CT_TE_VOXEL_WHY")&&!diorama&&g_voxNo){
+            static unsigned nb; if(++nb%120==1)fprintf(stderr,"[voxel-no-battle] f%d loc=%d %s\n",frameNo,f.loc,g_voxNo);
+          }
+        }
+      }
+      if (battlePhase && vox && !strcmp(vox,"1") && getenv("CT_TE_VOXEL_WHY")) {   /* test only: fight frames on the model */
+        static unsigned bt, bd; bt++; bd += diorama != NULL;
+        if (bt % 300 == 0) fprintf(stderr,"[voxel-battle] f%d frames=%u diorama=%u\n",frameNo,bt,bd);
+      }
+      if (!battlePhase) g_voxBatOk = 0;
       if(diorama) hostPresentMot(pr,diorama,shownW,0);
       else hostPresentMot(pr, shown, shownW, mot->valid); }
     // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade

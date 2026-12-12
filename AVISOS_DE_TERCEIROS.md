@@ -58,6 +58,7 @@ Written from scratch in this project; no code copied. · Escritos do zero neste 
 |---|---|---|
 | Sharp bilinear | `abalone/project/filtros_video.gd` | Idea of Themaister's sharp-bilinear (libretro, public domain) |
 | CRT beam and mask | `abalone/project/filtros_video.gd` | Idea of Timothy Lottes' crt-lottes (public domain). Nothing from crt-royale (GPL). |
+| 3D diorama: scale model on a cut base, sun shadows, figures of blocks, battles on the model · diorama 3D | `motor/src/ct_voxel_diorama.h` | Idea of the [Dramatic Shape Voxel Mod](https://github.com/ChristianSilvermoon/DramaticShapeVoxelMod-Archive) by DramaticShape (MIT), the diorama mode of the Pokémon Gen 1 Recomp port. Nothing from that port (GPLv3) nor from the mod's code. |
 | Smooth outlines (xBR) | `abalone/project/filtros_video.gd` | Hyllian's xBR edge rule (published 2011; his reference shader is MIT) |
 | Analog TV (NTSC) | `abalone/project/filtros_video.gd` | Public YIQ coefficients; nothing from blargg's snes_ntsc (LGPL) or libretro NTSC shaders (GPL) |
 | MMPX magnifier | `motor/src/ct_te_mmpx.h` | McGuire and Gagiu, *MMPX Style-Preserving Pixel Art Magnification*, JCGT 10(2), 2021 |

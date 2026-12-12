@@ -28,14 +28,16 @@ R="$out/TheRainbowShell"
 B="$out/compilacao"
 rev="$(git -C "$repo" rev-parse HEAD)"
 dirty="$(git -C "$repo" status --porcelain --untracked-files=no | wc -l)"
-versao="${TRS_VERSAO:-1.0.1}"
+versao="${TRS_VERSAO:-1.0.3}"
+[[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "TRS_VERSAO deve ser N.N.N (veio $versao)"; exit 2; }
+rcver() { printf '#define TRS_VERSAO_NUM %s,0\n#define TRS_VERSAO_TXT "%s"\n' "${versao//./,}" "$versao"; }
 tc="$repo/motor/platform/windows/mingw-w64-x86_64.cmake"
 mkdir -p "$R"/{runtime,abalone,motor,kit/setup/python,kit/setup/oraculo,mods,LICENCAS} "$B"
 crlf() { sed 's/\r$//; s/$/\r/' "$1" > "$2"; }   # textos para o Bloco de Notas: fim de linha do Windows
 
 # ---- motor (o jogo) ----
 cmake -S "$repo/motor" -B "$B/motor" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$tc" -DCT_SDL2_MINGW="$deps/sdl" \
-  -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON > "$B/motor-cmake.log"
+  -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON -DCT_VERSAO="$versao" > "$B/motor-cmake.log"
 ninja -C "$B/motor" TheRainbowShell > "$B/motor-ninja.log"
 x86_64-w64-mingw32-strip -o "$R/motor/TheRainbowShell-motor.exe" "$B/motor/TheRainbowShell.exe"
 install -m644 "$deps/sdl/bin/SDL2.dll" "$R/motor/SDL2.dll"
@@ -83,6 +85,7 @@ printf '%s\n' "$rev" > "$R/abalone/COMMIT"
 # ---- JOGAR.exe ----
 mkdir -p "$B/jogar" && cp "$repo/tools/te_jogar_win/jogar.rc" "$repo/tools/te_jogar_win/jogar.manifest" "$B/jogar/"
 python3 -I "$repo/tools/te_jogar_win/icone.py" "$B/jogar/jogar.ico"
+rcver > "$B/jogar/trs_versao_rc.h"
 (cd "$B/jogar" && x86_64-w64-mingw32-windres jogar.rc -O coff -o "$B/jogar.res")
 x86_64-w64-mingw32-gcc -O2 -s -Wall -Wextra -Werror -municode -mwindows -o "$R/JOGAR.exe" \
   "$repo/tools/te_jogar_win.c" "$B/jogar.res" -lbcrypt

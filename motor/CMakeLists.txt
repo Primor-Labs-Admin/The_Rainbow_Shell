@@ -318,6 +318,15 @@ if(CT_SDL_INC)
   if(MINGW)
     ct_mingw_posix(TheRainbowShell)
     target_sources(TheRainbowShell PRIVATE platform/windows/motor.rc)
+    # Versão nas Propriedades do .exe: -DCT_VERSAO=N.N.N (scripts/te_pacote_windows.sh passa TRS_VERSAO).
+    set(CT_VERSAO "0.0.0" CACHE STRING "Versão do The Rainbow Shell nas Propriedades do .exe (N.N.N)")
+    if(NOT CT_VERSAO MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
+      message(FATAL_ERROR "CT_VERSAO deve ser N.N.N, veio '${CT_VERSAO}'")
+    endif()
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/rc/trs_versao_rc.h.novo"
+      "#define TRS_VERSAO_NUM ${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},0\n#define TRS_VERSAO_TXT \"${CT_VERSAO}\"\n")
+    configure_file("${CMAKE_CURRENT_BINARY_DIR}/rc/trs_versao_rc.h.novo" "${CMAKE_CURRENT_BINARY_DIR}/rc/trs_versao_rc.h" COPYONLY)
+    set_property(SOURCE platform/windows/motor.rc APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/rc")
     target_link_options(TheRainbowShell PRIVATE -mwindows)
   endif()
   # M3-B: interactive overworld camera viewer (live map from a WRAM/VRAM dump + the byte-exact camera).

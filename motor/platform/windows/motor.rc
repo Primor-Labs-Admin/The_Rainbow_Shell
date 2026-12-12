@@ -1,9 +1,11 @@
 // The Rainbow Shell (Windows): recursos do motor -- manifesto UTF-8 e versão.
+// trs_versao_rc.h é gerado pelo CMake a partir de -DCT_VERSAO (scripts/te_pacote_windows.sh passa TRS_VERSAO).
 #include <winver.h>
+#include "trs_versao_rc.h"
 1 24 "utf8.manifest"
 1 VERSIONINFO
-FILEVERSION 1,0,1,0
-PRODUCTVERSION 1,0,1,0
+FILEVERSION TRS_VERSAO_NUM
+PRODUCTVERSION TRS_VERSAO_NUM
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -14,7 +16,8 @@ BEGIN
       VALUE "CompanyName", "Capivara Eletrica"
       VALUE "FileDescription", "The Rainbow Shell - motor"
       VALUE "ProductName", "The Rainbow Shell"
-      VALUE "ProductVersion", "1.0.1"
+      VALUE "FileVersion", TRS_VERSAO_TXT
+      VALUE "ProductVersion", TRS_VERSAO_TXT
       VALUE "LegalCopyright", "MIT. Chrono Trigger (c) Square Enix; nada do jogo neste arquivo."
     END
   END
