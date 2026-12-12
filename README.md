@@ -54,8 +54,8 @@ never modified and nothing is sent anywhere.
 - Screenshot with F12 (what you see, interface included).
 
 **Honest status.** Linux x86_64: an automated 16-step play test with a real cartridge dump passes 16 of 16. Windows
-(new in 1.0.1): the same 16 steps were run through the Windows package under Wine, the layer that runs Windows
-programs on Linux, **not on a real Windows PC yet** — please report what you find. macOS and real SNES hardware are
+(new in 1.0.1): the same 16 steps pass 16 of 16 through the Windows package under Wine, the layer that runs
+Windows programs on Linux, **not on a real Windows PC yet** — please report what you find. macOS and real SNES hardware are
 **not tested**. This is not a remaster: art and music are the ones
 built from your own copy, and no complete translation is promised.
 
@@ -182,8 +182,8 @@ alterada e nada é enviado para a internet.
 - Captura de tela com F12 (o que você vê, com a interface).
 
 **Situação, sem exagero.** Linux x86_64: um teste automático de 16 passos jogando com a cópia real de um cartucho passa
-16 de 16. Windows (novo na 1.0.1): os mesmos 16 passos rodaram pelo pacote do Windows no Wine, a camada que roda
-programas do Windows no Linux, **ainda não num PC com Windows de verdade** — relate o que achar. macOS e o SNES de
+16 de 16. Windows (novo na 1.0.1): os mesmos 16 passos passam 16 de 16 pelo pacote do Windows no Wine, a camada que
+roda programas do Windows no Linux, **ainda não num PC com Windows de verdade** — relate o que achar. macOS e o SNES de
 verdade **não foram testados**. Não é remasterização: a arte e a
 música são as montadas da sua própria cópia, e não há promessa de tradução completa.
 
