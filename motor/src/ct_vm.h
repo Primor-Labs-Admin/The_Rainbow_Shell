@@ -431,7 +431,7 @@ void CtPolyQuadImage(uint8_t* w128);                  // C3/0EFA (the quad windo
 int  CtSceneActorColorGated(const CtScene* sc, int obj);  // 1 = an op 0x88 colour-gated sprite: clip it to the iris
 int  CtSceneActorScripted(const CtScene* sc, int i); // 1 = a called/scripted fn is running
 int  CtSceneActorMode(const CtScene* sc, int i);     // $1100 move-mode probe (debug)
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* DEV05.7: in-memory component only, same build/script; caller owns buffer
  * and candidate scene. Not a full state; never call on a running session. */
 /* Allocates an isolated restoration target without running scene-entry scripts. */

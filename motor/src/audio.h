@@ -75,7 +75,7 @@ void      CtAudioSeedFromApu(CtAudio* a, const struct Apu* src);   // adopt a sa
 // restored WRAM holds the CPU's side of the APU protocol, which only works against the SPC of the same moment.
 int       CtAudioSaveState(CtAudio* a, const char* path);
 int       CtAudioLoadState(CtAudio* a, const char* path);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* DEV05.10: partial native SPC snapshot, including host clock and FIFO. No
  * external tracks or ref/lockstep handover. Staging never swaps live audio.
  * Compatibility identity and exact candidate WRAM are supplied by the host. */

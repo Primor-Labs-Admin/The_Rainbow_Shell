@@ -16,7 +16,7 @@ extern "C" {
 #endif
 
 void CtVozInit(int outHz);                    // lê o mapa (uma vez); outHz = a taxa da saída de som
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Partial identity: unresolved includes unread and failed rows; playing includes delayed voices. */
 int CtVozEffectiveDigest(uint8_t out[32], unsigned* unresolved, unsigned* playing);
 #endif

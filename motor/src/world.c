@@ -4633,7 +4633,7 @@ void CtWorldStreamApply(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int dx, 
   c->leadDx = dx; c->leadDy = dy; c->leadStore = (dx || dy);
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* DEV05.8: module globals cannot be inferred from a WRAM image. Keep them
  * as an explicit candidate; don't publish during parsing. The stream pointer
  * is rebound to the destination, and ROM/hooks stay owned by the host. */

@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_state_store.h"
 #endif
 
@@ -96,7 +96,7 @@ void CtRomViewMark(long off, long len) {
   if (g_nmod < MODRANGE_MAX && len > 0) { g_mod[g_nmod].start = off; g_mod[g_nmod].len = len; g_nmod++; }
 }
 long CtRomViewMarkedReads(void) { return g_modReads; }
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* A canonical digest of the current table view, including in-memory patches.
  * Ordered exactly as the lookup table is ordered; overlapping ranges remain
  * distinct. Missing/overflowing tables fail closed. Not a complete identity. */

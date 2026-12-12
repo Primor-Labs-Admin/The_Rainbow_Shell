@@ -4,7 +4,7 @@
 typedef struct CtPlayback CtPlayback;
 CtPlayback* CtPlaybackLoad(const char* root,const char* selected);
 void CtPlaybackFree(CtPlayback* p);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Effective decoded content only; NULL represents no accepted profile. */
 int CtPlaybackEffectiveDigest(const CtPlayback* p,uint8_t out[32]);
 #endif

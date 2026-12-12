@@ -2,7 +2,7 @@
 #define CT_TE_PHASE_PROBE_H
 #include "ct_te_dynamic.h"
 #include "ct_te_state_store.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Detached recapture; no world/battle tick or module-global installation. */
 static inline int CtTeWorldDiagnostic(const CtWorldCam* cam,const CtWorldMover* mover,const CtWorldStream* stream,const uint8_t* ram,unsigned era){
   if(!stream||!ram)return 0;

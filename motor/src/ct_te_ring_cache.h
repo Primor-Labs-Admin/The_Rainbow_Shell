@@ -1,7 +1,7 @@
 #ifndef CT_TE_RING_CACHE_H
 #define CT_TE_RING_CACHE_H
 #include "ct_te_field_video.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Validity bits select which tilemap words are authoritative. Bind the
  * cache to the complete VRAM image, not merely the same map or frame. */
 #define CT_TE_RING_WORDS 0x1800u

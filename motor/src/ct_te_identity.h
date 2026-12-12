@@ -7,7 +7,7 @@
  * empty mod/external set; an incomplete manifest cannot produce an identity.
  * This is compatibility, not authenticity or permission to restore gameplay. */
 #include "ct_te_state_store.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #define CT_TE_ID_MAX_ITEMS 256u
 #define CT_TE_ID_KEY_MAX 95u
 #define CT_TE_ID_SCHEMA 1u

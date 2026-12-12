@@ -2,14 +2,15 @@
 #define CT_TE_SAVE_PREVIEW_H
 /* Local, fixed-size preview of the frozen field before a successful SRAM save.
  * Header and pixels are replaced atomically. No ROM assets are distributed. */
+#include "ct_path_abs.h"
 #include "ct_te_r14.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #define CT_TE_PREVIEW_W 256
 #define CT_TE_PREVIEW_H 224
 #define CT_TE_PREVIEW_RGB (CT_TE_PREVIEW_W*CT_TE_PREVIEW_H*3u)
 #define CT_TE_PREVIEW_HEAD 72u
 static inline int CtTeSavePreviewPath(const char* battery,int slot,char* out,size_t cap){
-  if(!battery||battery[0]!='/'||slot<0||slot>2||!out||!cap)return 0;
+  if(!battery||!CT_PATH_IS_ABS(battery)||slot<0||slot>2||!out||!cap)return 0;
   int n=snprintf(out,cap,"%s.preview.slot%d",battery,slot);
   return n>0&&(size_t)n<cap;
 }

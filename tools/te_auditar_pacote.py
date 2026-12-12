@@ -10,7 +10,7 @@ Usa o mesmo varredor de tools/ctvarre_rom.py (janela 24, bytes crus + números t
     texto (chaves "0","1","2"... dos JSON de tradução) vale crescente com passo de 1 a 3 (chave que falta);
   * os 3 trechos curtos aceitos do motor (motor/ORIGEM.md: src/menu.c, tools/parse_ppu_state.py,
     tools/regress_checks.json), só dentro do código-fonte do kit, e as 2 tabelas funcionais de src/menu.c
-    compiladas no binário do motor (ACEITOS_BIN) -> aceitos, listados;
+    compiladas no binário do motor e no oráculo pronto do pacote Windows (ACEITOS_BIN) -> aceitos, listados;
   * qualquer outro -> PROIBIDO (sai com 1).
 """
 import importlib.util
@@ -29,6 +29,9 @@ ACEITOS = {'src/menu.c', 'tools/parse_ppu_state.py', 'tools/regress_checks.json'
 #   0x3FFA7B CT_SAVE_RECS   (src/menu.c, 8 registros de 5 B: endereços/tamanhos de RAM que formam um slot de save;
 #            sem ela o save do motor não seria compatível com o .srm original)
 ACEITOS_BIN = {0x3FB6FA: 24, 0x3FFA7B: 40}
+# Binários compilados de src/menu.c que vão nos pacotes: o motor (Linux e Windows) e, no Windows, o oráculo pronto da
+# primeira abertura (no Linux ele é compilado na máquina de quem joga).
+BINARIOS_DO_MOTOR = {'motor/TheRainbowShell-motor', 'motor/TheRainbowShell-motor.exe', 'kit/setup/oraculo/ct.exe'}
 W = 24
 
 
@@ -75,7 +78,7 @@ def main():
                 # bytes crus: contagem exata (+1); números tirados do texto: chaves/índices crescentes (passo 1 a 3)
                 if all(1 <= ((trecho[j + 1] - trecho[j]) & 255) <= passo for j in range(k - 1)):
                     falsos.append(desc)
-                elif interno in ACEITOS or (rel == 'motor/TheRainbowShell-motor' and k <= ACEITOS_BIN.get(o, 0)):
+                elif interno in ACEITOS or (rel.replace(os.sep, '/') in BINARIOS_DO_MOTOR and k <= ACEITOS_BIN.get(o, 0)):
                     aceitos.append(desc)
                 else:
                     proibidos.append(desc)

@@ -1,10 +1,11 @@
 /* Optional output-only replacement: original PR54 song/effect IDs, explicit external package.
    No ROM extraction, default content or environment lookup inside this module. */
+#include "ct_path_abs.h"
 #include "external_playback.h"
 #include "external_pcm.h"
 #include "../ct_mod_selection.h"
 #include "../settings.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "../ct_te_state_store.h"
 #endif
 #include <stdio.h>
@@ -57,7 +58,7 @@ void CtPlaybackFree(CtPlayback* p){
 }
 CtPlayback* CtPlaybackLoad(const char* root,const char* sel){
   if(!sel||!*sel)return NULL;
-  if(!root||root[0]!='/'||strlen(root)>800||!CtModSelectionValid(sel)||strchr(sel,','))return NULL;
+  if(!root||!CT_PATH_IS_ABS(root)||strlen(root)>800||!CtModSelectionValid(sel)||strchr(sel,','))return NULL;
   const char* eq=strchr(sel,'=');if(!eq)return NULL;
   char dir[1024],path[1100];int n=snprintf(dir,sizeof dir,"%s/%.*s",root,(int)(eq-sel),sel);
   if(n<0||n>=(int)sizeof dir||!directory(root)||!directory(dir))return NULL;
@@ -87,7 +88,7 @@ CtPlayback* CtPlaybackLoad(const char* root,const char* sel){
   if(!ok||!count){CtPlaybackFree(p);fprintf(stderr,"[audio mod] invalid profile; original audio\n");return NULL;}
   return p;
 }
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Canonical identity of the accepted, decoded stereo PCM and effective
  * per-track settings, not paths, WAV metadata, playback position or history.
  * NULL is explicitly the empty accepted set. No file is reopened. */

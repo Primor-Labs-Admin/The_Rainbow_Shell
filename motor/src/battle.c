@@ -23410,7 +23410,7 @@ int CtBattleRun(CtBattleHost* h) {
   return h->glb[0x1EC];
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* DEV05.8: a pending background DMA points INSIDE gBgSwapPkt. Serialize
  * a checked packet number and offset, never the address. These helpers do
  * not replace the host's eventual all-component transaction. */
@@ -23450,7 +23450,7 @@ int CtTeBattleDmaInstall(const CtTeBattleDma* d){
 }
 #endif
 
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* DEV05.9: defer queues and the suspended reactive-counter scan. */
 int CtTeBattleQueuesValid(const CtTeBattleQueues* q){
   if(!q||q->scriptN<0||q->scriptN>8||q->deathN<0||q->deathN>8||

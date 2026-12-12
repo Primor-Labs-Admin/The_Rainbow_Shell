@@ -5,7 +5,7 @@
  * or the launcher. Never hash structure padding, paths or unused entries. */
 #include "settings.h"
 #include "ct_te_state_store.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 static inline int CtTeSettingsDigest(const CtSettings* s,uint8_t out[32]){
   if(!out)return 0;memset(out,0,32);
   if(!s||s->sceneRuleCount<0||s->sceneRuleCount>128)return 0;

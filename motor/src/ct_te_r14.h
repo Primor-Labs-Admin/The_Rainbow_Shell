@@ -22,7 +22,7 @@
  * Not here: graphical minimap, terrain, era names, auto-restore of .bak. */
 #include "ct_te_r11.h"
 #include "ct_sram_io.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/stat.h>

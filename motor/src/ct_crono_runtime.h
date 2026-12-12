@@ -1,10 +1,11 @@
 #ifndef CT_CRONO_RUNTIME_H
 #define CT_CRONO_RUNTIME_H
+#include "ct_path_abs.h"
 #include "ct_crono_page.h"
 #include "ct_te_sha256.h"
 #include <stdio.h>
 #include <stdlib.h>
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -60,8 +61,8 @@ static inline int CtCronoEnvOn(const char *option,int ui){
 /* Read-only, bounded, regular file only. Final symlinks and FIFOs refused.
  * The launcher validates the installed module path, never a raw ROM. */
 static inline int CtCronoLoadCatalog(CtCronoCatalog *cat,const char *path){
-#ifndef _WIN32
-  if(!cat||!path||path[0]!='/')return 0;
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+  if(!cat||!path||!CT_PATH_IS_ABS(path))return 0;
   int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
   if(fd<0)return 0;
   struct stat st;

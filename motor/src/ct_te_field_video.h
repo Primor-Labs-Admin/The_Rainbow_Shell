@@ -2,7 +2,7 @@
 #define CT_TE_FIELD_VIDEO_H
 /* Partial field cache; OAM is the WRAM mirror, not the last hardware upload. */
 #include "ct_te_state_store.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #define CT_TE_VIDEO_WORDS 0x8000u
 #define CT_TE_VIDEO_CGRAM 0x200u
 #define CT_TE_VIDEO_OAM 0x220u

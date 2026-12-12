@@ -3,7 +3,7 @@
 /* Diagnostic only: transport counters are session-local, never replay them
  * into a new Abalone session. No SDL queue, hardware handles or file markers. */
 #include "ct_te_state_store.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #define CT_TE_INPUT_SIZE 192u
 #define CT_TE_INPUT_RAM 0x20000u
 typedef struct {

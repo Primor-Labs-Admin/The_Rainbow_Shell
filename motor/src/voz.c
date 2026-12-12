@@ -1,6 +1,6 @@
 // voz.c - The Rainbow Shell: vozes nos golpes da batalha (ver voz.h). Código do The Rainbow Shell.
 #include "voz.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_state_store.h"
 #endif
 #include <stdio.h>
@@ -180,7 +180,7 @@ int CtVozLigado(void) {
   return g_opcao;
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* The lazy loader is NOT forced by a diagnostic. Unread/failed rows are
  * distinguished from decoded PCM; completeness is separate from the digest.
  * Row order matters (mix saturation and the sixteen-slot limit). */

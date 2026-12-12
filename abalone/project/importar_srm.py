@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Import one verified Chrono Trigger SRAM slot into a selected The Rainbow Shell save slot.
-Runs locally on Linux. Shares the native motor's battery lock. Never opens
+Runs locally (Linux; Windows through so_compat.py). Shares the native motor's battery lock. Never opens
 or writes ROMs, source saves or existing backup files. Overwrite requires
 a SHA-256 of the explicitly confirmed destination page.
 """
-import fcntl, hashlib, os, stat, sys, tempfile
+import hashlib, os, stat, sys, tempfile
+import so_compat as so
 from pathlib import Path
 
 SIZE = 8192
@@ -33,7 +34,7 @@ def safe_dir(p):
 
 def read(p, missing=False):
     try:
-        fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+        fd=so.abrir_leitura(p)
     except FileNotFoundError:
         if missing: return None
         raise
@@ -60,12 +61,12 @@ def transfer_slot(source,src,folder,dest,expected=None):
         raise ValueError("Slot inválido.")
     base=folder/'ct_sram.srm'; page=dest//3; slot=dest%3
     path=base if page==0 else Path(str(base)+f'.page{page+1}')
-    lock=os.open(str(base)+'.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+    lock=so.abrir(str(base)+'.lock',os.O_RDWR|os.O_CREAT,0o600)
     try:
         st=os.fstat(lock)
-        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.geteuid(): raise ValueError('Lock inseguro.')
+        if not stat.S_ISREG(st.st_mode) or not so.dono(st): raise ValueError('Lock inseguro.')
         try:
-            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            so.travar(lock)
         except BlockingIOError as exc:
             raise ValueError("Salvamentos em uso por outra sessão. Feche a outra instância do jogo e confirme novamente; nenhum arquivo foi alterado.") from exc
         previous=read(path,True)
@@ -94,9 +95,7 @@ def transfer_slot(source,src,folder,dest,expected=None):
             with os.fdopen(fd,'wb') as f: f.write(result); f.flush(); os.fsync(f.fileno())
             if read(Path(tmp))!=bytes(result) or read(path,True)!=previous: raise ValueError('Verificação falhou; nada substituído.')
             os.replace(tmp,path)
-            dfd=os.open(folder,os.O_RDONLY|os.O_DIRECTORY)
-            try: os.fsync(dfd)
-            finally: os.close(dfd)
+            so.sincronizar_pasta(folder)
         finally:
             if os.path.exists(tmp): os.unlink(tmp)
     finally:

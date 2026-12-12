@@ -12,7 +12,7 @@
 #include "ct_transfer_origin.h"
 #include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_r14.h"
 #include "ct_te_state_store.h"
 #endif
@@ -3029,7 +3029,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
                       if (sc->raw && sc->rawLen > 0 && addr >= 0 &&
                           addr < sc->rawLen - 1 - sc->header) {
                         char sha[65]="";
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
                         { uint8_t digest[32];static const char hex[]="0123456789abcdef";
                           CtTeSha256(sc->raw,(size_t)sc->rawLen,digest);
                           for(unsigned j=0;j<32;j++){sha[2*j]=hex[digest[j]>>4];sha[2*j+1]=hex[digest[j]&15];}
@@ -7067,7 +7067,7 @@ int CtSceneTextbox(const CtScene* sc, int* tableAddr, int* strIndex) {
  * typing/waiting, choices and parked tasks not pointing to the original op.
  * No new CtScene fields or WRAM writes. */ 
 static int cronoReadContext(const CtScene* sc, CtTe27Key* key, char sha256[65]) {
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(CT_WIN_POSIX)
   (void)sc;(void)key;(void)sha256;return 0;
 #else
   if (!sc || !key || !sha256 || !sc->textbox || sc->tbChoice || !sc->raw || !sc->body ||
@@ -7480,7 +7480,7 @@ int CtSceneLoadState(CtScene* sc, const char* path, double player[4]) {
   free(tmp); free(img);
   return 2;
 }
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* In-memory scene component for the future native snapshot. ABI-bound, never
  * a portable save. Identity includes the exact script, not just its length.
  * No global host/battle/audio state is claimed here. */

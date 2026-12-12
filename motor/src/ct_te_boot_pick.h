@@ -8,7 +8,7 @@ static inline int CtTeBootPickParse(const char *s) {
   return s[0]>='1' && s[0]<='9' && !s[1] ? s[0]-'1' : -2;
 }
 static inline int CtTeBootPickMatches(const uint8_t *b,size_t n,int slot,const char *expected) {
-  #ifndef _WIN32
+  #if !defined(_WIN32) || defined(CT_WIN_POSIX)
   static const char hex[]="0123456789abcdef";
   uint8_t id[32]; char actual[65];
   if (!expected || strlen(expected)!=64 || slot<0 || !CtTeMapSlotIdentity(b,n,(unsigned)slot,id)) return 0;

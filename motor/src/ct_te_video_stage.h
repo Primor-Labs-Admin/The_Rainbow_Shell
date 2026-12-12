@@ -2,7 +2,7 @@
 #define CT_TE_VIDEO_STAGE_H
 #include "ct_te_clock_stage.h"
 #include "ct_te_field_video.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Nine-component diagnostic transaction. A trusted location, identity and
  * the clock/WRAM in the detached candidate constrain the video record. */
 #define CT_TE_VIDEO_STAGE_HEADER 84u

@@ -61,15 +61,25 @@ static func extrator() -> Dictionary:
 	if FileAccess.file_exists(py) and FileAccess.file_exists(kit):
 		var orac := base.path_join("oraculo").path_join("ct.exe" if OS.get_name() == "Windows" else "ct")
 		return {"python": py, "script": kit, "oraculo": orac if FileAccess.file_exists(orac) else "", "pacote": true}
-	var py_dev := OS.get_environment("TRS_PYTHON")
-	if py_dev == "":
-		py_dev = "python" if OS.get_name() == "Windows" else "python3"
+	var py_dev := python()
 	var sc_dev := OS.get_environment("TRS_EXTRATOR")
 	if sc_dev == "":
 		sc_dev = ProjectSettings.globalize_path("res://").path_join("../../tools/primeira_execucao.py").simplify_path()
+	# Windows: o pacote traz o oráculo pronto (sem compilador na máquina do jogador); o lançador o indica aqui.
+	var orac_dev := OS.get_environment("TRS_ORACULO")
+	if orac_dev != "" and not FileAccess.file_exists(orac_dev):
+		orac_dev = ""
 	if FileAccess.file_exists(sc_dev):
-		return {"python": py_dev, "script": sc_dev, "oraculo": "", "pacote": false}
+		return {"python": py_dev, "script": sc_dev, "oraculo": orac_dev, "pacote": false}
 	return {}
+
+
+# O Python dos ajudantes: TRS_PYTHON (o do pacote: no Windows, o embutido em kit/setup/python), senão o do sistema.
+static func python() -> String:
+	var p := OS.get_environment("TRS_PYTHON")
+	if p != "":
+		return p
+	return "python" if OS.get_name() == "Windows" else "python3"
 
 
 static func pasta_trabalho() -> String:
@@ -273,10 +283,7 @@ func preparar_mods(conjunto: String, raiz: String, rom: String) -> Dictionary:
 	var script := OS.get_environment("TRS_PREPARADOR")
 	if script == "" or not script.is_absolute_path() or not FileAccess.file_exists(script):
 		return {"ok": false, "erro": "Ferramenta de preparação externa não configurada (TRS_PREPARADOR)."}
-	var python := OS.get_environment("TRS_PYTHON")
-	if python == "":
-		python = "python3"
-	pid_preparo = OS.create_process(python, PackedStringArray(["-I", script, "montar", conjunto,
+	pid_preparo = OS.create_process(python(), PackedStringArray(["-I", script, "montar", conjunto,
 		"--rom", rom, "--base", _dados, "--mods-dir", raiz]))
 	return {"ok": pid_preparo > 0, "erro": "" if pid_preparo > 0 else "Não foi possível iniciar o preparador."}
 
@@ -315,10 +322,7 @@ func preparar_margens(selecao: String, raiz: String) -> Dictionary:
 		return {"ok":false,"erro":"Destino de margens inseguro."}
 	if FileAccess.file_exists(pending) and DirAccess.remove_absolute(pending) != OK:
 		return {"ok":false,"erro":"Não foi possível limpar o arquivo temporário."}
-	var python := OS.get_environment("TRS_PYTHON")
-	if python.is_empty():
-		python = "python3"
-	pid_preparo = OS.create_process(python, PackedStringArray(["-I",script,"-o",pending]))
+	pid_preparo = OS.create_process(python(), PackedStringArray(["-I",script,"-o",pending]))
 	_preparo_margens = pid_preparo > 0
 	return {"ok":_preparo_margens,"erro":"" if _preparo_margens else "Não foi possível iniciar o extrator."}
 
@@ -594,7 +598,14 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["TRS_BOOT_SLOT_SHA"] = boot_sha
 	fechar_sessao()
 	var session_base := _dados
-	if embedded:
+	if embedded and OS.get_name() == "Windows":
+		# Windows: sem /dev/shm; a sessão fica na pasta local do usuário (%LOCALAPPDATA%\the-rainbow-shell), fora dos
+		# saves. Os arquivos da sessão são pequenos e trocados por nome; o Windows os mantém no cache de memória.
+		session_base = OS.get_cache_dir().path_join("the-rainbow-shell")
+		if DirAccess.make_dir_recursive_absolute(session_base) != OK:
+			erro_jogo="Pasta local indisponível para a janela integrada."
+			return false
+	elif embedded:
 		# Frame transport stays in RAM on Linux, not in the saves directory.
 		session_base = "/dev/shm"
 		if not DirAccess.dir_exists_absolute(session_base):
@@ -607,7 +618,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		erro_jogo="Não foi possível criar a sessão segura."
 		return false
 	session_dir=candidate
-	if embedded and OS.execute("chmod",["700",session_dir])!=0:
+	if embedded and OS.get_name() != "Windows" and OS.execute("chmod",["700",session_dir])!=0:
 		fechar_sessao()
 		erro_jogo="Não foi possível proteger a sessão integrada."
 		return false

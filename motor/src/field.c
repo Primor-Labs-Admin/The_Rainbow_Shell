@@ -103,7 +103,7 @@
 #include "ct_te_battle_hud.h"
 #include "ct_ui.h"           // DEV09 interface Abalone (TUI1): the battle's windows as records (frente B)
 #include "ct_ui_b.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 static int teHudPublished;
 static int teHudPublish(const uint8_t *p) {
   static uint8_t last[CT_TE_BHUD_SIZE];
@@ -125,7 +125,7 @@ static int teHudPublish(const uint8_t *p) {
 #include "ct_te_ring_cache.h"
 #include "ct_te_field_joint.h"
 #include "ct_te_phase_probe.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 static CtEmbedInput g_embedInput;
 #endif
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
@@ -2958,7 +2958,7 @@ static void hostCapturePng(const uint8_t* pic,int w,int h){
   if(!g_capturePngRequested)return;
   g_capturePngRequested=0;
   const char* battery=getenv("CT_SRAM");
-  if(!battery||battery[0]!='/')return;
+  if(!battery||!CT_PATH_IS_ABS(battery))return;
   const char* slash=strrchr(battery,'/');
   if(!slash||slash-battery>3500)return;
   char path[4096];
@@ -6129,7 +6129,7 @@ static const char* fieldSramBase(void) {
   return (p && *p) ? p : "ct_sram.srm";
 }
 static int fieldSavePages(void) {
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   const char* e=getenv("CT_TE_SAVE_PAGES");
   return e && !strcmp(e,"1") && !getenv("CT_SRAM_FRESH");
 #else
@@ -6151,7 +6151,7 @@ static uint8_t* fieldSram(void) {
     // CT_SRAM_FRESH=1 boots from the erased cart and ignores any file on disk, so a save-write check is
     // idempotent (a second run would otherwise find the slot the first one wrote).
     if (!getenv("CT_SRAM_FRESH") && !g_sramForceFresh) {
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
       uint8_t staged[CT_SRAM_BYTES];
       int r=CtSramRead(fieldSramPath(),staged,sizeof staged);
       if(r==1) memcpy(g_sram,staged,sizeof g_sram);
@@ -6168,7 +6168,7 @@ static uint8_t* fieldSram(void) {
 }
 /* Change only the selected battery image; a failed read leaves the live page intact. */
 static int fieldSramPageSelect(int page) {
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if (!fieldSavePages() || page<0 || page>2 || page==g_sramPage) return 0;
   char path[4096]; uint8_t staged[CT_SRAM_BYTES];
   if(!CtTeSavePagePath(fieldSramBase(),page,path,sizeof path))return 0;
@@ -6192,7 +6192,7 @@ static void fieldSramBootPage(void) {
   fieldSramPageSelect(0);
 }
 static int fieldSramStore(void) {                // only ever called by an actual save
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   return CtSramStore(fieldSramPath(),g_sram,sizeof g_sram);
 #else
   FILE* f = fopen(fieldSramPath(), "wb");
@@ -6216,7 +6216,7 @@ static int fieldTeMapPersist(void) {
 static void fieldTeMapOnLoad(int slot) {
   if(!fieldTeMapPersist())return;
   memset(&g_teMapHistory,0,sizeof g_teMapHistory);   // another save never inherits this session's cells
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   uint8_t id[32];
   if(!CtMenuSaveSlotValid(fieldSram(),CT_SRAM_BYTES,slot)||
      !CtTeMapSlotIdentity(fieldSram(),CT_SRAM_BYTES,(unsigned)slot,id))return;
@@ -6230,7 +6230,7 @@ static void fieldTeMapOnNewGame(void) {
 }
 static void fieldTeMapOnSave(int slot) {
   if(!fieldTeMapPersist())return;
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   uint8_t id[32];
   int ok=CtMenuSaveSlotValid(fieldSram(),CT_SRAM_BYTES,slot)&&
     CtTeMapSlotIdentity(fieldSram(),CT_SRAM_BYTES,(unsigned)slot,id)&&
@@ -6256,11 +6256,11 @@ static int fieldMpAuditRead(void* context,long off) {
 
 /* Use the existing battery serializer on copies, only at the native Save screen.
  * No VM/SPC/debug snapshot, no change to manual slots or live WRAM. */
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 static int fieldCheckpointValid(const uint8_t* b,size_t n){return CtMenuSaveSlotValid(b,(long)n,0);}
 #endif
 static int fieldCheckpoint(const char* suffix,const uint8_t* wram,int loc,int world,int wx,int wy) {
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   uint8_t *copy=(uint8_t*)malloc(0x20000);
   if(!copy)return 0;
   uint8_t battery[CT_SRAM_BYTES];
@@ -6477,7 +6477,7 @@ static uint16_t fieldTouchPad(void) {
   return ob;
 }
 static uint16_t fieldKeyPad(void) {
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if(CtEmbedEnabled())return g_embedInput.level|g_embedInput.edges;
 #endif
   const Uint8* kb = SDL_GetKeyboardState(NULL);   // whatever a human is holding
@@ -11902,9 +11902,9 @@ static void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* 
 }
 extern int g_ctLogicalHoldApu;                   // snes/snes.c: the APU through a logical-frame hold
 // The F1 overlay, modal: draws the paused picture and the options until the player closes them; 1 = leave the game.
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 static int fieldSessionPath(const char* name,char out[4096]){
- const char* d=getenv("TRS_SESSION_DIR");if(!d||d[0]!='/')return 0;
+ const char* d=getenv("TRS_SESSION_DIR");if(!d||!CT_PATH_IS_ABS(d))return 0;
  struct stat st;if(lstat(d,&st)||!S_ISDIR(st.st_mode)||st.st_uid!=geteuid())return 0;
  int n=snprintf(out,4096,"%s/%s",d,name);return n>0&&n<4096;
 }
@@ -11921,13 +11921,13 @@ static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   if (!win) return 0;
   Uint32 id = SDL_GetWindowID(win);
   int quit = 0, lost = 0;
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   int wasPlaying=dev&&SDL_GetAudioDeviceStatus(dev)==SDL_AUDIO_PLAYING;
 #endif
   if (dev) SDL_PauseAudioDevice(dev, 1);
   CtTouchPadReset();
   SDL_ShowCursor(SDL_ENABLE);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if(CtEmbedEnabled()) {
     quit=CtEmbedWaitResume(&g_embedInput,SDL_Delay);
     CtEmbedTake("pause-kind");
@@ -11938,7 +11938,7 @@ static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   }
 #endif
   SDL_MinimizeWindow(win);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   fieldSessionClear();int signaled=fieldSessionPaused();
 #endif
   // Wait for actual loss then regain of focus; do not advance on a stale
@@ -11959,7 +11959,7 @@ static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
         SDL_GameControllerClose(g_pad); g_pad = NULL; g_padUsed = 0; fieldPadOpen();
       }
     }
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
     if(signaled&&fieldSessionResume()){SDL_RestoreWindow(win);SDL_RaiseWindow(win);}
 #endif
     Uint32 flags = SDL_GetWindowFlags(win);
@@ -11968,7 +11968,7 @@ static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
     // Some compositors deny minimization. Fail open instead of freezing.
     if (!lost && SDL_GetTicks() - start > 1500) break;
   }
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   fieldSessionClear();
 #endif
   CtTouchPadReset();
@@ -11988,7 +11988,7 @@ static int fieldPhotoModal(CtPresenter* pr,SDL_AudioDeviceID dev){
   fprintf(stderr,"[photo] frozen frame %dx%d; F12 capture, F10/Escape resume\n",g_photoW,g_photoH);
   CtUiSeal();   // (TUI1: no game interface over this screen)
   while(open){
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
     if(CtEmbedEnabled()){
       if(!CtEmbedAlive()||CtEmbedTake("quit")){quit=1;break;}
       if(CtEmbedTake("f10"))break;
@@ -12251,6 +12251,12 @@ static int uiOpacitySelftest(void) {
 #undef UI_CHECK
 }
 int main(int argc, char** argv) {
+#ifdef _WIN32
+  // Windows: sem console; o JOGAR.exe dá TRS_MOTOR_LOG para as mensagens (saída e erros) que no Linux vão para inicializacao.log.
+  { const char* lg = getenv("TRS_MOTOR_LOG");
+    if (lg && *lg && freopen(lg, "a", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+    if (lg && *lg && freopen(lg, "a", stdout)) setvbuf(stdout, NULL, _IOFBF, 1 << 14); }
+#endif
   if (argc==2 && !strcmp(argv[1],"--ui-opacity-selftest")) return uiOpacitySelftest();
 #ifdef _OPENMP
   // Let the picture threads sleep between pictures (issue #6). The option pictures (frames between, the internal
@@ -12807,7 +12813,7 @@ int main(int argc, char** argv) {
     bootNatural = 1; scene = 0; vehicleFrameBase = -ATTRACT_FRAME0; g_sramForceFresh = 1;
   }
   g_presentFrame0 = vehicleFrameBase;
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   /* Keep the lock fd open until process exit; even a second launcher cannot
    * start a competing writer for this edition/slot battery. */
   if(!selftest&&getenv("TRS_ABALONE_SESSION")&&CtSramLock(fieldSramBase())<0){
@@ -14405,7 +14411,7 @@ int main(int argc, char** argv) {
   // would hold $1C/$1D lit under the exit's fade-out object, which then never reaches C2/2103 (`STZ $1BF6`), and the
   // next world's fade-in dies on the bit (C2/2116).
   g_owObjFromCapture = 0;
-#if !defined(_WIN32) && !defined(__ANDROID__)
+#if (!defined(_WIN32) || defined(CT_WIN_POSIX)) && !defined(__ANDROID__)
   /* Developer-only partial restoration probe. No disk writes or state swap. */
   long teProbeFrame=-1,teHostProbeFrame=-1;int teProbeDone=0,teHostProbeDone=0;
   { const char* v=getenv("CT_TE_STATE_PROBE_FRAME");char* end=NULL;
@@ -14414,7 +14420,7 @@ int main(int argc, char** argv) {
     if(v&&*v){long n=strtol(v,&end,10);if(end&&!*end&&n>=0&&n<=INT_MAX)teHostProbeFrame=n;} }
 #endif
   while (running && !g_shotsExit) {
-#if !defined(_WIN32) && !defined(__ANDROID__)
+#if (!defined(_WIN32) || defined(CT_WIN_POSIX)) && !defined(__ANDROID__)
     /* Separate observation before the next host tick; deliberately does not
        widen the existing stable-field snapshot gate. No file or state swap. */
     if(!teHostProbeDone&&teHostProbeFrame==frameNo){
@@ -14457,7 +14463,7 @@ int main(int argc, char** argv) {
     static int checkpointAutoDone = 0;
     int optionsReq = 0;                              // F1 (or the controller's Guide): the options overlay, this pass
     g_touchOn = g_hostInteractive && !CtEmbedEnabled() && CtTouchPadEnabled(g_padUsed);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
     if(CtEmbedEnabled()) {
       if(!CtEmbedAlive()||CtEmbedTake("quit")){running=0;break;}
       if(!battlePhase)teHudPublish(NULL);
@@ -14596,7 +14602,7 @@ int main(int argc, char** argv) {
     if (CtMacTakeSettingsRequest() && CtOverlayAvailable()) optionsReq = 1;
 #endif
     /* DEV06: ordinary embedded exploration only; cancel on unsafe phase. */
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
     {
       int eligible=0;
       if(g_hostInteractive&&!selftest&&CtEmbedEnabled()&&getenv("TRS_ABALONE_SESSION")&&
@@ -18501,7 +18507,7 @@ int main(int argc, char** argv) {
                   if(g_hostInteractive) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"The Rainbow Shell",
                       "Nao foi possivel gravar o save. Confira a pasta de dados, permissoes e copia .bak.",NULL);
                 }
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
                 if (ok && !selftest && getenv("TRS_ABALONE_SESSION") && menuFb &&
                     !CtTeSavePreview(fieldSramPath(),menuSaveCur,fieldSram(),CT_SRAM_BYTES,menuFb,CAMW,CAMH))
                   fprintf(stderr,"[save] preview not stored; SRAM already saved\n");
@@ -23458,7 +23464,7 @@ int main(int argc, char** argv) {
       if (bpre) memcpy(bpre, fb, (size_t)CAMW * CAMH * 3);
       int fdy = fillBoxBegin(fb, CT_BHUD_Y0 + (battleWindowsBottom(bs2) ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0)), CT_BHUD_H);
       int modernHud=0;
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
       // (DEV09: with the interface Abalone the TUI1 records below are the battle's one interface; no TBH1 packet.)
       if(CtEmbedEnabled() && getenv("TRS_MODERN_BHUD") && !strcmp(getenv("TRS_MODERN_BHUD"),"1") && g_uiAbalone && g_bStripOn && !selftest && !defeatHold && battleInidisp==15 && !CtUiOn()){
         int top=0,lines=0,y0=CT_BHUD_Y0+(battleWindowsBottom(bs2)?0:CT_BHUD_Y0_TOP-CT_BHUD_Y0);
@@ -23768,7 +23774,7 @@ int main(int argc, char** argv) {
         printf("sequence: %d drawn %dx%d fnv32=%08X\n", seqId, CAMW, CAMH, sf); }
     }
 
-#if !defined(_WIN32) && !defined(__ANDROID__)
+#if (!defined(_WIN32) || defined(CT_WIN_POSIX)) && !defined(__ANDROID__)
     /* At this field-frame boundary the scene and audio belong to the same
        live WRAM. Only ordinary field exploration is eligible for this probe;
        no inference of a complete snapshot from a successful component test. */
