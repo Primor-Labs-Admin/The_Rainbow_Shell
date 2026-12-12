@@ -32,7 +32,7 @@ func run():
 	ck(h._save_bytes(base)==other and h._save_bytes(base+".auto")==broken and h._save_bytes(base+".auto.bak")==good,"originals untouched")
 	ids=h._menu_linhas("estados").map(func(r):return r.id)
 	ck(not "restore_auto_backup" in ids,"prior recovery protected")
-	ck(h.start_pause_buttons.size()==5 and h.start_pause_buttons[1].disabled and h.start_pause_buttons[3].disabled,"integral saves remain blocked")
+	ck(h.start_pause_buttons.size()==6 and h.start_pause_buttons[1].disabled and h.start_pause_buttons[3].disabled,"integral saves remain blocked")
 	h.live_original=true;h._start_pause_show();ck(h.start_pause_buttons[4].disabled,"classic protected")
 	h.live_original=false;h._start_pause_show();ck(not h.start_pause_buttons[4].disabled,"experimental fast option")
 	h.embed_pads={"up":JOY_BUTTON_DPAD_UP,"down":JOY_BUTTON_DPAD_DOWN}
@@ -40,8 +40,10 @@ func run():
 	var up:=InputEventJoypadButton.new();up.pressed=true;up.button_index=JOY_BUTTON_DPAD_UP
 	ck(h._start_pause_input(down) and h.start_pause_buttons[2].has_focus(),"controller skips disabled save")
 	ck(h._start_pause_input(down) and h.start_pause_buttons[4].has_focus(),"controller reaches fast mode")
+	ck(h._start_pause_input(down) and h.start_pause_buttons[5].has_focus(),"controller reaches Rainbow Shell menu")
 	ck(h._start_pause_input(down) and h.start_pause_buttons[0].has_focus(),"controller wraps")
-	ck(h._start_pause_input(up) and h.start_pause_buttons[4].has_focus(),"controller reverse wraps")
+	ck(h._start_pause_input(up) and h.start_pause_buttons[5].has_focus(),"controller reverse wraps")
 	h.live_original=true;h._start_pause_show()
+	ck(h._start_pause_input(up) and h.start_pause_buttons[5].has_focus(),"classic reaches Rainbow Shell menu")
 	ck(h._start_pause_input(up) and h.start_pause_buttons[2].has_focus(),"classic navigation excludes fast")
 	print("DEV06 Abalone recovery and fast menu: ",count," checks passed; ",failures," failed");quit(1 if failures else 0)

@@ -32,11 +32,12 @@ const VOZES_ANTERIORES := [
 	"642bae7d387d0c26ccf54ece52ccfc301bf7409674ebfef6a5fc11bf8dd41bac",
 	"24a3ebf65dfce0828b6e38ee72669ac27de14c5cad3bc6552c42fbe978f4e3ec",
 	"8496ad62d9ff5f8ef21a8ab42398702e2293b94b227db624d8a7e9e1d5e14953",
+	"6c6d8959dfd3742de160f99df0fa1c6eb9e723970020c462a43683ed4cb0a4cc",
 ]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
 	"Idioma.trsmod": "65234b718fcdce6e5b0eb5c9dfb67b25010368c8fb09f93d9e0721bf273b1f0c",
-	"Vozes.trsmod": "6c6d8959dfd3742de160f99df0fa1c6eb9e723970020c462a43683ed4cb0a4cc",
+	"Vozes.trsmod": "55b42fecf1430e8eb4fdd7da60dbda2db933296c1fed63440ffafd49d9523db2",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -202,8 +203,9 @@ func _play_first_run() -> void:
 			return
 		var hash_ := FileAccess.get_sha256(path)
 		# Older verified voice archives stay accepted: the private 9782ebf one, the 1.0 (R14.1) one and the 1.0.1
-		# (R14.2-GRITOS) one. R14.3-GOLPES (1.0.2: the same voices plus golpes_novos, the new battle hits, cursor and
-		# full time bar) is the preferred version; never overwrite an installed version.
+		# (R14.2-GRITOS) one and the 1.0.2 (R14.3-GOLPES) one. R14.4-TECNICAS (1.0.4: golpes_novos also carries the
+		# 135 new technique and attack sounds, the voices no longer play their old _fx over those techniques, and normal
+		# attacks and critical hits have no voice at all) is the preferred version; never overwrite an installed version.
 		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
@@ -225,7 +227,7 @@ func _play_first_run() -> void:
 	choices["janelas_transparentes"] = "medio"
 	converter.map_history=true
 	_save_choices()
-	_msg("Recursos iniciais instalados: português, vozes, golpes novos, tela ampla e perfil visual. Ajuste-os nas configurações.")
+	_msg("Recursos iniciais instalados: português, vozes, sons novos de batalha, tela ampla e perfil visual. Ajuste-os nas configurações.")
 
 func _prepare_inbox() -> bool:
 	if not Mods.native_root_safe(inbox.get_base_dir()):
@@ -651,7 +653,7 @@ func _browser_rows() -> Array:
 func _menu_linhas(tab: String) -> Array:
 	var rows: Array = []
 	if _game_running() and (not converter.embedded or tab=="jogar"):
-		rows.append(_line("continuar","Retomar partida","","acao","Volta à mesma partida, na mesma janela. Home do controle também retoma." if converter.embedded else "Volta à janela do jogo sem reiniciar."))
+		rows.append(_line("continuar","Retomar partida","","acao","Volta à mesma partida, na mesma janela. Home (teclado ou controle) também retoma." if converter.embedded else "Volta à janela do jogo sem reiniciar."))
 		if converter.embedded:
 			rows.append(_line("encerrar_partida","Salvar e sair","","acao","Retomada exata exige serialização integral; bloqueado até validação."))
 		rows.append(_line("info","Partida pausada","","info","As opções podem ser consultadas. Alterações que exigem reinício estão bloqueadas até encerrar a partida."))
@@ -772,7 +774,7 @@ func _menu_linhas(tab: String) -> Array:
 			for acao in CTRL_ACOES:
 				rows.append(_line("ctrl:"+acao,String(CTRL_NOMES[acao]),_ctrl_valor(acao),"acao","Confirme e pressione a nova %s. Esc cancela. Teclas/botões já usados são recusados." % ("tecla" if ctrl_dispositivo == 0 else "botão do controle")))
 			rows.append(_line("ctrl_restaurar","Restaurar padrão","","acao","Volta ao mapa oficial do jogo: A aceita, B cancela, X corre, Y abre o menu, Start pausa."))
-			rows.append(_line("info","Mapa do jogo","Personalizado" if ctrl_personalizado else "Padrão","info","Home abre o Abalone. Os comandos especiais do jogo continuam separados das ações de navegação."))
+			rows.append(_line("info","Mapa do jogo","Personalizado" if ctrl_personalizado else "Padrão","info","Home ou F1 abre o Abalone; no controle, também Start > Menu do Rainbow Shell (no Windows o botão central do controle pode abrir a Xbox Game Bar). Os comandos especiais do jogo continuam separados das ações de navegação."))
 	return rows
 
 func _feature_description(id: String, blocked: bool) -> Array:
@@ -2205,10 +2207,7 @@ func _input(event: InputEvent) -> void:
 		var home: bool = (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_GUIDE) or (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_HOME,KEY_F1])
 		if home:
 			if (start_pause_panel.visible or journal_panel.visible) and converter.sessao_pausada():
-				journal_panel.hide()
-				start_pause_panel.hide()
-				menu.definir_cena_visivel(view.visible)
-				menu.abrir_inicio()
+				_start_pause_abrir_menu()
 			elif converter.sessao_pausada():
 				_resume_game()
 			elif not embed_pause_pending:
@@ -2695,7 +2694,9 @@ func _start_pause_build() -> void:
 	var title := Menu._titulo_arco("PAUSA",32,6)
 	list.add_child(title)
 	list.add_child(PainelAbalone.Fio.new())
-	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)"]:
+	# "Menu do Rainbow Shell" (índice 5, no fim para não mudar os outros): o mesmo que o Home. No Windows a Xbox Game Bar
+	# toma o botão central do controle e o Home nunca chega ao jogo; por aqui qualquer controle abre o menu do Abalone.
+	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell"]:
 		var button := Button.new()
 		button.text=label
 		button.custom_minimum_size=Vector2(0,48)
@@ -2710,6 +2711,7 @@ func _start_pause_build() -> void:
 	start_pause_buttons[2].pressed.connect(func(): _embed_confirm_exit(false))
 	start_pause_buttons[4].pressed.connect(func():
 		if not live_original and _embed_marker("f9"): _resume_game())
+	start_pause_buttons[5].pressed.connect(_start_pause_abrir_menu)
 	list.add_child(PainelAbalone.Fio.new())
 	var note := Menu._rotulo("Salvar e Salvar e sair: estados rápidos independentes.\nAinda indisponíveis nesta candidata.",15,Menu.AZUL)
 	list.add_child(note)
@@ -2724,6 +2726,15 @@ func _start_pause_show() -> void:
 	start_pause_panel.show()
 	start_pause_buttons[4].disabled=live_original
 	start_pause_buttons[0].grab_focus()
+
+# Com a partida pausada (painel PAUSA ou diário abertos), abre o menu do Abalone por cima dela: o mesmo caminho do Home.
+func _start_pause_abrir_menu() -> void:
+	if not converter.sessao_pausada():
+		return
+	journal_panel.hide()
+	start_pause_panel.hide()
+	menu.definir_cena_visivel(view.visible)
+	menu.abrir_inicio()
 
 func _start_pause_action(event: InputEvent, action: String) -> bool:
 	if event is InputEventJoypadButton:

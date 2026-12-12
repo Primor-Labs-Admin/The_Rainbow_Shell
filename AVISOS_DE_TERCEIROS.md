@@ -39,7 +39,7 @@ programa lê o jogo da cópia que você tem. Este projeto não tem ligação com
 | Package · Pacote | Contents · Conteúdo | Origin · Origem |
 |---|---|---|
 | Idioma | Brazilian Portuguese fan translation (ids + Portuguese text only; the original text comes from the player's own data) · tradução de fã para o português (só ids e texto em português) | Written for this project · escrita para este projeto |
-| Vozes | Synthetic voice lines in Portuguese · falas sintéticas em português | Generated with [ElevenLabs](https://elevenlabs.io) for this project · geradas com ElevenLabs para este projeto |
+| Vozes | Synthetic voice lines in Portuguese and synthetic battle sounds (strikes, techniques, cursor) · falas sintéticas em português e sons sintéticos de batalha (golpes, técnicas, cursor) | Generated with [ElevenLabs](https://elevenlabs.io) for this project · gerados com ElevenLabs para este projeto |
 | Widescreen | Settings, wide-menu icons, a bitmap font and world-map block edits · ajustes, ícones, uma fonte de pixels e edições de blocos do mapa-múndi | Icons drawn for this project; font8x8 by Daniel Hepper (public domain); map edits made for the engine · ícones próprios; font8x8 de Daniel Hepper (domínio público) |
 | Extensoes | Settings only · só ajustes | This project · este projeto |
 

@@ -37,21 +37,25 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
-## Version 1.0.3 — what is in it
+## Version 1.0.4 — what is in it
 
-- **New in 1.0.3:** the 3D diorama view was remade with a look of its own. The room becomes a scale model standing on
-  a cut base, over a sky or studio backdrop; a low sun casts real shadows from walls, stalls and people; the
-  characters are built of small blocks; the picture is drawn at twice the resolution, on several processor cores. It
-  now stays in 3D during battles too (a full-screen effect shows in 2D for that moment only). Off by default:
-  *Vídeo > Diorama voxel (experimental)*. With it off, the picture is the same as before. Idea inspired by the
-  Dramatic Shape Voxel Mod (MIT); no code copied.
+- **New in 1.0.4:** new sounds for techniques and attacks: 135 sounds remade, among them the ice, fire and
+  lightning spells, healing and support magic, the characters' technique strikes and the monsters' special attacks.
+  Synthetic sounds made with [ElevenLabs](https://elevenlabs.io), in the **Vozes** package with the 1.0.2 sounds, on
+  by default; *Sound > Audio: Sons novos > Original* brings back the game's own sounds. Normal attacks and critical
+  hits no longer have a voice or shout: only the new strike sound plays. The voices of the techniques stay, without
+  their old effect on top. Sounds that repeat until they stop (like the flame of Fire) are still the game's own.
+- **Also in 1.0.4:** the Start pause panel has *Menu do Rainbow Shell*, which opens the Abalone menu. On Windows the
+  controller's Home (guide) button is taken by the Xbox Game Bar; the keyboard's Home key still works.
+- 1.0.3: the 3D diorama view was remade with a look of its own (a scale model with a low sun and real shadows, now
+  also in battles), off by default: *Vídeo > Diorama voxel (experimental)*. Idea inspired by the Dramatic Shape Voxel
+  Mod (MIT); no code copied.
 - 1.0.2: new battle sounds: the weapons and critical hits of the seven characters, the most common monster
   attacks (blows, kicks, claws, bites, pecks, slime) and the defeated monster, plus a softer, lower menu cursor and
-  "time bar full" sound. Synthetic sounds made with [ElevenLabs](https://elevenlabs.io), in the **Vozes** package,
-  on by default; *Sound > Audio: Golpes novos > Original* brings back the game's own sounds. A new sound may now ring
+  "time bar full" sound. A new sound may now ring
   to its end even when it is longer than the original one, and the sound output is smoother (better resampling, less
   high-pitched hiss).
-- 1.0.1: in normal attacks the characters only shout (no words), right on the game's own attack sound.
+- 1.0.1: in normal attacks the characters only shouted (no words); since 1.0.4 attacks have no voice.
 
 - In-game interface drawn by Abalone (dialogue, choices, item/equipment/technique menus, settings, party, save,
   battle, shops, world map, name screen, pause).
@@ -124,7 +128,7 @@ The Linux and Windows packages come with four official mod packages, installed o
 | Package | What it does |
 |---|---|
 | **Idioma** | Brazilian Portuguese: the interface, item, technique and enemy names, descriptions, menus, shops, places, battle messages and the game's dialogue (a fan translation; not every text is reviewed yet). Also the optional "Crono speaks" lines, off by default. |
-| **Vozes** | Voices for the seven playable characters: short shouts on attacks and critical hits, Brazilian Portuguese lines on techniques, double and triple techniques. Also the new battle sounds (hits, cursor, time bar full). Synthetic voices and sounds made with [ElevenLabs](https://elevenlabs.io). |
+| **Vozes** | Voices for the seven playable characters: Brazilian Portuguese lines on techniques, double and triple techniques (normal attacks have no voice). Also the new battle sounds (hits, techniques, monster attacks, cursor, time bar full). Synthetic voices and sounds made with [ElevenLabs](https://elevenlabs.io). |
 | **Widescreen** | The 16:9 picture: wide menus, objects at the sides, map adjustments. |
 | **Extensoes** | Picture effects, transparent windows, faster magic animations, 2.5D depth on the field, timing options. |
 
@@ -175,21 +179,25 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
 
-### Versão 1.0.3 — o que tem
+### Versão 1.0.4 — o que tem
 
-- **Novo na 1.0.3:** a vista 3D "diorama" foi refeita com cara própria. A sala vira uma maquete sobre uma base
-  recortada, com céu ou estúdio ao fundo; um sol baixo projeta sombras de paredes, barracas e pessoas; os personagens
-  são feitos de blocos pequenos; a imagem sai com o dobro da resolução, desenhada em vários núcleos do processador.
-  Agora ela continua em 3D também nas lutas (um efeito de tela inteira aparece em 2D só naquele momento). Desligada
-  por padrão: *Vídeo > Diorama voxel (experimental)*. Desligada, a imagem é a mesma de antes. Ideia inspirada no
-  Dramatic Shape Voxel Mod (MIT); nenhum código copiado.
+- **Novo na 1.0.4:** sons novos de técnicas e ataques: 135 sons refeitos, entre eles as magias de gelo, fogo e
+  raio, as curas e magias de apoio, os golpes das técnicas dos personagens e os ataques especiais dos monstros. Sons
+  sintéticos feitos com [ElevenLabs](https://elevenlabs.io), no pacote **Vozes** junto dos sons da 1.0.2, ligados por
+  padrão; *Som > Áudio: Sons novos > Original* volta aos sons do próprio jogo. O ataque normal e o crítico não têm
+  mais voz nem grito: toca só o som de golpe novo. As vozes das técnicas continuam, sem o efeito antigo por cima. Os
+  sons que repetem até parar (como a chama do Fogo) continuam os do jogo.
+- **Também na 1.0.4:** o painel de pausa do Start tem *Menu do Rainbow Shell*, que abre o menu do Abalone. No Windows
+  o botão Home (guia) do controle é tomado pela Xbox Game Bar; a tecla Home do teclado continua funcionando.
+- 1.0.3: a vista 3D "diorama" foi refeita com cara própria (uma maquete com sol baixo e sombras de verdade, agora
+  também nas lutas), desligada por padrão: *Vídeo > Diorama voxel (experimental)*. Ideia inspirada no Dramatic Shape
+  Voxel Mod (MIT); nenhum código copiado.
 - 1.0.2: sons novos de combate: as armas e os críticos dos sete personagens, os golpes mais comuns dos
   monstros (pancadas, chutes, garras, mordidas, bicadas, gosmas) e o monstro derrotado, e um som de cursor e de "barra
-  de tempo cheia" mais grave e suave. Sons sintéticos feitos com [ElevenLabs](https://elevenlabs.io), no pacote
-  **Vozes**, ligados por padrão; *Som > Áudio: Golpes novos > Original* volta aos sons do próprio jogo. Um som novo
+  de tempo cheia" mais grave e suave. Um som novo
   agora pode tocar até o fim mesmo sendo mais longo que o original, e a saída de som ficou mais limpa (reamostragem
   melhor, menos chiado agudo).
-- 1.0.1: nos ataques normais os personagens só gritam (sem palavras), junto do som do golpe do próprio jogo.
+- 1.0.1: nos ataques normais os personagens só gritavam (sem palavras); desde a 1.0.4 o ataque não tem voz.
 
 - Interface do Abalone dentro do jogo (diálogos, escolhas, menus de itens, equipamento e técnicas, ajustes, grupo,
   salvar, combate, lojas, mapa-múndi, tela de nome, pausa).
@@ -252,7 +260,7 @@ página [Releases](../../releases). Cada um pode ser desligado:
 | Pacote | O que faz |
 |---|---|
 | **Idioma** | Português do Brasil: interface, nomes de itens, técnicas e inimigos, descrições, menus, lojas, lugares, mensagens de combate e os diálogos do jogo (tradução de fã; nem todo texto foi revisado ainda). Traz também as falas opcionais do "Crono falante", desligadas por padrão. |
-| **Vozes** | Vozes dos sete personagens jogáveis: gritos curtos nos ataques e críticos, falas em português nas técnicas, técnicas duplas e triplas. Traz também os sons novos de combate (golpes, cursor, barra de tempo cheia). Vozes e sons sintéticos feitos com [ElevenLabs](https://elevenlabs.io). |
+| **Vozes** | Vozes dos sete personagens jogáveis: falas em português nas técnicas, técnicas duplas e triplas (o ataque normal não tem voz). Traz também os sons novos de combate (golpes, técnicas, ataques de monstros, cursor, barra de tempo cheia). Vozes e sons sintéticos feitos com [ElevenLabs](https://elevenlabs.io). |
 | **Widescreen** | A imagem 16:9: menus largos, objetos nas laterais, ajustes de mapa. |
 | **Extensoes** | Efeitos de imagem, janelas transparentes, magias mais rápidas, profundidade 2.5D no campo, opções de tempo. |
 
