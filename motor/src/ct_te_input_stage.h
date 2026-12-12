@@ -2,7 +2,7 @@
 #define CT_TE_INPUT_STAGE_H
 #include "ct_te_video_stage.h"
 #include "ct_te_field_input.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Ten-component diagnostic envelope. No live install; session counters
  * remain evidence, not commands to inject into a fresh process. */
 #define CT_TE_INPUT_STAGE_HEADER 84u

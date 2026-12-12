@@ -3,7 +3,7 @@
 #include "ct_vm.h"
 #include "ct_te_dynamic.h"
 #include "audio.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* A partial internal transaction, deliberately NOT TRSCOMP1 or TRSSTATE.
  * This is a development harness for real codecs. It cannot authorize a
  * gameplay resume. Caller supplies a detached scene built in isolation;

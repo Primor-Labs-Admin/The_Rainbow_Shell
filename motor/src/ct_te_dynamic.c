@@ -1,5 +1,5 @@
 #include "ct_te_dynamic.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_state_store.h"
 /* Explicit member encoding (same-build native integer sizes); no pointers
  * or struct padding. The outer envelope must bind build and resources. */

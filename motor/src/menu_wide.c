@@ -9,7 +9,7 @@
 #include "sprite_png.h"
 #include "ct_ui.h"
 #include "ct_ui_m.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_state_store.h"
 #endif
 #include <stdio.h>
@@ -33,7 +33,7 @@ static const char* kCorNome[C_N] = { "fundo1", "fundo2", "painel", "borda", "tex
 
 static struct {
   int tried, ready;
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   uint8_t loadedText[32];
 #endif
   char dir[1024];
@@ -139,7 +139,7 @@ static int loadLayout(void) {
   char p[1200]; snprintf(p, sizeof p, "%s/menus.txt", L.dir);
   long n = 0; uint8_t* txt = readFile(p, &n);
   if (!txt) { fprintf(stderr, "menus_amplos: sem %s\n", p); return 0; }
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   CtTeSha256(txt,(size_t)n,L.loadedText);
 #endif
   unsigned colors = 0;
@@ -203,7 +203,7 @@ int CtMenuWideReady(void) {
   if (!L.tried) { L.tried = 1; L.ready = L.dir[0] && loadLayout(); }
   return L.ready;
 }
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Only loaded resources: no call to the lazy loader or filesystem. Hash text
  * as read before parsing (including comments), and the actual decoded art. */
 int CtMenuWideResourceDigest(uint8_t out[32]){

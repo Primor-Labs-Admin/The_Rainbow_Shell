@@ -26,7 +26,7 @@ typedef struct CtMenuWideState {
 } CtMenuWideState;
 
 void CtMenuWideSetDir(const char* dir);   // the mod bridge: the layout folder of an applied mod
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 int CtMenuWideResourceDigest(uint8_t out[32]);
 #endif
 int  CtMenuWideReady(void);               // 1 = a layout was read (lazily, on the first call)

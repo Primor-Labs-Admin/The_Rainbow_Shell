@@ -100,6 +100,24 @@ function(ct_copy_sdl_dll tgt)
   endif()
 endfunction()
 
+# MinGW-w64 (Windows, compilação cruzada): a camada POSIX -> Win32 que os trechos de arquivos das extensões usam
+# (src/ct_win_posix.h). Também serve ao oráculo (ct), que a primeira abertura roda no Windows.
+function(ct_mingw_posix tgt)
+  if(MINGW)
+    enable_language(RC)
+    target_sources(${tgt} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/ct_win_posix.c)
+    target_include_directories(${tgt} BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/compat)
+    target_compile_options(${tgt} PRIVATE "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/src/ct_win_posix.h")
+    target_compile_definitions(${tgt} PRIVATE __USE_MINGW_ANSI_STDIO=1)
+    find_file(CT_MINGW_BINMODE binmode.o PATHS ${CMAKE_FIND_ROOT_PATH}/lib /usr/x86_64-w64-mingw32/lib NO_DEFAULT_PATH)
+    if(CT_MINGW_BINMODE)
+      target_link_libraries(${tgt} ${CT_MINGW_BINMODE})
+    endif()
+    target_link_libraries(${tgt} dbghelp comdlg32 shell32)
+    target_link_options(${tgt} PRIVATE -static-libgcc -static)
+  endif()
+endfunction()
+
 # CT_SO_JOGO=ON (The Rainbow Shell): só o jogo (TheRainbowShell), numa árvore SEM os arquivos que o setup gera da ROM (src/xlat, src/data).
 # O ct.exe (oráculo) precisa deles e fica de fora; com CT_DATAFREE=ON o jogo lê as tabelas do ct_assets.dat do jogador.
 # scripts/sprite_mod_teste.sh usa isto. Nada muda no build normal (padrão OFF).
@@ -155,6 +173,7 @@ if(UNIX)
 endif()
 
 ct_msvc_defaults(ct)
+ct_mingw_posix(ct)   # Windows (MinGW): o oráculo que a primeira abertura roda, com a mesma E/S do Linux
 endif()
 
 # The ORACLE alone: main.c with only --peek / --monitor / --hdma / --fb dispatched (CT_ORACLE_ONLY, src/main.c). The
@@ -173,6 +192,7 @@ if(UNIX)
   target_link_libraries(ct_oracle m)
 endif()
 ct_msvc_defaults(ct_oracle /wd4505)
+ct_mingw_posix(ct_oracle)
 if(TARGET ct)
   add_dependencies(ct ct_oracle)
 endif()
@@ -195,6 +215,16 @@ if(WIN32 AND EXISTS ${SDL2_DIR}/include/SDL.h)
   set(CT_SDL_INC ${SDL2_DIR}/include)
   set(CT_SDL_LIB ${SDL2_DIR}/lib/x64/SDL2.lib)
   set(CT_SDL_DLL ${SDL2_DIR}/SDL2.dll)
+elseif(MINGW)
+  # Windows com MinGW-w64 (compilação cruzada, platform/windows/mingw-w64-x86_64.cmake): o pacote oficial
+  # SDL2-devel-<versão>-mingw, pasta dada por -DCT_SDL2_MINGW=<SDL2-x.y.z>/x86_64-w64-mingw32 (o sdl2-config.cmake
+  # desse pacote traz caminhos da máquina onde foi feito). SDL2.dll vai ao lado do exe.
+  set(CT_SDL2_MINGW "" CACHE PATH "SDL2-devel-<versão>-mingw/x86_64-w64-mingw32")
+  if(CT_SDL2_MINGW AND EXISTS ${CT_SDL2_MINGW}/include/SDL2/SDL.h)
+    set(CT_SDL_INC ${CT_SDL2_MINGW}/include/SDL2)
+    set(CT_SDL_LIB ${CT_SDL2_MINGW}/lib/libSDL2.dll.a)
+    set(CT_SDL_DLL ${CT_SDL2_MINGW}/bin/SDL2.dll)
+  endif()
 elseif(UNIX)
   # Linux/macOS: the system SDL2 (e.g. libsdl2-dev). No DLL to copy next to the exes.
   find_package(SDL2 QUIET)
@@ -253,7 +283,7 @@ if(CT_SDL_INC)
   endif()
   # The Rainbow Shell Linux package is managed exclusively by Abalone.
   # Keep legacy UI available to other builds, never link it into this target.
-  if(CT_DATAFREE AND CT_SO_JOGO AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  if(CT_DATAFREE AND CT_SO_JOGO AND (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MINGW))
     target_compile_definitions(TheRainbowShell PRIVATE CT_TRS_ABALONE_ONLY)
     target_sources(TheRainbowShell PRIVATE src/overlay_stub.c src/launcher_ui_stub.c)
   elseif(EXISTS ${IMGUI_DIR}/imgui.h)
@@ -281,6 +311,15 @@ if(CT_SDL_INC)
   # THE PLAYER'S START (src/launcher.h): the data folder, and the ROM screen that makes the game's data from their dump.
   target_sources(TheRainbowShell PRIVATE src/launcher.c)
   ct_copy_sdl_dll(TheRainbowShell)
+  # The Rainbow Shell no Windows (MinGW-w64): as chamadas POSIX dos trechos de arquivos (saves, sessão com o Abalone)
+  # sobre a API Win32 (src/ct_win_posix.h, incluído à força), <sys/file.h> de platform/windows/compat, E/S sempre
+  # binária como no Linux (binmode.o), sem janela de console (o Abalone abre o motor), manifesto com páginas de código
+  # UTF-8 (caminhos com acento) e as bibliotecas que o MSVC pedia por #pragma comment.
+  if(MINGW)
+    ct_mingw_posix(TheRainbowShell)
+    target_sources(TheRainbowShell PRIVATE platform/windows/motor.rc)
+    target_link_options(TheRainbowShell PRIVATE -mwindows)
+  endif()
   # M3-B: interactive overworld camera viewer (live map from a WRAM/VRAM dump + the byte-exact camera).
   add_executable(ct_world src/ct_world.c src/world.c src/vwf.c src/lz.c src/assets.c src/sprite_png.c src/romview.c)   # lz.c: the world scripts' far call C6/E028
   target_include_directories(ct_world PRIVATE src ${CT_SDL_INC})

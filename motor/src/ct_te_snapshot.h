@@ -5,7 +5,7 @@
  * for exact resume. The native host must validate all codecs before commit.
  * No game data shipped; payloads are local to the player. Linux only for now. */
 #include "ct_te_state_store.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #define CT_TE_SNAPSHOT_COUNT 9u
 #define CT_TE_SNAPSHOT_META (16u + 12u*CT_TE_SNAPSHOT_COUNT)
 enum { CTSS_HOST=1, CTSS_WRAM, CTSS_SCENE, CTSS_WORLD, CTSS_BATTLE,

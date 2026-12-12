@@ -23,7 +23,7 @@ static int g_pref = -1;                              // CtUiPreferir: the catego
 
 int CtUiOn(void) {
   if (g_on < 0) {
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
     const char* v = getenv("TRS_UI_ABALONE");
     g_on = CtEmbedEnabled() && v && !strcmp(v, "1");
 #else
@@ -327,7 +327,7 @@ int CtUiWrite(uint32_t seq) {
   b[4] = (uint8_t)seq; b[5] = (uint8_t)(seq >> 8); b[6] = (uint8_t)(seq >> 16); b[7] = (uint8_t)(seq >> 24);
   le16(b + 8, g_spaceW); le16(b + 10, g_spaceH);
   int ok = 0;
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   ok = CtEmbedWrite("ui", "ui.tmp", b, size, NULL, 0);
 #endif
   if (own) { free(b); CtUiFrameBegin(); }

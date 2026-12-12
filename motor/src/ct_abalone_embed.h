@@ -3,11 +3,12 @@
 /* Linux local single-window transport. No network, no game data persisted.
  * Only the Abalone host has a visible window. Atomic rename publishes a full
  * RGB frame or input record; a reader never observes a partially written file. */
+#include "ct_path_abs.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -15,7 +16,7 @@
 #include <errno.h>
 static inline int CtEmbedPath(const char *name, char out[4096]) {
     const char *dir=getenv("TRS_SESSION_DIR"); struct stat st;
-    if (!dir || dir[0]!='/' || lstat(dir,&st) || !S_ISDIR(st.st_mode) || st.st_uid!=geteuid() || (st.st_mode&077)) return 0;
+    if (!dir || !CT_PATH_IS_ABS(dir) || lstat(dir,&st) || !S_ISDIR(st.st_mode) || st.st_uid!=geteuid() || (st.st_mode&077)) return 0;
     int n=snprintf(out,4096,"%s/%s",dir,name); return n>0 && n<4096;
 }
 static inline int CtEmbedEnabled(void) {
@@ -43,7 +44,15 @@ static inline uint32_t CtEmbedU32(const uint8_t *p){return (uint32_t)p[0]|(uint3
 /* TAI1, held 12-bit pad word, 12 independent rising-edge counters. */
 typedef struct {uint32_t counters[12];uint16_t level,edges;} CtEmbedInput;
 static inline int CtEmbedReadInput(CtEmbedInput *state,int discard) {
-    char p[4096]; uint8_t b[CT_EMBED_INPUT_SIZE]; state->edges=0; state->level=0;
+    char p[4096]; uint8_t b[CT_EMBED_INPUT_SIZE];
+#ifdef _WIN32
+    /* Windows: o Godot troca "input" apagando o antigo e renomeando o novo (DirAccess.rename não é atômico lá), e um
+     * arquivo aberto pelo outro lado não se apaga. Nesse instante sem arquivo, o botão segurado continua segurado
+     * (as bordas vêm dos contadores, que não se perdem); só "discard" zera, como no Linux. */
+    uint16_t held=discard?0:state->level; state->edges=0; state->level=held;
+#else
+    state->edges=0; state->level=0;
+#endif
     if(!CtEmbedPath("input",p))return 0;
     int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK); if(fd<0)return 0;
     struct stat st; int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size==sizeof b;

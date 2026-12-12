@@ -49,7 +49,7 @@ void CtModsSha256Hex(const uint8_t* p, long n, char out[65]) {
 }
 
 /* Opt-in ordered transcript of loader buffers, not all external media. */
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_state_store.h"
 static uint8_t g_trace[32];
 static unsigned g_trace_count,g_trace_failed,g_trace_overlay,g_trace_apply;
@@ -524,7 +524,7 @@ static int modsApply(void) {
 int CtModsOverlay(uint8_t** data,long* len,const char* path){
   const char* selection=getenv("CT_MODS");traceEvent(5,selection?selection:"",NULL,0);
   int result=modsOverlay(data,len,path);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if(traceOn()){
     if(result<0||!data||!*data||!len||*len<12||memcmp(*data,"CTAS",4)||!CtModSelectionValid(selection))g_trace_failed=1;
     else g_trace_overlay=1;
@@ -536,7 +536,7 @@ int CtModsOverlay(uint8_t** data,long* len,const char* path){
 int CtModsApply(void){
   const char* selection=getenv("CT_MODS");traceEvent(7,selection?selection:"",NULL,0);
   int result=modsApply();
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if(traceOn()){
     if(!CtModSelectionValid(selection))g_trace_failed=1;
     else g_trace_apply=1;

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sprite_png.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_state_store.h"
 #endif
 
@@ -291,7 +291,7 @@ int CtSpriteNewId(const char* name) {
   return -1;
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* The effective CTAS digest already covers sheet pixels. The runtime name
  * registry is separate from CTAS: bind each assigned ID to its actual blobs. */
 int CtSpritesRegistryDigest(const CtAssets* a,uint8_t out[32]){

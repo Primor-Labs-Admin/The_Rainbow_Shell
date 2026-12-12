@@ -4,7 +4,7 @@
  * no pointers, clock-wall time, animation caches, transition or input state.
  * It cannot authorize a restore. The digest catches accidental corruption. */
 #include "ct_te_state_store.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #define CT_TE_FIELD_CLOCK_SIZE 80u
 typedef struct {
   uint32_t frame, idle, rng, blink, anim, lead_hold, lead_shown_plus1, lead_af_plus1, camera_seeded;

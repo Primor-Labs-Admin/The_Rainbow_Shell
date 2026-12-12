@@ -1,7 +1,7 @@
 #ifndef CT_TE_HOST_PHASE_H
 #define CT_TE_HOST_PHASE_H
 #include "ct_te_state_store.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* A diagnostic record, not a restorable menu/transition machine. Only explicit
  * scalars and initialized stash/flag bytes. No pointers, no SRAM operations. */
 #define CT_TE_HOST_FIELDS 34u

@@ -45,6 +45,14 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import trs_base_receipt as recibos
 
+if os.name == 'nt':
+    # Windows: o Abalone lê estas linhas como UTF-8 (execute_with_pipe); o padrão do Python seria cp1252.
+    for _f in (sys.stdout, sys.stderr):
+        try:
+            _f.reconfigure(encoding='utf-8', errors='replace')
+        except (AttributeError, ValueError):
+            pass
+
 AQUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ESPERADO = os.path.join(AQUI, 'tools', 'primeira_execucao_esperado.json')
 
@@ -239,6 +247,12 @@ def roms_na_pasta(pasta):
     return achados
 
 
+def kit_com_fonte(raiz):
+    """O kit do pacote traz a fonte do motor em motor-fonte.tar + motor-fonte.json (tools/trs_kit_motor.py)."""
+    return (os.path.isfile(os.path.join(raiz, 'motor-fonte.tar'))
+            and os.path.isfile(os.path.join(raiz, 'motor-fonte.json')))
+
+
 def dentro(p, base):
     p, base = os.path.realpath(p), os.path.realpath(base)
     return p == base or p.startswith(base + os.sep)
@@ -324,6 +338,17 @@ def main():
             except (OSError, ValueError, subprocess.SubprocessError, KeyError) as e:
                 diga('ERRO: fonte do motor inválida: ' + str(e))
                 return 2
+        elif a.oraculo and not os.path.isdir(a.motor) and kit_com_fonte(AQUI):
+            # Windows: o pacote traz o oráculo pronto (setup/oraculo/ct.exe) e a fonte do motor no kit
+            # (motor-fonte.tar, conferida pelo SHA-256 do motor-fonte.json). Sem recibo trsbase/1: a preparação de
+            # mods com o oráculo local é só do Linux.
+            from pathlib import Path
+            try:
+                rev = recibos.preparar_fonte(AQUI, trabalho, Path(trabalho_motor))
+            except (OSError, ValueError, subprocess.SubprocessError, KeyError) as e:
+                diga('ERRO: fonte do motor inválida: ' + str(e))
+                return 2
+            diga('fonte do motor do kit (commit %s) com o oráculo do pacote' % rev[:12])
         else:
             shutil.copytree(a.motor, trabalho_motor, symlinks=True,
                             ignore=shutil.ignore_patterns('.git', 'build', '__pycache__', '*.sfc', '*.smc', '*.srm',
@@ -333,6 +358,11 @@ def main():
         if a.oraculo:
             cmd += ['--oracle', os.path.abspath(a.oraculo)]
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        if os.name == 'nt':
+            # Windows: textos em UTF-8 como no Linux (open() sem encoding seria cp1252); -X vale com -I,
+            # PYTHONUTF8 vale para os filhos que o setup chama sem -I.
+            cmd[1:1] = ['-X', 'utf8']
+            env['PYTHONUTF8'] = '1'
         env.pop('CT_ROM_PONTE_SHA1', None)  # base original, nunca herdar autorização de imagem derivada
         log = os.path.join(trabalho, 'setup.log')
         with open(log, 'w', encoding='utf-8') as lf:

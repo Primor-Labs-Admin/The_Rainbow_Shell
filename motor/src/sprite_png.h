@@ -20,7 +20,7 @@
 int CtSpritesOverlay(CtAssets* a, const char* datPath);
 // The id a mod's new sprite got (CT_ASSET_SPRITE / CT_ASSET_SPRITEANIM), or -1.
 int CtSpriteNewId(const char* name);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 int CtSpritesRegistryDigest(const CtAssets* a,uint8_t out[32]);
 #endif
 // Decode an indexed PNG (bit depth 1/2/4/8): *idx = w*h indices (malloc'd), pal = up to 256 RGB, *npal its count.

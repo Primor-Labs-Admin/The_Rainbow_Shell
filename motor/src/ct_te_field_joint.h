@@ -6,7 +6,7 @@
 #include "ct_te_field_clock.h"
 #include "ct_te_field_input.h"
 #include "ct_te_ring_cache.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #define CT_TE_JOINT_COUNT 6u
 #define CT_TE_JOINT_HEADER 120u
 #define CT_TE_JOINT_PRESENT 0x3fu /* VM, SPC, clock, video, input, ring */

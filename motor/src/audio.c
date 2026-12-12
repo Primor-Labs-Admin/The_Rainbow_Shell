@@ -2334,7 +2334,7 @@ int CtAudioLoadState(CtAudio* a, const char* path) {
   free(buf);
   return ok;
 }
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_state_store.h"
 #include <math.h>
 /* The FIFO uses logical sample order, not stale ring entries. This same-build

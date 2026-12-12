@@ -15,7 +15,8 @@ import trs_base_receipt as receipts
 TOOLS = ("primeira_execucao.py", "primeira_execucao_esperado.json",
          "trs_base_receipt.py", "ctsprites.py")
 SUFFIXES = {".c", ".h", ".cpp", ".m", ".py", ".md", ".txt", ".plist",
-            ".bat", ".json", ".ps1", ".btn", ".inc", ".sh"}
+            ".bat", ".json", ".ps1", ".btn", ".inc", ".sh",
+            ".rc", ".manifest", ".cmake"}  # platform/windows: recursos e compilação cruzada do Windows
 BASENAMES = {"LICENSE", "CMakeLists.txt", ".gitignore"}
 
 

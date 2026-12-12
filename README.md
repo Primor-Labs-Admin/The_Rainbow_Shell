@@ -5,8 +5,8 @@
 <h1 align="center">The Rainbow Shell</h1>
 
 <p align="center">
-  A native Linux engine and a new interface for your own copy of the classic SNES game <i>Chrono Trigger</i> (USA).<br>
-  Um motor nativo para Linux e uma interface nova para a sua cópia do clássico <i>Chrono Trigger</i> de SNES (EUA).
+  A native engine for Linux and Windows and a new interface for your own copy of the classic SNES game <i>Chrono Trigger</i> (USA).<br>
+  Um motor nativo para Linux e Windows e uma interface nova para a sua cópia do clássico <i>Chrono Trigger</i> de SNES (EUA).
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 ## What it is
 
-The Rainbow Shell runs *Chrono Trigger* on Linux as a native C program, with a new interface on top:
+The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C program, with a new interface on top:
 
 - **The engine** (`motor/`) is a C re-implementation of the game's logic, checked frame by frame against the original
   program running in an embedded SNES core. It started from the MIT-licensed [BelthasarProject](https://github.com/TemplarServant/BelthasarProject)
@@ -53,8 +53,10 @@ never modified and nothing is sent anywhere.
   ([`docs/MODS.md`](docs/MODS.md)). The classic game, without mods, is one button away.
 - Screenshot with F12 (what you see, interface included).
 
-**Honest status.** Tested on Linux x86_64 only (an automated 16-step play test with a real cartridge dump passes 16 of
-16). Windows, macOS and real SNES hardware are **not tested**. This is not a remaster: art and music are the ones
+**Honest status.** Linux x86_64: an automated 16-step play test with a real cartridge dump passes 16 of 16. Windows
+(new in 1.0.1): the same 16 steps pass 16 of 16 through the Windows package under Wine, the layer that runs
+Windows programs on Linux, **not on a real Windows PC yet** — please report what you find. macOS and real SNES hardware are
+**not tested**. This is not a remaster: art and music are the ones
 built from your own copy, and no complete translation is promised.
 
 ## Play (Linux x86_64)
@@ -83,14 +85,29 @@ screenshot. Gamepads work out of the box; everything can be remapped in *Configu
 Your files: `~/.local/share/the-rainbow-shell/` (saves in `dados/saves/`); start-up log in
 `~/.local/state/the-rainbow-shell/inicializacao.log`.
 
+## Play (Windows 10 and 11, 64-bit)
+
+1. Download `TheRainbowShell-Windows-x86_64.zip` from the [Releases](../../releases) page (optional check: compare
+   with the `.sha256` file, e.g. `certutil -hashfile TheRainbowShell-Windows-x86_64.zip SHA256`).
+2. Right-click the ZIP > *Extract All* into an ordinary folder such as `C:\Jogos` — not inside OneDrive (Desktop and
+   Documents are often in OneDrive): the game does not follow links and tells you if the folder is there.
+3. Double-click **JOGAR.exe**. The program is not signed, so Windows may show "Windows protected your PC": click
+   *More info* and then *Run anyway*.
+4. First time only: *Jogar > Abrir ROM* and point to your ROM (same checks as above). Nothing to install: the package
+   carries Godot, SDL2, Python and the data-preparation program.
+
+Your files: `%APPDATA%\the-rainbow-shell\` (saves in `dados\saves\`); logs in `%LOCALAPPDATA%\the-rainbow-shell\`
+(`inicializacao.log`, `motor.log`).
+
 ## Build from source
 
 See [`docs/COMPILAR.md`](docs/COMPILAR.md): build the engine, fetch the two runtime dependencies (Godot 4.4.1 and a
-portable SDL2), and assemble the same package that is published in Releases.
+portable SDL2), and assemble the same package that is published in Releases. The Windows package is built on Linux
+with MinGW-w64 (section 6 there).
 
 ## Mods
 
-The Linux package comes with four official mod packages, installed on first start and also published on the
+The Linux and Windows packages come with four official mod packages, installed on first start and also published on the
 [Releases](../../releases) page. Each one can be switched off:
 
 | Package | What it does |
@@ -132,7 +149,7 @@ producer.
 
 ### O que é
 
-O The Rainbow Shell roda *Chrono Trigger* no Linux como programa nativo em C, com uma interface nova por cima:
+O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa nativo em C, com uma interface nova por cima:
 
 - **O motor** (`motor/`) reimplementa em C a lógica do jogo e é conferido quadro a quadro contra o programa
   original rodando num núcleo de SNES embutido.
@@ -164,8 +181,10 @@ alterada e nada é enviado para a internet.
   O jogo clássico, sem mods, fica a um botão.
 - Captura de tela com F12 (o que você vê, com a interface).
 
-**Situação, sem exagero.** Testado só em Linux x86_64 (um teste automático de 16 passos jogando com a cópia real de um
-cartucho passa 16 de 16). Windows, macOS e o SNES de verdade **não foram testados**. Não é remasterização: a arte e a
+**Situação, sem exagero.** Linux x86_64: um teste automático de 16 passos jogando com a cópia real de um cartucho passa
+16 de 16. Windows (novo na 1.0.1): os mesmos 16 passos passam 16 de 16 pelo pacote do Windows no Wine, a camada que
+roda programas do Windows no Linux, **ainda não num PC com Windows de verdade** — relate o que achar. macOS e o SNES de
+verdade **não foram testados**. Não é remasterização: a arte e a
 música são as montadas da sua própria cópia, e não há promessa de tradução completa.
 
 ### Jogar (Linux x86_64)
@@ -183,14 +202,29 @@ Controle (gamepad) funciona direto; tudo pode ser trocado em *Configurações*.
 Seus arquivos: `~/.local/share/the-rainbow-shell/` (saves em `dados/saves/`); registro da abertura em
 `~/.local/state/the-rainbow-shell/inicializacao.log`.
 
+### Jogar (Windows 10 e 11, 64 bits)
+
+1. Baixe `TheRainbowShell-Windows-x86_64.zip` na página [Releases](../../releases) (conferência opcional com o arquivo
+   `.sha256`, por exemplo `certutil -hashfile TheRainbowShell-Windows-x86_64.zip SHA256`).
+2. Botão direito no ZIP > *Extrair Tudo* numa pasta comum, como `C:\Jogos` — fora do OneDrive (a Área de Trabalho e os
+   Documentos costumam estar no OneDrive): o jogo não segue atalhos e avisa se a pasta estiver lá.
+3. Dois cliques em **JOGAR.exe**. O programa não tem assinatura paga; se o Windows mostrar "O Windows protegeu o
+   computador", clique em *Mais informações* e depois em *Executar assim mesmo*.
+4. Só na primeira vez: *Jogar > Abrir ROM* e aponte a sua ROM (as mesmas conferências de cima). Não precisa instalar
+   nada: o pacote traz o Godot, o SDL2, o Python e o programa que prepara os dados.
+
+Seus arquivos: `%APPDATA%\the-rainbow-shell\` (saves em `dados\saves\`); registros em
+`%LOCALAPPDATA%\the-rainbow-shell\` (`inicializacao.log`, `motor.log`).
+
 ### Compilar
 
 Ver [`docs/COMPILAR.md`](docs/COMPILAR.md): compilar o motor, baixar as duas dependências do pacote (Godot 4.4.1 e um
-SDL2 portátil) e montar o mesmo pacote publicado em Releases.
+SDL2 portátil) e montar o mesmo pacote publicado em Releases. O pacote do Windows é montado no Linux com o MinGW-w64
+(seção 6 de lá).
 
 ### Mods
 
-O pacote para Linux vem com quatro pacotes de mod oficiais, instalados na primeira abertura e também publicados na
+Os pacotes para Linux e Windows vêm com quatro pacotes de mod oficiais, instalados na primeira abertura e também publicados na
 página [Releases](../../releases). Cada um pode ser desligado:
 
 | Pacote | O que faz |

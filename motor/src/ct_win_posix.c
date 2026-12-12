@@ -1,0 +1,225 @@
+/* ct_win_posix.c -- implementações das chamadas POSIX de ct_win_posix.h sobre a API Win32 (MinGW-w64).
+ * Code written for this project. Só compila no Windows; o sentido de cada uma está no cabeçalho. */
+#if defined(_WIN32) && defined(__MINGW32__)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <io.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+/* As macros do cabeçalho não podem trocar as chamadas daqui: este arquivo usa o CRT e a API direto. */
+#undef open
+#undef lstat
+#undef rename
+#undef fsync
+#undef kill
+#undef mkstemp
+#undef setenv
+#undef unsetenv
+#undef readlink
+#undef symlink
+#undef flock
+int ct_win_flock(int fd, int op);
+#include "ct_win_posix.h"
+#undef open
+#undef lstat
+#undef rename
+#undef fsync
+#undef kill
+#undef mkstemp
+#undef setenv
+#undef unsetenv
+#undef readlink
+#undef symlink
+
+static int errnoDe(DWORD e) {
+  switch (e) {
+    case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: case ERROR_INVALID_DRIVE: case ERROR_BAD_NETPATH:
+    case ERROR_BAD_NET_NAME: case ERROR_INVALID_NAME: return ENOENT;
+    case ERROR_FILE_EXISTS: case ERROR_ALREADY_EXISTS: return EEXIST;
+    case ERROR_SHARING_VIOLATION: case ERROR_LOCK_VIOLATION: case ERROR_ACCESS_DENIED: return EACCES;
+    case ERROR_DIRECTORY: return ENOTDIR;
+    case ERROR_DISK_FULL: case ERROR_HANDLE_DISK_FULL: return ENOSPC;
+    case ERROR_NOT_ENOUGH_MEMORY: case ERROR_OUTOFMEMORY: return ENOMEM;
+    case ERROR_FILENAME_EXCED_RANGE: return ENAMETOOLONG;
+    default: return EIO;
+  }
+}
+
+/* Descritores abertos como pasta (O_DIRECTORY): fsync de pasta é aceito sem fazer nada. */
+#define DIRFD_MAX 32
+static int g_dirfd[DIRFD_MAX];
+static int g_ndirfd;
+static int ehPastaFd(int fd) {
+  for (int i = 0; i < g_ndirfd; i++) if (g_dirfd[i] == fd) return 1;
+  return 0;
+}
+static void marcaPastaFd(int fd) {
+  for (int i = 0; i < g_ndirfd; i++) if (g_dirfd[i] == fd) return;
+  if (g_ndirfd < DIRFD_MAX) g_dirfd[g_ndirfd++] = fd;
+}
+
+int ct_win_open(const char* path, int flags, ...) {
+  int mode = 0600;
+  if (flags & _O_CREAT) { va_list ap; va_start(ap, flags); mode = va_arg(ap, int); va_end(ap); }
+  (void)mode;
+  if (!path || !*path) { errno = ENOENT; return -1; }
+  int nofollow = !!(flags & O_NOFOLLOW), dir = !!(flags & O_DIRECTORY), cloexec = !!(flags & O_CLOEXEC);
+  flags &= ~(O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC | O_NONBLOCK);
+  DWORD attrs = GetFileAttributesA(path);
+  if (attrs != INVALID_FILE_ATTRIBUTES) {
+    if (nofollow && (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) { errno = ELOOP; return -1; }
+    if (dir && !(attrs & FILE_ATTRIBUTE_DIRECTORY)) { errno = ENOTDIR; return -1; }
+    if (!dir && (attrs & FILE_ATTRIBUTE_DIRECTORY)) { errno = EISDIR; return -1; }
+  } else if (dir) { errno = errnoDe(GetLastError()); return -1; }
+  int acc = flags & (_O_RDONLY | _O_WRONLY | _O_RDWR);
+  DWORD access = acc == _O_WRONLY ? GENERIC_WRITE : acc == _O_RDWR ? GENERIC_READ | GENERIC_WRITE : GENERIC_READ;
+  if (flags & _O_APPEND) access |= FILE_APPEND_DATA;
+  DWORD disp;
+  if ((flags & _O_CREAT) && (flags & _O_EXCL)) disp = CREATE_NEW;
+  else if ((flags & _O_CREAT) && (flags & _O_TRUNC)) disp = CREATE_ALWAYS;
+  else if (flags & _O_CREAT) disp = OPEN_ALWAYS;
+  else if (flags & _O_TRUNC) disp = TRUNCATE_EXISTING;
+  else disp = OPEN_EXISTING;
+  DWORD fl = FILE_ATTRIBUTE_NORMAL | (dir ? FILE_FLAG_BACKUP_SEMANTICS : 0) | (nofollow ? FILE_FLAG_OPEN_REPARSE_POINT : 0);
+  SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, cloexec ? FALSE : TRUE};
+  HANDLE h = CreateFileA(path, dir ? GENERIC_READ : access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         &sa, dir ? OPEN_EXISTING : disp, fl, NULL);
+  if (h == INVALID_HANDLE_VALUE) { errno = errnoDe(GetLastError()); return -1; }
+  if (nofollow) {   /* criado entre a consulta e a abertura: confere de novo pelo próprio handle */
+    BY_HANDLE_FILE_INFORMATION info;
+    if (GetFileInformationByHandle(h, &info) && (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+      CloseHandle(h); errno = ELOOP; return -1;
+    }
+  }
+  int cflags = _O_BINARY | (acc == _O_WRONLY ? _O_WRONLY : acc == _O_RDWR ? _O_RDWR : _O_RDONLY) |
+               (flags & _O_APPEND ? _O_APPEND : 0) | (cloexec ? _O_NOINHERIT : 0);
+  int fd = _open_osfhandle((intptr_t)h, cflags);
+  if (fd < 0) { CloseHandle(h); errno = EMFILE; return -1; }
+  if (dir) marcaPastaFd(fd);
+  return fd;
+}
+
+static int64_t tempoUnix(FILETIME ft) {
+  uint64_t t = ((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
+  return (int64_t)(t / 10000000ULL) - 11644473600LL;
+}
+
+int ct_win_lstat(const char* path, struct stat* st) {
+  WIN32_FILE_ATTRIBUTE_DATA d;
+  if (!path || !st) { errno = EINVAL; return -1; }
+  if (!GetFileAttributesExA(path, GetFileExInfoStandard, &d)) { errno = errnoDe(GetLastError()); return -1; }
+  memset(st, 0, sizeof *st);
+  if (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) st->st_mode = S_IFLNK | 0777;
+  else if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) st->st_mode = S_IFDIR | 0700;
+  else st->st_mode = S_IFREG | 0600;
+  st->st_size = (off_t)(((uint64_t)d.nFileSizeHigh << 32) | d.nFileSizeLow);
+  st->st_mtime = (time_t)tempoUnix(d.ftLastWriteTime);
+  st->st_atime = (time_t)tempoUnix(d.ftLastAccessTime);
+  st->st_ctime = (time_t)tempoUnix(d.ftCreationTime);
+  st->st_nlink = 1;
+  return 0;
+}
+
+int ct_win_rename(const char* from, const char* to) {
+  if (!from || !to) { errno = EINVAL; return -1; }
+  /* O Abalone pode estar lendo o destino (Godot abre sem permitir exclusão): espera até ~50 ms. */
+  for (int i = 0; i < 50; i++) {
+    if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING)) return 0;
+    DWORD e = GetLastError();
+    if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION) {
+      errno = errnoDe(e); return -1;
+    }
+    Sleep(1);
+  }
+  errno = EACCES;
+  return -1;
+}
+
+int ct_win_fsync(int fd) {
+  if (ehPastaFd(fd)) return 0;
+  return _commit(fd) == 0 ? 0 : -1;
+}
+
+int ct_win_kill(long pid, int sig) {
+  if (pid <= 0) { errno = EINVAL; return -1; }
+  if (sig != 0) {
+    HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, (DWORD)pid);
+    if (!h) { errno = ESRCH; return -1; }
+    int ok = TerminateProcess(h, 1);
+    CloseHandle(h);
+    if (!ok) { errno = EPERM; return -1; }
+    return 0;
+  }
+  HANDLE h = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+  if (!h) { errno = GetLastError() == ERROR_ACCESS_DENIED ? EPERM : ESRCH; return -1; }
+  DWORD w = WaitForSingleObject(h, 0);
+  CloseHandle(h);
+  if (w == WAIT_TIMEOUT) return 0;
+  errno = ESRCH;
+  return -1;
+}
+
+int ct_win_mkstemp(char* tmpl) {
+  size_t n = tmpl ? strlen(tmpl) : 0;
+  if (n < 6 || strcmp(tmpl + n - 6, "XXXXXX")) { errno = EINVAL; return -1; }
+  static const char abc[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+  static uint64_t semente;
+  if (!semente) {
+    LARGE_INTEGER c; QueryPerformanceCounter(&c);
+    semente = (uint64_t)c.QuadPart ^ ((uint64_t)GetCurrentProcessId() << 32) ^ (uint64_t)GetTickCount64();
+  }
+  for (int tentativa = 0; tentativa < 100; tentativa++) {
+    for (int i = 0; i < 6; i++) {
+      semente = semente * 6364136223846793005ULL + 1442695040888963407ULL;
+      tmpl[n - 6 + i] = abc[(semente >> 33) % 36];
+    }
+    int fd = ct_win_open(tmpl, _O_RDWR | _O_CREAT | _O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd >= 0 || errno != EEXIST) return fd;
+  }
+  errno = EEXIST;
+  return -1;
+}
+
+int ct_win_setenv(const char* name, const char* value, int overwrite) {
+  if (!name || !*name || strchr(name, '=') || !value) { errno = EINVAL; return -1; }
+  if (!overwrite && getenv(name)) return 0;
+  return _putenv_s(name, value) == 0 ? 0 : -1;
+}
+
+int ct_win_unsetenv(const char* name) {
+  if (!name || !*name || strchr(name, '=')) { errno = EINVAL; return -1; }
+  return _putenv_s(name, "") == 0 ? 0 : -1;
+}
+
+long ct_win_readlink(const char* path, char* buf, size_t n) {
+  (void)path; (void)buf; (void)n;
+  errno = EINVAL;
+  return -1;
+}
+
+int ct_win_symlink(const char* target, const char* link) {
+  (void)target; (void)link;
+  errno = EPERM;
+  return -1;
+}
+
+int ct_win_flock(int fd, int op) {
+  HANDLE h = (HANDLE)_get_osfhandle(fd);
+  if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
+  OVERLAPPED ov; memset(&ov, 0, sizeof ov);
+  if (op & 8) {   /* LOCK_UN */
+    if (UnlockFileEx(h, 0, MAXDWORD, MAXDWORD, &ov)) return 0;
+    errno = EINVAL; return -1;
+  }
+  DWORD fl = ((op & 2) ? LOCKFILE_EXCLUSIVE_LOCK : 0) | ((op & 4) ? LOCKFILE_FAIL_IMMEDIATELY : 0);
+  if (LockFileEx(h, fl, 0, MAXDWORD, MAXDWORD, &ov)) return 0;
+  errno = (GetLastError() == ERROR_LOCK_VIOLATION || GetLastError() == ERROR_IO_PENDING) ? EWOULDBLOCK : EIO;
+  return -1;
+}
+#endif

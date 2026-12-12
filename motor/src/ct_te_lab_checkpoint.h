@@ -3,8 +3,9 @@
 /* DEV05.22/23: experimental partial FIELD records only. Not a save state.
  * A private directory must already exist. Never use a battery/save prefix.
  * No production callers, no automatic resume, no writes during staging. */
+#include "ct_path_abs.h"
 #include "ct_te_field_joint.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 enum { CT_TE_LAB_AUTO=0, CT_TE_LAB_QUICK=1 };
 typedef struct {const uint8_t* script;int script_len;const CtAudio* audio;unsigned location;uint8_t identity[32];} CtTeLabContext;
 static inline CtTeFieldJoint* CtTeLabStage(const CtTeLabContext* c,const uint8_t* b,size_t n){
@@ -12,7 +13,7 @@ static inline CtTeFieldJoint* CtTeLabStage(const CtTeLabContext* c,const uint8_t
   return CtTeFieldJointVerifiedStage(c->script,c->script_len,c->audio,b,n,c->location,CtTeStateU32(b+20),c->identity);
 }
 static inline int CtTeLabBase(const char* dir,char base[4096]){
-  struct stat st;if(!dir||dir[0]!='/'||lstat(dir,&st)||!S_ISDIR(st.st_mode)||st.st_uid!=geteuid()||(st.st_mode&0777)!=0700)return 0;
+  struct stat st;if(!dir||!CT_PATH_IS_ABS(dir)||lstat(dir,&st)||!S_ISDIR(st.st_mode)||st.st_uid!=geteuid()||(st.st_mode&0777)!=0700)return 0;
   int n=snprintf(base,4096,"%s/partial-field-diagnostic",dir);return n>0&&n<4096;
 }
 static inline int CtTeLabStore(const char* dir,unsigned kind,const CtTeLabContext* c,const uint8_t* b,size_t n){

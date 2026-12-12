@@ -1,5 +1,5 @@
 #include "ct_te_stage.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_state_store.h"
 /* Hash covers format, caller's compatibility ID, era, lengths and payload.
  * This is accidental-corruption detection, not authentication. */

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The Rainbow Shell: lossless conventional .rsave v1 import/export. Not save states."""
-import hashlib, json, os, stat, sys, tempfile, fcntl
+import hashlib, json, os, stat, sys, tempfile
+import so_compat as so
 from pathlib import Path
 import importar_srm as srm
 import save_rainbow_codec as codec
@@ -22,7 +23,7 @@ def json_bytes(d):
 def read_rsave(folder,name):
     srm.safe_dir(folder)
     if Path(name).name!=name or not name.lower().endswith('.rsave'): raise ValueError('Arquivo fora da pasta autorizada.')
-    fd=os.open(folder/name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+    fd=so.abrir_leitura(folder/name)
     with os.fdopen(fd,'rb') as f:
         st=os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or not 0<st.st_size<=MAX: raise ValueError('Tamanho/formato inválido.')
@@ -55,11 +56,11 @@ def export_rsave(folder,n,digest,out):
     srm.safe_dir(folder);srm.safe_dir(out)
     if not 0<=n<9: raise ValueError('Slot inválido.')
     base=folder/'ct_sram.srm';path=base if n<3 else Path(str(base)+f'.page{n//3+1}')
-    lock=os.open(str(base)+'.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+    lock=so.abrir(str(base)+'.lock',os.O_RDWR|os.O_CREAT,0o600)
     try:
         st=os.fstat(lock)
-        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.geteuid(): raise ValueError('Lock inseguro.')
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if not stat.S_ISREG(st.st_mode) or not so.dono(st): raise ValueError('Lock inseguro.')
+        so.travar(lock)
         page=srm.read(path);slot=n%3;payload=page[slot*srm.SPAN:(slot+1)*srm.SPAN]
         if not srm.valid(page,slot) or sha(payload)!=digest: raise ValueError('Partida mudou ou está inválida.')
         doc=codec.montar_save(codec.slot_para_doc(payload),{'arquivo':path.name,'sha256_srm':sha(page),'slot':slot+1,'checksum_snes':srm.checksum(payload),'importado_por':'The Rainbow Shell v1'})
@@ -70,9 +71,7 @@ def export_rsave(folder,n,digest,out):
             with os.fdopen(fd,'wb') as f: f.write(raw);f.flush();os.fsync(f.fileno())
             # Link is exclusive: never replace an existing export, even if it is a symlink.
             os.link(tmp,target)
-            dfd=os.open(out,os.O_RDONLY|os.O_DIRECTORY)
-            try: os.fsync(dfd)
-            finally: os.close(dfd)
+            so.sincronizar_pasta(out)
         finally: os.unlink(tmp)
         return name
     finally: os.close(lock)
@@ -86,10 +85,10 @@ def recover_checkpoint(folder,suffix,digest):
     try:
         # Match both native session lock names, in a fixed order.
         for path in (base,target):
-            fd=os.open(str(path)+'.lock',os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW|os.O_CLOEXEC,0o600);locks.append(fd)
+            fd=so.abrir(str(path)+'.lock',os.O_RDWR|os.O_CREAT,0o600);locks.append(fd)
             st=os.fstat(fd)
-            if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.geteuid(): raise ValueError('Lock inseguro.')
-            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            if not stat.S_ISREG(st.st_mode) or not so.dono(st): raise ValueError('Lock inseguro.')
+            so.travar(fd)
         source=srm.read(Path(str(base)+suffix))
         if sha(source)!=digest or not srm.valid(source,0): raise ValueError('Checkpoint mudou ou está inválido.')
         if os.path.lexists(target) or os.path.lexists(str(target)+'.bak'): raise ValueError('Já existe uma recuperação. Arquive-a primeiro.')
@@ -104,9 +103,7 @@ def recover_checkpoint(folder,suffix,digest):
             with os.fdopen(fd,'wb') as f: f.write(staged);f.flush();os.fsync(f.fileno())
             if srm.read(Path(tmp))!=staged: raise ValueError('Falha na verificação do arquivo.')
             os.link(tmp,target) # exclusive, even with another writer
-            dfd=os.open(folder,os.O_RDONLY|os.O_DIRECTORY)
-            try: os.fsync(dfd)
-            finally: os.close(dfd)
+            so.sincronizar_pasta(folder)
         finally: os.unlink(tmp)
     finally:
         for fd in reversed(locks): os.close(fd)

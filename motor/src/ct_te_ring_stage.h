@@ -2,7 +2,7 @@
 #define CT_TE_RING_STAGE_H
 #include "ct_te_input_stage.h"
 #include "ct_te_ring_cache.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Eleven-component detached candidate; no live install. */
 #define CT_TE_RING_STAGE_HEADER 84u
 #define CT_TE_RING_STAGE_MIN (CT_TE_RING_STAGE_HEADER+CT_TE_INPUT_STAGE_HEADER+CT_TE_VIDEO_STAGE_MIN+CT_TE_INPUT_SIZE+CT_TE_RING_SIZE)

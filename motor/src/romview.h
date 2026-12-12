@@ -37,7 +37,7 @@ long CtRomViewMarkedReads(void);
 // Optional decoded local menu descriptions; NULL if absent. Empty row is authoritative.
 const char* CtRomViewMenuDesc(int kind, int id);
 
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 // Partial diagnostic digest of effective in-memory table bytes.
 int CtRomViewEffectiveDigest(uint8_t out[32]);
 #endif

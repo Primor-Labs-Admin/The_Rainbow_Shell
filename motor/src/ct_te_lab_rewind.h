@@ -3,7 +3,7 @@
 /* DEV05.24: bounded, owned diagnostic history. One location/identity, monotonic
  * frames, explicit branch after a validated detached restore. No SDL or I/O. */
 #include "ct_te_lab_checkpoint.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #define CT_TE_LAB_HISTORY_MAX 120u
 typedef struct {uint8_t* bytes;size_t size;unsigned frame;} CtTeLabEntry;
 typedef struct {CtTeLabEntry entry[CT_TE_LAB_HISTORY_MAX];size_t used,budget;unsigned count,limit;uint64_t generation;unsigned location;uint8_t identity[32];} CtTeLabHistory;

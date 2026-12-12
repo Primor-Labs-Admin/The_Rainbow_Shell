@@ -1398,10 +1398,17 @@ static func hd_receipt(root: String, id: String) -> String:
 # Linux native host: reject symbolic links in any component of an absolute
 # path. This is a preflight, not an atomic openat or a defence against a
 # concurrent local writer; C independently resolves the actual resources.
+# Windows: the same walk from the drive root ("C:/"); junctions are links there.
 static func native_root_safe(path: String) -> bool:
-	if not path.begins_with("/") or path != path.simplify_path():
-		return false
 	var current := "/"
+	if OS.get_name() == "Windows":
+		var rx := RegEx.create_from_string("^[A-Za-z]:/")
+		if rx.search(path) == null or path != path.simplify_path():
+			return false
+		current = path.substr(0, 3)
+		path = path.substr(2)
+	elif not path.begins_with("/") or path != path.simplify_path():
+		return false
 	for part in path.split("/",false):
 		var d := DirAccess.open(current)
 		if d == null or d.is_link(part) or not d.dir_exists(part):

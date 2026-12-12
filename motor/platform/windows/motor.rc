@@ -1,0 +1,25 @@
+// The Rainbow Shell (Windows): recursos do motor -- manifesto UTF-8 e versão.
+#include <winver.h>
+1 24 "utf8.manifest"
+1 VERSIONINFO
+FILEVERSION 1,0,1,0
+PRODUCTVERSION 1,0,1,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041604B0"
+    BEGIN
+      VALUE "CompanyName", "Capivara Eletrica"
+      VALUE "FileDescription", "The Rainbow Shell - motor"
+      VALUE "ProductName", "The Rainbow Shell"
+      VALUE "ProductVersion", "1.0.1"
+      VALUE "LegalCopyright", "MIT. Chrono Trigger (c) Square Enix; nada do jogo neste arquivo."
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0416, 1200
+  END
+END

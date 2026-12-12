@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "battle.h"
 #include "world.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Candidate owns view. Do not copy by value after staging. */
 typedef struct { CtWorldCam cam; CtWorldMover mover; CtWorldStream stream; uint16_t view[2][CT_WORLD_VIEW_W*32]; } CtTeWorldCandidate;
 int CtTeWorldCapture(const CtWorldCam*,const CtWorldMover*,const CtWorldStream*,const uint8_t* wram,unsigned era,uint8_t** out,size_t* len);

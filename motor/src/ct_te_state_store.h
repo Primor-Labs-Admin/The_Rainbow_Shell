@@ -3,14 +3,15 @@
 /* DEV05: disk envelope for future native snapshots. This is deliberately NOT
  * a serializer of the live engine. Only a validated complete serializer may
  * call it from the Start menu. The conventional SRAM is never a target. */
+#include "ct_path_abs.h"
 #include "ct_te_r14.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #define CT_TE_STATE_MAX (64u*1024u*1024u)
 #define CT_TE_STATE_HEADER 84u
 #define CT_TE_STATE_MANUAL_MAX 9999u
 /* 0 = reserved resume state; positive = manually selected number. */
 static inline int CtTeStatePath(const char* base,unsigned slot,int backup,char* out,size_t cap){
-  if(!base||base[0]!='/'||!out||!cap||slot>CT_TE_STATE_MANUAL_MAX)return 0;
+  if(!base||!CT_PATH_IS_ABS(base)||!out||!cap||slot>CT_TE_STATE_MANUAL_MAX)return 0;
   int n=slot?snprintf(out,cap,"%s.manual-%04u.trstate%s",base,slot,backup?".bak":""):
     snprintf(out,cap,"%s.resume.trstate%s",base,backup?".bak":"");
   return n>0&&(size_t)n<cap;

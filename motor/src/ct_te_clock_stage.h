@@ -4,7 +4,7 @@
 #include "ct_te_stage.h"
 #include "ct_te_field_clock.h"
 #include "ct_te_identity.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* TRSSTG03: version, total, inner length, identity, inner+clock binding,
  * followed by TRSSTG02 and TRSCLK01. The binding is not authentication. */
 #define CT_TE_CLOCK_STAGE_HEADER 84u

@@ -86,7 +86,7 @@ struct CtPresenter {
   SDL_GLContext ctx;
   GLuint_ glTex, glFbo;
   int glLinear;
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   uint8_t *embedPixels; size_t embedCap; uint32_t embedSeq;
   // DEV09: native picture for the Abalone host (TRS_FRAME_NATIVO=1). The host scales it with its own filters, so the
   // frame is the uploaded picture itself (picW x picH), never the renderer's non-integer rescale.
@@ -206,7 +206,7 @@ void CtPresentDestroy(CtPresenter* p) {
   if (p->tex) SDL_DestroyTexture(p->tex);
   if (p->ren) SDL_DestroyRenderer(p->ren);
   if (p->win) SDL_DestroyWindow(p->win);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   free(p->embedPixels); free(p->natPixels);
 #endif
   free(p);
@@ -218,11 +218,11 @@ SDL_Renderer* CtPresentSdlRenderer(CtPresenter* p) { return p && p->backend == C
 void*         CtPresentGlContext(CtPresenter* p) { return p && p->backend == CT_BACKEND_OPENGL ? p->ctx : NULL; }
 struct CtVk*  CtPresentVk(CtPresenter* p) { return p && p->backend == CT_BACKEND_VULKAN ? p->vk : NULL; }
 
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 static int presentNative(void) { const char* v = getenv("TRS_FRAME_NATIVO"); return CtEmbedEnabled() && v && !strcmp(v, "1"); }
 #endif
 void CtPresentSetLogical(CtPresenter* p, int lw, int lh, int parMilli) {
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if (!p || lw <= 0 || lh <= 0) return;
   p->logW = lw; p->logH = lh; p->parMilli = parMilli > 0 ? parMilli : 1000;
 #else
@@ -231,7 +231,7 @@ void CtPresentSetLogical(CtPresenter* p, int lw, int lh, int parMilli) {
 }
 void CtPresentUpload(CtPresenter* p, const uint8_t* rgb) {
   if (!p) return;
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if (rgb && p->picW > 0 && p->picH > 0 && p->picW <= 4096 && p->picH <= 4096 && presentNative()) {
     size_t n = (size_t)p->picW * p->picH * 3;
     if (n > p->natCap) { uint8_t* next = realloc(p->natPixels, n); if (next) { p->natPixels = next; p->natCap = n; } }
@@ -304,7 +304,7 @@ void CtPresentDraw(CtPresenter* p, const SDL_Rect* dst, int linear) {
 
 void CtPresentSwap(CtPresenter* p) {
   if (!p) return;
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if (p->natReady && presentNative()) {
     // TAF2: seq, picture w/h, logical w/h (the game's own pixels), pixel aspect x1000. The host fits and filters it.
     uint8_t header[32]={'T','A','F','2'};

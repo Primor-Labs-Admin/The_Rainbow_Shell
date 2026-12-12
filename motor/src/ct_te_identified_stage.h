@@ -6,7 +6,7 @@
  * available; these wrappers do not grant permission to install or resume. */
 #include "ct_te_stage.h"
 #include "ct_te_identity.h"
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
 static inline int CtTeStageCaptureIdentified(const CtTeStage* state,const CtAudio* audio,unsigned era,
     const CtTeIdentityItem* items,size_t count,unsigned covered,uint8_t** out,size_t* len){
   if(out)*out=NULL;if(len)*len=0;if(!out||!len)return 0;

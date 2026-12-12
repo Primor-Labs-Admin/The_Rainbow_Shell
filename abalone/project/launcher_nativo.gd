@@ -111,12 +111,16 @@ const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":5
 
 
 func _ready() -> void:
-	converter.embedded = OS.get_name()=="Linux" and DisplayServer.get_name()!="headless"
+	# Janela única (o motor desenha no quadro do Abalone): Linux e, desde a 1.0.1, Windows.
+	converter.embedded = OS.get_name() in ["Linux","Windows"] and DisplayServer.get_name()!="headless"
 	get_tree().auto_accept_quit = false
 	get_window().gui_embed_subwindows = true
 	get_window().close_requested.connect(_embed_close_window)
 	var base := OS.get_environment("XDG_DATA_HOME")
-	if base.is_empty():
+	if OS.get_name() == "Windows":
+		# Windows: %APPDATA%\the-rainbow-shell (a mesma pasta que tools/primeira_execucao.py usa lá)
+		base = OS.get_environment("APPDATA").replace("\\","/")
+	elif base.is_empty():
 		base = OS.get_environment("HOME").path_join(".local/share")
 	base = base.path_join("the-rainbow-shell")
 	var override := OS.get_environment("TRS_DADOS")
@@ -1717,7 +1721,7 @@ func _rsave_run(args: Array) -> Dictionary:
 	var command:=PackedStringArray(["-E","-s",ProjectSettings.globalize_path("res://rsave_bridge.py")])
 	for arg in args: command.append(str(arg))
 	var output: Array=[]
-	var rc:=OS.execute("python3",command,output,true)
+	var rc:=OS.execute(Converter.python(),command,output,true)
 	return {"ok":rc==0,"text":str(output[0]).strip_edges() if not output.is_empty() else "Falha na operação Rainbow."}
 
 func _play_reset() -> void:
@@ -1877,7 +1881,7 @@ func _srm_commit() -> void:
 	else:
 		var args:=PackedStringArray([ProjectSettings.globalize_path("res://importar_srm.py"),_srm_dir(),srm_name,srm_digest,str(srm_slot),Converter.pasta_save(data),str(srm_dest),srm_dest_digest])
 		var output: Array=[]
-		var rc:=OS.execute("python3",args,output,true)
+		var rc:=OS.execute(Converter.python(),args,output,true)
 		ok=rc==0; message=str(output[0]).strip_edges() if not output.is_empty() else "Falha ao executar a importação."
 	if ok:
 		menu.abrir_jogar()
@@ -2151,7 +2155,7 @@ func _resume_game() -> void:
 	# Optional X11/XWayland window activation, matched by the actual child PID.
 	# No shell, signals, process termination or saves modified.
 	var output: Array = []
-	if OS.execute("wmctrl", ["-lp"], output, true) == 0 and not output.is_empty():
+	if OS.get_name() == "Linux" and OS.execute("wmctrl", ["-lp"], output, true) == 0 and not output.is_empty():
 		for line in String(output[0]).split("\n",false):
 			var fields := line.split(" ",false)
 			if fields.size() < 3 or not fields[2].is_valid_int() or fields[2].to_int() != converter.pid_jogo:
