@@ -37,9 +37,16 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
-## Version 1.0.5 — what is in it
+## Version 1.0.6 — what is in it
 
-- **New in 1.0.5:** *Salvar* (save) and *Salvar e sair* (save and quit) in the Start pause panel now work.
+- **New in 1.0.6:** the 60 dual and triple techniques have new, longer Portuguese names (for example *Ciclone de
+  Fogo*, *Triângulo Elemental*, *Sonho Dourado*), shown by the Abalone interface.
+  When a dual or triple technique is used, all the characters in it now say its name **together, at the same
+  time** (*unison*). The old way, where they call and answer each other with the old names, is kept unchanged:
+  *Settings > Sound > Falas das técnicas em dupla e trio > Diálogo* (takes effect on the next match). Unison is the default; if you had chosen
+  *Diálogo* before, it is kept. Known issue: two dual techniques share the same English name in the game ("Fire
+  Whirl"), so the menu shows both as *Ciclone de Fogo*; the voice is right for each one.
+- 1.0.5: *Salvar* (save) and *Salvar e sair* (save and quit) in the Start pause panel work.
   *Salvar* keeps the game at the spot where you are, in a file of its own next to the 9 slots (the 9 slots are not
   touched); *Salvar e sair* does the same and closes the match. To come back: *Jogar > Continuar de onde parei* (*Continuar jogo* loads the most
   recent of the two). The place reloads as when you walk into it: you come back at the same spot and facing the same
@@ -186,9 +193,16 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
 
-### Versão 1.0.5 — o que tem
+### Versão 1.0.6 — o que tem
 
-- **Novo na 1.0.5:** *Salvar* e *Salvar e sair* no painel de pausa do Start agora funcionam. *Salvar* guarda o jogo
+- **Novo na 1.0.6:** as 60 técnicas duplas e triplas ganharam nomes novos, mais longos (por exemplo *Ciclone de
+  Fogo*, *Triângulo Elemental*, *Sonho Dourado*), mostrados pela interface do Abalone.
+  Quando uma técnica dupla ou tripla é usada, todos os personagens dela agora dizem o nome **juntos, ao mesmo tempo**
+  (*uníssono*). O jeito antigo, em que eles chamam e respondem um ao outro com os nomes antigos, continua igual:
+  *Configurações > Som > Falas das técnicas em dupla e trio > Diálogo* (vale na próxima partida). O uníssono é o padrão; quem já tinha
+  escolhido *Diálogo* continua com ele. Aviso conhecido: duas duplas têm o mesmo nome em inglês no jogo ("Fire
+  Whirl"), por isso o menu mostra as duas como *Ciclone de Fogo*; a voz de cada uma está certa.
+- 1.0.5: *Salvar* e *Salvar e sair* no painel de pausa do Start passaram a funcionar. *Salvar* guarda o jogo
   no ponto onde você está, num arquivo próprio ao lado dos 9 espaços (os 9 espaços não mudam); *Salvar e sair* faz o
   mesmo e fecha a partida. Para voltar: *Jogar > Continuar de onde parei* (*Continuar jogo* carrega o mais recente
   dos dois). O lugar recarrega como quando você entra nele: você volta no mesmo ponto e virado para o mesmo lado, mas

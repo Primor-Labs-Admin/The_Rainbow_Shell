@@ -32,3 +32,7 @@ chmod 755 runtime/linux_release.x86_64
 curl -fsSL -o runtime/LICENSE.Godot.txt https://raw.githubusercontent.com/godotengine/godot/4.4.1-stable/LICENSE.txt
 curl -fsSL -o runtime/COPYRIGHT.Godot.txt https://raw.githubusercontent.com/godotengine/godot/4.4.1-stable/COPYRIGHT.txt
 sha256sum runtime/godot runtime/linux_release.x86_64 sdl/lib/libSDL2-2.0.so.0.3000.10
+# Os back-ends de som só entram se os cabeçalhos estavam instalados na hora de compilar (libsdl2-dev os traz).
+for so in libpulse.so.0 libasound.so.2; do
+  grep -aq "$so" sdl/lib/libSDL2-2.0.so.0.3000.10 || { echo "SDL2 compilado SEM o som ($so): instale libsdl2-dev e rode de novo"; exit 4; }
+done

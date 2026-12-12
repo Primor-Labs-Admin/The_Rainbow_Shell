@@ -41,7 +41,7 @@ ITENS = [
     (1, "JOGAR abre o Abalone"), (2, "Preparação dos dados a partir da ROM"), (3, "Instalação automática dos módulos"),
     (4, "Novo jogo"), (5, "Importar save (.srm)"), (6, "Carregar o jogo importado"), (7, "Salvar no jogo (convencional)"),
     (8, "Cópias de segurança"), (9, "Diálogo traduzido"), (10, "Tela ampla real"), (11, "Janelas transparentes"),
-    (12, "Menu moderno do jogo"), (13, "Minimapa"), (14, "Sair para o Abalone"), (15, "Vozes R14.4"),
+    (12, "Menu moderno do jogo"), (13, "Minimapa"), (14, "Sair para o Abalone"), (15, "Vozes R14.5"),
     (16, "Derrota em combate (fim de jogo)"),
 ]
 
@@ -428,9 +428,15 @@ class Teste:
         ataque = sum(1 for l in linhas if l.count("\t") >= 3 and l.split("\t")[1] in ("ataque", "critico"))
         arquivos = [self.jogo / "mods/.installed" / l.split("\t")[3] for l in linhas if l.count("\t") >= 3]
         ausentes = [str(p) for p in arquivos if not p.exists() or p.stat().st_size == 0]
-        ok = bool(m) and int(m.group(1)) >= 180 and r141 and ptbr >= 10 and not ausentes and ataque == 0
-        self.confere(15, ok, f"mapa de vozes com {m.group(1) if m else 0} eventos; Chute Triplo R14.1, {ptbr} falas PT, ataque e crítico sem voz; {len(arquivos)} arquivos presentes",
-                     f"vozes incompletas ou ataque com voz (eventos={m.group(1) if m else 0}, R14.1={r141}, PT={ptbr}, ataque/crítico={ataque}, ausentes={ausentes[:3]})")
+        # 1.0.6 (R14.5-UNISSONO): o padrão das duplas e triplas é o uníssono, uma fala por técnica (t57..t116) com todos
+        # juntos; o mapa fica com 57 técnicas solo + 60 uníssonos = 117 eventos. No Diálogo (o modelo antigo) são >= 180.
+        uni = sorted({l.split("\t")[1] for l in linhas if l.count("\t") >= 3 and "voz_duplas/unissono/" in l.split("\t")[3]})
+        minimo = 110 if uni else 180
+        ok = (bool(m) and int(m.group(1)) >= minimo and int(m.group(1)) == len(arquivos) and (not uni or len(uni) == 60)
+              and r141 and ptbr >= 10 and not ausentes and ataque == 0)
+        modo = f"uníssono em {len(uni)} duplas/triplas" if uni else "diálogo nas duplas/triplas"
+        self.confere(15, ok, f"mapa de vozes com {m.group(1) if m else 0} eventos ({modo}); Chute Triplo R14.1, {ptbr} falas PT, ataque e crítico sem voz; {len(arquivos)} arquivos presentes",
+                     f"vozes incompletas ou ataque com voz (eventos={m.group(1) if m else 0}, mínimo={minimo}, {modo}, R14.1={r141}, PT={ptbr}, ataque/crítico={ataque}, ausentes={ausentes[:3]})")
 
     def item16(self, jogo):
         # Reabre o Abalone com a equipe a 1 de vida (gancho de teste do motor) e perde a luta da Floresta de Guardia.

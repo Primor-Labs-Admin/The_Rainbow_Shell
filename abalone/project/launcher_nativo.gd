@@ -3,6 +3,7 @@ extends Control
 const Menu = preload("res://menu.gd")
 const Mods = preload("res://mods.gd")
 const Bridge = preload("res://mods_nativo.gd")
+const AudioMapa = preload("res://mods_audio.gd")  # mapas de voz aceitos (diálogo e uníssono das duplas e triplas)
 const Converter = preload("res://importar_rom.gd")
 const DisplayPrefs = preload("res://video_display.gd")
 const FiltrosVideo = preload("res://filtros_video.gd")
@@ -33,11 +34,12 @@ const VOZES_ANTERIORES := [
 	"24a3ebf65dfce0828b6e38ee72669ac27de14c5cad3bc6552c42fbe978f4e3ec",
 	"8496ad62d9ff5f8ef21a8ab42398702e2293b94b227db624d8a7e9e1d5e14953",
 	"6c6d8959dfd3742de160f99df0fa1c6eb9e723970020c462a43683ed4cb0a4cc",
+	"55b42fecf1430e8eb4fdd7da60dbda2db933296c1fed63440ffafd49d9523db2",
 ]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
-	"Idioma.trsmod": "65234b718fcdce6e5b0eb5c9dfb67b25010368c8fb09f93d9e0721bf273b1f0c",
-	"Vozes.trsmod": "55b42fecf1430e8eb4fdd7da60dbda2db933296c1fed63440ffafd49d9523db2",
+	"Idioma.trsmod": "5bbd9ad0406e3e158ed3337bdef5dab4026ca75ee8769beee38071536bf07102",
+	"Vozes.trsmod": "4906f9f518bc7dc9f701ed260a70ac010a2efddac0ebe695eb3da9f1b0e3f213",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -211,9 +213,9 @@ func _play_first_run() -> void:
 			return
 		var hash_ := FileAccess.get_sha256(path)
 		# Older verified voice archives stay accepted: the private 9782ebf one, the 1.0 (R14.1) one and the 1.0.1
-		# (R14.2-GRITOS) one and the 1.0.2 (R14.3-GOLPES) one. R14.4-TECNICAS (1.0.4: golpes_novos also carries the
-		# 135 new technique and attack sounds, the voices no longer play their old _fx over those techniques, and normal
-		# attacks and critical hits have no voice at all) is the preferred version; never overwrite an installed version.
+		# (R14.2-GRITOS) one, the 1.0.2 (R14.3-GOLPES) one and the 1.0.4 (R14.4-TECNICAS) one. R14.5-UNISSONO (1.0.6:
+		# voz_duplas gains the "unissono" option, all participants say the new long technique name at once, while the
+		# dialogue option stays byte for byte the same) is the preferred version; never overwrite an installed version.
 		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
@@ -306,6 +308,7 @@ func _load_choices() -> void:
 	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
 	converter.ui_abalone = v.get(".ui_abalone",true)!=false   # DEV09: padrão ligado
 	converter.crono_falante = v.get(".crono_falante",false) == true
+	vozes_duplas = "dialogo" if v.get(".vozes_duplas","unissono") == "dialogo" else "unissono"   # 1.0.6: padrão Uníssono
 	native_voxel = false
 	var native = v.get(".native_visual",{})
 	if native is Dictionary:
@@ -327,6 +330,11 @@ func _load_choices() -> void:
 		for opt in m["options"]:
 			if want is String and opt["id"] == want and opt["id"] != m["options"][0]["id"] and not opt.has("sprites_hd"):
 				choices[m["id"]] = want
+	# Voices on: the duo/trio module follows the "Falas das técnicas em dupla e trio" preference, so a choices file
+	# from 1.0.4 (no preference yet, duo module on "ligado") moves to the new default; voices off stay off.
+	for m in mods:
+		if choices.has(m["id"]) and not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty():
+			choices[m["id"]] = _option_voz(m)["id"]
 	if native_voxel: _voxel_normalize()
 
 func _save_choices() -> void:
@@ -350,6 +358,7 @@ func _save_choices() -> void:
 	saved[".filtro_abalone"] = filtro_abalone
 	saved[".ui_abalone"] = converter.ui_abalone
 	saved[".crono_falante"] = converter.crono_falante
+	saved[".vozes_duplas"] = vozes_duplas
 	saved[".native_visual"] = {"effect":native_effect,"wide":native_wide,"depth":native_depth,"voxel":native_voxel}
 	f.store_string(JSON.stringify(saved))
 	var err := f.get_error()
@@ -493,10 +502,36 @@ func _group_on(key: String) -> bool:
 func _group_set(key: String, on: bool) -> void:
 	for m in mods:
 		var opt := _option_for(m,key)
+		if key == "mapa_voz":
+			opt = _option_voz(m)
 		if not opt.is_empty():
 			choices.erase(m["id"])
 			if on:
 				choices[m["id"]] = opt["id"]
+
+# Falas das técnicas duplas e triplas (2026-12-12): "unissono" = todos dizem o nome da técnica juntos (o padrão novo);
+# "dialogo" = um chama e o outro responde (a gravação anterior, sem mudança). Vale para o módulo que oferece as duas.
+var vozes_duplas := "unissono"
+
+func _option_mapa(m: Dictionary, arquivo: String) -> Dictionary:
+	for opt in m["options"]:
+		if opt.has("mapa_voz") and String(opt["mapa_voz"]) == arquivo:
+			return opt
+	return {}
+
+func _option_voz(m: Dictionary) -> Dictionary:
+	if vozes_duplas == "unissono":
+		var uni := _option_mapa(m,AudioMapa.MAPA_UNISSONO)
+		if not uni.is_empty():
+			return uni
+	var dial := _option_mapa(m,"eventos_voz.txt")
+	return dial if not dial.is_empty() else _option_for(m,"mapa_voz")
+
+func _tem_unissono() -> bool:
+	for m in mods:
+		if not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty():
+			return true
+	return false
 
 func _language_set(on: bool) -> void:
 	# Historical ROM patches remain blocked until full native translation is proven.
@@ -755,6 +790,8 @@ func _menu_linhas(tab: String) -> Array:
 				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta escala do HD-2D conforme custo medido, somente sem interpolação. Vale na próxima partida."))
 			if option_group==1:
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
+				if _tem_unissono():
+					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono" if vozes_duplas == "unissono" else "Diálogo","escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo. Vale na próxima partida."))
 				_append_audio_rows(rows)
 				return rows
 			if option_group==4:
@@ -1003,6 +1040,15 @@ func _menu_mudar(id: String, delta: int) -> void:
 	if id=="browser_page":
 		browser_page = posmod(browser_page+delta,maxi(1,ceili(float(_browser_entries().size())/PAGE)))
 		_msg("Página de arquivos atualizada.")
+		return
+	if id=="vozes_duplas":
+		vozes_duplas = "dialogo" if vozes_duplas == "unissono" else "unissono"
+		if _group_on("mapa_voz"):
+			for m in mods:
+				if not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty():
+					choices[m["id"]] = _option_voz(m)["id"]
+		_save_choices()
+		_msg("Falas das técnicas em dupla e trio: " + ("todos juntos (uníssono)." if vozes_duplas == "unissono" else "um chama e o outro responde (diálogo).") + " Vale na próxima partida.")
 		return
 	if id=="crono_falante":
 		converter.crono_falante = not converter.crono_falante

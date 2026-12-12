@@ -18,6 +18,11 @@ set -euo pipefail
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 out="$1"; motor_bin="$2"; sdl="$3"; godot_dir="$4"; mods_dir="$5"; rom="${6:-}"
 [[ ! -e "$out" ]] || { echo "SAIDA já existe: $out"; exit 2; }
+# Sem estes back-ends (carregados na hora) o jogo abre MUDO na máquina de quem joga: o SDL tem que ter sido compilado com
+# os cabeçalhos do PulseAudio e do ALSA presentes (libsdl2-dev os traz; veja docs/COMPILAR.md).
+for so in libpulse.so.0 libasound.so.2; do
+  grep -aq "$so" "$sdl" || { echo "SDL2 sem o back-end de som $so: instale os pacotes de desenvolvimento (libsdl2-dev) e refaça scripts/te_dependencias.sh"; exit 3; }
+done
 mkdir -p "$out"
 out="$(cd -- "$out" && pwd -P)"
 R="$out/TheRainbowShell"
@@ -88,7 +93,7 @@ cp "$R/motor/licencas/"* "$R/LICENCAS/"
 
 # Versão
 {
-  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.0}" "$(date -u +%Y-%m-%d)"
+  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.0.6}" "$(date -u +%Y-%m-%d)"
   printf 'Commit: %s (alterações locais não commitadas: %s)\n' "$rev" "$dirty"
   printf 'Godot: %s\n' "$("$R/runtime/godot" --version)"
   printf 'Motor sha256: %s\n' "$(sha256sum "$R/motor/TheRainbowShell-motor" | cut -d' ' -f1)"
