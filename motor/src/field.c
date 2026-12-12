@@ -6334,6 +6334,87 @@ static int fieldCheckpoint(const char* suffix,const uint8_t* wram,int loc,int wo
 #endif
 }
 
+// ---- Salvar da pausa (Abalone, 1.0.5): o estado da pausa ----
+// One saved game the player makes from the pause (Start or Home > Salvar / Salvar e sair), kept apart from the nine
+// games: an 8 KB battery image in <battery>.estado whose slot 0 is the game where it stands, written by the ROM's own
+// pack (FF/F9FB, CtMenuSaveWrite) over a copy of WRAM. The arrival trio $0100-$0104 is the spot the party stands on:
+// the location, the lead's tile and facing (on the overworld the live 8-px cell, as C2/3ACB's save does). Loading it is
+// the loader's own load and reboot (TRS_BOOT_PICK=estado), the path a slot takes. Not an exact save state: the location
+// re-runs its arrival (its music, its enemies), a battle is not saved, and a cutscene, a transition or the title refuse.
+// The image is prepared when the pause opens and written only when the player asks; the nine games are never touched.
+// Trailer outside the slot (0x1E00.. is unused by the cart): 0x1FE4 "TRSE", 0x1FE8 the page, 0x1FE9 the last slot.
+static uint8_t g_estadoImg[CT_SRAM_BYTES];
+static char g_estadoPronto = 'C';                 // '1' ready; 'L' a battle; 'C' no save here (cutscene, transition)
+static double g_estadoPx, g_estadoPy;             // where the lead stood (field pixels), for the log
+static int fieldEstadoValido(const uint8_t* b) {
+  return CtMenuSaveSlotValid(b, CT_SRAM_BYTES, 0) && !memcmp(b + 0x1FE4, "TRSE", 4);
+}
+static void fieldEstadoPreparar(char why, const uint8_t* wram, int loc, int world, int wx, int wy,
+                                double px, double py, int pfac) {
+  g_estadoPronto = why;
+  g_estadoPx = world ? wx : px; g_estadoPy = world ? wy : py;
+  if (why != '1') return;
+  g_estadoPronto = 'F';
+  uint8_t* copy = (uint8_t*)malloc(0x20000);
+  if (!copy || !wram) { free(copy); return; }
+  memcpy(copy, wram, 0x20000);
+  copy[0x0100] = (uint8_t)loc; copy[0x0101] = (uint8_t)(loc >> 8);
+  if (world) { copy[0x0102] = (uint8_t)(wx >> 3); copy[0x0103] = (uint8_t)(wy >> 3); }
+  else {
+    // C0/42B8's arrival law places the lead at $1800 = tile*256 + (bit 2 of $0104 ? 00 : 80) and $1880 = tile*256 +
+    // (bit 3 ? 7F : FF), in 1/16 px: X on a tile edge or centre, Y on a tile middle or foot. Of those half-tile
+    // spots the nearest to where the lead stands now (at most 4 px off on each axis), bits 0-1 the facing.
+    int x8 = (int)floor(px / 8.0 + 0.5), y8 = (int)floor((py + 1.0 / 16.0) / 8.0 + 0.5), bits = pfac & 3, tx, ty;
+    if (x8 < 1) x8 = 1;
+    if (y8 < 1) y8 = 1;
+    if (x8 & 1) tx = (x8 - 1) >> 1; else { tx = x8 >> 1; bits |= 0x04; }
+    if (y8 & 1) { ty = (y8 - 1) >> 1; bits |= 0x08; } else ty = (y8 >> 1) - 1;
+    copy[0x0102] = (uint8_t)tx; copy[0x0103] = (uint8_t)ty;
+    copy[0x0104] = (uint8_t)bits;
+  }
+  uint8_t lastSlot = wram[0x0414], cntLo = wram[0x299C], cntHi = wram[0x299D];
+  memset(g_estadoImg, 0xFF, sizeof g_estadoImg);
+  int ok = CtMenuSaveWrite(g_estadoImg, CT_SRAM_BYTES, 0, copy) > 0;
+  free(copy);
+  if (!ok) return;
+  // The pack bumps the save number (FF/FA05): this is not one of the game's saves, so the slot keeps the live one.
+  g_estadoImg[0x059C] = cntLo; g_estadoImg[0x059D] = cntHi;
+  unsigned sum = CtMenuSaveChecksum(g_estadoImg, 0);
+  g_estadoImg[0x1FF0] = (uint8_t)sum; g_estadoImg[0x1FF1] = (uint8_t)(sum >> 8);
+  memcpy(g_estadoImg + 0x1FE4, "TRSE", 4);
+  g_estadoImg[0x1FE8] = (uint8_t)g_sramPage;
+  g_estadoImg[0x1FE9] = lastSlot < CT_MENU_SAVE_SLOTS ? lastSlot : 0;
+  if (fieldEstadoValido(g_estadoImg)) g_estadoPronto = '1';
+}
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+static int fieldEstadoPath(char out[4096]) {
+  const char* base = fieldSramBase();
+  if (!base || !CT_PATH_IS_ABS(base)) return 0;
+  int n = snprintf(out, 4096, "%s.estado", base);
+  return n > 0 && n < 4096;
+}
+// The pause's request ("save-state" in the session): answers "save-result" = 1 saved, L battle, C not here, F failed.
+static void fieldEstadoPedido(void) {
+  if (!CtEmbedTake("save-state")) return;
+  char r = g_estadoPronto, path[4096];
+  if (r == '1') {
+    uint8_t prior[CT_SRAM_BYTES];
+    // CtSramStore keeps the previous state as .estado.bak and refuses to rotate a damaged file over it.
+    r = (fieldEstadoPath(path) && fieldEstadoValido(g_estadoImg) && CtSramRead(path, prior, sizeof prior) >= 0 &&
+         CtSramStore(path, g_estadoImg, sizeof g_estadoImg)) ? '1' : 'F';
+  }
+  CtEmbedTake("save-result");
+  int sent = CtEmbedWrite("save-result", "save-result.tmp", &r, 1, NULL, 0);
+  if (r == '1')
+    fprintf(stderr, "[estado] Salvar na pausa: salvo (loc %03X tile %d,%d bits %02X; lider em %.1f,%.1f px)%s\n",
+            g_estadoImg[0x05F3] | (g_estadoImg[0x05F4] << 8), g_estadoImg[0x05F5], g_estadoImg[0x05F6], g_estadoImg[0x05F7],
+            g_estadoPx, g_estadoPy, sent ? "" : " [resposta nao entregue]");
+  else
+    fprintf(stderr, "[estado] Salvar na pausa: %s%s\n",
+            r == 'L' ? "recusado: luta" : r == 'C' ? "recusado: lugar sem salvar" : "falhou", sent ? "" : " [resposta nao entregue]");
+}
+#endif
+
 // CT_WRAMLIFE=1 -- pins the lifetime rule itself. On the first location load it stamps a sentinel into probe addresses
 // drawn from the write census; on every later load it reports, per address, whether the byte survived. The expected
 // pattern is the derivation (wram_load_census.md sec. 1): dead inside the four windows the ROM clears, alive elsewhere.
@@ -11987,7 +12068,8 @@ static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   SDL_ShowCursor(SDL_ENABLE);
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if(CtEmbedEnabled()) {
-    quit=CtEmbedWaitResume(&g_embedInput,SDL_Delay);
+    quit=CtEmbedWaitResumeHook(&g_embedInput,SDL_Delay,fieldEstadoPedido);
+    g_estadoPronto='C';
     CtEmbedTake("pause-kind");
     CtEmbedTake("journal-view"); CtEmbedTake("journal-open");
     CtTouchPadReset();g_hostT0=-1.0;g_hostFrames=0;
@@ -12885,6 +12967,19 @@ int main(int argc, char** argv) {
   if (bootNatural && getenv("TRS_ABALONE_SESSION") && pick && *pick) {
     abaloneBootPick = CtTeBootPickParse(pick);
     if (abaloneBootPick == -2) { fprintf(stderr,"[boot-pick] invalid request\n"); return 74; }
+    if (abaloneBootPick == CT_TE_BOOT_ESTADO) {
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+      // The pause's state: read once here and held; the battery pages are not touched. A changed file is refused.
+      char ep[4096];
+      if (!fieldEstadoPath(ep) || CtSramRead(ep, g_estadoImg, sizeof g_estadoImg) != 1 || !fieldEstadoValido(g_estadoImg) ||
+          !CtTeBootPickMatches(g_estadoImg, CT_SRAM_BYTES, 0, getenv("TRS_BOOT_SLOT_SHA"))) {
+        fprintf(stderr,"[boot-pick] saved pause state missing, invalid or changed; no fallback\n"); return 74;
+      }
+      fprintf(stderr,"[boot-pick] validated pause state (loc %03X)\n", g_estadoImg[0x05F3] | (g_estadoImg[0x05F4] << 8));
+#else
+      fprintf(stderr,"[boot-pick] pause state unsupported here\n"); return 74;
+#endif
+    }
     if (abaloneBootPick >= 0) {
       int page = abaloneBootPick / 3, slot = abaloneBootPick % 3;
       if ((page != g_sramPage && !fieldSramPageSelect(page)) ||
@@ -12902,9 +12997,13 @@ int main(int argc, char** argv) {
   // `--newgame` pre-answers it with glb[0x61] = 1.
   if (bootNatural) {
     if (abaloneBootPick < 0) fieldSramBootPage();
+    // The state keeps the page the player was saving on, so the game's own Save opens there.
+    if (abaloneBootPick == CT_TE_BOOT_ESTADO && g_estadoImg[0x1FE8] < 3 && g_estadoImg[0x1FE8] != g_sramPage)
+      fieldSramPageSelect(g_estadoImg[0x1FE8]);
     if (!sceneSet) scene = 0;
-    gmem[0x61] = (uint8_t)CtMenuSaveBootScan(fieldSram(), CT_SRAM_BYTES, CtWramSys(fieldWram()),
-                                             ctCharBase, (long)sizeof ctCharBase);
+    // With the state the scan sees its slot (an empty battery would route the title to a New Game, not the list).
+    gmem[0x61] = (uint8_t)CtMenuSaveBootScan(abaloneBootPick == CT_TE_BOOT_ESTADO ? g_estadoImg : fieldSram(), CT_SRAM_BYTES,
+                                             CtWramSys(fieldWram()), ctCharBase, (long)sizeof ctCharBase);
     haveFlags = 1;
     if (gmem[0x61] == 1) newGame = 1;  // (never on the first pass -- the scan writes only 0 or 2)
     if (selftest) printf("boot: SRAM scan (C2/8D6A) -> $7F0061=%d (%s)\n", gmem[0x61],
@@ -14521,6 +14620,7 @@ int main(int argc, char** argv) {
                                                      // pipeline frame with no C0/00BF in it -> no VM tick)
     SDL_Event e;
     int abaloneReq = 0, checkpointQuickReq = 0, fastRequest = 0;
+    int teOrdinary = 0;                              // the Start pause's native context gate, this pass (below)
     static int checkpointAutoDone = 0;
     int optionsReq = 0;                              // F1 (or the controller's Guide): the options overlay, this pass
     g_touchOn = g_hostInteractive && !CtEmbedEnabled() && CtTouchPadEnabled(g_padUsed);
@@ -14570,6 +14670,7 @@ int main(int argc, char** argv) {
            (!menuPhase && (battlePhase || (inWorld && w && w[0x027C] == 1) ||
              (!inWorld && f.vm && w && CtSceneExplore(f.vm) && !CtSceneOffMainLoop(f.vm) &&
               !CtSceneMainLoopParked(f.vm) && CtSceneNaming(f.vm) < 0 && !w[0x0162] && !w[0x0126]))));
+        teOrdinary = ordinary;
         int startRequest=CtEmbedTake("start-pause");
         if (!abaloneReq && (CtTePauseRequest(g_embedInput.level | edge, edge, ordinary) || (ordinary && startRequest && !(g_embedInput.level & (CT_TE_RAW_FACE_SHOULDERS & ~CT_TE_RAW_START))))) {
           CtEmbedTake("pause-kind");
@@ -14689,6 +14790,17 @@ int main(int argc, char** argv) {
     }
 #endif
     if (abaloneReq) {
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+      // Salvar in the pause: the game as it stands, prepared now (nothing runs while paused), written on request.
+      if (CtEmbedEnabled() && getenv("TRS_ABALONE_SESSION") && !selftest) {
+        uint8_t* ew = CtWramSys(fieldWram());
+        char why = battlePhase ? 'L' : (!teOrdinary || !ew || g_photoFrame) ? 'C' :
+                   (inWorld && haveWorld) ? '1' : (!inWorld && f.vm && f.loc >= 0 && f.loc < 0x1F0) ? '1' : 'C';
+        int loc = inWorld && haveWorld ? 0x1F0 + wd.world : f.loc;
+        fieldEstadoPreparar(why, ew, loc, inWorld && haveWorld, inWorld ? wd.mv.posX : 0, inWorld ? wd.mv.posY : 0,
+                            px, py, pfac);
+      } else g_estadoPronto = 'C';
+#endif
       if (fieldAbaloneModal(pr, audioDev)) running = 0;
       continue;
     }
@@ -17380,8 +17492,10 @@ int main(int argc, char** argv) {
               if (selftest) printf("loader: %s row %d -> %d\n", uE ? "Up" : "Down", was, ldrCur);
             }
             /* Only at the loader's own ready substate; consume once. */
+            int ldrEstado = 0;                               // this A loads the pause's state, not a battery slot
             if (abaloneBootPick != -2) {
-              if (abaloneBootPick >= 0) {
+              if (abaloneBootPick == CT_TE_BOOT_ESTADO) { ldrCur = 0; ldrEstado = 1; }
+              else if (abaloneBootPick >= 0) {
                 int page = abaloneBootPick/3;
                 if ((page != g_sramPage && !fieldSramPageSelect(page)) ||
                     !CtMenuSaveSlotValid(fieldSram(),CT_SRAM_BYTES,abaloneBootPick%3) ||
@@ -17395,12 +17509,19 @@ int main(int argc, char** argv) {
             if (aE) {                                        // A -- C2/E638 BMI -> C2/E647
               fieldMenuSfx(s7, 0x00);                        // E647 JSR C2/EAC2
               if (ldrCur < CT_MENU_SAVE_SLOTS) {             // E64C `CMP #03 / BCC` -> a save slot
+                const uint8_t* ldrSram = ldrEstado ? g_estadoImg : fieldSram();
                 s7[0x0414] = (uint8_t)ldrCur;                // E652/E654 STA $79 / STA $0414
-                if (!CtMenuSaveSlotValid(fieldSram(), CT_SRAM_BYTES, ldrCur)) {
+                if (!CtMenuSaveSlotValid(ldrSram, CT_SRAM_BYTES, ldrCur)) {
                   fprintf(stderr, "[save] refused invalid slot %d\n", ldrCur);
                   continue;
                 }
-                int n = CtMenuSaveLoad(fieldSram(), CT_SRAM_BYTES, ldrCur, s7);   // E657 JSL $FF:FAA3
+                int n = CtMenuSaveLoad(ldrSram, CT_SRAM_BYTES, ldrCur, s7);   // E657 JSL $FF:FAA3
+                if (ldrEstado) {                             // the state is no slot: the game's Save cursor goes back
+                  ldrCur = g_estadoImg[0x1FE9] < CT_MENU_SAVE_SLOTS ? g_estadoImg[0x1FE9] : 0;   //   to the last one
+                  s7[0x0414] = (uint8_t)ldrCur;
+                  fprintf(stderr, "[estado] carregado da pausa: loc %03X tile %d,%d, ultimo jogo %d\n",
+                          s7[0x0100] | (s7[0x0101] << 8), s7[0x0102], s7[0x0103], g_sramPage * 3 + ldrCur + 1);
+                }
                 fieldTeMapOnLoad(ldrCur);                    // R14 opt-in; no-op unless CT_TE_MAP_PERSIST=1
                 fieldLoaderStereo(s7);                       // E65B BRA -> E694
                 ldrPendSlot = ldrCur;

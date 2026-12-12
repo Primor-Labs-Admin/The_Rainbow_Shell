@@ -37,15 +37,21 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
-## Version 1.0.4 — what is in it
+## Version 1.0.5 — what is in it
 
-- **New in 1.0.4:** new sounds for techniques and attacks: 135 sounds remade, among them the ice, fire and
+- **New in 1.0.5:** *Salvar* (save) and *Salvar e sair* (save and quit) in the Start pause panel now work.
+  *Salvar* keeps the game at the spot where you are, in a file of its own next to the 9 slots (the 9 slots are not
+  touched); *Salvar e sair* does the same and closes the match. To come back: *Jogar > Continuar de onde parei* (*Continuar jogo* loads the most
+  recent of the two). The place reloads as when you walk into it: you come back at the same spot and facing the same
+  way, but the music and the monsters of that place start over. Not during a battle, a cutscene or a screen
+  transition: the panel says why. Works on the field and on the world map.
+- 1.0.4: new sounds for techniques and attacks: 135 sounds remade, among them the ice, fire and
   lightning spells, healing and support magic, the characters' technique strikes and the monsters' special attacks.
   Synthetic sounds made with [ElevenLabs](https://elevenlabs.io), in the **Vozes** package with the 1.0.2 sounds, on
   by default; *Sound > Audio: Sons novos > Original* brings back the game's own sounds. Normal attacks and critical
   hits no longer have a voice or shout: only the new strike sound plays. The voices of the techniques stay, without
   their old effect on top. Sounds that repeat until they stop (like the flame of Fire) are still the game's own.
-- **Also in 1.0.4:** the Start pause panel has *Menu do Rainbow Shell*, which opens the Abalone menu. On Windows the
+- Also in 1.0.4: the Start pause panel has *Menu do Rainbow Shell*, which opens the Abalone menu. On Windows the
   controller's Home (guide) button is taken by the Xbox Game Bar; the keyboard's Home key still works.
 - 1.0.3: the 3D diorama view was remade with a look of its own (a scale model with a low sun and real shadows, now
   also in battles), off by default: *Vídeo > Diorama voxel (experimental)*. Idea inspired by the Dramatic Shape Voxel
@@ -62,7 +68,8 @@ never modified and nothing is sent anywhere.
 - Wide screen 16:9 or the original 4:3, window or full screen.
 - Picture styles: sharp, smooth, smooth outlines (xBR-like), CRT, analog TV (composite cable), cinematic, and others.
 - An optional 3D "diorama" view of the field and of battles (a scale model with sun and shadows), off by default.
-- Native saves (9 slots, with a picture of the moment), saving at the game's save points, and import of an existing
+- Native saves (9 slots, with a picture of the moment), saving at the game's save points or anywhere on the field
+  and world map from the Start pause, and import of an existing
   `.srm` battery save into a slot of your choice (the original file is never changed).
 - Optional mods in `.trsmod` packages, installed from the `mods` folder next to the game
   ([`docs/MODS.md`](docs/MODS.md)). The classic game, without mods, is one button away.
@@ -179,15 +186,21 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
 
-### Versão 1.0.4 — o que tem
+### Versão 1.0.5 — o que tem
 
-- **Novo na 1.0.4:** sons novos de técnicas e ataques: 135 sons refeitos, entre eles as magias de gelo, fogo e
+- **Novo na 1.0.5:** *Salvar* e *Salvar e sair* no painel de pausa do Start agora funcionam. *Salvar* guarda o jogo
+  no ponto onde você está, num arquivo próprio ao lado dos 9 espaços (os 9 espaços não mudam); *Salvar e sair* faz o
+  mesmo e fecha a partida. Para voltar: *Jogar > Continuar de onde parei* (*Continuar jogo* carrega o mais recente
+  dos dois). O lugar recarrega como quando você entra nele: você volta no mesmo ponto e virado para o mesmo lado, mas
+  a música e os monstros daquele lugar recomeçam. Não dá durante uma luta, uma cena ou uma troca de tela: o painel
+  diz o motivo. Funciona no campo e no mapa-múndi.
+- 1.0.4: sons novos de técnicas e ataques: 135 sons refeitos, entre eles as magias de gelo, fogo e
   raio, as curas e magias de apoio, os golpes das técnicas dos personagens e os ataques especiais dos monstros. Sons
   sintéticos feitos com [ElevenLabs](https://elevenlabs.io), no pacote **Vozes** junto dos sons da 1.0.2, ligados por
   padrão; *Som > Áudio: Sons novos > Original* volta aos sons do próprio jogo. O ataque normal e o crítico não têm
   mais voz nem grito: toca só o som de golpe novo. As vozes das técnicas continuam, sem o efeito antigo por cima. Os
   sons que repetem até parar (como a chama do Fogo) continuam os do jogo.
-- **Também na 1.0.4:** o painel de pausa do Start tem *Menu do Rainbow Shell*, que abre o menu do Abalone. No Windows
+- Também na 1.0.4: o painel de pausa do Start tem *Menu do Rainbow Shell*, que abre o menu do Abalone. No Windows
   o botão Home (guia) do controle é tomado pela Xbox Game Bar; a tecla Home do teclado continua funcionando.
 - 1.0.3: a vista 3D "diorama" foi refeita com cara própria (uma maquete com sol baixo e sombras de verdade, agora
   também nas lutas), desligada por padrão: *Vídeo > Diorama voxel (experimental)*. Ideia inspirada no Dramatic Shape
@@ -205,7 +218,8 @@ alterada e nada é enviado para a internet.
 - Estilos de imagem: nítido, suave, contornos suaves (no estilo xBR), CRT, TV analógica (cabo composto),
   cinematográfico e outros.
 - Vista "diorama" 3D opcional do campo e das lutas (uma maquete com sol e sombras), desligada por padrão.
-- Saves próprios (9 espaços, com a imagem do momento), salvar nos pontos de salvar do jogo e importar um save `.srm`
+- Saves próprios (9 espaços, com a imagem do momento), salvar nos pontos de salvar do jogo ou em qualquer ponto do
+  campo e do mapa-múndi pela pausa do Start, e importar um save `.srm`
   para o espaço que você escolher (o arquivo original nunca é alterado).
 - Mods opcionais em pacotes `.trsmod`, instalados da pasta `mods` ao lado do jogo ([`docs/MODS.md`](docs/MODS.md)).
   O jogo clássico, sem mods, fica a um botão.
