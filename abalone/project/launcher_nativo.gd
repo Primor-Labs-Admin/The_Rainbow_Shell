@@ -37,11 +37,12 @@ const VOZES_ANTERIORES := [
 	"55b42fecf1430e8eb4fdd7da60dbda2db933296c1fed63440ffafd49d9523db2",
 	"4906f9f518bc7dc9f701ed260a70ac010a2efddac0ebe695eb3da9f1b0e3f213",
 	"c4a3ef830566b38100f4d7d261403986db4991fa21c3b9ba9fda6c4409651a8b",
+	"b4404363d2c01645408f8fc1f6c35acbe753daf3d7a57ee9f147ba8a20a736fd",
 ]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
 	"Idioma.trsmod": "8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
-	"Vozes.trsmod": "b4404363d2c01645408f8fc1f6c35acbe753daf3d7a57ee9f147ba8a20a736fd",
+	"Vozes.trsmod": "98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 

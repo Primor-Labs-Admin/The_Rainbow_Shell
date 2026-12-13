@@ -16,14 +16,20 @@
 /* One row per track: up to every music id (255) and every field and battle effect id (256 + 256). Was 128 until the
    technique sounds (2026-12-12) needed more; a map of up to 128 rows reads and digests exactly as before. */
 #define MAX_TRACKS (255u+256u+256u)
-typedef struct Track { CtExternalPcm pcm; unsigned gain; size_t loop; } Track;
-typedef struct Voice { Track* t; size_t pos; unsigned pan, fade; size_t tail; } Voice;
+/* repeat: an effect that loops (map row "B XX ganho laco" / "F XX ganho laco"): while the driver holds the pair the
+   file goes back to `loop` at its end, so it lasts as long as the chip's own repeating sound (flames, wind, water). */
+typedef struct Track { CtExternalPcm pcm; unsigned gain; size_t loop; int repeat; } Track;
+typedef struct Voice { Track* t; size_t pos; unsigned pan, fade; size_t tail, release; } Voice;
 /* An effect file may ring past the original sound: once the driver lets the pair go ($86), the file keeps playing
    (at the last fade the driver gave it) for up to TAIL_MAX samples, without silencing the music that takes the
    voices back. A new effect on the pair, or the driver's stop (id FF), ends it. */
 #define TAIL_MAX (32040u*3u/4u)
+/* A repeating effect never rings past the original: when the driver lets go it fades out over LOOP_FADE; when a new
+   effect or the stop takes the pair it fades out over CUT_FADE (instead of a click), beside the new effect. */
+#define LOOP_FADE (32040u*3u/20u)
+#define CUT_FADE (32040u*3u/100u)
 struct CtPlayback {
-  Track music[255], effects[2][256]; Voice fx[2]; int song; size_t pos, age;
+  Track music[255], effects[2][256]; Voice fx[2], cut[2]; int song; size_t pos, age;
   Track* outgoing; size_t outgoingPos; int musicPlaying;
 };
 static int regular(const char* p,size_t max) {
@@ -84,11 +90,11 @@ CtPlayback* CtPlaybackLoad(const char* root,const char* sel){
     Track* t=NULL;
     if(!strcmp(kind,"M")&&fields==4&&i<255&&number(loop,32040u*300u,&l)){
       t=&p->music[i];snprintf(path,sizeof path,"%s/audio/%02X.wav",dir,i);
-    }else if((!strcmp(kind,"F")||!strcmp(kind,"B"))&&fields==3){
+    }else if((!strcmp(kind,"F")||!strcmp(kind,"B"))&&(fields==3||(fields==4&&number(loop,32040u*300u,&l)))){
       int b=kind[0]=='B';t=&p->effects[b][i];snprintf(path,sizeof path,"%s/audio/%s_%02X.wav",dir,b?"batalha":"campo",i);
     }
     if(!t||t->pcm.samples||!loadTrack(t,path,&used)||l>=t->pcm.frames){ok=0;break;}
-    t->gain=g;t->loop=l;
+    t->gain=g;t->loop=l;t->repeat=kind[0]!='M'&&fields==4;
   }
   if(ferror(f))ok=0;
   fclose(f);
@@ -108,7 +114,7 @@ int CtPlaybackEffectiveDigest(const CtPlayback* p,uint8_t out[32]){
     if(count>=MAX_TRACKS||!t->pcm.frames||t->pcm.frames>(MAX_PCM-used)/4||t->gain>200||t->loop>=t->pcm.frames){free(manifest);return 0;}
     size_t bytes=t->pcm.frames*4;used+=bytes;
     uint8_t* e=manifest+12+52*count++;CtTeStatePut32(e,kind);CtTeStatePut32(e+4,id);
-    CtTeStatePut32(e+8,t->gain);CtTeStatePut32(e+12,(uint32_t)t->loop);CtTeStatePut32(e+16,(uint32_t)t->pcm.frames);
+    CtTeStatePut32(e+8,t->gain);CtTeStatePut32(e+12,(uint32_t)t->loop|(t->repeat?0x80000000u:0u));CtTeStatePut32(e+16,(uint32_t)t->pcm.frames);   // bit 31 of the loop: an effect that repeats (no older map has one)
     const uint16_t endian=1;
     if(*(const uint8_t*)&endian)CtTeSha256((const uint8_t*)t->pcm.samples,bytes,e+20);
     else {uint8_t* le=malloc(bytes);if(!le){free(manifest);return 0;}
@@ -120,7 +126,9 @@ int CtPlaybackEffectiveDigest(const CtPlayback* p,uint8_t out[32]){
 #endif
 static void event(void* ctx,int pair,unsigned id,uint8_t pan,int set,uint64_t sample){
   (void)sample;CtPlayback* p=ctx;if(pair<0||pair>1)return;
-  Voice* v=&p->fx[pair];v->t=NULL;v->pos=0;v->pan=pan;v->fade=255;v->tail=0;
+  Voice* v=&p->fx[pair];
+  if(v->t&&v->t->repeat){p->cut[pair]=*v;p->cut[pair].release=CUT_FADE;}
+  v->t=NULL;v->pos=0;v->pan=pan;v->fade=255;v->tail=0;
   if(set>=0&&set<2&&id<256&&p->effects[set][id].pcm.samples)v->t=&p->effects[set][id];
 }
 static void before(void* ctx,const uint8_t* ram,uint8_t* music,uint8_t* drop){
@@ -172,17 +180,27 @@ static void after(void* ctx,const uint8_t* ram,int16_t* lr){
     Voice* v=&p->fx[j];unsigned mask=j?0x30:0xc0;
     if(!v->t||v->pos>=v->t->pcm.frames)continue;
     if(ram[0x86]&mask){v->fade=ram[j?0xf165:0xf163];v->tail=0;}
-    else if(++v->tail>TAIL_MAX){v->t=NULL;continue;}
+    else if(++v->tail>(v->t->repeat?LOOP_FADE:TAIL_MAX)){v->t=NULL;continue;}
     unsigned pan[2]={255-v->pan,v->pan};unsigned fade=v->fade;
-    for(int c=0;c<2;c++)sum[c]+=(int)((int64_t)v->t->pcm.samples[v->pos*2+c]*v->t->gain*CtSettingsGet()->effectsExternalVolume*(pan[c]>128?128:pan[c])*fade/(10000LL*128*255));
-    v->pos++;
+    // A repeating effect the driver let go: linear fade over LOOP_FADE (the others keep their tail as before).
+    int64_t out=v->t->repeat&&v->tail?(int64_t)(LOOP_FADE-v->tail):1,den=v->t->repeat&&v->tail?LOOP_FADE:1;
+    for(int c=0;c<2;c++)sum[c]+=(int)((int64_t)v->t->pcm.samples[v->pos*2+c]*v->t->gain*CtSettingsGet()->effectsExternalVolume*(pan[c]>128?128:pan[c])*fade*out/(10000LL*128*255*den));
+    if(++v->pos>=v->t->pcm.frames&&v->t->repeat)v->pos=v->t->loop;
+  }
+  for(int j=0;j<2;j++){
+    Voice* v=&p->cut[j];
+    if(!v->t||!v->release){v->t=NULL;continue;}
+    unsigned pan[2]={255-v->pan,v->pan};unsigned fade=v->fade;
+    for(int c=0;c<2;c++)sum[c]+=(int)((int64_t)v->t->pcm.samples[v->pos*2+c]*v->t->gain*CtSettingsGet()->effectsExternalVolume*(pan[c]>128?128:pan[c])*fade*(int64_t)v->release/(10000LL*128*255*CUT_FADE));
+    v->release--;
+    if(++v->pos>=v->t->pcm.frames)v->pos=v->t->loop;
   }
   lr[0]=clip(sum[0]);lr[1]=clip(sum[1]);
 }
 int CtPlaybackAttach(CtPlayback* p,CtAudio* a){
   if(!p||!a)return 0;
   if(CtAudioExternalActive(a))return 1;
-  p->song=-1;p->pos=0;p->age=0;p->outgoing=NULL;p->musicPlaying=0;memset(p->fx,0,sizeof p->fx);
+  p->song=-1;p->pos=0;p->age=0;p->outgoing=NULL;p->musicPlaying=0;memset(p->fx,0,sizeof p->fx);memset(p->cut,0,sizeof p->cut);
   if(!CtAudioExternalBegin(a,NULL,event,p))return 0;
   if(!CtAudioExternalHooks(a,before,after,p)){CtAudioExternalEnd(a);return 0;}
   return 1;
