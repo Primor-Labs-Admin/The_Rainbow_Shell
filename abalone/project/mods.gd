@@ -405,7 +405,7 @@ static func audio_arquivos(raw: PackedByteArray) -> Array[String]:
 		var file := ""
 		if p[0] == "M" and p.size() == 4 and p[1] != "FF" and dec.search(p[3]) != null and p[3].to_int() <= 9612000:
 			file = "audio/"+p[1]+".wav"
-		elif p.size() == 3 and p[0] in ["F","B"]:
+		elif p[0] in ["F","B"] and (p.size() == 3 or (dec.search(p[3]) != null and p[3].to_int() <= 9612000)):   # 4ª coluna: efeito que repete (laço)
 			file = "audio/"+("campo_" if p[0]=="F" else "batalha_")+p[1]+".wav"
 		else:
 			return []
