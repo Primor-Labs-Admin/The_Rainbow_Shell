@@ -93,7 +93,7 @@ cp "$R/motor/licencas/"* "$R/LICENCAS/"
 
 # Versão
 {
-  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.0.6}" "$(date -u +%Y-%m-%d)"
+  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.0.8}" "$(date -u +%Y-%m-%d)"
   printf 'Commit: %s (alterações locais não commitadas: %s)\n' "$rev" "$dirty"
   printf 'Godot: %s\n' "$("$R/runtime/godot" --version)"
   printf 'Motor sha256: %s\n' "$(sha256sum "$R/motor/TheRainbowShell-motor" | cut -d' ' -f1)"

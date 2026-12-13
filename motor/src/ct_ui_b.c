@@ -12,6 +12,7 @@
 #include "battle.h"
 #include "romview.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // ---- the strip's image ----
@@ -166,22 +167,36 @@ static void partyPanel(const CtUiBattleHud* in, int px, int y, int pw, int techC
   }
 }
 
-static void commandPanels(const CtUiBattleHud* in, int x, int y, int w, int mask, int combo) {
-  const uint8_t* v = in->vram;
+// The classic cards. Which seats have a card, who chooses and on which row come from the fight's own state, not only from
+// the strip's picture, so the hand never vanishes while someone is choosing (the producer's report of 13/12: "the cursor
+// was nowhere, but someone was choosing: confirming made the character act"). The picture still gives the words and,
+// when the chooser's window is recognised with the hand on it, the hand's row (the cartridge's moment); else the row
+// is the seat's command cursor $95DC+seat, or `row` (1 / 2: the Tech / item list opening, $95DB before its picture).
+// While the target is chosen ($9609) the row stays lit without the hand: the hand is over the target.
+static void commandPanels(const CtUiBattleHud* in, int x, int y, int w, int mask, int known, int combo, int chooser,
+                          int target, int row) {
+  const uint8_t* v = in->vram; const uint8_t* m = in->mem;
   int n = (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
   int cw = (w + 4) / n - 4; if (cw > 72) cw = 72;
   static const char* key[3] = { "batalha.comando.ataque", "batalha.comando.tecnica", "batalha.comando.item" };
   for (int a = 0, i = 0; a < 3; a++) {
     if (!(mask >> a & 1)) continue;
+    const int seen = known >> a & 1;                           // the seat's window is on the strip's picture
+    int sel = -1;
+    if (seen && !(a == chooser && target))
+      for (int r = 0; r < 3; r++) if (handAt(v, 1 + 2 * r, 6 * a, 6 * a + 1)) sel = r;
+    if (a == chooser && sel < 0) sel = row >= 0 ? row : m[0x95DC + a] <= 2 ? m[0x95DC + a] : 0;
+    const int hand = sel >= 0 && !(a == chooser && target);
     int wx = x + i++ * (cw + 4);
     CtUiPanel(wx, y, cw, HUD_H, CT_UI_P_COMMAND, in->alpha);
     for (int r = 0; r < 3; r++) {
-      char g[32]; rowText(v, 2 + 2 * r, 6 * a + 2, 5, g, sizeof g);       // the cartridge's word, as the fallback
-      const char* word = (r == 1 && (combo >> a & 1)) ? sis("batalha.comando.combo", g[0] ? g : "Comb")
+      char g[32] = "";
+      if (seen) rowText(v, 2 + 2 * r, 6 * a + 2, 5, g, sizeof g);    // the cartridge's word, as the fallback
+      const char* word = (r == 1 && seen && (combo >> a & 1)) ? sis("batalha.comando.combo", g[0] ? g : "Comb")
                                                       : sis(key[r], g[0] ? g : (r == 0 ? "Att." : r == 1 ? "Tech" : "Item"));
-      int ry = y + ROW0 + ROWH * r, hand = handAt(v, 1 + 2 * r, 6 * a, 6 * a + 1);
-      if (hand) CtUiCursor(wx + 3, ry, CT_UI_K_HAND);
-      CtUiText(wx + 13, ry, (cw - 15) / 8, CT_UI_S_MENU, hand ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL, CT_UI_A_LEFT, word);
+      int ry = y + ROW0 + ROWH * r;
+      if (r == sel && hand) CtUiCursor(wx + 3, ry, CT_UI_K_HAND);
+      CtUiText(wx + 13, ry, (cw - 15) / 8, CT_UI_S_MENU, r == sel ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL, CT_UI_A_LEFT, word);
     }
   }
 }
@@ -196,12 +211,20 @@ static void enemyPanel(const CtUiBattleHud* in, int x, int y, int w) {
   }
 }
 
-static void techPanel(const CtUiBattleHud* in, int x, int y, int w) {
+static int listHand(int seat, int level, int found);
+static int listHandRow(const uint8_t* v, int seat, int level) {
+  int found = -1;
+  for (int k = 0; k < 3; k++) if (handAt(v, 1 + 2 * k, 0, 2)) found = k;
+  return listHand(seat, level, found);
+}
+
+static void techPanel(const CtUiBattleHud* in, int x, int y, int w, int seat) {
   const uint8_t* v = in->vram;
   CtUiPanel(x, y, w, HUD_H, CT_UI_P_SELECT, in->alpha);
+  const int handRow = listHandRow(v, seat, 1);
   for (int k = 0; k < 3; k++) {                                // three entries, two rows each (C1/0B0B)
     int up = 1 + 2 * k, lo = up + 1, ry = y + ROW0 + ROWH * k;
-    int hand = handAt(v, up, 0, 2);
+    int hand = k == handRow;
     if (hand) CtUiCursor(x + 3, ry, CT_UI_K_HAND);
     // A header (C1/0B3A: CC/FB4B's 18 codes from column 3 of the lower row, "[Double ...]" / "[Triple ...]").
     int hdr = -1;
@@ -225,13 +248,14 @@ static void techPanel(const CtUiBattleHud* in, int x, int y, int w) {
   }
 }
 
-static void itemPanel(const CtUiBattleHud* in, int x, int y, int w) {
+static void itemPanel(const CtUiBattleHud* in, int x, int y, int w, int seat) {
   const uint8_t* v = in->vram;
   CtUiPanel(x, y, w, HUD_H, CT_UI_P_SELECT, in->alpha);
   const int roomy = w >= 150;
+  const int handRow = listHandRow(v, seat, 2);
   for (int k = 0; k < 3; k++) {                                // C1/09B0: name 3..12, ':' 14, count 15-16, "Item" 22-25
     int up = 1 + 2 * k, lo = up + 1, ry = y + ROW0 + ROWH * k;
-    int hand = handAt(v, up, 0, 2);
+    int hand = k == handRow;
     if (hand) CtUiCursor(x + 3, ry, CT_UI_K_HAND);
     char g[64];
     if (!rowText(v, lo, 3, 10, g, sizeof g)) continue;
@@ -249,6 +273,255 @@ static void itemPanel(const CtUiBattleHud* in, int x, int y, int w) {
   if (cellCode(v, 6, 30) == 0x7F) CtUiCursor(x + w - 10, y + HUD_H - 10, CT_UI_K_ARROW);
 }
 
+// ---- the compact menu (CtUiBattleCompact; docs/MENU_BATALHA_COMPACTO.md) ----
+// The producer's choice of 2026-12-13 ("Lista ao lado", the mock-up A): no strip; the party as three small cards in the
+// top-right corner (name, HP, MP, thin gauges, READY), and the list the seat is choosing from -- the three commands, the
+// Tech list or the item list -- as a short list of thin rows right beside that seat's sprite (on its left when there is
+// room, else on its right), under a tag with its name and over a one-line hint. Same inputs, rows, hand and lists as the
+// strip: only the place and the look change.
+int CtUiBattleCompact(void) {
+  static int v = -1;
+  if (v < 0) { const char* e = getenv("TRS_UI_BATALHA"); v = (e && !strcmp(e, "compacto")) ? 1 : 0; }
+  return v;
+}
+
+enum { CK_W = 80, CK_H = 22, CK_GAP = 2, CK_TOP = 4, CK_EDGE = 4 };   // the party cards
+enum { CL_ROW = 12, CL_GAP = 0, CL_HEAD = 10, CL_PAD = 3, CL_HINT = 10 };   // the list beside the seat (one panel)
+enum { CL_ALPHA = 224 };   // the list's least opacity: the Abalone menus' near-solid panel, even with see-through windows
+enum { CT_S_SMALL = 4, CT_S_NAME = 5, CT_S_ROW = 6, CT_S_HP = 7 };   // text sizes (the menu grid's 8 is the strip's)
+
+int CtUiBattleCardsBottom(int spaceW, int* x) {        // the cards' left edge and the line under them (3 seats)
+  if (x) *x = spaceW - CK_EDGE - CK_W;
+  return CK_TOP + 3 * (CK_H + CK_GAP);
+}
+
+static int compactCards(const CtUiBattleHud* in, int chooser, int readyMask, int techCost) {
+  const uint8_t* m = in->mem; const uint8_t* v = in->vram;
+  int x = in->spaceW - CK_EDGE - CK_W, y = CK_TOP, lay = m[0x9F20];
+  for (int s = 0; s < 3; s++) {
+    if (!m[0x96F5 + s]) continue;
+    int blk = seatBlock(s);
+    int hp = r16(m, 0x5E30 + blk), hpMax = r16(m, 0x5E32 + blk), mp = r16(m, 0x5E34 + blk), mpMax = r16(m, 0x5E36 + blk);
+    int active = s == chooser, low = hp == 0 || (hpMax >> 3) >= hp, fill = atbFill(m, s);
+    CtUiPanel(x, y, CK_W, CK_H, active ? CT_UI_P_COMMAND : CT_UI_P_MENU, active ? in->alpha : in->alpha / 2);   // (a veil)
+    char nm[48], t[32]; seatName(m, s, nm, sizeof nm);
+    CtUiText(x + 5, y + 2, 5, CT_S_NAME, hp == 0 ? CT_UI_C_DIM : active ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL, CT_UI_A_LEFT, nm);
+    int cost = techCost ? rowNumber(v, 2 + 2 * s, 29, 2) : -1;   // the Tech list's MP window (C1/0DDC, columns 29-30)
+    if (cost >= 0) {
+      snprintf(t, sizeof t, "\xE2\x88\x92%d %s", cost, sis("batalha.mp", "MP"));
+      CtUiText(x + CK_W - 45, y + 3, 5, CT_S_SMALL, CT_UI_C_LOW, CT_UI_A_RIGHT, t);
+    } else if (hp > 0 && ((readyMask >> s & 1) || (lay && fill >= 32)))
+      CtUiText(x + CK_W - 45, y + 3, 5, CT_S_SMALL, CT_UI_C_TITLE, CT_UI_A_RIGHT, sis("batalha.pronto", "READY"));
+    CtUiText(x + 5, y + 11, 2, CT_S_SMALL, CT_UI_C_DIM, CT_UI_A_LEFT, sis("batalha.hp", "HP"));
+    snprintf(t, sizeof t, "%d", hp);
+    CtUiText(x + 12, y + 9, 4, CT_S_HP, low ? CT_UI_C_WARN : CT_UI_C_NORMAL, CT_UI_A_RIGHT, t);
+    CtUiText(x + 49, y + 11, 2, CT_S_SMALL, CT_UI_C_DIM, CT_UI_A_LEFT, sis("batalha.mp", "MP"));
+    snprintf(t, sizeof t, "%d", mp);
+    CtUiText(x + CK_W - 29, y + 10, 3, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_RIGHT, t);
+    CtUiGauge(x + 5, y + 18, 39, 1, hp, hpMax, CT_UI_G_HP);
+    CtUiGauge(x + 49, y + 18, CK_W - 54, 1, mp, mpMax, CT_UI_G_MP);
+    if (lay) CtUiGauge(x + 5, y + 20, CK_W - 10, 1, fill, 32, CT_UI_G_ATB);   // layouts 1 / 2 show the gauge (C1/0492)
+    y += CK_H + CK_GAP;
+  }
+  return y;
+}
+
+// Where the list of w x h (the tag and the rows) goes for the seat: beside its sprite (the bracket's span: foot-36..
+// foot+4, foot-12..foot+12) on the side that covers the least of the fight -- the others' sprites (the allies at
+// $1D0C/$1D23 + 0..2, the enemies at + 3..10; present when $96F5 is set and $9FF7 bit 7 clear), never the seat's own
+// sprite nor the party cards. The hint (hw wide, 0 = none) hangs under the list, away from the seat, and counts less.
+// The sides in order of preference: 0 left (as the mock-up), 1 right, 2 below, 3 above. Returns the side.
+static int boxOverlap(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
+  int w = (ax + aw < bx + bw ? ax + aw : bx + bw) - (ax > bx ? ax : bx);
+  int h = (ay + ah < by + bh ? ay + ah : by + bh) - (ay > by ? ay : by);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+static int coverScore(const CtUiBattleHud* in, int seat, int x, int y, int w, int h, int weight) {
+  const uint8_t* m = in->mem;
+  int fx = in->footX[seat], fy = in->footY[seat], score = 8 * boxOverlap(x, y, w, h, fx - 12, fy - 36, 24, 40);
+  for (int o = 0; o < 11; o++) {
+    if (o == seat || !m[0x96F5 + o] || (m[0x9FF7 + o] & 0x80)) continue;
+    score += weight * boxOverlap(x, y, w, h, in->footX[o] - 14, in->footY[o] - 32, 28, 36);
+  }
+  int cx, cb = CtUiBattleCardsBottom(in->spaceW, &cx);
+  return score + 4 * boxOverlap(x, y, w, h, cx, 0, in->spaceW - cx, cb);
+}
+static void hintPlace(const CtUiBattleHud* in, int side, int x, int y, int w, int h, int hw, int* hx, int* hy) {
+  *hx = side == 0 ? x + w - hw : side == 1 ? x : x + (w - hw) / 2;
+  *hy = y + h + 2;
+  if (*hy + CL_HINT > 222) *hy = y - CL_HINT - 2;
+  if (*hx + hw > in->spaceW - 4) *hx = in->spaceW - 4 - hw;
+  if (*hx < 4) *hx = 4;
+}
+static int compactPlace(const CtUiBattleHud* in, int seat, int w, int h, int hw, int* ox, int* oy) {
+  int fx = in->footX[seat], fy = in->footY[seat];
+  int cx, cb = CtUiBattleCardsBottom(in->spaceW, &cx);
+  const int want[4][2] = { { fx - 14 - 8 - w, fy - 16 - h / 2 }, { fx + 14 + 4, fy - 16 - h / 2 },
+                           { fx - w / 2, fy + 8 }, { fx - w / 2, fy - 36 - 6 - h - (hw ? 2 + CL_HINT : 0) } };
+  int best = -1, bestScore = 0;
+  for (int k = 0; k < 4; k++) {
+    int x = want[k][0], y = want[k][1];
+    if (x + w > in->spaceW - 4) x = in->spaceW - 4 - w;
+    if (x < 4) x = 4;
+    if (y + h > 220) y = 220 - h;
+    if (y < 4) y = 4;
+    if (x + w > cx - 2 && y < cb + 2) y = cb + 4;
+    int score = coverScore(in, seat, x, y, w, h, 2) + 4 * (abs(x - want[k][0]) + abs(y - want[k][1]));
+    if (hw) { int hx, hy; hintPlace(in, k, x, y, w, h, hw, &hx, &hy); score += coverScore(in, seat, hx, hy, hw, CL_HINT, 1); }
+    if (best < 0 || score < bestScore) { best = k; bestScore = score; *ox = x; *oy = y; }
+  }
+  return best;
+}
+
+// The list in the look of the Abalone's own menus (the producer's ask of 13/12: "em estilo de menu Abalone"): one
+// near-solid panel (menu.gd _painel), the seat's name on top as the launcher's small spaced capitals ("MENU
+// PRINCIPAL"), the rows inside without boxes of their own, the hint under it. Returns the first row's line; *x the
+// list's left edge, *side where it went (compactPlace).
+static int compactFrame(const CtUiBattleHud* in, int seat, int w, int rows, const char* hint, int* ox, int* side) {
+  const int h = CL_HEAD + rows * CL_ROW + (rows - 1) * CL_GAP + CL_PAD;
+  int hw = 0;
+  if (hint && *hint) {                                       // its width from its letters (size 5: ~4 px each)
+    int n = 0; for (const char* c = hint; *c; c++) if ((*c & 0xC0) != 0x80) n++;
+    hw = 4 * n + 10; if (hw < w) hw = w; if (hw > 150) hw = 150;
+  }
+  int x, y;
+  *side = compactPlace(in, seat, w, h, hw, &x, &y);
+  const int a = in->alpha > CL_ALPHA ? in->alpha : CL_ALPHA;
+  char nm[48]; seatName(in->mem, seat, nm, sizeof nm);
+  CtUiPanel(x, y, w, h, CT_UI_P_MENU, a);
+  CtUiHeading(x + 6, y + 2, (w - 10) / 8, CT_S_SMALL, CT_UI_C_TITLE, CT_UI_A_LEFT, nm);
+  if (hw) {
+    int hx, hy; hintPlace(in, *side, x, y, w, h, hw, &hx, &hy);
+    CtUiPanel(hx, hy, hw, CL_HINT, CT_UI_P_MESSAGE, a);
+    CtUiText(hx + 5, hy + 2, (hw - 8) / 8, CT_S_SMALL + 1, CT_UI_C_NORMAL, CT_UI_A_LEFT, hint);
+  }
+  *ox = x;
+  return y + CL_HEAD;
+}
+// The row taken: the Abalone's highlight (the selection bar with its turquoise-to-magenta stripe, inside the panel)
+// and the hand (no hand while the target is chosen: the bar dims); with the list on the seat's left, the mock-up's
+// arrow from the row to the seat (in the compact menu it stands for the bracket's).
+static void compactRowMark(const CtUiBattleHud* in, int x, int w, int ry, int sel, int lock, int side) {
+  if (sel) {
+    CtUiPanel(x + 2, ry, w - 4, CL_ROW, CT_UI_P_SELECT, lock ? in->alpha / 2 : 255);
+    if (!lock) CtUiCursor(x + 4, ry + 2, CT_UI_K_HAND);
+    if (side == 0) CtUiCursor(x + w + 2, ry + 2, CT_UI_K_ARROW);
+  }
+}
+
+// The command level. Who and which row come from the fight's own state, not from the strip's picture, so the list and
+// its hand never vanish while someone is choosing (the producer's report of 13/12: in the first Lavos fight the hand
+// sometimes disappeared although a seat was choosing): the row is the hand's on the seat's window when that window is
+// recognised (cmdWindows), else the seat's command cursor $95DC+seat; `row` >= 0 forces it (the Tech / item list
+// opening: $95DB 1 / 2 before its picture is up). While the target is chosen ($9609) the row stays marked, dimmed,
+// without the hand. The words: the PT table's, else the window's own (only when recognised), else the English.
+static void compactCommands(const CtUiBattleHud* in, int seat, int mask, int combo, int target, int row) {
+  const uint8_t* v = in->vram; const uint8_t* m = in->mem;
+  static const char* key[3] = { "batalha.comando.ataque", "batalha.comando.tecnica", "batalha.comando.item" };
+  static const char* dica[3] = { "batalha.dica.ataque", "batalha.dica.tecnica", "batalha.dica.item" };
+  static const char* dicaEn[3] = { "Strike with the equipped weapon", "Choose a tech", "Use an item" };
+  const int known = mask >> seat & 1;
+  int sel = row;
+  if (sel < 0 && known && !target) for (int r = 0; r < 3; r++) if (handAt(v, 1 + 2 * r, 6 * seat, 6 * seat + 1)) sel = r;
+  if (sel < 0) sel = m[0x95DC + seat] <= 2 ? m[0x95DC + seat] : 0;
+  const int isCombo = known && (combo >> seat & 1);
+  const char* hint = target ? NULL
+                   : (sel == 1 && isCombo) ? sis("batalha.dica.combo", "Double or triple tech") : sis(dica[sel], dicaEn[sel]);
+  const int w = 54;
+  int x, side, ry0 = compactFrame(in, seat, w, 3, hint, &x, &side);
+  for (int r = 0; r < 3; r++) {
+    int ry = ry0 + r * (CL_ROW + CL_GAP);
+    char g[32] = "";
+    if (known) rowText(v, 2 + 2 * r, 6 * seat + 2, 5, g, sizeof g);   // the cartridge's word, as the fallback
+    const char* word = (r == 1 && isCombo) ? sis("batalha.comando.combo", g[0] ? g : "Comb")
+                                           : sis(key[r], g[0] ? g : (r == 0 ? "Att." : r == 1 ? "Tech" : "Item"));
+    compactRowMark(in, x, w, ry, r == sel, target, side);
+    CtUiText(x + 13, ry + 3, (w - 15) / 8, CT_S_ROW, r == sel && target ? CT_UI_C_DIM : CT_UI_C_NORMAL, CT_UI_A_LEFT, word);
+  }
+}
+
+// The hand inside the Tech / item list is the strip's (the list's own cursor); a frame or a few without it (the
+// picture being redrawn) keep the last row, so the bar does not blink.
+static int g_cHoldSeat = -1, g_cHoldLevel, g_cHoldRow = -1, g_cHoldAge;
+static int listHand(int seat, int level, int found) {
+  if (found >= 0) { g_cHoldSeat = seat; g_cHoldLevel = level; g_cHoldRow = found; g_cHoldAge = 0; return found; }
+  if (g_cHoldSeat == seat && g_cHoldLevel == level && g_cHoldRow >= 0 && ++g_cHoldAge <= 8) return g_cHoldRow;
+  return -1;
+}
+
+static void compactTech(const CtUiBattleHud* in, int seat) {
+  const uint8_t* v = in->vram;
+  const int w = 100;
+  int x, side, ry0 = compactFrame(in, seat, w, 3, NULL, &x, &side);
+  int found = -1;
+  for (int k = 0; k < 3; k++) if (handAt(v, 1 + 2 * k, 0, 2)) found = k;
+  const int handRow = listHand(seat, 1, found);
+  for (int k = 0; k < 3; k++) {                                // three entries, two rows each (C1/0B0B), as techPanel
+    int up = 1 + 2 * k, lo = up + 1, ry = ry0 + k * (CL_ROW + CL_GAP);
+    int hand = k == handRow;
+    int hdr = -1;
+    for (int t = 0; t < 2 && hdr < 0; t++) {
+      int ok = 1;
+      for (int i = 0; i < 0x12 && ok; i++) { int want = romByte(ROM_CC(0xFB4B) + t * 0x12 + i); if (want < 0 || cellCode(v, lo, 3 + i) != want) ok = 0; }
+      if (ok) hdr = t;
+    }
+    char g[64];
+    if (hdr >= 0) {
+      rowText(v, lo, 3, 0x12, g, sizeof g);
+      CtUiText(x + 8, ry + 3, (w - 10) / 8, CT_S_ROW, CT_UI_C_TITLE, CT_UI_A_LEFT,
+               hdr ? sis("batalha.tecnicas.triplas", g) : sis("batalha.tecnicas.duplas", g));
+      continue;
+    }
+    compactRowMark(in, x, w, ry, hand, 0, side);
+    if (!rowText(v, lo, 6, 11, g, sizeof g)) continue;
+    int grey = 0;                                              // C1/0EE1: the unusable tech's cells grey (2D)
+    for (int c = 6; c < 17; c++) { int k2 = cellCode(v, lo, c); if (k2 && k2 != 0xFF) { grey = cellPal(v, lo, c) == 3; break; } }
+    CtUiText(x + 13, ry + 3, (w - 15) / 8, CT_S_ROW, grey ? CT_UI_C_DIM : CT_UI_C_NORMAL, CT_UI_A_LEFT, g);
+  }
+}
+
+static void compactItems(const CtUiBattleHud* in, int seat) {
+  const uint8_t* v = in->vram;
+  const int w = 108;
+  int x, side, ry0 = compactFrame(in, seat, w, 3, NULL, &x, &side);
+  int found = -1;
+  for (int k = 0; k < 3; k++) if (handAt(v, 1 + 2 * k, 0, 2)) found = k;
+  const int handRow = listHand(seat, 2, found);
+  for (int k = 0; k < 3; k++) {                                // C1/09B0: name 3..12, ':' 14, count 15-16
+    int up = 1 + 2 * k, lo = up + 1, ry = ry0 + k * (CL_ROW + CL_GAP);
+    int hand = k == handRow;
+    compactRowMark(in, x, w, ry, hand, 0, side);
+    char g[64];
+    if (!rowText(v, lo, 3, 10, g, sizeof g)) continue;
+    int col = cellPal(v, lo, 14) == 3 ? CT_UI_C_DIM : CT_UI_C_NORMAL;   // attribute 2D: not usable by the chooser
+    CtUiText(x + 13, ry + 3, (w - 15 - 18) / 8, CT_S_ROW, col, CT_UI_A_LEFT, g);
+    int cnt = rowNumber(v, lo, 15, 2);
+    if (cnt >= 0) { char t[16]; snprintf(t, sizeof t, "%d", cnt); CtUiText(x + w - 7 - 16, ry + 3, 2, CT_S_ROW, col, CT_UI_A_RIGHT, t); }
+  }
+  if (cellCode(v, 2, 30) == 0x7F) CtUiCursor(x + w - 11, ry0 - CL_HEAD + 1, CT_UI_K_SCROLL_UP);   // (C1/18B0's arrows: on
+  //  the heading's line and on the panel's lower edge)
+  if (cellCode(v, 6, 30) == 0x7F) CtUiCursor(x + w - 11, ry0 + 3 * CL_ROW + 2 * CL_GAP + CL_PAD - 4, CT_UI_K_SCROLL_DOWN);
+}
+
+// Who chooses: $95D5 (the current actor, FF = none), as the fight keeps it; a picture with a command window holding the
+// hand but no actor in $95D5 (a test, a seed) lets that window's seat choose. What: $95DB (0 the commands, 1 the Tech
+// list, 2 the items) and $9609 (the target's choice). The lists' contents are the strip's (src A6E1 / 0E80).
+static void compactPublish(const CtUiBattleHud* in) {
+  const uint8_t* m = in->mem;
+  int combo = 0, mask = in->src == 0x0CC0 ? cmdWindows(in->vram, &combo) : 0;
+  int chooser = m[0x95D5];
+  if (chooser >= 3 || !m[0x96F5 + chooser]) chooser = -1;
+  if (chooser < 0 && in->src == 0x0CC0)
+    for (int a = 0; a < 3 && chooser < 0; a++)
+      if (mask >> a & 1) for (int r = 0; r < 3; r++) if (handAt(in->vram, 1 + 2 * r, 6 * a, 6 * a + 1)) { chooser = a; break; }
+  const int level = m[0x95DB], target = m[0x9609] != 0;
+  compactCards(in, chooser, mask, in->src == 0xA6E1 && level == 1);
+  if (chooser < 0 || in->footY[chooser] <= 0) return;
+  if (!target && level == 1 && in->src == 0xA6E1) compactTech(in, chooser);
+  else if (!target && level == 2 && in->src == 0x0E80) compactItems(in, chooser);
+  else compactCommands(in, chooser, mask, combo, target, target ? -1 : level == 1 ? 1 : level == 2 ? 2 : -1);
+}
+
 void CtUiBattleHudPublish(const CtUiBattleHud* in) {
   if (!CtUiOn() || !in || !in->mem || !in->vram || in->bandLines <= 0) return;
   int x0, w; CtUiBattleFrame(in->spaceW, &x0, &w);
@@ -257,21 +530,43 @@ void CtUiBattleHudPublish(const CtUiBattleHud* in) {
   int vt = in->bandTop > in->y0 ? in->bandTop : in->y0;
   int vb = in->bandTop + in->bandLines < in->y0 + HUD_H ? in->bandTop + in->bandLines : in->y0 + HUD_H;
   if (vb <= vt) return;
+  if (CtUiBattleCompact()) { compactPublish(in); return; }   // (no strip: shown while any of its band is, not only whole)
   if (vb - vt < HUD_H) { CtUiPanel(x0, vt, w, vb - vt, CT_UI_P_MENU, in->alpha); return; }
   int y = in->y0;
   const int pw = w >= 340 ? 176 : 128;
   int px = x0 + w - pw, mw = w - pw - 4;
+  // Who chooses: $95D5 (FF = none) as the fight keeps it; what: $95DB (0 the commands, 1 the Tech list, 2 the items)
+  // and $9609 (the target's choice). The lists show while the fight is in them and their picture is up (src A6E1 /
+  // 0E80); every other frame with a chooser is the command level. The cards: the windows the picture shows, the seats
+  // queued for a turn ($A6D9+seat = seat) and the chooser's, always.
+  const uint8_t* m = in->mem;
+  int chooser = m[0x95D5];
+  if (chooser >= 3 || !m[0x96F5 + chooser]) chooser = -1;
+  const int level = m[0x95DB], target = m[0x9609] != 0;
   partyPanel(in, px, y, pw, in->src == 0xA6E1);
-  if (in->src == 0xA6E1) { techPanel(in, x0, y, mw); return; }
-  if (in->src == 0x0E80) { itemPanel(in, x0, y, mw); return; }
-  int combo = 0, mask = cmdWindows(in->vram, &combo);
-  if (mask) commandPanels(in, x0, y, mw, mask, combo);
+  int combo = 0, known = in->src == 0x0CC0 ? cmdWindows(in->vram, &combo) : 0;
+  if (chooser < 0 && in->src == 0x0CC0)                       // (a picture with a hand but no actor: a test, a seed)
+    for (int a = 0; a < 3 && chooser < 0; a++)
+      if (known >> a & 1) for (int r = 0; r < 3; r++) if (handAt(in->vram, 1 + 2 * r, 6 * a, 6 * a + 1)) { chooser = a; break; }
+  if (chooser < 0 && in->src == 0xA6E1) { techPanel(in, x0, y, mw, -1); return; }
+  if (chooser < 0 && in->src == 0x0E80) { itemPanel(in, x0, y, mw, -1); return; }
+  // (the list stays up while its tech's / item's target is chosen, as on the strip: its hand is then over the target)
+  if (chooser >= 0 && level == 1 && in->src == 0xA6E1) { techPanel(in, x0, y, mw, chooser); return; }
+  if (chooser >= 0 && level == 2 && in->src == 0x0E80) { itemPanel(in, x0, y, mw, chooser); return; }
+  int mask = known;
+  for (int a = 0; a < 3; a++) if (m[0xA6D9 + a] == a && m[0x96F5 + a]) mask |= 1 << a;
+  if (chooser >= 0) mask |= 1 << chooser;
+  if (mask) commandPanels(in, x0, y, mw, mask, known, combo, chooser, target, target ? -1 : level == 1 ? 1 : level == 2 ? 2 : -1);
   else enemyPanel(in, x0, y, mw);
 }
 
 void CtUiBattleMessage(int top, int lines, int spaceW, int alpha, const char* text) {
   if (!CtUiOn() || lines <= 0) return;
   int x0, w; CtUiBattleFrame(spaceW, &x0, &w);
+  if (CtUiBattleCompact()) {                                   // the compact menu: beside the party cards, not under them
+    int cx, cb = CtUiBattleCardsBottom(spaceW, &cx);
+    if (top < cb + 2 && x0 + w > cx - 4) w = cx - 4 - x0;
+  }
   if (lines < 24) { CtUiPanel(x0, top, w, lines, CT_UI_P_MESSAGE, alpha); return; }   // (the window's iris)
   CtUiPanel(x0, top, w, 24, CT_UI_P_MESSAGE, alpha);
   if (!text || !*text) return;

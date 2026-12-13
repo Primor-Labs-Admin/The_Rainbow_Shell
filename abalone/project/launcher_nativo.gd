@@ -35,11 +35,13 @@ const VOZES_ANTERIORES := [
 	"8496ad62d9ff5f8ef21a8ab42398702e2293b94b227db624d8a7e9e1d5e14953",
 	"6c6d8959dfd3742de160f99df0fa1c6eb9e723970020c462a43683ed4cb0a4cc",
 	"55b42fecf1430e8eb4fdd7da60dbda2db933296c1fed63440ffafd49d9523db2",
+	"4906f9f518bc7dc9f701ed260a70ac010a2efddac0ebe695eb3da9f1b0e3f213",
+	"c4a3ef830566b38100f4d7d261403986db4991fa21c3b9ba9fda6c4409651a8b",
 ]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
-	"Idioma.trsmod": "5bbd9ad0406e3e158ed3337bdef5dab4026ca75ee8769beee38071536bf07102",
-	"Vozes.trsmod": "4906f9f518bc7dc9f701ed260a70ac010a2efddac0ebe695eb3da9f1b0e3f213",
+	"Idioma.trsmod": "8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
+	"Vozes.trsmod": "b4404363d2c01645408f8fc1f6c35acbe753daf3d7a57ee9f147ba8a20a736fd",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -213,9 +215,12 @@ func _play_first_run() -> void:
 			return
 		var hash_ := FileAccess.get_sha256(path)
 		# Older verified voice archives stay accepted: the private 9782ebf one, the 1.0 (R14.1) one and the 1.0.1
-		# (R14.2-GRITOS) one, the 1.0.2 (R14.3-GOLPES) one and the 1.0.4 (R14.4-TECNICAS) one. R14.5-UNISSONO (1.0.6:
-		# voz_duplas gains the "unissono" option, all participants say the new long technique name at once, while the
-		# dialogue option stays byte for byte the same) is the preferred version; never overwrite an installed version.
+		# (R14.2-GRITOS) one, the 1.0.2 (R14.3-GOLPES) one, the 1.0.4 (R14.4-TECNICAS) one and the 1.0.6 (R14.5-UNISSONO)
+		# one. R14.6-FALAS (2026-12-13: the last five long/old solo lines, Luz Suprema, Nevasca, Inferno, Choque and
+		# Escuridão, now say only the menu name, like every other solo line; everything else byte for byte the same) is
+		# accepted too. R14.7-ORQUESTRA (2026-12-13: R14.6 plus the orquestra module, the songs' instruments played by
+		# free CC0 recordings; everything else byte for byte the same) is the preferred version; never overwrite an
+		# installed version.
 		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
@@ -307,7 +312,9 @@ func _load_choices() -> void:
 	var fa = v.get(".filtro_abalone","")
 	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
 	converter.ui_abalone = v.get(".ui_abalone",true)!=false   # DEV09: padrão ligado
+	converter.menu_batalha_compacto = v.get(".menu_batalha","compacto") != "classico"   # 13/12/2026: padrão compacto
 	converter.crono_falante = v.get(".crono_falante",false) == true
+	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	vozes_duplas = "dialogo" if v.get(".vozes_duplas","unissono") == "dialogo" else "unissono"   # 1.0.6: padrão Uníssono
 	native_voxel = false
 	var native = v.get(".native_visual",{})
@@ -357,7 +364,9 @@ func _save_choices() -> void:
 	saved[".mmpx"] = converter.mmpx
 	saved[".filtro_abalone"] = filtro_abalone
 	saved[".ui_abalone"] = converter.ui_abalone
+	saved[".menu_batalha"] = "compacto" if converter.menu_batalha_compacto else "classico"
 	saved[".crono_falante"] = converter.crono_falante
+	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".vozes_duplas"] = vozes_duplas
 	saved[".native_visual"] = {"effect":native_effect,"wide":native_wide,"depth":native_depth,"voxel":native_voxel}
 	f.store_string(JSON.stringify(saved))
@@ -787,6 +796,7 @@ func _menu_linhas(tab: String) -> Array:
 				rows.append(_line("native_voxel","Diorama voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Maquete 3D com sol e sombras, no campo e nas lutas. Requer a interface Abalone; cenas incompatíveis voltam ao 2D. Vale na próxima partida."))
 				_append_video_rows(rows)
 				rows.append(_line("ui_abalone","Interface Abalone no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do Abalone, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
+				rows.append(_line("menu_batalha","Menu de combate","Compacto" if converter.menu_batalha_compacto else "Clássico","escolha","Compacto: a lista de comandos abre ao lado de quem vai agir e a equipe fica em cartões pequenos no canto de cima. Clássico: a faixa larga embaixo. Requer a interface Abalone. Vale na próxima partida."))
 				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta escala do HD-2D conforme custo medido, somente sem interpolação. Vale na próxima partida."))
 			if option_group==1:
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
@@ -800,6 +810,7 @@ func _menu_linhas(tab: String) -> Array:
 				rows.append(_line("info","Vale na hora","","info","Preferência do launcher, aplicada imediatamente."))
 				return rows
 			if option_group==2:
+				rows.append(_line("cursor_segue","Cursor vai para quem ficou pronto","Ligado" if converter.cursor_segue else "Desligado","escolha","Quando a barra de um personagem enche e o cursor está parado no card de outro em que você ainda não mexeu, o cursor passa para quem acabou de ficar pronto. Desligado: como no original (o cursor fica com o primeiro; esquerda e direita trocam). Vale na próxima partida."))
 				rows.append(_line("balance_info","Balanceamento de combate","Em desenvolvimento","info","Não altera os custos, danos ou atributos originais nesta versão."))
 			var extra := _grouped_options()
 			var pages := maxi(1,ceili(float(extra.size())/PAGE))
@@ -947,6 +958,11 @@ func _append_audio_rows(rows: Array) -> void:
 		rows.append(_line("mod:"+String(m["id"]),"Áudio: "+String(m["name"]),String(audio_opt["name"]),"escolha","Trilhas e efeitos externos. Apenas um pacote de áudio ativo; vozes de combate independentes."))
 	if not audio_found:
 		rows.append(_line("audio_info","Trilhas alternativas","Original","info","Importe um pacote de áudio compatível para escolher trilhas alternativas."))
+	for m in mods:
+		if _option_for(m,"instrumentos").is_empty():
+			continue
+		var orq_opt: Dictionary = Mods.chosen(m,choices)
+		rows.append(_line("mod:"+String(m["id"]),"Instrumentos",String(orq_opt["name"]),"escolha","Orquestra: as músicas do jogo tocam com gravações de instrumentos de verdade (cordas, metais, madeiras, piano, harpa e percussão), nas mesmas notas. Original: o som do chip. Vale na próxima partida."))
 	rows.append(_line("gain:music","Volume das músicas externas","%d%%" % audio_gains["music"],"escolha","Não altera a música SPC original."))
 	rows.append(_line("gain:effects","Volume dos efeitos externos","%d%%" % audio_gains["effects"],"escolha","Não altera os efeitos SPC originais."))
 	rows.append(_line("gain:voice","Volume das vozes","%d%%" % audio_gains["voice"],"escolha","Ajusta o ganho sem alterar o sincronismo."))
@@ -957,7 +973,7 @@ func _grouped_options() -> Array:
 		if m["id"] == "efeitos_video" or not _option_for(m,"profundidade").is_empty():
 			continue
 		var category:=3
-		if not _option_for(m,"audio_externo").is_empty():
+		if not _option_for(m,"audio_externo").is_empty() or not _option_for(m,"instrumentos").is_empty():
 			category=1
 		elif not _option_for(m,"tech_rate").is_empty() or not _option_for(m,"temporizacao").is_empty():
 			category=2
@@ -981,7 +997,8 @@ func _configuracao_recomendada() -> void:
 	_wide_set(true)
 	# R65: 2.5D remains off by default. 1.0.2: the new battle hits, cursor and full time bar (golpes_novos, in Vozes)
 	# are on, like the voices; "Original" in Som brings back the chip's own sounds.
-	var profile := {"golpes_novos": "on"}
+	# 1.0.7: the orchestra (orquestra, in Vozes) is on too; "Instrumentos: Original" in Som brings back the chip's instruments.
+	var profile := {"golpes_novos": "on", "orquestra": "on"}
 	for m in mods:
 		if profile.has(m["id"]):
 			for opt in m["options"]:
@@ -1050,10 +1067,20 @@ func _menu_mudar(id: String, delta: int) -> void:
 		_save_choices()
 		_msg("Falas das técnicas em dupla e trio: " + ("todos juntos (uníssono)." if vozes_duplas == "unissono" else "um chama e o outro responde (diálogo).") + " Vale na próxima partida.")
 		return
+	if id=="cursor_segue":
+		converter.cursor_segue = not converter.cursor_segue
+		_save_choices()
+		_msg("Cursor na luta: " + ("vai para quem acabou de ficar pronto." if converter.cursor_segue else "fica com o primeiro pronto, como no original.") + " Vale na próxima partida.")
+		return
 	if id=="crono_falante":
 		converter.crono_falante = not converter.crono_falante
 		_save_choices()
 		_msg("Preferência gravada. Requer a interface Abalone e falas homologadas. Vale na próxima partida.")
+		return
+	if id=="menu_batalha":
+		converter.menu_batalha_compacto = not converter.menu_batalha_compacto
+		_save_choices()
+		_msg("Menu de combate: " + ("compacto, ao lado de quem age." if converter.menu_batalha_compacto else "clássico, a faixa larga embaixo.") + " Vale na próxima partida.")
 		return
 	if id in ["map_history","adaptive_render","ui_abalone"]:
 		if id=="ui_abalone":

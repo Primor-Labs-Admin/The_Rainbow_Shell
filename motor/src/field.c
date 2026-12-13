@@ -134,6 +134,8 @@ static CtEmbedInput g_embedInput;
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
 #include "audio.h"       // sound: driver upload, $2140-43 ports
 #include "sound/external_playback.h"
+#include "sound/orquestra.h"
+#include "musica_extrai.h"
 #include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
 #include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
@@ -5690,12 +5692,12 @@ typedef struct {
  * are read from the current room as the compositor left them, sprites from the
  * frame's own motion record. Any input the renderer cannot place returns NULL,
  * and the caller presents the original 2D frame. CT_TE_VOXEL_STYLE = 0/1/2
- * picks one of the three looks offered to the producer (provisional). */
+ * picks V6's camera height (45, 55, 35 degrees); 3 is V5's "Maquete". */
 static const char *g_voxNo;      /* test only (CT_TE_VOXEL_WHY): why the last frame stayed 2D */
 static const uint8_t *fieldVoxelNo(const char *why) { g_voxNo = why; return NULL; }
 static int fieldVoxelStyle(void) {
   const char *e = getenv("CT_TE_VOXEL_STYLE");
-  return (e && e[0] >= '0' && e[0] <= '2' && !e[1]) ? e[0] - '0' : 0;
+  return (e && e[0] >= '0' && e[0] <= '3' && !e[1]) ? e[0] - '0' : 0;
 }
 /* V5 (the diorama's own look, 12/2026): the whole frame is drawn by the header's
  * CtDioDrawFrame at CT_TE_VOXEL_SCALE (1..3, default 2) times the picture; the
@@ -5748,10 +5750,13 @@ static CtDioWork *fieldVoxelWork(void) {
   static uint8_t over[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX], small[CT_DIO_W * CT_DIO_H * 3];
   static CtDioScene scene; static CtDioSun sun; static uint8_t keep[CT_DIO_CELLS * CT_DIO_CELLS];
   static uint8_t figRgb[96 * 1024 * 3], figA[96 * 1024], arenaOver[CT_DIO_W * CT_DIO_H];
+  static uint8_t xrgb[CT_DIO_CELLS * 16 * CT_DIO_CELLS * 16 * 3], xprio[CT_DIO_CELLS * 16 * CT_DIO_CELLS * 16];
+  static uint8_t xshape[CT_DIO_CELLS * CT_DIO_CELLS];
   static CtDioWork wk;
   wk.scale = fieldVoxelScale(); wk.rgb = rgb; wk.depth = depth; wk.over = over; wk.tmp = tmp;
   wk.pixels = sizeof over; wk.small = small; wk.scene = &scene; wk.sun = &sun; wk.keep = keep;
   wk.figRgb = figRgb; wk.figA = figA; wk.figN = sizeof figA; wk.arenaOver = arenaOver;
+  wk.xrgb = xrgb; wk.xprio = xprio; wk.xshape = xshape; wk.xTexels = sizeof xprio;
   return &wk;
 }
 /* The room under the camera, cut to the field's scroll mask (a tilemap may hold several rooms). */
@@ -11200,7 +11205,8 @@ static void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleH
   if (g_bUiCap) {                                         // DEV09 interface Abalone: the bracket as the host's cursor,
     int x0 = 999, x1 = -999, y0 = 999;                    //  over the middle of its four corners' span
     for (int k = 0; k < 4; k++) { if (e[k].x < x0) x0 = e[k].x; if (e[k].x + 16 > x1) x1 = e[k].x + 16; if (e[k].y < y0) y0 = e[k].y; }
-    if (g_bCellMode != 1) CtUiCursor((x0 + x1) / 2 - 3 + g_bUiDx, y0 - 10 + g_bUiDy, CT_UI_K_ARROW);
+    if (g_bCellMode != 1 && !CtUiBattleCompact())          // (the compact menu's list beside the seat marks it)
+      CtUiCursor((x0 + x1) / 2 - 3 + g_bUiDx, y0 - 10 + g_bUiDy, CT_UI_K_ARROW);
   }
   g_bUiNoDraw = g_bUiCap;                                 // (its cells keep their place in the line limits' walk)
   // Entry 0 over 1 over 2 over 3: painted back to front, as the hand below, so the line limits' list (battleObjCellLimits)
@@ -13958,6 +13964,7 @@ int main(int argc, char** argv) {
   int audioHz = 48000, audioSamplesPerFrame = 0;
   int16_t* audioBuf = NULL, *audioAlt = NULL;
   CtPlayback* audioMods = NULL;
+  CtOrquestra* audioOrq = NULL;   // The Rainbow Shell: instrumentos do chip trocados por gravações (CT_ORQUESTRA, orquestra.h)
   CtAudio* audio = NULL;
   // CT_AUDIO_FORCE=1 brings audio up even under --selftest (headless checks are silent by default so CI never depends
   // on a sound device), so a check can exercise the audio path across a scene change.
@@ -14030,6 +14037,11 @@ int main(int argc, char** argv) {
         { const char* ex = getenv("CT_EFEITOS_EXTRAI");   // The Rainbow Shell: cada efeito sonoro para um WAV (efeitos_extrai.c)
           if (ex && *ex) { if (powerOn) { fprintf(stderr, "efeitos-extrai: rode sem --boot (o chip ainda não tem o driver)\n"); exit(2); }
                            exit(CtEfeitosExtrai(audio, CtSceneMem7E(f.vm), ex) ? 0 : 1); } }
+        { const char* mx = getenv("CT_MUSICA_EXTRAI");   // The Rainbow Shell: músicas para WAV, chip e segunda saída (musica_extrai.c)
+          if (mx && *mx) { if (powerOn) { fprintf(stderr, "musica-extrai: rode sem --boot (o chip ainda não tem o driver)\n"); exit(2); }
+                           CtOrquestra* orq = CtOrquestraLoad(getenv("CT_ORQUESTRA"), audio);
+                           int r = CtMusicaExtrai(audio, CtSceneMem7E(f.vm), mx, orq);
+                           CtOrquestraFree(orq); exit(r ? 0 : 1); } }
         CtWorldSetJsl(owSoundJsl);                    // the overworld pass's inline JSL (C2/2F0F)
         { static CtSoundSink sink; sink.ctx = audio; sink.post = fieldSoundPostVm; sink.port = fieldSoundPort; sink.songBytes = fieldSoundSongBytes;
           CtSceneSetSoundSink(&sink); CtSceneLoadPostsMode(1); }   // the VM's six sound ops reach the SPC (a load's
@@ -14066,6 +14078,11 @@ int main(int argc, char** argv) {
             if (!audioAlt) { CtPlaybackFree(audioMods); audioMods=NULL; }
             else fprintf(stderr,"[audio mod] external PCM profile loaded; playback not yet verified\n");
           }
+          { const char* om = getenv("CT_ORQ_MOD"), *od = getenv("CT_ORQUESTRA");   // o mod instalado (Abalone) ou a pasta direta (desenvolvimento)
+            if (om && *om) audioOrq = CtOrquestraLoadMod(getenv("CT_MODS_DIR"), om, audio);
+            else if (od && *od) audioOrq = CtOrquestraLoad(od, audio);
+            if (audioOrq && !audioAlt) audioAlt = calloc((size_t)audioSamplesPerFrame*2, sizeof *audioAlt);
+            if (audioOrq && !audioAlt) { CtOrquestraFree(audioOrq); audioOrq = NULL; } }
         }
         if (audioDev) SDL_PauseAudioDevice(audioDev, 0);
         fprintf(stderr, "[audio] SPC700 up: driver in ARAM, %d Hz, %d samples/frame, the sound's data from %s\n",
@@ -14770,7 +14787,7 @@ int main(int argc, char** argv) {
       if(g_hostInteractive&&!selftest&&CtEmbedEnabled()&&getenv("TRS_ABALONE_SESSION")&&
          !g_noPace&&!abaloneReq&&!optionsReq&&!g_photoRequested&&!g_photoFrame&&!checkpointQuickReq&&
          !inWorld&&!battlePhase&&!menuPhase&&!fade&&!gwPhase&&!seqOpen&&!coldResetHold&&f.vm&&
-         !audioMods&&!CtVozLigado()&&
+         !audioMods&&!audioOrq&&!CtVozLigado()&&
          !((g_embedInput.level|g_embedInput.edges)&(CT_TE_RAW_FACE_SHOULDERS&~CT_TE_RAW_X))){
         const uint8_t* ram=CtSceneMem7E(f.vm);
         CtTeFieldPhase phase={pendKind,battleReturnHold,battleReturnWait,battleTailLeft,fieldIrqCommit,fieldIrqPreFlip,
@@ -14947,6 +14964,7 @@ int main(int argc, char** argv) {
           if (ruleSeeded && ruleSeededFirst) { ruleSeededFirst = 0; continue; }
           CtAudioSetInstant(audio, hostSoundInstant());   // (the mod: the next frames' uploads cost none)
           if (audioMods && !CtAudioExternalActive(audio)) CtPlaybackAttach(audioMods,audio);
+          if (audioOrq && !CtAudioExternalVozActive(audio)) CtOrquestraAttach(audioOrq,audio);   // (depois do pacote: ele abre a mistura sombra)
           CtAudioFrame(audio);
           if (audioDev && audioBuf) {
             // The level gate, from the vendored LakeSnes reference (_vendor_LakeSnes/main.c:323
@@ -14958,7 +14976,7 @@ int main(int argc, char** argv) {
             // The frame's samples are taken every tick and only queued under the gate -- the reference's own order
             // (it generates a frame of audio whether or not it hands it over), so the output stream a probe reads
             // (CT_AUDIO_PCM) does not depend on how fast the device drains.
-            if (audioMods && audioAlt && CtAudioExternalActive(audio)) {
+            if ((audioMods || audioOrq) && audioAlt && CtAudioExternalActive(audio)) {
               CtAudioSamplesPair(audio,audioBuf,audioAlt,audioSamplesPerFrame);
               memcpy(audioBuf,audioAlt,(size_t)audioSamplesPerFrame*2*sizeof *audioBuf);
             } else CtAudioSamples(audio, audioBuf, audioSamplesPerFrame);
@@ -23665,6 +23683,10 @@ int main(int argc, char** argv) {
         hud.bandTop = bt + fdy; hud.bandLines = bn;
         hud.y0 = CT_BHUD_Y0 + (battleWindowsBottom(bs2) ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0)) + fdy;
         hud.spaceW = hostWideW(); hud.alpha = a < 110 ? 110 : a;
+        for (int s = 0; s < 11; s++) {                 // (the compact menu: each combatant's foot in the picture)
+          hud.footX[s] = bs2[0x1D0C + s] + g_bUiDx;
+          hud.footY[s] = bs2[0x1D23 + s] + g_bUiDy;
+        }
         CtUiBattleHudPublish(&hud);
       } else
       if(!modernHud) CtBattleHudRender(fb, bs2, g_bStripOn ? g_bStripShown : CtBattleStripVram(&liveHost));
@@ -24360,7 +24382,7 @@ int main(int argc, char** argv) {
   free(fb); free(sidx); free(front); free(pmask); free(btWram); free(menuFb);
   fieldFree(&f);
   if (audioDev) { SDL_PauseAudioDevice(audioDev, 1); SDL_CloseAudioDevice(audioDev); }
-  CtAudioFree(audio); CtPlaybackFree(audioMods); free(audioAlt); free(audioBuf);
+  CtAudioFree(audio); CtPlaybackFree(audioMods); CtOrquestraFree(audioOrq); free(audioAlt); free(audioBuf);
   CtOverlayShutdown(); CtPresentDestroy(pr); (void)win; SDL_Quit();
   // The run's effect-program coverage, so a check can grade "no opcode of the battles' programs was missing"
   // (CD/1680 kills a slot on an opcode this port has not derived; the count is cumulative over the process).

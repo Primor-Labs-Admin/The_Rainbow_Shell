@@ -126,6 +126,16 @@ def save_de(x):
     return b"".join(x[w0 + o:w0 + o + n] for o, n in RECS)
 
 
+def so_linha(b, cat, aid):
+    """Catálogo só com a linha da âncora: as outras falas do catálogo (capítulo 1, 13/12) também abririam páginas pela
+    rota e consumiriam toques de A, tirando a rota do trilho antes da cena provada aqui."""
+    linha = next(l for l in Path(cat).read_text(encoding="utf-8").splitlines() if "\t%s\t" % aid in l)
+    pasta = b.saida / "catalogos"; pasta.mkdir(exist_ok=True)
+    p = pasta / ("so_%s.txt" % aid)
+    p.write_text("TRSCRONO/1\n" + linha + "\n", encoding="utf-8")
+    return str(p)
+
+
 def env_ligado(cat):
     return {"TRS_EMBEDDED": "1", "TRS_UI_ABALONE": "1", "TRS_CRONO_FALANTE": "1", "TRS_CRONO_CATALOGO": cat}
 
@@ -135,6 +145,7 @@ EMB = {"TRS_EMBEDDED": "1", "TRS_UI_ABALONE": "1"}
 
 def prova_equivalencia(b, aid, cat, res):
     an = ANCORAS[aid]
+    cat = so_linha(b, cat, aid)
     P = b.quadros_ate(an["ultima"])
     ESP = list(P)
     for k in an["toques"]:
@@ -174,6 +185,7 @@ def prova_equivalencia(b, aid, cat, res):
 
 
 def prova_controles(b, cat, res):
+    cat = so_linha(b, cat, "C003")
     texto = Path(cat).read_text(encoding="utf-8")
     l003 = next(l for l in texto.splitlines() if "\tC003\t" in l)
     pasta = b.saida / "catalogos"; pasta.mkdir(exist_ok=True)
@@ -223,6 +235,7 @@ def prova_controles(b, cat, res):
 
 
 def prova_save(b, cat, save, res):
+    cat = so_linha(b, cat, "C018")
     # o slot 1 do save (mapa-múndi de 600 d.C., em frente ao Cânion Truce, história 0C) carregado pela tela de título:
     # Start, Up (o cursor começa no save mais recente, o slot 2), A; o passeio do mapa começa no mesmo tique do mundo
     # em que a rota o começa (pad 1018 aqui = quadro 31.608 da rota), e as pernas 15 a 19 seguem iguais.

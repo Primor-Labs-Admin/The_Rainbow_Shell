@@ -452,6 +452,89 @@ static func audio_instalado(root: String, selected: String) -> bool:
 			return true
 	return false
 
+# Orquestra (TRSORQ/1, motor/src/sound/orquestra.h): os instrumentos do chip trocados por gravações livres.
+# Devolve orquestra/orquestra.txt e cada WAV citado (sem repetir), ou [] se o mapa não serve. Mesmas regras do motor,
+# um pouco mais estritas: toda linha S precisa da linha I do mesmo instrumento, e todo I precisa de ao menos um S.
+static func orquestra_arquivos(raw: PackedByteArray) -> Array[String]:
+	var out: Array[String] = []
+	if raw.is_empty() or raw.size() > 65536 or raw.has(0):
+		return out
+	var txt := raw.get_string_from_utf8()
+	if not txt.begins_with("TRSORQ/1\n") or not txt.ends_with("\n"):
+		return out
+	var hx := RegEx.new()
+	hx.compile("^[0-7][0-9A-F]$")
+	var dec := RegEx.new()
+	dec.compile("^[0-9]{1,9}$")
+	var nome := RegEx.new()
+	nome.compile("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,75}\\.wav$")
+	var instr := {}
+	var grav := {}
+	out.append("orquestra/orquestra.txt")
+	var rows := txt.split("\n")
+	for i in range(1,rows.size()-1):
+		var l := rows[i]
+		if l.is_empty() or l.begins_with("#"):
+			continue
+		var p := l.split(" ",false)
+		if p.size() < 2 or hx.search(p[1]) == null or p[1] == "00":
+			return []
+		if p[0] == "I" and p.size() == 4 and dec.search(p[2]) != null and dec.search(p[3]) != null:
+			if instr.has(p[1]) or p[2].to_int() < 1000 or p[2].to_int() > 20000000 or p[3].to_int() < 1 or p[3].to_int() > 400:
+				return []
+			instr[p[1]] = true
+		elif p[0] == "S" and p.size() == 7 and nome.search(p[2]) != null and dec.search(p[3]) != null and dec.search(p[4]) != null and dec.search(p[5]) != null and dec.search(p[6]) != null:
+			if not instr.has(p[1]) or p[3].to_int() < 1000 or p[4].to_int() > p[5].to_int() or (p[5].to_int() > 0 and p[5].to_int()-p[4].to_int() < 16) or p[6].to_int() < 1 or p[6].to_int() > 800:
+				return []
+			grav[p[1]] = int(grav.get(p[1],0))+1
+			if grav[p[1]] > 32:
+				return []
+			if not out.has("orquestra/"+p[2]):
+				out.append("orquestra/"+p[2])
+		else:
+			return []
+	if instr.is_empty() or instr.size() > 127:
+		return []
+	for k in instr:
+		if not grav.has(k):
+			return []
+	return out
+
+static func orquestra_instalada(root: String, selected: String) -> bool:
+	var parts := selected.split("=")
+	if parts.size() != 2 or not _id_ok(parts[0]):
+		return false
+	var rx := RegEx.new()
+	rx.compile("^[a-zA-Z0-9_-]{1,64}$")
+	if rx.search(parts[1]) == null or not AudioMapa.arquivo_seguro(root,parts[0]+"/mod.json"):
+		return false
+	var m = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(parts[0]+"/mod.json")))
+	if _validate(m) != "" or m["id"] != parts[0]:
+		return false
+	for o in m["options"]:
+		if o["id"] == parts[1] and o.get("instrumentos") == "orquestra":
+			var rel := parts[0]+"/orquestra/orquestra.txt"
+			if not AudioMapa.arquivo_seguro(root,rel):
+				return false
+			var map_file := FileAccess.open(root.path_join(rel),FileAccess.READ)
+			if map_file == null or map_file.get_length() > 65536:
+				return false
+			var files := orquestra_arquivos(map_file.get_buffer(map_file.get_length()))
+			if files.is_empty():
+				return false
+			for f in files:
+				if not AudioMapa.arquivo_seguro(root,parts[0]+"/"+f):
+					return false
+				if f.ends_with(".wav"):
+					var wav := FileAccess.open(root.path_join(parts[0]+"/"+f),FileAccess.READ)
+					if wav == null or wav.get_length() > 33554432 or wav.get_length() < 44:
+						return false
+					var h := wav.get_buffer(12)
+					if h.size() != 12 or h.slice(0,4).get_string_from_ascii() != "RIFF" or h.slice(8,12).get_string_from_ascii() != "WAVE" or h.decode_u32(4) != wav.get_length()-8:
+						return false
+			return true
+	return false
+
 static func menus_arquivos() -> Array[String]:
 	return ["menus/menus.txt","menus/fonte.png","menus/icones/opcao0.png","menus/icones/opcao1.png","menus/icones/opcao2.png","menus/icones/opcao3.png","menus/icones/opcao4.png","menus/icones/opcao5.png"]
 
@@ -864,6 +947,9 @@ static func _validate(m) -> String:
 		if o.has("audio_externo"):
 			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["audio_externo"] != "audio":
 				return "áudio externo inválido ou ativo por padrão"
+		if o.has("instrumentos"):
+			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["instrumentos"] != "orquestra":
+				return "instrumentos inválidos ou ativos por padrão"
 		if o.has("layout_menu"):
 			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["layout_menu"] != "menus":
 				return "layout de menu inválido ou ativo por padrão"
@@ -1183,6 +1269,15 @@ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteAr
 						var key := String(p)+"/"+f
 						if not r["arquivos"].has(key) or (f.ends_with(".wav") and not audio_wav_cabecalho(r["arquivos"][key])):
 							r["erros"].append("%s: WAV ausente ou inválido: %s" % [p,f])
+			if o.has("instrumentos"):
+				var orq := orquestra_arquivos(r["arquivos"].get(String(p)+"/orquestra/orquestra.txt",PackedByteArray()))
+				if orq.is_empty():
+					r["erros"].append("%s: mapa da orquestra inválido" % p)
+				else:
+					for f in orq:
+						var key := String(p)+"/"+f
+						if not r["arquivos"].has(key) or (f.ends_with(".wav") and not audio_wav_cabecalho(r["arquivos"][key])):
+							r["erros"].append("%s: gravação ausente ou inválida: %s" % [p,f])
 			if o.has("layout_menu"):
 				for f in menus_arquivos():
 					if not r["arquivos"].has(String(p)+"/"+f):

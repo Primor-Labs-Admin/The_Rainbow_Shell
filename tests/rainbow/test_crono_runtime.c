@@ -42,7 +42,7 @@ int main(void){
     p=ok;p.key.story++;CK(!CtCronoProofMatches(&cat.lines[0],&p));
     p=ok;p.text_sha256=NULL;CK(!CtCronoProofMatches(&cat.lines[0],&p));
     CK(!CtCronoLineReviewed(&cat.lines[0])); }   /* a synthetic line is never in the engine's list */
-  /* The engine's approved list (producer, 2026-12-11) against the shipped catalog: every line reviewed, the list has
+  /* The engine's approved list (producer, 2026-12-11 and 2026-12-13) against the shipped catalog: every line reviewed, the list has
    * exactly those entries plus the sentinel, and one changed letter, id or story is refused. Run from the repo root
    * (or CRONO_CATALOGO=path). */
   { const char *cp=getenv("CRONO_CATALOGO");CtCronoCatalog real={0};char abs[4096],cwd[3800];

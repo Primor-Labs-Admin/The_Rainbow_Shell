@@ -2623,6 +2623,11 @@ int CtAudioExternalBegin(CtAudio* a, const uint8_t* music, CtAudioExternalEvent 
 int CtAudioExternalActive(const CtAudio* a) {
   return a && a->shadow && a->mach && a->mach->sombra == a->shadow && machineRuns(a);
 }
+int CtAudioExternalVoz(CtAudio* a,CtAudioExternalVozFn fn,void* ctx) {
+  if (!CtAudioExternalActive(a)) return 0;
+  a->shadow->voz=fn; a->shadow->vozCtx=ctx; return 1;
+}
+int CtAudioExternalVozActive(const CtAudio* a) { return CtAudioExternalActive(a) && a->shadow->voz; }
 int CtAudioExternalHooks(CtAudio* a,CtAudioExternalBefore before,CtAudioExternalAfter after,void* ctx) {
   if (!CtAudioExternalActive(a)) return 0;
   a->shadow->before=before; a->shadow->after=after; a->shadow->playback=ctx; return 1;
