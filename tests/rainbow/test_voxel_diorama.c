@@ -35,7 +35,7 @@ int main(void) {
   fill(12, 10, 30, 200, 30);
   for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) prio[(size_t)(10 * 16 + y) * C * 16 + 12 * 16 + x] = 1;
   CtDioRoom room = { tex, prio, shape, keep, C, R };
-  CtDioStyle st = CtDioStylePreset(0);
+  CtDioStyle st = CtDioStyleV5(0);
   CK(CtDioStyleValid(&st));
   CK(CtDioBuildScene(&room, &st, &scene));
   CK(scene.kind[0] == CT_DIO_VOID && scene.voids == C);
@@ -51,7 +51,7 @@ int main(void) {
   keep[7 * C + 6] = 0;
   /* refusals (negative controls): nothing is drawn from them */
   CtDioStyle bad = st; bad.pitch = 90; CK(!CtDioStyleValid(&bad) && !CtDioBuildScene(&room, &bad, &scene2));
-  CtDioRoom big = room; big.cols = 65; CK(!CtDioBuildScene(&big, &st, &scene2));
+  CtDioRoom big = room; big.cols = CT_DIO_CELLS + 1; CK(!CtDioBuildScene(&big, &st, &scene2));
   shape[5 * C + 5] = 32; CK(!CtDioBuildScene(&room, &st, &scene2)); shape[5 * C + 5] = 0;
   CtDioView v = { out, depth, sizeof out, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, over, sizeof over, 1, NULL, 0, 0 };
   CtDioView small = v; small.depth_count = 10; CK(!CtDioViewSetup(&small, &st, 128, 112));
@@ -159,7 +159,7 @@ int main(void) {
   CK(yFloat > 0 && yElse == 0);
   /* the three looks are valid and differ */
   CK(!CtDioStyleValid(&(CtDioStyle){ 0 }));
-  CtDioStyle a = CtDioStylePreset(0), b = CtDioStylePreset(1), c = CtDioStylePreset(2);
+  CtDioStyle a = CtDioStyleV5(0), b = CtDioStyleV5(1), c = CtDioStyleV5(2);
   CK(CtDioStyleValid(&a) && CtDioStyleValid(&b) && CtDioStyleValid(&c));
   CK(a.pitch != b.pitch && b.pitch != c.pitch && a.light != c.light && b.tilt == 1);
   printf("VOXEL DIORAMA: %d checks, 0 failures (synthetic room)\n", checks);

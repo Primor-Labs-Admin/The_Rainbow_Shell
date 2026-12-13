@@ -15,7 +15,18 @@ typedef struct {
   int y0;                  // the strip's first screen line (160 at the bottom, 8 at the top); the strip is 48 lines
   int spaceW;              // the picture's logical width (256, or the widescreen's)
   int alpha;               // the panels' opacity 0-255
+  // The compact menu (CtUiBattleCompact): each combatant's foot in the picture's space ($1D0C / $1D23 + the view's
+  // offset in the picture; 0-2 the party, 3-10 the enemies), for the list that opens beside the seat choosing and
+  // keeps off the others.
+  int footX[11], footY[11];
 } CtUiBattleHud;
+
+// The compact battle menu (the producer's choice of 2026-12-13, "Lista ao lado", docs/MENU_BATALHA_COMPACTO.md): the
+// party as small cards in the top-right corner, the command / Tech / item list beside the seat choosing, no strip.
+// On with TRS_UI_BATALHA=compacto (and the interface Abalone on); anything else = the strip layout as before.
+int CtUiBattleCompact(void);
+// The compact menu's party cards: their left edge (*x) and the line under them, in the picture's space.
+int CtUiBattleCardsBottom(int spaceW, int* x);
 void CtUiBattleHudPublish(const CtUiBattleHud* in);
 
 // The message window (tech names, target names, descriptions, system messages, the victory's lines): the window's band

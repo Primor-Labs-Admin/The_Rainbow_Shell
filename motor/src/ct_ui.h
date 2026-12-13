@@ -42,6 +42,8 @@ void CtUiPanel(int x, int y, int w, int h, int kind, int alpha);       // alpha 
 // With the game text table (CT_TEXTO_JOGO, texto_jogo.h) a piece that is a known English text of the game goes out in
 // PT; anything else goes out as it came.
 void CtUiText(int x, int y, int cells, int size, int color, int align, const char* utf8);
+enum { CT_UI_T_CAPS = 1 };   // text v1 bits: 1 = capitals, spaced out (the Abalone menus' small headings)
+void CtUiHeading(int x, int y, int cells, int size, int color, int align, const char* utf8);
 // The kind of text a front is drawing now (CT_TXT_ITEM, CT_TXT_TECNICA, CT_TXT_INIMIGO...; -1 none): when one English
 // text has two PT (an item and a tech with the same name) this one wins. Reset at every frame. Glyphs keep the value
 // they were drawn with.

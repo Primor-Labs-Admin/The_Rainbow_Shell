@@ -51,7 +51,7 @@ set(CT_SRC_HOST src/settings.c src/present.c src/present_vk.c src/motion.c src/v
                 src/scene_art.c src/menu_wide.c)
 # The sound machine in C (src/audio.c; disasm/notes/audio_spc_driver.md).
 set(CT_SRC_SOUND src/audio.c src/sound/driver.c src/sound/lockstep.c src/sound/machine.c src/sound/coro.c
-                 src/sound/timing.c src/sound/timing_build.c src/sound/mixer.c src/sound/mixer_dsp.c src/sound/external_pcm.c src/sound/external_playback.c)
+                 src/sound/timing.c src/sound/timing_build.c src/sound/mixer.c src/sound/mixer_dsp.c src/sound/external_pcm.c src/sound/external_playback.c src/sound/orquestra.c)
 # The rule's CPU infra, the ROM reader and checks, the oracle-state loader.
 set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c src/ct_mods.c src/ct_lake_state.c)
 # The link order is the order below (it lays out the image): the files between the lists (move.c, title_intro.c,
@@ -59,7 +59,7 @@ set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.
 # grouping them by subsystem would move code in the image.
 set(CT_FIELD_SRC src/field.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
                  src/title_intro.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
-                 src/touchpad.c ${SNES_SRC} src/voz.c src/idioma.c src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c src/efeitos_extrai.c)   # voz.c e idioma.c (The Rainbow Shell) por último: não movem o resto da imagem
+                 src/touchpad.c ${SNES_SRC} src/voz.c src/idioma.c src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c src/efeitos_extrai.c src/musica_extrai.c)   # voz.c e idioma.c (The Rainbow Shell) por último: não movem o resto da imagem
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp below, Android's -fopenmp (android/CMakeLists.cmake).
 set(CT_OMP_SRC src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c)

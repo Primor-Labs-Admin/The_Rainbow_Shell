@@ -373,7 +373,9 @@ var map_history := false
 var adaptive_render := false
 var mmpx := false
 var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só registra quando integrado
+var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
+var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de ficar pronto (motor: TRS_CURSOR_SEGUE)
 var native_effect := ""
 var native_wide := ""
 var native_depth := ""
@@ -430,7 +432,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		"CT_MODS": "", "CT_MODS_DIR": "", "CT_MODS_DADOS": _dados.path_join("mods"),
 		"CT_MODS_LOG": _dados.path_join("mods-motor.log"), "CT_MODS_REQUIRE_CTMD": "1",
 		"CT_SPRITES_MODS": "", "CT_SPRITE_MOD": "", "CT_SPRITES_DIR": "", "CT_SPRITES_EDITADOS": "", "CT_VOZES": "0", "CT_VOZ_MAPA": "", "CT_VOZ_RAIZ": "",
-		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
+		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_ORQ_MOD": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
 	for k in mod_env:
 		if not env.has(k) or k in ["CT_DATA_DIR", "CT_SETTINGS", "CT_MODS_REQUIRE_CTMD", "CT_SPRITES", "CT_SPRITES_DIR", "CT_SPRITES_EDITADOS"]:
 			erro_jogo = "Configuração de extensão não permitida."
@@ -522,6 +524,9 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			return false
 	if env["CT_AUDIO_MOD"] != "" and not preload("res://mods.gd").audio_instalado(String(env["CT_MODS_DIR"]),String(env["CT_AUDIO_MOD"])):
 		erro_jogo = "Áudio externo inválido ou removido."
+		return false
+	if env["CT_ORQ_MOD"] != "" and not preload("res://mods.gd").orquestra_instalada(String(env["CT_MODS_DIR"]),String(env["CT_ORQ_MOD"])):
+		erro_jogo = "Instrumentos da orquestra inválidos ou removidos."
 		return false
 	if env["CT_MENU_MOD"] != "":
 		if (String(env["CT_PRESENT_PROFILE"]).begins_with("off,") or (env["CT_PRESENT_MOD"] == "" and env["CT_WIDE_MOD"] == "")) or not preload("res://mods.gd").menus_instalados(String(env["CT_MODS_DIR"]),String(env["CT_MENU_MOD"])):
@@ -628,6 +633,11 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# antes. Com ela ligada o painel antigo do combate (TBH1) não é pedido: um menu só.
 	env["TRS_UI_ABALONE"]="1" if embedded and ui_abalone and not classic else ""
 	env["TRS_CRONO_FALANTE"]="1" if crono_falante and env["TRS_UI_ABALONE"]=="1" else ""
+	# 1.0.7: na luta, a barra de um personagem enche e o cursor está parado no card de outro em que o jogador ainda não
+	# mexeu: o cursor passa para quem acabou de ficar pronto. Desligado (e no modo clássico): a regra do original.
+	env["TRS_CURSOR_SEGUE"]="1" if embedded and cursor_segue and not classic else ""
+	# Menu de combate compacto (docs/MENU_BATALHA_COMPACTO.md): cartões da equipe no canto e lista ao lado de quem age.
+	env["TRS_UI_BATALHA"]="compacto" if menu_batalha_compacto and env["TRS_UI_ABALONE"]=="1" else ""
 	# O catálogo opcional pertence ao módulo de textos instalado do pacote Idioma.
 	env["TRS_CRONO_CATALOGO"]=""
 	if env["TRS_CRONO_FALANTE"]=="1":

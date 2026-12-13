@@ -37,9 +37,30 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
-## Version 1.0.6 — what is in it
+## Version 1.0.8 — what is in it
 
-- **New in 1.0.6:** the 60 dual and triple techniques have new, longer Portuguese names (for example *Ciclone de
+- **New in 1.0.8:**
+  - **Orchestra in the music.** Most of the game's music now plays with real orchestral instruments (strings, brass,
+    woodwinds, piano, harp, organ, timpani, bass drum and more) instead of the chip's synthesized sounds. Synths
+    become their orchestral equivalent; choirs, sound effects and exotic percussion keep the original sound. Turn it
+    off in *Settings > Sound > Instruments: Original*. It comes in the **Vozes** package (R14.7).
+  - The 1.0.7 changes below are included in this version.
+  - **Compact battle menu.** When a character's gauge fills, a small menu opens right beside that character, in the
+    look of the Abalone main menu (the character's name in spaced capitals, *Ataque*, *Técnica*, *Item*, the chosen
+    row highlighted), with a one-line hint under it; the party sits in small cards in the top-right corner. The old
+    wide strip is kept: *Settings > Image > Menu de combate > Clássico* (takes effect on the next match). Buttons,
+    rules and timing are the game's own; only where and how the menu is drawn changes.
+  - The hand in the battle menu no longer disappears while someone is choosing (in both the compact and the classic
+    menu).
+  - **The cursor goes to whoever just became ready** when it is resting on another character you have not touched
+    yet: *Settings > Combat > Cursor vai para quem ficou pronto* (on by default).
+  - Five solo techniques had kept old, long voice lines; they now say only the menu name, like all the others
+    (*Luz Suprema*, *Nevasca*, *Inferno*, *Choque*, *Escuridão*), in the **Vozes** package (R14.6).
+  - **Diorama V6** (*Settings > Image > Diorama voxel*, experimental): the sides of walls and cliffs no longer stretch
+    and shimmer when the camera moves, the camera is closer, and outdoors the world goes on past the map's edge into a
+    fog. Written from scratch in C; the idea came from studying the MIT-licensed Dramatic Shape Voxel Mod (no code
+    copied).
+- 1.0.6: the 60 dual and triple techniques have new, longer Portuguese names (for example *Ciclone de
   Fogo*, *Triângulo Elemental*, *Sonho Dourado*), shown by the Abalone interface.
   When a dual or triple technique is used, all the characters in it now say its name **together, at the same
   time** (*unison*). The old way, where they call and answer each other with the old names, is kept unchanged:
@@ -193,9 +214,29 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
 
-### Versão 1.0.6 — o que tem
+### Versão 1.0.8 — o que tem
 
-- **Novo na 1.0.6:** as 60 técnicas duplas e triplas ganharam nomes novos, mais longos (por exemplo *Ciclone de
+- **Novo na 1.0.8:**
+  - **Orquestra nas músicas.** A maior parte da música do jogo agora toca com instrumentos de orquestra (cordas,
+    metais, madeiras, piano, harpa, órgão, tímpano, bumbo e mais) em vez dos sons sintetizados do chip. Os
+    sintetizadores viram o equivalente de orquestra; coro, efeitos e percussão exótica continuam com o som original.
+    Para desligar: *Configurações > Som > Instrumentos: Original*. Vem no pacote **Vozes** (R14.7).
+  - As mudanças da 1.0.7 abaixo também estão nesta versão.
+  - **Menu de combate compacto.** Quando a barra de um personagem enche, abre um menu pequeno colado nele, com o
+    visual do menu principal do Abalone (o nome em maiúsculas espaçadas, *Ataque*, *Técnica*, *Item*, a linha
+    escolhida em destaque), com uma dica de uma linha embaixo; a equipe fica em cartões pequenos no canto de cima, à
+    direita. A faixa larga de antes continua: *Configurações > Imagem > Menu de combate > Clássico* (vale na próxima
+    partida). Botões, regras e tempo são os do jogo; só muda onde e como o menu é desenhado.
+  - A mão do menu de combate não some mais enquanto alguém está escolhendo (no compacto e no clássico).
+  - **O cursor vai para quem acabou de ficar pronto** quando está parado em outro personagem em que você ainda não
+    mexeu: *Configurações > Combate > Cursor vai para quem ficou pronto* (ligado por padrão).
+  - Cinco técnicas solo ainda tinham falas antigas e longas; agora dizem só o nome do menu, como todas as outras
+    (*Luz Suprema*, *Nevasca*, *Inferno*, *Choque*, *Escuridão*), no pacote **Vozes** (R14.6).
+  - **Diorama V6** (*Configurações > Imagem > Diorama voxel*, experimental): os lados de paredes e penhascos não
+    esticam nem tremem mais quando a câmera anda, a câmera fica mais perto, e ao ar livre o mundo continua além da
+    borda do mapa e some numa névoa. Código próprio em C; a ideia veio de estudar o Dramatic Shape Voxel Mod
+    (licença MIT), sem copiar código.
+- 1.0.6: as 60 técnicas duplas e triplas ganharam nomes novos, mais longos (por exemplo *Ciclone de
   Fogo*, *Triângulo Elemental*, *Sonho Dourado*), mostrados pela interface do Abalone.
   Quando uma técnica dupla ou tripla é usada, todos os personagens dela agora dizem o nome **juntos, ao mesmo tempo**
   (*uníssono*). O jeito antigo, em que eles chamam e respondem um ao outro com os nomes antigos, continua igual:

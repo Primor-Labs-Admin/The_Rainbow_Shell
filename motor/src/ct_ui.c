@@ -125,6 +125,13 @@ void CtUiText(int x, int y, int cells, int size, int color, int align, const cha
   if (!pt) { textRec(x, y, cells, size, color, align, utf8); return; }
   piece(x, y, cells, size, color, align, s, n, (size_t)(s - utf8));
 }
+// A small heading in the look of the Abalone's menus ("MENU PRINCIPAL"): TUI1 text with v1 bit 0 = capitals, spaced
+// out (docs/TUI1.md). The text goes as it came (a name: no table).
+void CtUiHeading(int x, int y, int cells, int size, int color, int align, const char* utf8) {
+  int n0 = g_nrec;
+  textRec(x, y, cells, size, color, align, utf8);
+  if (g_nrec > n0) g_rec[g_nrec - 1].v1 = CT_UI_T_CAPS;
+}
 void CtUiCursor(int x, int y, int kind) { Rec* r = add(3); if (!r) return; r->a = (uint8_t)kind; r->x = (int16_t)x; r->y = (int16_t)y; }
 void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind) {
   Rec* r = add(4); if (!r) return;

@@ -72,6 +72,8 @@ Cada registro: 20 bytes + texto UTF-8.
   título); b = opacidade 0–255.
 - Texto: a = tamanho (8 menu, 12 diálogo, 16 título); b = cor (0 normal, 1 apagado, 2 destaque, 3 ciano/subiu,
   4 título, 5 aviso, 6 desceu); c = alinhamento (0 esquerda, 1 direita, 2 centro); w = largura da caixa (células×8).
+  v1 bit 0 = título pequeno dos menus do Abalone: maiúsculas com as letras espaçadas (`CtUiHeading`; o menu de combate
+  compacto usa no nome de quem age). Um Abalone antigo ignora o bit e desenha o texto normal.
 - Cursor: a = 0 mão, 1 seta, 2 alvo, 3 seta de rolagem para cima, 4 seta de rolagem para baixo (caixa 8×8 em x, y).
 - Barra: a = 0 HP, 1 MP, 2 ATB; v1/v2 = valor/máximo.
 - Ícone: v1 = código do ícone do jogo (20–2F).

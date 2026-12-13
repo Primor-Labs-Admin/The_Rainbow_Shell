@@ -114,6 +114,13 @@ typedef struct CtMixerSombra {
   void (*after)(void*,const uint8_t*,int16_t*);
   void* playback;
   uint8_t  musUlt;            // the last song number other than $FF (none): a reboot or a stop keeps its decision
+  // The Rainbow Shell (orquestra): a voice's raw sample (before its envelope) taken from a recording instead of the chip's
+  // BRR, for this shadow mix only. NULL = every voice the chip's. Called once per voice per sample (noise voices excepted);
+  // keyon = 1 on the key-on's first sample, with sampleAdr the start the directory gives; pitchReg = the voice's P register,
+  // pitch = what the chip advances by this sample (P bent by PMON, 0 while starting). Returns 1 when it gives the sample
+  // (raw may run past 16 bits, up to +-2^17: the voice's sample is clamped only where the mix sums it).
+  int (*voz)(void* ctx, int ch, const uint8_t* aram, int keyon, uint16_t sampleAdr, int pitchReg, int pitch, int* raw);
+  void* vozCtx;
 } CtMixerSombra;
 void    ct_mixer_render_sombra(CtMixer* m, int16_t* out, int16_t* outSombra, CtMixerSombra* s, int frames);
 

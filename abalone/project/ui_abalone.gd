@@ -196,8 +196,15 @@ static func _marcar_apertados(recs: Array) -> void:
 		var x1 := x0 + _extensao(r)
 		for o in menu:
 			if o == r: continue
+			# Mesma linha: os centros na mesma altura (letras de tamanhos diferentes lado a lado, como "HP 623" do menu
+			# de combate compacto). Encostam: o de baixo começa antes de a letra do de cima acabar (1,25 × a classe do
+			# de cima; na classe 8 do jogo, os 10 de sempre).
+			var cr := float(r["y"]) + _classe(r) * 0.5
+			var co := float(o["y"]) + _classe(o) * 0.5
+			if absf(cr - co) < 1.0: continue
 			var dy := absf(float(o["y"]) - float(r["y"]))
-			if dy < 1.0 or dy > 10.0: continue
+			var de_cima: Dictionary = r if float(r["y"]) < float(o["y"]) else o
+			if dy > 1.25 * _classe(de_cima): continue
 			var ox0 := float(o["x"])
 			var ox1 := ox0 + _extensao(o)
 			if ox0 < x1 and x0 < ox1:
@@ -210,9 +217,14 @@ static func _marcar_apertados(recs: Array) -> void:
 static func _extensao(r: Dictionary) -> float:
 	var txt := String(r["txt"])
 	var cabe := maxf(float(r["w"]), float(r.get("folga", 0.0)))
-	var est := 6.2 * txt.length()
+	var est := 6.2 * txt.length() * _classe(r) / 8.0
 	if int(r["c"]) == 1: return float(r["w"])                 # alinhado à direita: termina no fim da célula
 	return minf(cabe, est) if cabe > 0.0 else est
+
+
+## A classe (tamanho) de um texto: 8 quando o registro não diz.
+static func _classe(r: Dictionary) -> float:
+	return float(int(r["a"])) if int(r["a"]) > 0 else 8.0
 
 
 ## Folga à direita (DEV09): a célula de um texto é a largura da palavra original ("Buy" = 3 letras); a palavra em
@@ -374,18 +386,21 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var linhas := txt.split("\n")
 	var cor: Color = CORES.get(int(r["b"]), TEXTO)
 	var arco := int(r["b"]) == 4
+	# v1 bit 0: título pequeno dos menus do Abalone ("MENU PRINCIPAL"): maiúsculas, letras espaçadas
+	var caps := (int(r.get("v1", 0)) & 1) != 0
 	var entre := float(classe) * 4.0 / 3.0
 	for i in linhas.size():
 		var linha: String = linhas[i]
 		if linha.strip_edges().is_empty(): continue
+		if caps: linha = linha.to_upper()
 		var fs := tamanho_fonte(classe, s.y) * (0.84 if r.get("apertado", false) else 1.0)
 		var tam := maxi(int(roundf(fs)), 6)
-		var largura := fonte.get_string_size(linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+		var largura := _largura_linha(fonte, linha, tam, caps)
 		var caixa := float(r["w"]) * s.x
 		var cabe := maxf(caixa, float(r.get("folga", 0.0)) * s.x)   # (alinhado à esquerda: o espaço vazio ao lado)
 		if caixa > 0.0 and largura > cabe:          # nunca invade a célula vizinha: encolhe até 55%
 			tam = maxi(int(floorf(maxf(fs * cabe / largura, fs * 0.55))), 6)
-			largura = fonte.get_string_size(linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+			largura = _largura_linha(fonte, linha, tam, caps)
 		var x := float(r["x"]) * s.x
 		if caixa > 0.0:
 			if int(r["c"]) == 1: x = (float(r["x"]) + float(r["w"])) * s.x - largura
@@ -393,11 +408,35 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		# linha de base: as maiúsculas centradas na célula do jogo
 		var y := (float(r["y"]) + entre * i + float(classe) * 0.5) * s.y + float(tam) * 0.36
 		var sombra := Vector2(maxf(s.y * 0.30, 1.0), maxf(s.y * 0.30, 1.0))
+		if caps:
+			_texto_espacado(ci, fonte, Vector2(x, y), linha, tam, largura, cor, arco, sombra)
+			continue
 		ci.draw_string(fonte, Vector2(x, y) + sombra, linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0, 0, 0, 0.62))
 		if arco:
 			_texto_arco(ci, fonte, Vector2(x, y), linha, tam, largura)
 		else:
 			ci.draw_string(fonte, Vector2(x, y), linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
+
+
+# Espaço extra entre as letras dos títulos pequenos (o "MENU PRINCIPAL" do launcher).
+static func espaco_caps(tam: int) -> float:
+	return float(tam) * 0.24
+
+
+func _largura_linha(fonte: Font, linha: String, tam: int, caps: bool) -> float:
+	var l := fonte.get_string_size(linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	return l + (espaco_caps(tam) * float(maxi(linha.length() - 1, 0)) if caps else 0.0)
+
+
+# Título pequeno: letra a letra com o espaço extra, sombra embaixo; no degradê do Abalone quando a cor é a de título.
+func _texto_espacado(ci: CanvasItem, fonte: Font, pos: Vector2, linha: String, tam: int, largura: float, cor: Color, arco: bool, sombra: Vector2) -> void:
+	var esp := espaco_caps(tam)
+	for passo in 2:
+		var x := pos.x
+		for i in linha.length():
+			var ch := linha.unicode_at(i)
+			var c := Color(0, 0, 0, 0.62) if passo == 0 else (Menu.Desenho.arco(clampf((x - pos.x) / maxf(largura, 1.0), 0.0, 1.0)) if arco else cor)
+			x += fonte.draw_char(ci.get_canvas_item(), Vector2(x, pos.y) + (sombra if passo == 0 else Vector2.ZERO), ch, tam, c) + esp
 
 
 # Título: o degradê turquesa → azul → magenta dos títulos do Abalone, letra a letra.

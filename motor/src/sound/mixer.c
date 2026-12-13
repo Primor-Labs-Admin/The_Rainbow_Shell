@@ -167,8 +167,10 @@ static void voiceSample(CtMixer* m, int ch, CtMixerSombra* g_sb) {
   uint16_t entry = m->dirAdr + 4 * v->srcn;
   if (v->startDelay == 0) entry += 2;
   uint16_t sampleAdr = ram[entry] | (ram[(entry + 1) & 0xffff] << 8);
+  int keyNow = 0;                                  // (the shadow's recorded voices: this sample is a key-on's first)
   if (v->startDelay > 0) {
     if (v->startDelay == 5) {                      // the key-on's first sample
+      keyNow = 1;
       v->blockAdr = sampleAdr;
       v->blockByte = 1;
       v->ringPos = 0;
@@ -182,7 +184,17 @@ static void voiceSample(CtMixer* m, int ch, CtMixerSombra* g_sb) {
     pitch = 0;
   }
   int s = v->noise ? wrap16(m->noise * 2) : interpolate(v);
+  int sAlt = 0, alt = 0;                           // the shadow mix's sample from a recording (CtMixerSombra.voz)
+  if (g_sb && g_sb->voz && !v->noise) {
+    int raw = 0;
+    if (g_sb->voz(g_sb->vozCtx, ch, ram, keyNow, sampleAdr, v->pitch, pitch, &raw)) {
+      alt = 1;
+      if (raw > 0x1ffff) raw = 0x1ffff; else if (raw < -0x20000) raw = -0x20000;   // a recording may run hotter than a BRR
+      sAlt = ((raw * v->env) >> 11) & ~1;          // block (its peaks over its loudness): not clamped here, only in the sums
+    }
+  }
   s = ((s * v->env) >> 11) & ~1;
+  if (!alt) sAlt = s;
   if (m->softReset || (v->header & 0x03) == 1) {   // FLG reset, or a block that ends without looping
     v->envMode = 3;
     v->env = 0;
@@ -218,11 +230,11 @@ static void voiceSample(CtMixer* m, int ch, CtMixerSombra* g_sb) {
   v->out = s;
   if (!(m->voiceMask & (1 << ch))) return;
   if (g_sb && (g_sb->keep & (1 << ch))) {        // the shadow mix: the same sum over the kept voices only
-    g_sb->mixL = clamp16(g_sb->mixL + ((s * v->volL) >> 7));
-    g_sb->mixR = clamp16(g_sb->mixR + ((s * v->volR) >> 7));
+    g_sb->mixL = clamp16(g_sb->mixL + ((sAlt * v->volL) >> 7));
+    g_sb->mixR = clamp16(g_sb->mixR + ((sAlt * v->volR) >> 7));
     if (v->echo) {
-      g_sb->echoInL = clamp16(g_sb->echoInL + ((s * v->volL) >> 7));
-      g_sb->echoInR = clamp16(g_sb->echoInR + ((s * v->volR) >> 7));
+      g_sb->echoInL = clamp16(g_sb->echoInL + ((sAlt * v->volL) >> 7));
+      g_sb->echoInR = clamp16(g_sb->echoInR + ((sAlt * v->volR) >> 7));
     }
   }
   m->mixL = clamp16(m->mixL + ((s * v->volL) >> 7));

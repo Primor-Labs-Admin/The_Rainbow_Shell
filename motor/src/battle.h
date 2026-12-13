@@ -198,6 +198,10 @@ typedef struct CtBattleHost {
                              //   frame -- unless the tail opened an action, whose end is then the head's frame
   int pendEdges;             // CT_BIN_* A/Up/Down/B edges latched across tick-skipped frames (joypad latch)
   int navDir, navRepeat;     // menu-nav auto-repeat state (tick-based; battle_hud addendum 2 sec. B)
+  // The Rainbow Shell's "cursor follows the newly ready" (TRS_CURSOR_SEGUE=1, battle.c battleCursorFollow; off = the
+  // cartridge's rule): the chooser whose card the hand is on (`$95D5` as the last pass left it), whether a key was
+  // handled since the hand came to it, and a Left/Right switch that hands the hand over already "touched".
+  int followSeat, followTouched, followKeep;
   int mashaRelease;          // CT_BATTLE_MASHA alternate press/release toggle (tick-based): the target-select
                              // confirm (battle_actionfx.md P5) needs two distinct A edges per attack
                              // (Att -> target-select, then confirm), so MASHA emits A on "press" ticks and

@@ -83,7 +83,7 @@ int main(void) {
   for (int x = 0; x < C; x++) { fill(x, 0, 24, 8, 8); shape[x] = 1; }
   for (int x = 0; x < C; x++) for (int y = 1; y <= 2; y++) { fill(x, y, 200, 40, 40); shape[y * C + x] = 1; }
   for (int x = 6; x <= 7; x++) for (int y = 7; y <= 8; y++) { fill(x, y, 40, 40, 220); shape[y * C + x] = 1; }
-  CtDioStyle st = CtDioStylePreset(0);
+  CtDioStyle st = CtDioStyleV5(0);
   CK(CtDioStyleValid(&st) && st.sun == 1 && st.plinth == 1 && st.voxel >= 1);
   CtDioStyle badv = st; badv.voxel = 7; CK(!CtDioStyleValid(&badv));
   CtDioStyle bads = st; bads.sun = 2; CK(!CtDioStyleValid(&bads));

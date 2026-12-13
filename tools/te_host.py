@@ -9,8 +9,9 @@ Usage (always python3 -I):
   te_host.py --motor BIN --dados DIR --sram FILE --saida DIR [--slot N | --novo] [--ui] [--env FILE] SCRIPT
 SCRIPT lines:  wait S | press KEY [S] | hold KEY S | shot NAME | quit      (KEY: up down left right a b x y l r select start)
 --env FILE: KEY=VALUE lines added to the motor's environment (e.g. the CT_* the Abalone sets: mods, language, voices).
-Each `shot NAME` writes NAME.png (the frame), NAME.tui (the interface records, with --ui) and NAME-ui.png (the frame
-composed with the records by tools/tui1_ver.py).
+Each `shot NAME` writes NAME.png (the frame), NAME.taf (the same frame as the motor sent it), NAME.tui (the interface
+records, with --ui) and NAME-ui.png (the frame composed with the records by tools/tui1_ver.py; the Abalone's own drawing:
+tests/abalone_capturas.sh). --env also passes the TRS_* settings in AJUSTES_TRS.
 """
 import argparse, hashlib, os, shutil, struct, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -18,6 +19,7 @@ from pathlib import Path
 BITS = {"up": 16, "down": 32, "left": 64, "right": 128, "a": 256, "b": 1, "x": 512, "y": 2, "l": 1024, "r": 2048,
         "select": 4, "start": 8}
 ORDER = sorted(BITS, key=lambda k: BITS[k].bit_length())          # counter i = bit i
+AJUSTES_TRS = ("TRS_UI_BATALHA", "TRS_CURSOR_SEGUE")                 # TRS_* settings --env may pass (docs/MENU_BATALHA_COMPACTO.md)
 
 
 class Host:
@@ -67,6 +69,7 @@ def main():
             if "=" in line and not line.startswith("#"):
                 k, v = line.split("=", 1)
                 if k.startswith("CT_") and k not in ("CT_SRAM", "CT_DATA_DIR"): env[k] = v
+                elif k in AJUSTES_TRS: env[k] = v              # the Abalone's own settings (not the session's)
     dados = Path(a.dados).resolve()
     sram_copia = out / "ct_sram.srm"                  # the motor writes saves: always a copy, never the player's file
     shutil.copy(a.sram, sram_copia)
@@ -96,7 +99,9 @@ def main():
             elif t[0] == "shot":
                 time.sleep(0.15)
                 fr = sess / "frame"; ui = sess / "ui"
-                size = frame_png(fr.read_bytes(), out / (t[1] + ".png")) if fr.exists() else None
+                raw = fr.read_bytes() if fr.exists() else b""
+                size = frame_png(raw, out / (t[1] + ".png")) if raw else None
+                if size: (out / (t[1] + ".taf")).write_bytes(raw)   # the frame as sent (for the Abalone's own drawing)
                 if ui.exists(): shutil.copy(ui, out / (t[1] + ".tui"))
                 if size and ui.exists():
                     subprocess.run([sys.executable, "-I", str(ver), str(out / (t[1] + ".png")), str(out / (t[1] + ".tui")),

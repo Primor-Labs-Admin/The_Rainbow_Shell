@@ -1,0 +1,234 @@
+// ct_ui_batalha_compacta_test.c -- data-free proof of the compact battle menu (docs/MENU_BATALHA_COMPACTO.md).
+// A synthetic fight (WRAM, the strip's image, a fake ROM holding only the tables ct_ui_b.c reads) goes through
+// CtUiBattleHudPublish / CtUiBattleMessage; the TUI1 records are checked where they land. No game data.
+//   TRS_EMBEDDED=1 TRS_UI_ABALONE=1 [TRS_UI_BATALHA=compacto] ./teste classico|compacto
+// Build: tests/menu_batalha_prova.sh (ct_ui.c and ct_ui_b.c are compiled in this file, with stubs for the ROM and the
+// text table, so the records can be read back).
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+// ---- stubs (the ROM, the PT table) ----
+static uint8_t g_rom[0x100000];
+const uint8_t* CtBattleRom(long* lenOut) { if (lenOut) *lenOut = (long)sizeof g_rom; return g_rom; }
+uint8_t CtRomByte(const uint8_t* rom, long romLen, long off) { return (off >= 0 && off < romLen) ? rom[off] : 0; }
+const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chave; return fallback; }
+int CtTextoJogoAtivo(void) { return 0; }
+const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
+
+#include "../src/ct_ui.c"
+#include "../src/ct_ui_b.c"
+
+static int g_ok, g_falhas;
+static void ck(int cond, const char* what) {
+  if (cond) { g_ok++; printf("OK    %s\n", what); }
+  else { g_falhas++; printf("FALHA %s\n", what); }
+}
+
+// ---- the synthetic fight ----
+static uint8_t mem[0x10000];
+static uint8_t vram[CT_BSTRIP_VRAM_SIZE];
+static const uint8_t WIN[6][7] = {               // the command window's table, made up for the test (NOT the cartridge's
+  { 0xFF, 0xFF, 0x10, 0x11, 0x12, 0x13, 0xFF },   //  CC:FA41): rows 1..6, columns 0..6; each entry's word on its lower
+  { 0xFF, 0xFF, 0xA6, 0xC8, 0xC5, 0xC9, 0xFF },   //  row (read by rowText): "Golp"
+  { 0xFF, 0xFF, 0x14, 0x15, 0x16, 0x17, 0xFF },
+  { 0xFF, 0xFF, 0xB3, 0xBE, 0xBC, 0xC7, 0xFF },   //  "Tecn"
+  { 0xFF, 0xFF, 0x18, 0x19, 0x1A, 0x1B, 0xFF },
+  { 0xFF, 0xFF, 0xA1, 0xC8, 0xC5, 0xCC, 0xFF },   //  "Bols"
+};
+static void cell(int row, int col, int code, int pal) {
+  vram[row * 0x40 + col * 2] = (uint8_t)code;
+  vram[row * 0x40 + col * 2 + 1] = (uint8_t)(pal << 2);
+}
+static void put16(int a, int v) { mem[a] = (uint8_t)v; mem[a + 1] = (uint8_t)(v >> 8); }
+static void fight(void) {
+  memset(mem, 0, sizeof mem); memset(vram, 0, sizeof vram); memset(g_rom, 0, sizeof g_rom);
+  for (int r = 0; r < 6; r++) for (int c = 0; c < 7; c++) g_rom[0x0CFA41 + r * 7 + c] = WIN[r][c];
+  for (int r = 0; r < 6; r++) for (int c = 0; c < 7; c++) g_rom[0x0CFA6B + r * 7 + c] = WIN[r][c];   // CC:FA6B, the
+  g_rom[0x0CFA6B + 3 * 7 + 2] = 0xA3; g_rom[0x0CFA6B + 3 * 7 + 3] = 0xCE;   //  combo window (made up): "Duc"+"n" on row 4
+  for (int s = 0; s < 3; s++) {
+    g_rom[0x0CF837 + s] = (uint8_t)(s * 5);                  // the names at $9412 + 0 / 5 / 10
+    g_rom[0x0CF8ED + s * 2] = (uint8_t)((s * 0x80) & 0xFF); g_rom[0x0CF8ED + s * 2 + 1] = (uint8_t)((s * 0x80) >> 8);
+    mem[0x96F5 + s] = 1;
+    put16(0x5E30 + s * 0x80, 400 + s * 50); put16(0x5E32 + s * 0x80, 600);
+    put16(0x5E34 + s * 0x80, 30 + s); put16(0x5E36 + s * 0x80, 60);
+    mem[0x99DD + s] = (uint8_t)(s == 0 ? 0 : 20); mem[0x9F22 + s] = 40;   // seat 0: gauge full
+  }
+  static const uint8_t names[15] = { 0xA2, 0xCB, 0xC8, 0xC7, 0xC8,   // Crono
+                                     0xAC, 0xBA, 0xCB, 0xC5, 0xBE,   // Marle
+                                     0xA0, 0xD2, 0xC5, 0xBA, 0xFF }; // Ayla
+  memcpy(mem + 0x9412, names, sizeof names);
+  mem[0x9F20] = 1;                                           // the layout with the ATB gauge
+  mem[0x95D5] = 0xFF;
+}
+static void openWindow(int seat, int handRow) {                // seat's command window on the strip, the hand on a row
+  for (int r = 0; r < 6; r++) for (int c = 2; c <= 5; c++) cell(1 + r, 6 * seat + c, WIN[r][c], 2);
+  if (handRow >= 0) { cell(1 + 2 * handRow, 6 * seat, 0x60, 2); cell(1 + 2 * handRow, 6 * seat + 1, 0x61, 2); }
+  mem[0x95D5] = (uint8_t)seat; mem[0x95DC + seat] = (uint8_t)(handRow < 0 ? 0 : handRow);
+}
+static CtUiBattleHud hud(int src, int footX0, int footY0) {
+  CtUiBattleHud h; memset(&h, 0, sizeof h);
+  h.mem = mem; h.vram = vram; h.src = src; h.bandTop = 160; h.bandLines = 48; h.y0 = 160; h.spaceW = 256; h.alpha = 220;
+  h.footX[0] = footX0; h.footY[0] = footY0; h.footX[1] = 50; h.footY[1] = 70; h.footX[2] = 200; h.footY[2] = 100;
+  return h;
+}
+
+// ---- reading the records back ----
+static const char* txt(const Rec* r) { static char b[256]; int n = r->len < 255 ? r->len : 255; memcpy(b, g_pool + r->text, (size_t)n); b[n] = 0; return b; }
+static int count(int type, int a) { int n = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == type && (a < 0 || g_rec[i].a == a)) n++; return n; }
+static const Rec* findText(const char* s) { for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 2 && !strcmp(txt(&g_rec[i]), s)) return &g_rec[i]; return NULL; }
+static int countText(const char* s) { int n = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 2 && !strcmp(txt(&g_rec[i]), s)) n++; return n; }
+static int headings(const char* t) { int n = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 2 && (g_rec[i].v1 & CT_UI_T_CAPS) && (!t || !strcmp(txt(&g_rec[i]), t))) n++; return n; }
+static const Rec* selBar(void) { for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_SELECT) return &g_rec[i]; return NULL; }
+static int stripPanels(void) { int n = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].h == 48) n++; return n; }
+// The list: the menu panel(s) of width w (one, in the Abalone's look); their box.
+static int listBox(int w, int* x0, int* y0, int* x1, int* y1) {
+  int n = 0; *x0 = *y0 = 9999; *x1 = *y1 = -9999;
+  for (int i = 0; i < g_nrec; i++) {
+    const Rec* r = &g_rec[i];
+    if (r->type != 1 || r->a != CT_UI_P_MENU || r->w != w) continue;
+    n++;
+    if (r->x < *x0) *x0 = r->x;
+    if (r->y < *y0) *y0 = r->y;
+    if (r->x + r->w > *x1) *x1 = r->x + r->w;
+    if (r->y + r->h > *y1) *y1 = r->y + r->h;
+  }
+  return n;
+}
+static void publish(const CtUiBattleHud* h) { CtUiFrameBegin(); CtUiSetSpace(256, 224); CtUiBattleHudPublish(h); }
+
+static void classico(void) {
+  fight(); openWindow(0, 0);
+  CtUiBattleHud h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(CtUiCount() > 0, "clássico: há registros");
+  ck(stripPanels() >= 2, "clássico: a faixa de 48 linhas continua (grupo + comandos)");
+  ck(count(1, CT_UI_P_BANNER) == 0 && headings(NULL) == 0, "clássico: nenhum título de lista (a lista compacta não aparece)");
+  CtUiFrameBegin(); CtUiBattleMessage(8, 24, 256, 220, "Debugger");
+  ck(g_nrec >= 1 && g_rec[0].type == 1 && g_rec[0].w == 240, "clássico: janela de mensagem com a largura toda (240)");
+}
+
+static void compacto(void) {
+  int x0, y0, x1, y1, cx, cb = CtUiBattleCardsBottom(256, &cx);
+  // 1. the command level, Crono choosing, the hand on Attack, standing mid-screen
+  fight(); openWindow(0, 0);
+  CtUiBattleHud h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(CtUiCount() > 0, "compacto: há registros");
+  ck(stripPanels() == 0, "compacto: nenhuma faixa de 48 linhas embaixo");
+  int cards = 0, cardsOk = 1;
+  for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].w == 80) { cards++; if (g_rec[i].x != 172 || g_rec[i].y > 60) cardsOk = 0; }
+  ck(cards == 3 && cardsOk, "compacto: três cartões da equipe no canto de cima, à direita (x 172)");
+  ck(cx == 172 && cb == 76, "compacto: cartões ocupam x>=172, até a linha 76");
+  int active = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].w == 80 && g_rec[i].a == CT_UI_P_COMMAND && g_rec[i].y == 4) active++;
+  ck(active == 1, "compacto: o cartão de quem escolhe (Crono, o primeiro) fica destacado");
+  ck(countText("Crono") == 2, "compacto: o nome de quem age aparece no cartão e no título da lista");
+  ck(findText("READY") != NULL, "compacto: PRONTO no cartão de quem tem a barra cheia");
+  ck(findText("400") && findText("450") && findText("500"), "compacto: HP dos três nos cartões");
+  ck(listBox(54, &x0, &y0, &x1, &y1) == 1 && y1 - y0 == CL_HEAD + 3 * CL_ROW + CL_PAD, "compacto: lista num painel só, título e três linhas (Ataque, Técnica, Item)");
+  { int pa = -1; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_MENU && g_rec[i].w == 54) pa = g_rec[i].b;
+    ck(pa >= CL_ALPHA && h.alpha < CL_ALPHA, "compacto: painel quase sólido como os menus do Abalone (opacidade >= 224 com janelas 220)"); }
+  ck(x1 <= 120 - 14 && x1 >= 120 - 30, "compacto: a lista fica colada à esquerda do personagem");
+  ck(y0 <= 150 - 16 && y1 >= 150 - 30, "compacto: a lista fica na altura do corpo");
+  { const Rec* hd = NULL; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 2 && (g_rec[i].v1 & CT_UI_T_CAPS)) hd = &g_rec[i];
+    ck(count(1, CT_UI_P_BANNER) == 0 && headings("Crono") == 1 && hd && hd->x > x0 && hd->y >= y0 && hd->y < y0 + CL_HEAD,
+       "compacto: o nome em versalete no alto do painel (como MENU PRINCIPAL), sem etiqueta à parte"); }
+  ck(count(1, CT_UI_P_SELECT) == 1, "compacto: uma barra de seleção (a linha da mão)");
+  { const Rec* sb = selBar(); ck(sb && sb->x > x0 && sb->x + sb->w < x1 && sb->y == y0 + CL_HEAD, "compacto: a barra de seleção fica dentro do painel, na primeira linha"); }
+  int handOk = 0, arrowOk = 0;
+  for (int i = 0; i < g_nrec; i++) {
+    if (g_rec[i].type == 3 && g_rec[i].a == CT_UI_K_HAND && g_rec[i].x >= x0 && g_rec[i].x < x0 + 10 && g_rec[i].y >= y0 + CL_HEAD && g_rec[i].y < y0 + CL_HEAD + CL_ROW) handOk = 1;
+    if (g_rec[i].type == 3 && g_rec[i].a == CT_UI_K_ARROW && g_rec[i].x >= x1 && g_rec[i].x + 6 <= 120 - 12) arrowOk = 1;
+  }
+  ck(handOk, "compacto: a mão na primeira linha (Ataque)");
+  ck(arrowOk && count(3, CT_UI_K_ARROW) == 1, "compacto: uma seta só, da linha escolhida para o personagem");
+  ck(findText("Golp") && findText("Tecn") && findText("Bols"), "compacto: as três palavras (sem tabela PT: as da janela do jogo)");
+  ck(findText("Strike with the equipped weapon") != NULL, "compacto: dica de uma linha do comando escolhido");
+  // 2. the hand on Item: the bar and the hint follow
+  fight(); openWindow(0, 2); h = hud(0x0CC0, 120, 150); publish(&h);
+  int selY = -1; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_SELECT) selY = g_rec[i].y;
+  listBox(54, &x0, &y0, &x1, &y1);
+  ck(selY == y0 + CL_HEAD + 2 * (CL_ROW + CL_GAP), "compacto: mão em Item = barra na terceira linha");
+  ck(findText("Use an item") != NULL && findText("Strike with the equipped weapon") == NULL, "compacto: a dica muda com a linha");
+  // 2b. an enemy where the list would open (on Crono's left): the list goes to the other side, off the enemy
+  fight(); openWindow(0, 0); mem[0x96F5 + 3] = 1; h = hud(0x0CC0, 120, 150); h.footX[3] = 80; h.footY[3] = 140; publish(&h);
+  listBox(54, &x0, &y0, &x1, &y1);
+  ck(x0 >= 120 + 14, "compacto: inimigo à esquerda = a lista abre à direita");
+  ck(count(3, CT_UI_K_ARROW) == 0, "compacto: à direita, sem a seta (ela só aponta para a direita)");
+  ck(x1 <= 80 - 14 || x0 >= 80 + 14 || y1 <= 140 - 32 || y0 >= 140 + 4, "compacto: a lista não cobre o inimigo");
+  mem[0x9FF7 + 3] = 0x80; h = hud(0x0CC0, 120, 150); h.footX[3] = 80; h.footY[3] = 140; publish(&h);
+  listBox(54, &x0, &y0, &x1, &y1);
+  ck(x1 <= 120 - 14, "compacto: inimigo fora da luta ($9FF7 bit 7) não conta (controle: volta à esquerda)");
+  // 2c. an ally standing where the list would open: never covered either
+  fight(); openWindow(0, 0); h = hud(0x0CC0, 120, 150); h.footX[1] = 85; h.footY[1] = 150; publish(&h);
+  listBox(54, &x0, &y0, &x1, &y1);
+  ck(x1 <= 85 - 14 || x0 >= 85 + 14 || y1 <= 150 - 32 || y0 >= 150 + 4, "compacto: a lista não cobre a Marle ao lado");
+  // 3. near the left edge: the list opens on the right
+  fight(); openWindow(0, 0); h = hud(0x0CC0, 30, 150); publish(&h);
+  listBox(54, &x0, &y0, &x1, &y1);
+  ck(x0 >= 30 + 14, "compacto: sem espaço à esquerda, a lista abre à direita");
+  // 4. under the cards: pushed below them
+  fight(); openWindow(0, 0); h = hud(0x0CC0, 250, 60); publish(&h);
+  listBox(54, &x0, &y0, &x1, &y1);
+  ck(y0 >= cb + 2, "compacto: a lista nunca cobre os cartões da equipe");
+  ck(x0 >= 4 && x1 <= 252 && y1 <= 222, "compacto: a lista fica dentro da tela");
+  // 5. the target's choice (the hand left the window): the row taken stays marked, dimmed, no hand, no hint
+  fight(); openWindow(0, -1); mem[0x95DC] = 1; mem[0x9609] = 1; h = hud(0x0CC0, 120, 150); publish(&h);
+  int hand = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 3 && g_rec[i].a == CT_UI_K_HAND) hand++;
+  ck(count(1, CT_UI_P_SELECT) == 1 && hand == 0 && !findText("Choose a tech"), "compacto: escolhendo o alvo, a linha fica marcada sem mão");
+  // 5b. the producer's report (13/12, Lavos): the strip's picture without the window (not recognised, no hand drawn)
+  //     while Crono is choosing ($95D5 = 0, row $95DC = 2): the list and its hand are there all the same
+  fight(); mem[0x95D5] = 0; mem[0x95DC] = 2; h = hud(0x0CC0, 120, 150); publish(&h);
+  hand = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 3 && g_rec[i].a == CT_UI_K_HAND) hand++;
+  selY = -1; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_SELECT) selY = g_rec[i].y;
+  int nl = listBox(54, &x0, &y0, &x1, &y1);
+  ck(nl == 1 && hand == 1 && selY == y0 + CL_HEAD + 2 * (CL_ROW + CL_GAP), "compacto: sem a janela na imagem, a lista e a mão aparecem na linha do jogo ($95DC)");
+  ck(nl == 1 && findText("Att.") && findText("Item") && !findText("Golp"), "compacto: sem a janela reconhecida, palavras da tabela (nada lido da imagem)");
+  // 5c. the Tech list opening ($95DB = 1) before its picture: the commands with the hand on Tech
+  fight(); openWindow(0, 0); mem[0x95DB] = 1; h = hud(0x0CC0, 120, 150); publish(&h);
+  selY = -1; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_SELECT) selY = g_rec[i].y;
+  listBox(54, &x0, &y0, &x1, &y1);
+  ck(selY == y0 + CL_HEAD + (CL_ROW + CL_GAP), "compacto: lista de técnicas abrindo = mão em Técnica, sem piscar");
+  // 6. no one choosing: only the cards (no enemy list, no command list)
+  fight(); h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(headings(NULL) == 0 && listBox(54, &x0, &y0, &x1, &y1) == 0, "compacto: ninguém escolhendo = só os cartões");
+  ck(count(1, -1) == 3, "compacto: ninguém escolhendo = três painéis (os cartões)");
+  // 7. a seat out of the party: two cards
+  fight(); mem[0x96F5 + 2] = 0; h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(count(1, -1) == 2, "compacto: grupo de dois = dois cartões");
+  // 8. the Tech list of Marle (seat 1): beside her, MP cost on the cards
+  fight(); mem[0x95D5] = 1; mem[0x95DB] = 1;
+  cell(1, 0, 0x60, 2); cell(1, 1, 0x61, 2);                       // the hand on the first entry
+  static const uint8_t tech[5] = { 0xA2, 0xD4 + 1, 0xC5, 0xC5, 0xFF };
+  for (int i = 0; i < 5; i++) cell(2, 6 + i, tech[i], 2);         // its name at row 2, column 6
+  cell(4, 29, 0xD4 + 2, 2);                                       // Marle's cost "2" (row 2 + 2*seat, column 29)
+  h = hud(0xA6E1, 120, 150); publish(&h);
+  ck(listBox(100, &x0, &y0, &x1, &y1) == 1 && x0 >= 50 + 14 && x0 <= 50 + 24, "compacto: lista de técnicas ao lado da Marle (à direita: não cabe à esquerda)");
+  ck(countText("Marle") == 2 && headings("Marle") == 1, "compacto: título da lista de técnicas com o nome dela");
+  int cost = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 2 && strstr(txt(&g_rec[i]), "\xE2\x88\x92" "2 MP")) cost++;
+  ck(cost == 1, "compacto: custo de MP (−2 MP) no cartão de quem paga");
+  // 8b. a frame of the Tech list without its hand (the picture being redrawn): the bar stays on the last row
+  memset(vram + 1 * 0x40, 0, 4); h = hud(0xA6E1, 120, 150); publish(&h);
+  ck(count(1, CT_UI_P_SELECT) == 1, "compacto: um quadro sem a mão na lista = a barra fica (não pisca)");
+  for (int f = 0; f < 9; f++) publish(&h);
+  ck(count(1, CT_UI_P_SELECT) == 0, "compacto: sem a mão por mais de 8 quadros = sem barra (controle)");
+  // 9. the band: hidden = nothing; opening (part of it) = the menu as usual, no blink
+  fight(); openWindow(0, 0); h = hud(0x0CC0, 120, 150); h.bandTop = 180; h.bandLines = 0; publish(&h);
+  ck(CtUiCount() == 0, "compacto: faixa fechada (o jogo esconde o menu) = nada");
+  h.bandLines = 10; publish(&h);
+  ck(headings(NULL) == 1 && count(3, CT_UI_K_HAND) == 1, "compacto: faixa abrindo = cartões, lista e mão (sem buraco)");
+  // 10. the message window keeps clear of the cards
+  CtUiFrameBegin(); CtUiBattleMessage(8, 24, 256, 220, "Debugger");
+  ck(g_nrec >= 1 && g_rec[0].type == 1 && g_rec[0].x + g_rec[0].w <= cx - 4, "compacto: janela de mensagem ao lado dos cartões");
+  CtUiFrameBegin(); CtUiBattleMessage(190, 24, 256, 220, "Debugger");
+  ck(g_nrec >= 1 && g_rec[0].w == 240, "compacto: mensagem embaixo continua com a largura toda");
+}
+
+int main(int argc, char** argv) {
+  const char* modo = argc > 1 ? argv[1] : "";
+  ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
+  if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); }
+  else if (!strcmp(modo, "classico")) { ck(CtUiBattleCompact() == 0, "sem TRS_UI_BATALHA: menu clássico"); classico(); }
+  else { fprintf(stderr, "uso: %s classico|compacto\n", argv[0]); return 2; }
+  printf("menu_batalha %s: %d ok, %d falhas\n", modo, g_ok, g_falhas);
+  return g_falhas ? 1 : 0;
+}

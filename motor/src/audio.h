@@ -20,6 +20,10 @@ int CtAudioExternalEffect(CtAudio* a,int pair,int replace);
 typedef void (*CtAudioExternalBefore)(void*,const uint8_t*,uint8_t*,uint8_t*);
 typedef void (*CtAudioExternalAfter)(void*,const uint8_t*,int16_t*);
 int CtAudioExternalActive(const CtAudio* a);
+/* The Rainbow Shell (orquestra): a voice's raw sample from a recording, for the shadow mix only (mixer.h CtMixerSombra.voz). */
+typedef int (*CtAudioExternalVozFn)(void* ctx,int ch,const uint8_t* aram,int keyon,uint16_t sampleAdr,int pitchReg,int pitch,int* raw);
+int CtAudioExternalVoz(CtAudio* a,CtAudioExternalVozFn fn,void* ctx);
+int CtAudioExternalVozActive(const CtAudio* a);
 int CtAudioExternalHooks(CtAudio* a,CtAudioExternalBefore before,CtAudioExternalAfter after,void* ctx);
 // Drain once: original PCM in out, alternate PCM in alternate (distinct buffer, or NULL). On missing shadow: original.
 void CtAudioSamplesPair(CtAudio* a,int16_t* out,int16_t* alternate,int samples);

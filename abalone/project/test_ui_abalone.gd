@@ -141,6 +141,19 @@ func run() -> void:
 	var ruim := b_menu.duplicate(); ruim[13] = 2
 	ck(U.ler(ruim).is_empty(), "versão desconhecida = inválido")
 	ck(U.ler(PackedByteArray()).is_empty(), "arquivo vazio = inválido")
+	# título pequeno do menu de combate compacto (v1 bit 0): maiúsculas espaçadas, como o "MENU PRINCIPAL" do launcher
+	var bt := PackedByteArray(); bt.resize(24 + 20 + 5)
+	bt.encode_u32(0, 0x31495554); bt.encode_u16(8, 256); bt.encode_u16(10, 224); bt[12] = 2; bt[13] = 1; bt.encode_u16(14, 1)
+	bt[24] = 2; bt[25] = 4; bt[26] = 4; bt.encode_s16(28, 10); bt.encode_s16(30, 10); bt.encode_s16(32, 40); bt.encode_s16(34, 4)
+	bt.encode_u16(36, 1); bt.encode_u16(40, 5); for k in 5: bt[44 + k] = "Crono".to_utf8_buffer()[k]
+	var ut: Dictionary = U.ler(bt)
+	ck(not ut.is_empty() and int(ut["recs"][0]["v1"]) == 1 and ut["recs"][0]["txt"] == "Crono", "título do menu compacto: v1 = 1 lido")
+	var uc = U.new()
+	var fl: Font = ThemeDB.fallback_font
+	var lc: float = uc._largura_linha(fl, "CRONO", 20, true)
+	var ln: float = uc._largura_linha(fl, "CRONO", 20, false)
+	ck(lc > ln + 4.0 * U.espaco_caps(20) - 0.5, "título do menu compacto: letras espaçadas (%.1f > %.1f)" % [lc, ln])
+	uc.free()
 	# folga à direita: a palavra portuguesa maior que a célula original segue pelo espaço vazio do painel
 	var pf := func(x: int, y: int, w: int, h: int) -> Dictionary: return {"t": 1, "a": 0, "b": 255, "c": 0, "x": x, "y": y, "w": w, "h": h, "txt": ""}
 	var tf := func(x: int, y: int, w: int, txt: String, c := 0) -> Dictionary: return {"t": 2, "a": 8, "b": 0, "c": c, "x": x, "y": y, "w": w, "h": 8, "txt": txt}
@@ -686,6 +699,27 @@ func run() -> void:
 	h.converter.crono_falante = crono_anterior
 	h._save_choices()
 	h.option_group = 0
+	# 1.0.7: "Cursor vai para quem ficou pronto" em Combate (grupo 2), padrão ligado, gravado em .cursor_segue
+	var cursor_anterior: bool = h.converter.cursor_segue
+	h.option_group = 2
+	var combate_linhas: Array = h._menu_linhas("combate")
+	var cursor_linha := {}
+	for l in combate_linhas:
+		if l["id"] == "cursor_segue": cursor_linha = l
+	ck(not cursor_linha.is_empty() and cursor_linha["tipo"] == "escolha" and cursor_linha["valor"] == ("Ligado" if cursor_anterior else "Desligado"), "cursor segue: linha em Combate")
+	h.converter.cursor_segue = true
+	h._save_choices()
+	h._menu_mudar("cursor_segue", 1)
+	var cursor_salvo = JSON.parse_string(FileAccess.get_file_as_string(h._choice_path()))
+	ck(not h.converter.cursor_segue and cursor_salvo is Dictionary and cursor_salvo.get(".cursor_segue", true) == false, "cursor segue: desligar grava .cursor_segue=false")
+	h.converter.cursor_segue = true
+	h._load_choices()
+	ck(not h.converter.cursor_segue, "cursor segue: relê preferência")
+	h._menu_mudar("cursor_segue", 1)
+	ck(h.converter.cursor_segue, "cursor segue: religa")
+	h.converter.cursor_segue = cursor_anterior
+	h._save_choices()
+	h.option_group = 0
 	# motor falso (script de shell) que só grava o ambiente que recebeu
 	var falso := dados.path_join("dados-falsos")
 	DirAccess.make_dir_recursive_absolute(falso)
@@ -697,12 +731,16 @@ func run() -> void:
 	var conv = load("res://importar_rom.gd").new()
 	conv.embedded = true
 	ck(conv.usar_dados_existentes(falso), "dados falsos aceitos")
-	var cenarios := [["ligada", true, false, "1", "", true, "1"], ["desligada (controle negativo)", false, false, "", "1", true, ""], ["modo clássico", true, true, "", "", true, ""], ["crono desligado", true, false, "1", "", false, ""]]
+	# [7] menu de combate compacto escolhido, [8] TRS_UI_BATALHA esperado (só com a interface Abalone ligada)
+	# [9] cursor vai para quem ficou pronto, [10] TRS_CURSOR_SEGUE esperado
+	var cenarios := [["ligada", true, false, "1", "", true, "1", true, "compacto", true, "1"], ["desligada (controle negativo)", false, false, "", "1", true, "", true, "", true, "1"], ["modo clássico", true, true, "", "", true, "", true, "", true, ""], ["crono desligado", true, false, "1", "", false, "", false, "", true, "1"], ["cursor desligado", true, false, "1", "", true, "1", true, "compacto", false, ""]]
 	for c in cenarios:
 		var arq := dados.path_join("env-%s.txt" % c[0].get_slice(" ", 0))
 		OS.set_environment("TRS_TESTE_ENV", arq)
 		conv.ui_abalone = c[1]
 		conv.crono_falante = c[5]
+		conv.menu_batalha_compacto = c[7]
+		conv.cursor_segue = c[9]
 		var ok: bool = conv.jogar() if c[2] else conv.jogar_com_mods({"CT_IDIOMA": "pt"})
 		var limite := Time.get_ticks_msec() + 5000
 		while ok and OS.is_process_running(conv.pid_jogo) and Time.get_ticks_msec() < limite:
@@ -715,6 +753,8 @@ func run() -> void:
 		var env := ler_env(arq)
 		ck(ok and env.get("TRS_UI_ABALONE", "?") == c[3] and env.get("TRS_MODERN_BHUD", "?") == c[4] and env.get("TRS_FRAME_NATIVO", "") == "1", "interface %s: TRS_UI_ABALONE=%s TRS_MODERN_BHUD=%s (%s)" % [c[0], c[3], c[4], str([env.get("TRS_UI_ABALONE", "?"), env.get("TRS_MODERN_BHUD", "?")])])
 		ck(ok and env.get("TRS_CRONO_FALANTE", "?") == c[6], "Crono falante: ambiente %s = %s" % [c[0], c[6]])
+		ck(ok and env.get("TRS_UI_BATALHA", "?") == c[8], "menu de combate: ambiente %s TRS_UI_BATALHA=%s (%s)" % [c[0], c[8], env.get("TRS_UI_BATALHA", "?")])
+		ck(ok and env.get("TRS_CURSOR_SEGUE", "?") == c[10], "cursor segue: ambiente %s = %s (%s)" % [c[0], c[10], env.get("TRS_CURSOR_SEGUE", "?")])
 		ck(not sessao.is_empty() and not DirAccess.dir_exists_absolute(sessao), "sessão apagada, inclusive o arquivo ui")
 	OS.unset_environment("TRS_MOTOR")
 	OS.unset_environment("TRS_TESTE_ENV")

@@ -3687,16 +3687,17 @@ static void battleEnqueue(uint8_t* s, int seat) {     // C1/1B19-1B3E
 // top back from its memory ($95DF,X := $A863,X, $95EB,X := $A866,X), `$A6D9,X := seat`, `$A6DF := FE` (the pass head
 // rebuilds), the list shifted (`$95D6 := $95D7`, `$95D7 := $95D8`, `$95D9 := $95D8` -- as written), `DEC $95DA`,
 // `INC $A6DE`, and the head cursor `$A6DD := X` only while it is negative.
-static void battleQueueBoxMove(uint8_t* s) {
+static int battleQueueBoxMove(uint8_t* s) {          // returns the seat that got its box, -1 for none
   int x = s[0x95D6];
-  if (x & 0x80) return;                                 // C1/1B6A BMI
-  if (x > 2) return;
+  if (x & 0x80) return -1;                              // C1/1B6A BMI
+  if (x > 2) return -1;
   s[0x9F38 + x] = 0;
   s[0x95DF + x] = s[0xA863 + x]; s[0x95EB + x] = s[0xA866 + x];
   s[0xA6D9 + x] = (uint8_t)x; s[0xA6DF] = 0xFE;
   s[0x95D6] = s[0x95D7]; s[0x95D7] = s[0x95D8]; s[0x95D9] = s[0x95D8];
   s[0x95DA]--; s[0xA6DE]++;
   if (s[0xA6DD] & 0x80) s[0xA6DD] = (uint8_t)x;
+  return x;
 }
 // L/R cursor cycle (C1/1224: INC/DEC $A6DD, wrap 3, skip empty). dir = +1 next (right) / -1 prev (left);
 // no other enqueued seat -> cursor unchanged.
@@ -6665,15 +6666,47 @@ static void battleMenuPassTail(CtBattleHost* h, const CtBattleOamEntry* b1115);
 // The waits' passes (C1/10E3 from CD/3E78's `JSL C1/0012`, C1/10FA in the action loops; pass "frozen" here) also
 // `STZ $E5` after their `STZ $993A` (C1/10E8-10EB, C1/10FF-1102), which stops the NMI's `$A4` cycle (CF/E3FD) until
 // the idle loop's next INC.
+// ---- The Rainbow Shell: the hand follows the newly ready (TRS_CURSOR_SEGUE=1; unset = the cartridge's rule) ----
+// The cartridge keeps the hand on the queue head until it acts: a PC whose gauge fills while another's card has the hand
+// gets its card without it (the head is `$A6DD`; only Left/Right, C1/11E1 / C1/1218, moves it). With the option on, the
+// seat that just got its box (C1/1B67) takes the hand when the chooser's card is on its command row and no key was
+// handled since the hand came to it -- the player has not started choosing there -- the way the Left/Right switch moves
+// it: `$A6DD` := the seat and the command rows as C1/11FE-1215; the box's `$A6DF` = FE makes this pass head's C1/0C4E
+// rebuild move the hand and `$95D5`. A list, a target select, a key handled on that card (or waiting for this pass) or
+// a Left/Right the player chose keeps the hand where it is.
+static int battleCursorFollowOn(void) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("TRS_CURSOR_SEGUE"); on = (e && !strcmp(e, "1")) ? 1 : 0; }
+  return on;
+}
+static void battleCursorFollow(CtBattleHost* h, int x) {
+  uint8_t* s = h->mem;
+  if (x < 0 || x > 2 || !battleCursorFollowOn()) return;
+  if (s[0x2989] & 0x20) return;                                  // the attract's demo fight: no player
+  int old = battleQueueHead(s);
+  if (old < 0 || old == x || s[0x95D5] != (uint8_t)old) return;  // no chooser yet, or a switch the next rebuild takes
+  if (h->followSeat != old || h->followTouched) return;          // the player is choosing on that card
+  if (s[0x95DB] || s[0x9609] || h->techOpen || h->itemOpen) return;   // a list or a target select is up
+  if (s[0x00EE] | s[0x00EF]) return;                             // a key waits for this very pass
+  s[0xA6DD] = (uint8_t)x;                                        // the switch's `$A6DD`
+  if (!s[0xA0D4]) s[0x95DC + x] = s[0x95DC + old];               // C1/11FE-1215: no cursor memory -> the old row
+  else s[0x95DC + old] = s[0x9916 + old];                        //   ...else the old seat's row back to its memory
+  battleTrace(h, "cursor-follow");
+}
 static void battleMenuPass(CtBattleHost* h, int masha, const char* pass) {
   uint8_t* s = h->mem;
-  battleQueueBoxMove(s);                                         // C1/10CE / 10ED / 1104 JSR C1/1B67
+  int boxed = battleQueueBoxMove(s);                             // C1/10CE / 10ED / 1104 JSR C1/1B67
+  battleCursorFollow(h, boxed);                                  // (the Rainbow Shell's option; off: nothing)
   battleMenuPassHead(h);
+  if (s[0x95D5] != (uint8_t)h->followSeat) { h->followSeat = s[0x95D5]; h->followTouched = h->followKeep; }
+  h->followKeep = 0;
   int cur = battleQueueHead(s);
   if (masha && cur >= 0) s[0x00EE] |= 0x80;
   CtBattleOamEntry b[4];                                         // C1/1157-1167: a chooser and no target select -> C1/1115,
   int w1115 = !(s[0x95D5] & 0x80) && !s[0x9609] && battleBracketPlace(h, s, b);   //   before the key
   BattleMenuKey k = battleMenuPassKey(h, cur);
+  if (cur >= 0 && (k.a || k.b || k.up || k.dn || k.l || k.r || k.step)) h->followTouched = 1;
+  if (cur >= 0 && (k.l || k.r)) h->followKeep = 1;               //   (a switch hands the hand over "touched")
   battleMenuInput(h, cur, k, pass);
   battleMenuPassTail(h, w1115 ? b : NULL);
 }
