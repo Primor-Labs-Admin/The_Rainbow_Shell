@@ -15,6 +15,8 @@ const uint8_t* CtBattleRom(long* lenOut) { if (lenOut) *lenOut = (long)sizeof g_
 uint8_t CtRomByte(const uint8_t* rom, long romLen, long off) { return (off >= 0 && off < romLen) ? rom[off] : 0; }
 const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chave; return fallback; }
 int CtTextoJogoAtivo(void) { return 0; }
+static int g_localized;
+const char* CtTextoJogo(int cat, int id) { (void)cat; return g_localized && id == 2 ? "Localized action" : NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
 
 #include "../src/ct_ui.c"
@@ -171,10 +173,35 @@ static void compacto(void) {
   listBox(54, &x0, &y0, &x1, &y1);
   ck(y0 >= cb + 2, "compacto: a lista nunca cobre os cartões da equipe");
   ck(x0 >= 4 && x1 <= 252 && y1 <= 222, "compacto: a lista fica dentro da tela");
-  // 5. the target's choice (the hand left the window): the row taken stays marked, dimmed, no hand, no hint
-  fight(); openWindow(0, -1); mem[0x95DC] = 1; mem[0x9609] = 1; h = hud(0x0CC0, 120, 150); publish(&h);
-  int hand = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 3 && g_rec[i].a == CT_UI_K_HAND) hand++;
-  ck(count(1, CT_UI_P_SELECT) == 1 && hand == 0 && !findText("Choose a tech"), "compacto: escolhendo o alvo, a linha fica marcada sem mão");
+  // 5. Target selection: confirmed command only, never the three-row list.
+  fight(); openWindow(0, -1); mem[0x9609] = 1; h = hud(0x0CC0, 120, 150); publish(&h);
+  int hand = count(3, CT_UI_K_HAND);
+  ck(findText("Attack") && !findText("Tecn") && !findText("Bols"), "target: only confirmed Attack label");
+  ck(count(1, -1) == 4 && count(1, CT_UI_P_SELECT) == 0 && hand == 0 && count(3, -1) == 0 && headings(NULL) == 0, "target: party cards + one frame, no list controls");
+  CtUiCursor(80, 80, CT_UI_K_TARGET);
+  ck(count(3, CT_UI_K_TARGET) == 1, "target: independent target cursor record can coexist");
+  mem[0x9609] = 0; publish(&h);
+  ck(listBox(54, &x0, &y0, &x1, &y1) == 1 && count(3, CT_UI_K_HAND) == 1 && !findText("Attack"), "cancel: original command menu returns");
+  // Confirmed IDs are authoritative even if the NMI strip is still the command list.
+  fight(); openWindow(0, 1); mem[0x95DB] = 1; mem[0x9609] = 1; mem[0x9EE3] = 2;
+  g_rom[0x0C15C4 + 2 * 11] = 0xB3; g_rom[0x0C15C4 + 2 * 11 + 1] = 0xA4;
+  h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(findText("TE") && count(1, -1) == 4 && !findText("Bols"), "target: exact confirmed tech, stale strip ignored");
+  g_localized = 1; publish(&h);
+  ck(findText("Localized action") && !findText("TE"), "target: translated confirmed ID");
+  g_localized = 0;
+  mem[0x9EE3] = 0x39; g_rom[0x0C15C4 + 0x39 * 11] = 0xA3; g_rom[0x0C15C4 + 0x39 * 11 + 1] = 0xB4;
+  publish(&h); ck(findText("DU") && !findText("TE") && count(3, -1) == 0, "target: double tech name replaces previous label");
+  mem[0x9EE3] = 0x66; g_rom[0x0C15C4 + 0x66 * 11] = 0xB3; g_rom[0x0C15C4 + 0x66 * 11 + 1] = 0xB1;
+  publish(&h); ck(findText("TR") && !findText("DU"), "target: triple tech name");
+  mem[0x95DB] = 2; mem[0x9F35] = 5;
+  g_rom[0x0C0B5E + 5 * 11 + 1] = 0xA8; g_rom[0x0C0B5E + 5 * 11 + 2] = 0xB3;
+  h.src = 0x0E80; publish(&h);
+  ck(findText("IT") && !findText("TR") && count(1, -1) == 4 && count(3, -1) == 0, "target: confirmed item, no inventory or scroll arrows");
+  mem[0x9609] = 0; publish(&h);
+  ck(listBox(108, &x0, &y0, &x1, &y1) == 1 && !findText("IT"), "cancel: item list returns");
+  mem[0x95D5] = 0xFF; mem[0x95DB] = 0; publish(&h);
+  ck(count(1, -1) == 3 && !findText("IT"), "confirm: label disappears when no actor is choosing");
   // 5b. the producer's report (13/12, Lavos): the strip's picture without the window (not recognised, no hand drawn)
   //     while Crono is choosing ($95D5 = 0, row $95DC = 2): the list and its hand are there all the same
   fight(); mem[0x95D5] = 0; mem[0x95DC] = 2; h = hud(0x0CC0, 120, 150); publish(&h);
