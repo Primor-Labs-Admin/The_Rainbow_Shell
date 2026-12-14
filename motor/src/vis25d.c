@@ -1,5 +1,6 @@
 // vis25d.c -- o mod "modo 2.5D": profundidade só no desenho do campo (vis25d.h explica o princípio).
 #include "vis25d.h"
+#include "ct_25d_nearest.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -110,6 +111,10 @@ static int render(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t*
     if (x < x0[s]) x0[s] = x; if (x > x1[s]) x1[s] = x; if (y < y0[s]) y0[s] = y; if (y > y1[s]) y1[s] = y; cnt[s]++;
   }
   static uint8_t km[CT_MOT_W * H];                    // tipo para o mapa: 0 fixo, 1 mapa (o que era sprite vira mapa)
+  // Nearest original map pixel in each row, two linear passes. Large battle effects
+  // can cover almost the whole row: the old per-pixel search was quadratic.
+  static int nearest[CT_MOT_W * H];
+  for (int y = 0; y < H; y++) Ct25dNearestRow(kind + y * w, w, nearest + y * w);
   for (int y = 0; y < H; y++) for (int x = 0; x < w; x++) {
     int i = y * w + x; km[i] = kind[i] ? 1 : 0;
     if (kind[i] != 2) continue;
@@ -124,12 +129,9 @@ static int render(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t*
         feito = 1;
       }
     }
-    if (!feito) {
-      for (int d = 1; d < w && !feito; d++) for (int sgn = -1; sgn <= 1 && !feito; sgn += 2) {
-        int xx = x + sgn * d; if (xx < 0 || xx >= w) continue;
-        int j = y * w + xx; if (kind[j] != 1) continue;
-        S[i * 3] = fb[j * 3]; S[i * 3 + 1] = fb[j * 3 + 1]; S[i * 3 + 2] = fb[j * 3 + 2]; feito = 1;
-      }
+    if (!feito && nearest[i] >= 0) {
+      int j = y * w + nearest[i];
+      S[i * 3] = fb[j * 3]; S[i * 3 + 1] = fb[j * 3 + 1]; S[i * 3 + 2] = fb[j * 3 + 2];
     }
   }
   // Estimate the palette once per scene, after the fade, from actual map pixels.

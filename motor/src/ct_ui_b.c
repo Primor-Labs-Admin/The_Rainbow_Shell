@@ -503,6 +503,60 @@ static void compactItems(const CtUiBattleHud* in, int seat) {
   if (cellCode(v, 6, 30) == 0x7F) CtUiCursor(x + w - 11, ry0 + 3 * CL_ROW + 2 * CL_GAP + CL_PAD - 4, CT_UI_K_SCROLL_DOWN);
 }
 
+// Target selection: the confirmed command, not the old VRAM list or its hand.
+static void compactTarget(const CtUiBattleHud* in, int seat, int level) {
+  const uint8_t* m = in->mem;
+  char name[64] = "";
+  const char* label = NULL;
+  int cat = -1, id = -1, n = 0;
+  long offset = 0;
+  if (level == 1) {
+    id = m[0x9EE3];   // resolved single, double or triple tech
+    if (id > 0 && id < 117) {
+      cat = CT_TXT_TECNICA; n = 11; offset = ROM_CC(0x15C4) + id * 11L;
+    }
+    label = sis("batalha.comando.tecnica", "Tech");
+  } else if (level == 2) {
+    id = m[0x9F35];   // confirmed item, not the inventory cursor
+    if (id > 0 && id < 242) {
+      cat = CT_TXT_ITEM; n = 10; offset = ROM_CC(0x0B5E) + id * 11L + 1;
+    }
+    label = sis("batalha.comando.item", "Item");
+  } else {
+    label = sis("batalha.comando.ataque", "Attack");
+  }
+  if (n) {
+    uint8_t codes[11];
+    int valid = 1;
+    for (int i = 0; i < n; i++) {
+      int c = romByte(offset + i);
+      if (c < 0) { valid = 0; break; }
+      codes[i] = (uint8_t)c;
+    }
+    if (valid && decodeCodes(codes, n, name, sizeof name)) label = name;
+    // Prefer the confirmed ID's name, even when the strip is a frame late.
+    const char* pt = CtTextoJogo(cat, id);
+    if (pt && *pt) label = pt;
+  }
+  int chars = 0;
+  for (const unsigned char* p = (const unsigned char*)label; *p; p++)
+    if ((*p & 0xC0) != 0x80) chars++;
+  // Size to the actual UTF-8 label; keep one centered line and the Abalone frame.
+  int w = 16 + 6 * chars;
+  if (w < 56) w = 56;
+  if (w > 184) w = 184;
+  if (w > in->spaceW - 8) w = in->spaceW - 8;
+  const int h = 16;
+  int x, y;
+  compactPlace(in, seat, w, h, 0, &x, &y);
+  CtUiPanel(x, y, w, h, CT_UI_P_MENU, in->alpha > CL_ALPHA ? in->alpha : CL_ALPHA);
+  CtUiPreferir(cat);
+  CtUiText(x + 4, y + 4, (w - 8) / 8, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_CENTER, label);
+  CtUiPreferir(-1);
+  // No menu hand, arrow, scroll arrows, heading, hint or selection bar.
+  // The actual target cursor is published independently by field.c.
+}
+
 // Who chooses: $95D5 (the current actor, FF = none), as the fight keeps it; a picture with a command window holding the
 // hand but no actor in $95D5 (a test, a seed) lets that window's seat choose. What: $95DB (0 the commands, 1 the Tech
 // list, 2 the items) and $9609 (the target's choice). The lists' contents are the strip's (src A6E1 / 0E80).
@@ -515,11 +569,12 @@ static void compactPublish(const CtUiBattleHud* in) {
     for (int a = 0; a < 3 && chooser < 0; a++)
       if (mask >> a & 1) for (int r = 0; r < 3; r++) if (handAt(in->vram, 1 + 2 * r, 6 * a, 6 * a + 1)) { chooser = a; break; }
   const int level = m[0x95DB], target = m[0x9609] != 0;
-  compactCards(in, chooser, mask, in->src == 0xA6E1 && level == 1);
+  compactCards(in, chooser, mask, !target && in->src == 0xA6E1 && level == 1);
   if (chooser < 0 || in->footY[chooser] <= 0) return;
-  if (!target && level == 1 && in->src == 0xA6E1) compactTech(in, chooser);
-  else if (!target && level == 2 && in->src == 0x0E80) compactItems(in, chooser);
-  else compactCommands(in, chooser, mask, combo, target, target ? -1 : level == 1 ? 1 : level == 2 ? 2 : -1);
+  if (target) { compactTarget(in, chooser, level); return; }
+  if (level == 1 && in->src == 0xA6E1) compactTech(in, chooser);
+  else if (level == 2 && in->src == 0x0E80) compactItems(in, chooser);
+  else compactCommands(in, chooser, mask, combo, 0, level == 1 ? 1 : level == 2 ? 2 : -1);
 }
 
 void CtUiBattleHudPublish(const CtUiBattleHud* in) {

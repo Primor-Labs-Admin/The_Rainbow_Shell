@@ -1,3 +1,10 @@
+## 1.0.8 — manutenção de código (14/12/2026)
+- Abalone compacto: durante a seleção de alvo, substitui a lista por uma moldura com o nome da ação confirmada.
+- Descrição de técnica: resolve o texto completo antes de apresentar a tradução.
+- 2.5D: recuperação de fundo sob sprites em tempo linear por linha.
+- Interface: preferência English/Português e catálogo inicial de 269 mensagens.
+- Versão 1.0.8 mantida por decisão do produtor; publicação do código não implica nova release ou executável homologado. Testes integrais e gameplay pendentes. Ver docs/LINUX_BATALHA_I18N_20261214.md na raiz.
+
 ## DEV03 — Abalone e jogo em uma janela (09/12/2026)
 Decisão do produtor: iniciar no Abalone widescreen, jogo dentro da mesma janela; Home/Guide alterna pausa e retomada. Implementação candidata integrada ao motor SDL e launcher Godot, compilada e verificada com 20 asserções de janela X11/quadros sintéticos, sem segunda janela. Joystick físico, gameplay, Wayland, áudio e desempenho real ainda não homologados. Ver docs/ABALONE_JANELA_UNICA.md. Base DEV02 preservada; sem alteração GitHub, main ou Jerky.
 

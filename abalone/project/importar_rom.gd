@@ -372,6 +372,7 @@ var quick_checkpoint := false
 var map_history := false
 var adaptive_render := false
 var mmpx := false
+var interface_language := "pt"   # native launcher interface language, separate from content
 var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só registra quando integrado
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
@@ -438,6 +439,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			erro_jogo = "Configuração de extensão não permitida."
 			return false
 		env[k] = String(mod_env[k])
+	if interface_language == "en":
+		env["CT_IDIOMA"] = "en"
 	if env["CT_MODS_DADOS"] != _dados.path_join("mods") or env["CT_MODS_LOG"] != _dados.path_join("mods-motor.log"):
 		erro_jogo = "Caminho de montagem ou relatório não permitido."
 		return false

@@ -1,6 +1,7 @@
 extends Control
 # Native-only Abalone host. No legacy CtCore, ROM patcher or built-in mod catalog.
 const Menu = preload("res://menu.gd")
+const InterfaceLanguage = preload("res://interface_language.gd")
 const Mods = preload("res://mods.gd")
 const Bridge = preload("res://mods_nativo.gd")
 const AudioMapa = preload("res://mods_audio.gd")  # mapas de voz aceitos (diálogo e uníssono das duplas e triplas)
@@ -152,6 +153,7 @@ func _ready() -> void:
 		rom = String(local["path"]) if local["ok"] else ""
 	_refresh_mods()
 	_load_choices()
+	InterfaceLanguage.apply(converter.interface_language)
 	_ctrl_carregar()
 	_acess_carregar()
 	_display_load()
@@ -312,6 +314,7 @@ func _load_choices() -> void:
 	converter.mmpx = v.get(".mmpx",false)==true
 	var fa = v.get(".filtro_abalone","")
 	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
+	converter.interface_language = "en" if v.get(".interface_language","pt") == "en" else "pt"
 	converter.ui_abalone = v.get(".ui_abalone",true)!=false   # DEV09: padrão ligado
 	converter.menu_batalha_compacto = v.get(".menu_batalha","compacto") != "classico"   # 13/12/2026: padrão compacto
 	converter.crono_falante = v.get(".crono_falante",false) == true
@@ -364,6 +367,7 @@ func _save_choices() -> void:
 	saved[".adaptive_render"] = converter.adaptive_render
 	saved[".mmpx"] = converter.mmpx
 	saved[".filtro_abalone"] = filtro_abalone
+	saved[".interface_language"] = converter.interface_language
 	saved[".ui_abalone"] = converter.ui_abalone
 	saved[".menu_batalha"] = "compacto" if converter.menu_batalha_compacto else "classico"
 	saved[".crono_falante"] = converter.crono_falante
@@ -487,7 +491,7 @@ func _msg(s: String) -> void:
 		menu.atualizar()
 
 func _line(id: String, name_: String, value: String, type_: String, desc: String = "") -> Dictionary:
-	return {"id":id, "nome":name_, "valor":value, "tipo":type_, "desc":desc}
+	return {"id":id, "nome":tr(name_), "valor":tr(value), "tipo":type_, "desc":tr(desc)}
 
 # Group existing installed capabilities; no game content is bundled.
 func _option_for(m: Dictionary, key: String) -> Dictionary:
@@ -774,6 +778,7 @@ func _menu_linhas(tab: String) -> Array:
 			rows.append(_line("info","Salve dentro do jogo","","info","Esta edição usa uma pasta própria. Outros saves não são migrados automaticamente."))
 		"opcoes":
 			if option_group==3:
+				rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher e das telas próprias do motor. Não altera o idioma dos diálogos."))
 				var has_pt := false
 				for m in mods:
 					if not _option_for(m,"texto_nativo").is_empty() or not _option_for(m,"catalogo_interface").is_empty() or not _option_for(m,"textos_jogo").is_empty():
@@ -1139,6 +1144,12 @@ func _menu_mudar(id: String, delta: int) -> void:
 	var before := Bridge.conflitos_escolha(mods,previous)
 	if id in ["video_style","video_scale","video_motion","video_crop"]:
 		_video_change(id,delta)
+	elif id == "interface_language":
+		converter.interface_language = "pt" if converter.interface_language == "en" else "en"
+		InterfaceLanguage.apply(converter.interface_language)
+		_save_choices()
+		_msg("Idioma da interface atualizado. O motor aplica na próxima partida.")
+		return
 	elif id == "idioma":
 		_language_set(not (_group_on("catalogo_interface") or _group_on("texto_nativo") or _group_on("textos_jogo")))
 	elif id == "vozes":

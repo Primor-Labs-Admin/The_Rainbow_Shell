@@ -27,6 +27,7 @@ static int battleBuildHitSet(CtBattleHost* h, int group, int primary, int* out, 
 #include "objslot.h"
 #include "vwf.h"         // C2/0003 / C2/0009: the message window's text (battleMsgVwfBegin / battleMsgVwfRun)
 #include "ct_ui.h"       // DEV09 interface Abalone: the message window's words for the host (uiMsgCapture)
+#include "texto_jogo.h"  // resolve complete technique descriptions before presenting them
 #include "move.h"       // ctVmC1Gate: C1/D005, the drops' AddItem
 void CtHdmaTableBuild(uint8_t* wram128);   // ct_vm.c: `JSL FD/C2C1`, the field's HDMA table builder
 #include "lz.h"          // ct_lz_decompress: the CT LZ, used for the enemy sprite sheet (battle_sheet_decomp.md)
@@ -4972,10 +4973,15 @@ static uint8_t g_btMsg7F[0x201];
 // (0x8000 | the code the call ended on). The real calls then step a cursor over the units the same way (a quota of
 // glyphs, or up to a control code), so the words shown are the ones the strip has drawn.
 enum { UI_MSG_MAX = 640 };
-static struct { uint16_t u[UI_MSG_MAX]; int n, cur; } g_uiMsg;
+static struct { uint16_t u[UI_MSG_MAX]; int n, cur, techDesc, resolved; char localized[600]; } g_uiMsg;
 static uint8_t g_uiMsgBank[0x10000], g_uiMsg7F[sizeof g_btMsg7F];
 static void uiMsgCapture(const CtBattleHost* h, const uint8_t* rom, long rl) {
   g_uiMsg.n = g_uiMsg.cur = 0;
+  g_uiMsg.resolved = 0; g_uiMsg.localized[0] = 0;
+  // The technique list posts its description through the system message bank CC:3A09.
+  g_uiMsg.techDesc = h->mem[0x95DB] == 1 && !h->mem[0x9609] &&
+    h->mem[0x020D] == 0x09 && h->mem[0x020E] == 0x3A && h->mem[0x020F] == 0xCC &&
+    h->mem[0x020C] == h->mem[0x9EE3];
   memcpy(g_uiMsgBank, h->mem, sizeof g_uiMsgBank); memcpy(g_uiMsg7F, g_btMsg7F, sizeof g_uiMsg7F);
   while (g_uiMsg.n < UI_MSG_MAX) {
     g_uiMsgBank[0x0235] = 0xFF; g_uiMsgBank[0x0236] = 0xFF;      // ($35: the glyph C2/5DC4 draws; no code is FFFF)
@@ -4997,10 +5003,10 @@ static void uiMsgStep(uint8_t quota) {                           // one real cal
   }
 }
 // The words typed so far (UTF-8, '\n' at a line break); 0 when there are none.
-int CtBattleUiMsgText(char* out, int cap) {
+static int uiMsgDecode(char* out, int cap, int end) {
   int w = 0;
   if (!out || cap < 8) return 0;
-  for (int i = 0; i < g_uiMsg.cur && w < cap - 8; i++) {
+  for (int i = 0; i < end && w < cap - 8; i++) {
     unsigned u = g_uiMsg.u[i];
     if (u & 0x8000) { u &= 0xFF; if (u >= 0x05 && u <= 0x0C && w && out[w - 1] != '\n') out[w++] = '\n'; continue; }
     char c[8]; int k = 0;
@@ -5011,6 +5017,27 @@ int CtBattleUiMsgText(char* out, int cap) {
   while (w > 0 && (out[w - 1] == ' ' || out[w - 1] == '\n')) w--;
   out[w] = 0;
   return w;
+}
+int CtBattleUiMsgText(char* out, int cap) {
+  if (!out || cap < 8) return 0;
+  // Translation is keyed by a complete phrase, not the typewriter prefix.
+  // Resolve it once per post; other messages and untranslated entries retain
+  // their original reveal timing. Never modify the battle's real VWF cursor.
+  if (g_uiMsg.techDesc && g_uiMsg.cur > 0 && CtTextoJogoAtivo()) {
+    if (!g_uiMsg.resolved) {
+      char full[UI_MSG_MAX * 4 + 8];
+      g_uiMsg.resolved = 1;
+      uiMsgDecode(full, sizeof full, g_uiMsg.n);
+      const char* pt = CtTextoJogoTrocarCat(full, CT_TXT_DESC_TECNICA);
+      if (pt && *pt && strlen(pt) < sizeof g_uiMsg.localized)
+        memcpy(g_uiMsg.localized, pt, strlen(pt) + 1);
+    }
+    if (g_uiMsg.localized[0]) {
+      int n = snprintf(out, (size_t)cap, "%s", g_uiMsg.localized);
+      return n < 0 ? 0 : n >= cap ? cap - 1 : n;
+    }
+  }
+  return uiMsgDecode(out, cap, g_uiMsg.cur);
 }
 static void battleMsgVwfBegin(CtBattleHost* h) {                // `JSL C2/0003`
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
