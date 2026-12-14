@@ -1,4 +1,7 @@
 ## 1.0.8 — manutenção de código (14/12/2026)
+
+- Abalone: nomeação da Epoch e dos personagens com células literais, setas verticais e fade isolado; impede reaparecimento de menus anteriores. Corrige também a declaração após rótulo para MinGW GCC 10.
+
 - Abalone compacto: durante a seleção de alvo, substitui a lista por uma moldura com o nome da ação confirmada.
 - Descrição de técnica: resolve o texto completo antes de apresentar a tradução.
 - 2.5D: recuperação de fundo sob sprites em tempo linear por linha.

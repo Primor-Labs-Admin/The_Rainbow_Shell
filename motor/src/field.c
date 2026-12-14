@@ -2917,6 +2917,17 @@ static void fieldUimFade(uint8_t* p, size_t n, int bri) {   // a menu picture's 
       p[0] = (uint8_t)(p[0] * bri / 15); p[1] = (uint8_t)(p[1] * bri / 15); p[2] = (uint8_t)(p[2] * bri / 15);
     }
 }
+// Naming / ATB selector use direct TUI1 records, not CtUiM's saved menu buffer.
+// Keep the chroma key intact while fading art and dim the matching UI records.
+static void fieldNameUiFade(uint8_t* fb, int bri) {
+  if (bri <= 0) {
+    memset(fb, 0, (size_t)CAMW * CAMH * 3);
+    CtUiFrameBegin();
+  } else {
+    if (bri < 15) fieldUimFade(fb, (size_t)CAMW * CAMH, bri);
+    CtUiSetBrilho(bri);
+  }
+}
 static int mwWidth(void) { int w = CtMenuWideWidth(hostWideW()); return w > FIELD_WMAX ? 0 : w; }
 static void menuLayoutSelect(void) {
   const char* selected = getenv("CT_MENU_MOD"), *root = getenv("CT_MODS_DIR");
@@ -4703,7 +4714,8 @@ static void uiTextLines(int x, int y, int step, int cells, int size, int color, 
 }
 static int asciiToCt(char a);
 static const char* uiRomMensagem(int idx);
-static void uiNameScreen(uint8_t* fb, int charId, const char* buf, int pos, int curRow, int curCol, int fade, int msg) {
+static void uiNameScreen(uint8_t* fb, int charId, const uint8_t* codes, const uint8_t* grid, int pos, int curRow, int curCol, int fade, int msg) {
+  CtUiFrameBegin();  // This modal owns the frame; no records from a prior screen.
   const int x0 = uiViewX();
   if (fade < 16) memset(fb, 0, (size_t)CAMW * 224 * 3); else uiKeyFill(fb);
   if (charId >= 0 && charId < 8 && nsPortrait[charId]) {       // the portrait: the game's art, kept
@@ -4724,32 +4736,35 @@ static void uiNameScreen(uint8_t* fb, int charId, const char* buf, int pos, int 
   CtUiPanel(x0 + 32, 72, 192, 144, CT_UI_P_MENU, 235);
   for (int r = 0; r < 8; r++) for (int c = 0; c < 10; c++) {    // the keyboard: one letter a cell, at its own place
     char u[8];
-    if (!CtUiDecodeMenuCode(NAME_GRID[r * 10 + c], u) || (u[0] == ' ' && !u[1])) continue;
+    if (!CtUiDecodeMenuCode(grid[r * 10 + c], u) || (u[0] == ' ' && !u[1])) continue;
     const int gx = NS_GX + c * NS_PITCH, gy = NS_GY + r * NS_PITCH;
     if (msg && gx + 8 > mx && gx < mx + mw && gy + 8 > my && gy < my + mh) continue;   // under the prompt's window
-    CtUiText(x0 + gx, gy, 1, CT_UI_S_MENU,
+    CtUiTextLiteral(x0 + gx, gy, 1, CT_UI_S_MENU,
              (r == curRow && c == curCol) ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL, CT_UI_A_CENTER, u);
   }
-  { char nm[48]; int o = 0;                                     // the name as typed (its own CT letters, decoded)
-    for (int i = 0; i < 5 && buf[i]; i++) {
-      char u[8]; int k = buf[i] == ' ' ? 0 : CtUiDecodeMenuCode(asciiToCt(buf[i]), u);
-      if (!k) { u[0] = ' '; k = 1; }
-      if (o + k < (int)sizeof nm) { memcpy(nm + o, u, (size_t)k); o += k; }
-    }
-    nm[o] = 0; while (o > 0 && nm[o - 1] == ' ') nm[--o] = 0;
-    CtUiText(x0 + NS_NX, NS_NAMETOP, 5, CT_UI_S_MENU, CT_UI_C_NORMAL, CT_UI_A_LEFT, nm); }
-  { int tx = NS_NX + (pos < 5 ? pos : 4) * 8;                   // the edit arrows over / under the letter (C2/E34A)
-    CtUiCursor(x0 + tx, 25, CT_UI_K_ARROW); CtUiCursor(x0 + tx, 49, CT_UI_K_ARROW); }
-  CtUiCursor(x0 + NS_GX + curCol * NS_PITCH - 7, NS_GY + curRow * NS_PITCH, CT_UI_K_HAND);    // the grid's hand
+  // One literal glyph per slot: proportional text must never shift the edit cursor,
+  // and dictionary translation must not change a player's chosen name.
+  for (int i = 0; i < 5; i++) {
+    char u[8];
+    if (CtUiDecodeMenuCode(codes[i], u) && u[0] != ' ')
+      CtUiTextLiteral(x0 + NS_NX + i * 8, NS_NAMETOP, 1, CT_UI_S_MENU, CT_UI_C_NORMAL, CT_UI_A_CENTER, u);
+  }
+  { int tx = NS_NX + (pos < 5 ? pos : 4) * 8;
+    CtUiCursor(x0 + tx, 25, CT_UI_K_SCROLL_DOWN);  // point toward the edited cell
+    CtUiCursor(x0 + tx, 49, CT_UI_K_SCROLL_UP); }
+  // The first-name instruction is modal: its cursor must not float above it.
+  { int gx = NS_GX + curCol * NS_PITCH, gy = NS_GY + curRow * NS_PITCH;
+    if (!msg || !(gx + 8 > mx && gx - 7 < mx + mw && gy + 8 > my && gy < my + mh))
+      CtUiCursor(x0 + gx - 7, gy, CT_UI_K_HAND); }
   if (msg) {                                                    // the prompt: its box, our words
     CtUiPanel(x0 + mx, my, mw, mh, CT_UI_P_MESSAGE, 245);
     uiTextLines(x0 + mx + 8, my + (mh - 28) / 2, 16, (mw - 16) / 8, CT_UI_S_DIALOGUE, CT_UI_C_NORMAL, CT_UI_A_LEFT,
                 CtTextoSistema("nome.instrucao", uiRomMensagem(0)));
   }
 }
-static void drawNameScreen(uint8_t* fb, const uint8_t* font, int charId, const char* buf, int pos, int curRow, int curCol, int fade, int msg) {
+static void drawNameScreen(uint8_t* fb, const uint8_t* font, int charId, const char* buf, const uint8_t* codes, int pos, int curRow, int curCol, int fade, int msg) {
   (void)font;
-  if (CtUiOn()) { uiNameScreen(fb, charId, buf, pos, curRow, curCol, fade, msg); return; }
+  if (CtUiOn()) { uiNameScreen(fb, charId, codes, NAME_GRID, pos, curRow, curCol, fade, msg); return; }
   memset(fb, 0, (size_t)CAMW * 224 * 3);                  // black background
   if (nsWin) {                                            // the window background (BG2 isolated
     int ww = nsWin[0] | (nsWin[1] << 8), wh = nsWin[2] | (nsWin[3] << 8);  // from the oracle: weave and
@@ -5110,6 +5125,7 @@ static int atbSelLineCut(int row, int li, int step) {
 // hand on the current one, and the description window typed in the same proportion as the ROM's typewriter (the step
 // count and its pens are the cartridge's, so the reveal keeps its timing).
 static void uiAtbSelScreen(uint8_t* fb, int row, int fade, int step) {
+  CtUiFrameBegin();
   const int x0 = uiViewX();
   if (fade < 16) { memset(fb, 0, (size_t)CAMW * 224 * 3); return; }
   uiKeyFill(fb);
@@ -12319,6 +12335,42 @@ static void owLeadSlotVisit(void* ctx) {
 
 /* Data-free pixel regression through the actual drawing functions.
    No assets, no saves, no SDL init. */
+static int uiNameSelftest(void) {
+  if (!CtUiOn()) { fprintf(stderr, "Set TRS_EMBEDDED=1 TRS_UI_ABALONE=1 and isolated TRS_SESSION_DIR\\n"); return 2; }
+  static uint8_t fb[CAMW * CAMH * 3], portrait[2 + 3] = {1,1,120,90,60};
+  uint8_t grid[80], name[6] = {0xA4,0xC9,0xC8,0xBC,0xC1,0};
+  memset(grid, 0xA0, sizeof grid); grid[79] = 0xEF;
+  nsPortrait[7] = portrait;
+  // Deliberately seed unrelated records before each direct modal render.
+  for (int id = 0; id < 8; id++) {
+    CtUiFrameBegin(); CtUiTextLiteral(0,0,10,8,0,0,"STALE PARTY");
+    uiNameScreen(fb,id,name,grid,5,0,0,16,0);
+    if (CtUiCount() != 89) { fprintf(stderr,"name record count: %d\\n",CtUiCount()); return 1; }
+  }
+  for (int bri = 15; bri >= 0; bri -= 1) {
+    uiNameScreen(fb,7,name,grid,5,0,0,16,0);
+    fieldNameUiFade(fb,bri);
+    if (bri > 0) {
+      size_t p = ((size_t)NS_PY * CAMW + NS_PX) * 3;
+      if (fb[0]!=CT_UI_KEY_R || fb[1]!=CT_UI_KEY_G || fb[2]!=CT_UI_KEY_B ||
+          fb[p]!=120*bri/15 || CtUiCount()!=89) return 1;
+    } else {
+      if (CtUiCount()!=0) return 1;
+      for (size_t i=0;i<sizeof fb;i++) if (fb[i]) return 1;
+    }
+    // Sequence-specific records, serialized through the same wire writer as gameplay.
+    if (!CtUiWrite((uint32_t)bri)) return 1;
+    if (bri==15 || bri==1 || bri==0) {
+      const char* dir=getenv("TRS_SESSION_DIR");
+      char src[4096], dst[4096];
+      if (snprintf(src,sizeof src,"%s/ui",dir) >= (int)sizeof src ||
+          snprintf(dst,sizeof dst,"%s/name-%d",dir,bri) >= (int)sizeof dst ||
+          rename(src,dst)) return 1;
+    }
+  }
+  puts("NAME UI: 8 naming IDs and 16 brightness levels passed");
+  return 0;
+}
 static int uiOpacitySelftest(void) {
   static uint8_t opaque[CAMW*CAMH*3], blended[CAMW*CAMH*3], mem[65536], vram[CT_BSTRIP_VRAM_SIZE], font[4096], cgram[512];
   int checks=0;
@@ -12403,6 +12455,7 @@ int main(int argc, char** argv) {
     if (lg && *lg && freopen(lg, "a", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
     if (lg && *lg && freopen(lg, "a", stdout)) setvbuf(stdout, NULL, _IOFBF, 1 << 14); }
 #endif
+  if (argc==2 && !strcmp(argv[1],"--ui-name-selftest")) return uiNameSelftest();
   if (argc==2 && !strcmp(argv[1],"--ui-opacity-selftest")) return uiOpacitySelftest();
 #ifdef _OPENMP
   // Let the picture threads sleep between pictures (issue #6). The option pictures (frames between, the internal
@@ -18963,7 +19016,7 @@ int main(int argc, char** argv) {
           { if (getenv("CT_NAMETRACE")) printf("naming: f%d atb row=%d step=%d bri=%d\n", frameNo, atbSelRow, atbTypeStep, menuBri);
             drawAtbSelScreen(fb, atbSelRow, 16, atbTypeStep < atbSelRevealFrames(atbSelRow) ? atbTypeStep : -1); }
           else if (menuName68 == 1 || menuName68 == 4)
-            drawNameScreen(fb, font, menuNameId, nmBuf, nmPos, nmRow, nmCol, 16, nmMsgShow);
+            drawNameScreen(fb, font, menuNameId, nmBuf, nmCt, nmPos, nmRow, nmCol, 16, nmMsgShow);
           else memset(fb, 0, (size_t)CAMW * CAMH * 3);
         } else
         if (menuScreen == 0x0C) {                                    // the shop (screen $0C)
@@ -19458,7 +19511,9 @@ int main(int argc, char** argv) {
           menuPhase = 4; menuT = 0;
         }
         menuBriPic = menuBri;
-        if (menuBriPic < 15 && g_uimShow) {                  // interface Abalone: the art fades, the key colour stays
+        if (CtUiOn() && menuScreen == 0x0D) {
+          fieldNameUiFade(fb, menuBriPic);
+        } else if (menuBriPic < 15 && g_uimShow) {                  // interface Abalone: the art fades, the key colour stays
           if (menuBriPic <= 0) { memset(fb, 0, (size_t)CAMW * CAMH * 3); g_uimShow = 0; if (g_mwW) memset(g_mwFb, 0, (size_t)g_mwW * CAMH * 3); }
           else { fieldUimFade(fb, (size_t)CAMW * CAMH, menuBriPic); if (g_mwW) fieldUimFade(g_mwFb, (size_t)g_mwW * CAMH, menuBriPic); }
         } else
@@ -19479,6 +19534,13 @@ int main(int argc, char** argv) {
           // rule's cartridge, playthrough leg 130 (B on f11752): `$0D10` 0D .. 00 over f11753-f11760 while `$0F10/$0F11`
           // step every second frame and Lucca's block `$1891` counts on (its frame wrapping on f11754). The port faded
           // the frozen image: the wave stood still under the fade (818-1797 px, f11756-f11761).
+          // $0D was never saved into CtUiMSave: restoring that buffer here
+          // resurrects the previously visited equipment/party menu over the portrait.
+          if (CtUiOn() && menuNameOn) {
+            if (menuBri > 0)
+              drawNameScreen(fb, font, menuNameId, nmBuf, nmCt, nmPos, nmRow, nmCol, 16, nmMsgShow);
+            fieldNameUiFade(fb, menuBri);
+          } else {
           const int uimFade = CtUiOn() && menuBri > 0;       // interface Abalone: the frozen picture's records
           if (uimFade && !(menuExchOn && menuExchMhOk)) CtUiMRestore();
           if (menuExchOn && menuExchMhOk) {
@@ -19497,6 +19559,7 @@ int main(int argc, char** argv) {
           for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fb[i] = (uint8_t)(menuFrozen[i] * menuBri / 15);
           if (g_mwFrozenW) { g_mwW = g_mwFrozenW; for (size_t i=0;i<(size_t)g_mwW*CAMH*3;i++) g_mwFb[i]=(uint8_t)(g_mwFrozen[i]*menuBri/15); }
           }
+          } // non-naming menu fade
         } else if (menuExchOn && menuExchSong == 1 && menuExchBusy()) {
           memset(fb, 0, (size_t)CAMW * CAMH * 3);            // C2/CC28 `LDA $2141 / BEQ` -- C2/CC2E JSR C2/821E: the driver
                                                              //   still answers the `81 08`

@@ -63,6 +63,7 @@ jobs:
         run: |
           cmake -S motor -B "$RUNNER_TEMP/motor" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON
           ninja -C "$RUNNER_TEMP/motor" TheRainbowShell
+          bash tests/name_ui_prova.sh "$RUNNER_TEMP/motor/TheRainbowShell"
           bash scripts/te_pacote_final.sh "$RUNNER_TEMP/pacote" "$RUNNER_TEMP/motor/TheRainbowShell" "$RUNNER_TEMP/deps/sdl/lib/libSDL2-2.0.so.0.3000.10" "$RUNNER_TEMP/deps/runtime" "$RUNNER_TEMP/mods"
           cmp abalone/project/audio/abalone_menu.wav "$RUNNER_TEMP/pacote/TheRainbowShell/abalone/project/audio/abalone_menu.wav"
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"

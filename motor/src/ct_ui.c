@@ -61,6 +61,9 @@ static void textRec(int x, int y, int cells, int size, int color, int align, con
   r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)(cells * 8); r->h = (int16_t)size;
   r->text = pooled(utf8, &r->len);
 }
+void CtUiTextLiteral(int x, int y, int cells, int size, int color, int align, const char* utf8) {
+  textRec(x, y, cells, size, color, align, utf8);
+}
 // One piece of text, already trimmed: with the game text table (CT_TEXTO_JOGO), a known English text becomes its PT
 // (texto_jogo.h); `lead` blanks the caller kept in front stay in front.
 static void piece(int x, int y, int cells, int size, int color, int align, const char* s, size_t n, size_t lead) {

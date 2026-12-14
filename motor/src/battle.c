@@ -23372,7 +23372,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // (A fallen PC with a lifeline is revived inside this sweep: its action and message run first, and the iteration goes
   //  on from here when they are done: battleLifelineMsgTick's last frame jumps back to iterAfterSweep.)
   if (battleDeadFlagSweep(h, 0, LL_CONT_ITER)) return 0;
- iterAfterSweep:
+ iterAfterSweep: ; // C11: a label must precede a statement (MinGW GCC 10)
   // The end tests come right after the sweep (C1/8130 JSR C1/B223, then C1/8133 the defeat and C1/8167-818B the
   // victory), before C1/8195's status flags and the timer pass with its turn scanner (C1/8461): a turn that kills its
   // own actor (op 0A, C1/9CB3) opens its death action first, and only the iteration after it ends reaches the victory.
