@@ -1,0 +1,112 @@
+name: TRS 1.0.8 validation and packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/trs-packages.yml'
+      - 'abalone/**'
+      - 'motor/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'tools/**'
+permissions:
+  contents: read
+concurrency:
+  group: trs-packages-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  TRS_VERSAO: '1.0.8'
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.4.1 and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-editor"
+          chmod +x "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64"
+      - name: Abalone menu soundtrack, language and game mode
+        run: GODOT="$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" bash tests/menu_music_prova.sh
+  linux:
+    needs: test
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build libsdl2-dev patchelf curl unzip
+          bash scripts/te_dependencias.sh "$RUNNER_TEMP/deps"
+      - name: Retrieve previously published mod packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/mods"
+          gh release download v1.08 --repo "$GITHUB_REPOSITORY" --pattern '*.trsmod' --dir "$RUNNER_TEMP/mods"
+          cd "$RUNNER_TEMP/mods"
+          sha256sum -c <<'EOF'
+          6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d  Extensoes.trsmod
+          8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499  Idioma.trsmod
+          98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1  Vozes.trsmod
+          9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18  Widescreen.trsmod
+          EOF
+      - name: Build and package Linux
+        run: |
+          cmake -S motor -B "$RUNNER_TEMP/motor" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON
+          ninja -C "$RUNNER_TEMP/motor" TheRainbowShell
+          bash scripts/te_pacote_final.sh "$RUNNER_TEMP/pacote" "$RUNNER_TEMP/motor/TheRainbowShell" "$RUNNER_TEMP/deps/sdl/lib/libSDL2-2.0.so.0.3000.10" "$RUNNER_TEMP/deps/runtime" "$RUNNER_TEMP/mods"
+          cmp abalone/project/audio/abalone_menu.wav "$RUNNER_TEMP/pacote/TheRainbowShell/abalone/project/audio/abalone_menu.wav"
+          grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TheRainbowShell-1.0.8-Linux-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz
+            ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz.sha256
+          if-no-files-found: error
+  windows:
+    needs: test
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 cmake ninja-build python3 curl unzip zip
+          bash scripts/te_dependencias_windows.sh "$RUNNER_TEMP/deps"
+      - name: Retrieve previously published mod packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/mods"
+          gh release download v1.08 --repo "$GITHUB_REPOSITORY" --pattern '*.trsmod' --dir "$RUNNER_TEMP/mods"
+          cd "$RUNNER_TEMP/mods"
+          sha256sum -c <<'EOF'
+          6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d  Extensoes.trsmod
+          8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499  Idioma.trsmod
+          98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1  Vozes.trsmod
+          9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18  Widescreen.trsmod
+          EOF
+      - name: Build and package Windows
+        run: |
+          bash scripts/te_pacote_windows.sh "$RUNNER_TEMP/pacote" "$RUNNER_TEMP/deps" "$RUNNER_TEMP/mods"
+          cmp abalone/project/audio/abalone_menu.wav "$RUNNER_TEMP/pacote/TheRainbowShell/abalone/project/audio/abalone_menu.wav"
+          grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TheRainbowShell-1.0.8-Windows-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip
+            ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip.sha256
+          if-no-files-found: error
