@@ -595,8 +595,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			return false
 	env["CT_SRAM"] = battery_path
 	env["CT_TE_SAVE_PAGES"] = "0" if recovery else "1"
-	env["CT_TE_AUTOSAVE"] = "1" if auto_checkpoint and not recovery else "0"
-	env["CT_TE_QUICKSAVE"] = "1" if quick_checkpoint and not recovery else "0"
+	env["CT_TE_AUTOSAVE"] = "1" if auto_checkpoint and not recovery and not classic else "0"
+	env["CT_TE_QUICKSAVE"] = "1" if quick_checkpoint and not recovery and not classic else "0"
 	env["CT_TE_MAP_PERSIST"] = "1" if map_history and not recovery and not mod_env.is_empty() else "0"
 	env.merge(native_visual_env(classic,recovery,env),true)
 	env["CT_TE_ADAPTIVE"] = "1" if adaptive_render and not recovery and not classic else "0"

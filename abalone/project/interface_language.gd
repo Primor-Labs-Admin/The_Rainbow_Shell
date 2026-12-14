@@ -1,6 +1,16 @@
 extends RefCounted
 # Native launcher catalog. Source messages remain Portuguese; English is optional.
 const EN := {
+  "Modo de jogo": "Game mode",
+  "Modo Original": "Original mode",
+  "Modo Rainbow Shell": "Rainbow Shell mode",
+  "Mods e aprimoramentos": "Mods and enhancements",
+  "Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores.": "Original disables all mods and enhancements for the next session. Rainbow Shell restores your previous preferences.",
+  "Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados. Os arquivos e as escolhas Rainbow Shell são preservados.": "Voices, translation, widescreen, instruments, filters, HD-2D, voxel and battle changes are disabled. Rainbow Shell files and preferences are preserved.",
+  "Idioma do launcher; o jogo original permanece em inglês.": "Launcher language; the original game remains in English.",
+  "Recurso desativado no modo Original.": "Feature disabled in Original mode.",
+  "Modo de jogo: Original.": "Game mode: Original.",
+  "Modo de jogo: Rainbow Shell.": "Game mode: Rainbow Shell.",
   "MENU PRINCIPAL": "MAIN MENU",
   "CATEGORIAS": "CATEGORIES",
   "Produção · Capivara Elétrica": "Production · Capivara Elétrica",

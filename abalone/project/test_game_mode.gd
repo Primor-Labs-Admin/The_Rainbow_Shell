@@ -1,0 +1,30 @@
+extends SceneTree
+# Run with Godot --headless --path abalone/project -s test_game_mode.gd.
+func _initialize() -> void:
+	call_deferred("run")
+
+func run() -> void:
+	var host = load("res://launcher_nativo.gd").new()
+	var failures: Array[String] = []
+	if host.game_mode != "rainbow_shell": failures.append("migration default")
+	host.choices = {"test_mod":"on"}
+	host.native_voxel = true
+	host.converter.mmpx = true
+	host.converter.cursor_segue = true
+	host._menu_mudar("game_mode",1)
+	if host.game_mode != "original" or not host._effective_original(): failures.append("original selection")
+	if host.choices.get("test_mod") != "on": failures.append("profile lost")
+	for tab in ["opcoes","audio","combate","idioma","acessibilidade"]:
+		var rows: Array = host._menu_linhas(tab)
+		if rows.is_empty() or rows[0].id != "game_mode": failures.append("missing selector " + tab)
+		if not rows.any(func(row): return row.id=="mode_disabled" and row.tipo=="info"): failures.append("missing disabled status " + tab)
+		if rows.any(func(row): return row.id.begins_with("mod:") or row.id in ["native_voxel","vozes","idioma","native_depth","widescreen","cursor_segue"]): failures.append("mod editable " + tab)
+	host._menu_mudar("native_voxel",1)
+	if not host.native_voxel: failures.append("profile mutated")
+	var env: Dictionary = host.converter.native_visual_env(true,false,{})
+	if env["CT_TE_MMPX"]!="0" or env["CT_TE_NATIVE_VOXEL"]!="0" or env["CT_TE_NATIVE_WIDE"]!="": failures.append("classic native effects")
+	host._menu_mudar("game_mode",1)
+	if host._effective_original() or not host._effective_original(true) or host.choices.get("test_mod")!="on" or not host.native_voxel: failures.append("rainbow restore")
+	host.free()
+	print("GAME_MODE: ", failures)
+	quit(0 if failures.is_empty() else 1)
