@@ -58,6 +58,8 @@ var progress_ms := 0
 const LocalRom = preload("res://rom_local.gd")
 var mods: Array = []
 var choices := {}
+# Keep the Rainbow profile intact while classic mode is selected.
+var game_mode := "rainbow_shell"
 var audio_gains := {"music":100,"effects":100,"voice":100}
 var modal_abalone: Control   # DEV09: confirmações e avisos do menu no estilo Abalone (painel_abalone.gd), não Window
 var save_pending_hash := ""
@@ -307,6 +309,7 @@ func _load_choices() -> void:
 	var v = JSON.parse_string(FileAccess.get_file_as_string(_choice_path()))
 	if not v is Dictionary:
 		return
+	game_mode = "original" if v.get(".game_mode","rainbow_shell") == "original" else "rainbow_shell"
 	converter.auto_checkpoint = v.get(".auto_checkpoint",false)==true
 	converter.quick_checkpoint = v.get(".quick_checkpoint",false)==true
 	converter.map_history = v.get(".map_history",false)==true
@@ -360,6 +363,7 @@ func _save_choices() -> void:
 	if f == null:
 		return
 	var saved := choices.duplicate()
+	saved[".game_mode"] = game_mode
 	saved[".audio_gains"] = audio_gains
 	saved[".auto_checkpoint"] = converter.auto_checkpoint
 	saved[".quick_checkpoint"] = converter.quick_checkpoint
@@ -745,15 +749,15 @@ func _menu_linhas(tab: String) -> Array:
 			var save_path := Converter.pasta_save(data).path_join("ct_sram.srm")
 			var current := _save_bytes(save_path)
 			var backup := _save_bytes(save_path+".bak")
-			rows.append(_line("map_history","Minimapa e áreas exploradas","Ligado" if converter.map_history else "Desligado","escolha","Mostra as células visitadas no mapa-múndi. F7 alterna entre pequeno, ampliado e oculto. Dourado: posição atual; verde: visitado; escuro: desconhecido. Histórico gravado com o slot. Vale na próxima partida."))
+			rows.append(_line("map_history","Minimapa e áreas exploradas","Ligado" if converter.map_history and game_mode!="original" else "Desligado","info" if game_mode=="original" else "escolha","Mostra as células visitadas no mapa-múndi. F7 alterna entre pequeno, ampliado e oculto. Dourado: posição atual; verde: visitado; escuro: desconhecido. Histórico gravado com o slot. Vale na próxima partida."))
 			rows.append(_line("info","Slots 1–3",_save_summary(current),"info",save_path))
 			for n in [2,3]:
 				rows.append(_line("info","Slots %d–%d" % [(n-1)*3+1,n*3],_save_summary(_save_bytes(save_path+".page%d" % n)),"info","Página independente; use esquerda/direita no menu do jogo."))
 			rows.append(_line("info","Cópia anterior",_save_summary(backup),"info","Verificação de tamanho, assinatura e checksum dos slots."))
 			if _save_slots(backup)>0:
 				rows.append(_line("restore_battery","Recuperar cópia anterior","","acao","Exige confirmação. Preserva o save atual em arquivo separado. Feche todas as instâncias do jogo."))
-			rows.append(_line("auto_checkpoint","Checkpoint automático","Ligado" if converter.auto_checkpoint else "Desligado","escolha","Cria uma cópia ao abrir a tela nativa de salvar. Não grava fora dos pontos permitidos."))
-			rows.append(_line("quick_checkpoint","Checkpoint rápido (F6)","Ligado" if converter.quick_checkpoint else "Desligado","escolha","F6 na tela nativa de salvar; restaure aqui com o jogo fechado."))
+			rows.append(_line("auto_checkpoint","Checkpoint automático","Ligado" if converter.auto_checkpoint and game_mode!="original" else "Desligado","info" if game_mode=="original" else "escolha","Cria uma cópia ao abrir a tela nativa de salvar. Não grava fora dos pontos permitidos."))
+			rows.append(_line("quick_checkpoint","Checkpoint rápido (F6)","Ligado" if converter.quick_checkpoint and game_mode!="original" else "Desligado","info" if game_mode=="original" else "escolha","F6 na tela nativa de salvar; restaure aqui com o jogo fechado."))
 			for item in [[".auto","Automático","restore_auto"],[".quick","Rápido","restore_quick"]]:
 				var checkpoint := _save_bytes(save_path+item[0])
 				rows.append(_line("info","Checkpoint "+item[1],_save_summary(checkpoint),"info","Cópia SRAM separada, não um estado instantâneo."))
@@ -777,6 +781,16 @@ func _menu_linhas(tab: String) -> Array:
 			rows.append(_line("open_save_folder","Abrir pasta de saves e capturas","","acao","Abre a pasta local para copiar seus saves e capturas sem alterá-los."))
 			rows.append(_line("info","Salve dentro do jogo","","info","Esta edição usa uma pasta própria. Outros saves não são migrados automaticamente."))
 		"opcoes":
+			rows.append(_line("game_mode","Modo de jogo","Original" if game_mode=="original" else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
+			if game_mode=="original":
+				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados. Os arquivos e as escolhas Rainbow Shell são preservados."))
+				if option_group==0: _display_rows(rows)
+				if option_group==3:
+					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
+				if option_group==4:
+					rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
+					rows.append(_line("acess_texto","Escala do texto do launcher","%d%%" % acess_escala,"escolha","Aumenta as letras dos menus do Abalone (100, 115 ou 125%). O texto dentro do jogo não muda."))
+				return rows
 			if option_group==3:
 				rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher e das telas próprias do motor. Não altera o idioma dos diálogos."))
 				var has_pt := false
@@ -1022,7 +1036,21 @@ func _option_present(key: String) -> bool:
 			return true
 	return false
 
+func _effective_original(one_shot: bool = false) -> bool:
+	return one_shot or game_mode=="original"
+
 func _menu_mudar(id: String, delta: int) -> void:
+	if id=="game_mode":
+		if _busy() or delta==0: return
+		game_mode = "rainbow_shell" if game_mode=="original" else "original"
+		_video_cancel_candidate()
+		_invalidate_hd()
+		_save_choices()
+		_msg("Modo de jogo: Original." if game_mode=="original" else "Modo de jogo: Rainbow Shell.")
+		return
+	if game_mode=="original" and id not in ["display_mode","display_ratio","display_vsync","interface_language","acess_efeitos","acess_texto","option_group","ctrl_dispositivo","browser_page","pacote"]:
+		_msg("Recurso desativado no modo Original.")
+		return
 	if id in ["display_mode","display_ratio","display_vsync"]:
 		_display_change(id,delta)
 		return
@@ -1444,6 +1472,9 @@ func _launch_error(reason: String, selected: Array = [], boot_pick: String = "",
 		if action == "original":
 			_play(true,false,boot_pick,boot_sha)
 		elif action == "recommended":
+			if game_mode=="original":
+				_msg("Recurso desativado no modo Original.")
+				return
 			_configuracao_recomendada()
 			_play(false,false,boot_pick,boot_sha))
 	dialog.confirmed.connect(func(): _modal_fechar(dialog))
@@ -1590,6 +1621,7 @@ func _native_slot_request(n: int) -> Dictionary:
 	return {"pick":str(n+1),"sha":hash.finish().hex_encode()}
 
 func _play(original: bool = false, recovery: bool = false, boot_pick: String = "", boot_sha: String = "", retried_preparation: bool = false) -> void:
+	original = _effective_original(original)
 	if _busy():
 		_msg("Aguarde a operação em curso ou feche o jogo.")
 		return
@@ -1821,8 +1853,11 @@ func _menu_ativar(id: String) -> void:
 		"jogar_original": _play(true)
 		"importar_rom": _open_rom()
 		"importar_mod": _choose("mod")
-		"recommended": _configuracao_recomendada()
+		"recommended":
+			if game_mode=="original": _msg("Recurso desativado no modo Original.")
+			else: _configuracao_recomendada()
 		"desligar":
+			if game_mode=="original": return
 			choices.clear()
 			_save_choices()
 			_invalidate_hd()
@@ -2261,6 +2296,9 @@ func _video_preview_filter() -> int:
 func _video_cancel_candidate() -> void:
 	video_candidate=""
 func _video_apply_candidate() -> void:
+	if game_mode=="original":
+		_video_cancel_candidate()
+		return
 	if video_candidate.is_empty(): return
 	var target:=video_candidate
 	video_candidate=""
@@ -2329,8 +2367,7 @@ func _menu_previa_mat(id: String) -> Material:
 func _menu_modo_texto() -> String:
 	if _game_running():
 		return "Partida aberta"
-	var slots := _save_total_slots()
-	return "Saves do jogo • %d slots válidos" % slots
+	return tr("Modo Original") if game_mode=="original" else tr("Modo Rainbow Shell")
 func _menu_pendente() -> String:
 	return status
 func _menu_situacao() -> String:
