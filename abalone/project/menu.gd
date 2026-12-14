@@ -825,9 +825,9 @@ func atualizar() -> void:
 	previa_img.texture_filter = host._video_preview_filter() if tx != null else CanvasItem.TEXTURE_FILTER_NEAREST
 	concha_grande.visible = false
 	if foco_abas or cursor < 0:
-		desc.text = ABAS[aba]["desc"] + "  ·  A: entrar"
+		desc.text = tr(ABAS[aba]["desc"]) + "  ·  " + tr("A: entrar")
 	else:
-		desc.text = "← →: troca o filtro na hora (MMPX: A aplica, B cancela)" if show_preview else ABAS[aba]["nome"] + "  /  " + ("← → para alterar" if linhas[cursor].get("tipo", "") == "escolha" else "Enter ou A para confirmar")
+		desc.text = "← →: troca o filtro na hora (MMPX: A aplica, B cancela)" if show_preview else tr(ABAS[aba]["nome"]) + "  /  " + tr("← → para alterar" if linhas[cursor].get("tipo", "") == "escolha" else "Enter ou A para confirmar")
 	if play_screen:
 		desc.text="A: selecionar  ·  B: voltar"
 		var selected: Dictionary=linhas[cursor] if cursor>=0 and cursor<linhas.size() else {}

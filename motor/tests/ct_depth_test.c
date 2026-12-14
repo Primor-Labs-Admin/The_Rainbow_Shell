@@ -1,11 +1,40 @@
 #include "../src/vis25d.h"
+#include "../src/ct_25d_nearest.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 static CtMotFrame m;
 static unsigned char fb[256*224*3],out[256*224*3*4];
+static void nearest_test(void) {
+  uint8_t row[8];
+  int actual[8];
+  // Exhaustive 3^8 ownership patterns: fixed, map, sprite.
+  for (int mask = 0; mask < 6561; mask++) {
+    int q = mask;
+    for (int x = 0; x < 8; x++) { row[x] = q % 3; q /= 3; }
+    Ct25dNearestRow(row, 8, actual);
+    for (int x = 0; x < 8; x++) {
+      int expected = row[x] == 1 ? x : -1;
+      for (int d = 1; d < 8 && expected < 0; d++) {
+        if (x-d >= 0 && row[x-d] == 1) expected = x-d;
+        else if (x+d < 8 && row[x+d] == 1) expected = x+d;
+      }
+      assert(actual[x] == expected);
+    }
+  }
+  // Battle-sized row entirely covered by sprites, including no-map fallback.
+  uint8_t wide[CT_MOT_W];
+  int map[CT_MOT_W];
+  memset(wide, 2, sizeof wide);
+  Ct25dNearestRow(wide, CT_MOT_W, map);
+  for (int x = 0; x < CT_MOT_W; x++) assert(map[x] == -1);
+  wide[0] = 1; wide[CT_MOT_W-1] = 1;
+  Ct25dNearestRow(wide, CT_MOT_W, map);
+  for (int x = 0; x < CT_MOT_W; x++) assert(map[x] == (x <= CT_MOT_W-1-x ? 0 : CT_MOT_W-1));
+}
 int main(void) {
+  nearest_test();
   const char* light="10,12,120,62,22,55,16,200,214,236,45";
   const char* strong="20,22,240,64,16,75,28,200,214,236,70";
   m.valid=1;m.w=256;m.bright=15;
