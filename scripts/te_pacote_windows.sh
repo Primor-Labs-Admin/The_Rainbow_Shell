@@ -13,7 +13,21 @@
 # na máquina de quem joga: por isso o oráculo e o Python vão prontos no kit.
 # Não entra no pacote: ROM, ct_assets.dat/ct_tables.dat, saves, dados extraídos. Verificado no fim.
 # Ferramentas: sudo apt install mingw-w64 cmake ninja-build python3 zip
-set -euo pipefail
+set -Eeuo pipefail
+# Keep a useful error in the terminal even when called outside CI.
+trap 'rc=$?; printf "Windows packaging failed: line %s (exit %s)\\n" "$LINENO" "$rc" >&2; exit "$rc"' ERR
+run_logged() {
+  local log="$1"; shift
+  printf '==> %s\\n' "$log"
+  if "$@" > "$log" 2>&1; then
+    tail -n 8 "$log"
+  else
+    local rc=$?
+    printf 'FAILED (exit %s): %s\\n' "$rc" "$log" >&2
+    cat "$log" >&2
+    return "$rc"
+  fi
+}
 [[ $# -ge 3 ]] || { sed -n 2,15p "$0"; exit 2; }
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 out="$1"; deps="$(cd -- "$2" && pwd -P)"; mods_dir="$3"; rom="${4:-}"
@@ -36,9 +50,9 @@ mkdir -p "$R"/{runtime,abalone,motor,kit/setup/python,kit/setup/oraculo,mods,LIC
 crlf() { sed 's/\r$//; s/$/\r/' "$1" > "$2"; }   # textos para o Bloco de Notas: fim de linha do Windows
 
 # ---- motor (o jogo) ----
-cmake -S "$repo/motor" -B "$B/motor" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$tc" -DCT_SDL2_MINGW="$deps/sdl" \
-  -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON -DCT_VERSAO="$versao" > "$B/motor-cmake.log"
-ninja -C "$B/motor" TheRainbowShell > "$B/motor-ninja.log"
+run_logged "$B/motor-cmake.log" cmake -S "$repo/motor" -B "$B/motor" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$tc" -DCT_SDL2_MINGW="$deps/sdl" \
+  -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON -DCT_VERSAO="$versao"
+run_logged "$B/motor-ninja.log" ninja -C "$B/motor" TheRainbowShell
 x86_64-w64-mingw32-strip -o "$R/motor/TheRainbowShell-motor.exe" "$B/motor/TheRainbowShell.exe"
 install -m644 "$deps/sdl/bin/SDL2.dll" "$R/motor/SDL2.dll"
 cp "$repo/motor/CREDITS.md" "$R/motor/CREDITS.md"
@@ -54,10 +68,10 @@ for d in $dlls; do case "$d" in sdl2.dll|kernel32.dll|msvcrt.dll|user32.dll|shel
 python3 -I "$repo/tools/trs_kit_motor.py" --repo "$repo" --out "$R/kit/setup/kit"
 mkdir -p "$B/oraculo-fonte"
 git -C "$repo" archive HEAD:motor | tar -x -C "$B/oraculo-fonte"
-(cd "$B/oraculo-fonte" && python3 -I tools/gen/shapes.py install > "$B/oraculo-shapes.log")
-cmake -S "$B/oraculo-fonte" -B "$B/oraculo" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$B/oraculo-fonte/platform/windows/mingw-w64-x86_64.cmake" \
-  -DCT_SDL2_MINGW="$deps/sdl" -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=OFF -DCT_SO_JOGO=OFF > "$B/oraculo-cmake.log"
-ninja -C "$B/oraculo" ct > "$B/oraculo-ninja.log"
+(cd "$B/oraculo-fonte" && run_logged "$B/oraculo-shapes.log" python3 -I tools/gen/shapes.py install)
+run_logged "$B/oraculo-cmake.log" cmake -S "$B/oraculo-fonte" -B "$B/oraculo" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$B/oraculo-fonte/platform/windows/mingw-w64-x86_64.cmake" \
+  -DCT_SDL2_MINGW="$deps/sdl" -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=OFF -DCT_SO_JOGO=OFF
+run_logged "$B/oraculo-ninja.log" ninja -C "$B/oraculo" ct
 x86_64-w64-mingw32-strip -o "$R/kit/setup/oraculo/ct.exe" "$B/oraculo/ct.exe"
 printf 'Oráculo da primeira abertura (ct.exe), compilado das shapes do motor (declarações e tamanhos, sem dados do jogo)\nFonte: %s (a mesma do motor-fonte.tar do kit)\nMinGW-w64, CMake Release, CT_DATAFREE=OFF, CT_SO_JOGO=OFF, alvo ct\n' "$rev" > "$R/kit/setup/oraculo/BUILD.txt"
 (cd "$R/kit/setup/oraculo" && sha256sum ct.exe BUILD.txt > SHA256SUMS)
