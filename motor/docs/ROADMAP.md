@@ -1,3 +1,6 @@
+## 1.0.8 — manutenção (14/12/2026)
+Código do lote de batalha e idioma consolidado para integração na main por autorização do produtor, sem mudança de versão. Pendências: compilação integral, teste Godot, seleção de alvo em gameplay (ataque, técnica simples/dupla/tripla, item, cancelamento), reprodução do travamento 2.5D leve em Linux e auditoria de textos dinâmicos em inglês. Não considerar homologado até confirmação.
+
 ## DEV05.15 — vídeo e mods (10/12/2026)
 Codec parcial de VRAM/CGRAM/OAM, transcrição de carregamento e coordenador diagnóstico de nove componentes testados. Pendente: demais carregadores, caches, transições, menus e entradas; gameplay e instalação atômica. Ver docs/DEV05.15-VIDEO-MODS.md.
 
