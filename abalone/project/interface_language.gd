@@ -1,6 +1,9 @@
 extends RefCounted
 # Native launcher catalog. Source messages remain Portuguese; English is optional.
 const EN := {
+  "Música do menu Abalone": "Abalone menu music",
+  "Trilha original do launcher. Vale na hora; não toca durante a partida nem altera a música do jogo.": "Original launcher soundtrack. Applies immediately; does not play during gameplay or change game music.",
+  "Música do menu atualizada.": "Menu music preference updated.",
   "Modo de jogo": "Game mode",
   "Modo Original": "Original mode",
   "Modo Rainbow Shell": "Rainbow Shell mode",

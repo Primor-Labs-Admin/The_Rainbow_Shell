@@ -1,6 +1,7 @@
 extends Control
 # Native-only Abalone host. No legacy CtCore, ROM patcher or built-in mod catalog.
 const Menu = preload("res://menu.gd")
+const MenuMusic = preload("res://menu_music.gd")
 const InterfaceLanguage = preload("res://interface_language.gd")
 const Mods = preload("res://mods.gd")
 const Bridge = preload("res://mods_nativo.gd")
@@ -61,6 +62,8 @@ var choices := {}
 # Keep the Rainbow profile intact while classic mode is selected.
 var game_mode := "rainbow_shell"
 var audio_gains := {"music":100,"effects":100,"voice":100}
+var menu_music_enabled := true
+var menu_music: MenuMusic
 var modal_abalone: Control   # DEV09: confirmações e avisos do menu no estilo Abalone (painel_abalone.gd), não Window
 var save_pending_hash := ""
 var save_pending_source := ""
@@ -194,6 +197,9 @@ func _ready() -> void:
 	menu.montar()
 	_acess_aplicar()
 	menu.abrir_inicio()
+	menu_music = MenuMusic.new()
+	add_child(menu_music)
+	_sync_menu_music()
 	_start_pause_build()
 	_journal_build()
 	resized.connect(_display_aperture)
@@ -333,6 +339,7 @@ func _load_choices() -> void:
 		if wide in NATIVE_WIDE: native_wide=wide
 		if depth in NATIVE_DEPTH: native_depth=depth
 		native_voxel = native.get("voxel",false)==true
+	menu_music_enabled = v.get(".menu_music",true) != false
 	var saved_gains = v.get(".audio_gains",{})
 	if saved_gains is Dictionary:
 		for k in audio_gains:
@@ -365,6 +372,7 @@ func _save_choices() -> void:
 	var saved := choices.duplicate()
 	saved[".game_mode"] = game_mode
 	saved[".audio_gains"] = audio_gains
+	saved[".menu_music"] = menu_music_enabled
 	saved[".auto_checkpoint"] = converter.auto_checkpoint
 	saved[".quick_checkpoint"] = converter.quick_checkpoint
 	saved[".map_history"] = converter.map_history
@@ -785,6 +793,7 @@ func _menu_linhas(tab: String) -> Array:
 			if game_mode=="original":
 				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados. Os arquivos e as escolhas Rainbow Shell são preservados."))
 				if option_group==0: _display_rows(rows)
+				if option_group==1: _append_menu_music_row(rows)
 				if option_group==3:
 					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
 				if option_group==4:
@@ -968,7 +977,15 @@ func _video_change(id: String, delta: int) -> void:
 					filtro_abalone=abalone
 					return
 
+func _append_menu_music_row(rows: Array) -> void:
+	rows.append(_line("menu_music","Música do menu Abalone","Ligado" if menu_music_enabled else "Desligado","escolha","Trilha original do launcher. Vale na hora; não toca durante a partida nem altera a música do jogo."))
+
+func _sync_menu_music() -> void:
+	if menu_music != null:
+		menu_music.sync(menu_music_enabled and menu != null and menu.visible and get_window().visible and not _busy() and DisplayServer.get_name() != "headless")
+
 func _append_audio_rows(rows: Array) -> void:
+	_append_menu_music_row(rows)
 	var audio_found := false
 	for m in mods:
 		if _option_for(m,"audio_externo").is_empty():
@@ -1040,6 +1057,13 @@ func _effective_original(one_shot: bool = false) -> bool:
 	return one_shot or game_mode=="original"
 
 func _menu_mudar(id: String, delta: int) -> void:
+	if id=="menu_music":
+		if delta==0 or _busy(): return
+		menu_music_enabled = not menu_music_enabled
+		_save_choices()
+		_sync_menu_music()
+		_msg("Música do menu atualizada.")
+		return
 	if id=="game_mode":
 		if _busy() or delta==0: return
 		game_mode = "rainbow_shell" if game_mode=="original" else "original"
@@ -1658,6 +1682,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 		_launch_error("Não foi possível aplicar os controles ou o vídeo em ct_settings.ini. Verifique a pasta local.",[],boot_pick,boot_sha)
 		return
 	if original:
+		if menu_music != null: menu_music.stop()
 		if converter.jogar(recovery,boot_pick,boot_sha):
 			if converter.embedded: _embed_begin(true)
 			_msg("Motor iniciado sem mods. Seleção preservada.")
@@ -1702,6 +1727,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 		return
 	plan["env"]["CT_AUDIO_GAINS"] = "%d,%d,%d" % [audio_gains["music"],audio_gains["effects"],audio_gains["voice"]]
 	_native_visual_prepare()
+	if menu_music != null: menu_music.stop()
 	if converter.jogar_com_mods(plan["env"],recovery,boot_pick,boot_sha):
 		if converter.embedded: _embed_begin()
 		_msg("Sessão de recuperação iniciada; save normal preservado." if recovery else "Motor iniciado.")
@@ -2500,6 +2526,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _process(_delta: float) -> void:
+	_sync_menu_music()
 	if converter.embedded and _game_running():
 		_embed_tick()
 	var paused: bool = _game_running() and converter.sessao_pausada()
