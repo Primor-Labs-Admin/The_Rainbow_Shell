@@ -32,6 +32,8 @@ func _run() -> void:
 	if String(TranslationServer.translate("Música do menu Abalone")) != "Abalone menu music": failures += 1
 	Language.apply("pt")
 	if String(TranslationServer.translate("Música do menu Abalone")) != "Música do menu Abalone": failures += 1
-	player.free()
+	await create_timer(0.35).timeout
+	player.queue_free()
+	await create_timer(0.25).timeout
 	print("Abalone menu music: ", failures, " failures")
 	quit(0 if failures == 0 else 1)

@@ -13,3 +13,13 @@
 - Em projeto Godot isolado, script menu_music.gd idêntico ao blob `3b68b2f8fc8aabc3bb76ebee56144d4ab953253e` e WAV reconstruído idêntico ao blob `35d761da4514db7369fb668ad735a8010b138d60`: teste headless retornou 0, verificou formato, duração, modo e fim do loop, ligar, desligar, religar e não recriar stream enquanto ativo. Houve aviso de objeto retido ao encerrar o primeiro teste isolado e ausência de cache de classes do projeto mínimo.
 - Teste negativo sem WAV retornou 0 e emitiu o aviso esperado, sem iniciar playback.
 - Não é homologação de áudio audível, persistência na UI, catálogo completo de idiomas, launcher completo ou gameplay. O teste integral test_menu_music.gd não foi executado. Não há MinGW/Wine neste ambiente, nem pacote atualizado. A release permanece intacta. Versão 1.0.8.
+
+## Integração do launcher — 2026-12-14
+
+Base e76f0d15a39f5e2f356f675125d761ca8a0bd668. Projeto de produção reconstruído com 31/31 blobs verificados contra a árvore Git, sem alterar os arquivos de produção. Godot 4.4.1 oficial (modelo release recuperado), Linux Xvfb/Mesa llvmpipe, driver de áudio Dummy.
+
+- Teste integral de música: 0 falhas. Catálogo de idioma: 24 verificações, 0 falhas. Modo de jogo e persistência: 0 falhas.
+- Novo teste `test_menu_music_launcher.gd`: 21 verificações, 0 falhas. Mixer avança e atravessa a fronteira do loop; opção única em ambos os perfis, persistência liga/desliga, menu oculto, preparação/conversão, processo filho sintético e retorno ao menu. O processo filho não é o motor. Dados temporários independentes do usuário.
+- Avisos anteriores de AudioStreamPlaybackWAV no encerramento do teste desapareceram depois de permitir que o mixer processasse o stop antes de liberar o player. Apenas aviso de VSync em Xvfb. Não houve alteração no player de produção.
+- `GODOT=/caminho/godot bash tests/menu_music_prova.sh` é o novo comando reproduzível (Linux com Xvfb). O script é novo; os comandos equivalentes foram executados sobre a cópia com recursos de marca já importados.
+- Ainda não é audição física, partida com ROM, execução em Windows ou reconstrução de pacotes. Sem alteração de versão, tag, release, mods ou saves.
