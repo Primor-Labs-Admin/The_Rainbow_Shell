@@ -25,6 +25,25 @@ func run() -> void:
 	if env["CT_TE_MMPX"]!="0" or env["CT_TE_NATIVE_VOXEL"]!="0" or env["CT_TE_NATIVE_WIDE"]!="": failures.append("classic native effects")
 	host._menu_mudar("game_mode",1)
 	if host._effective_original() or not host._effective_original(true) or host.choices.get("test_mod")!="on" or not host.native_voxel: failures.append("rainbow restore")
+	# Test the real preference writer and a fresh host reader, not the user's profile.
+	var scratch := ProjectSettings.globalize_path("user://game-mode-test-"+str(Time.get_ticks_usec())).simplify_path()
+	if DirAccess.make_dir_recursive_absolute(scratch) != OK:
+		failures.append("scratch directory")
+	else:
+		host.root = scratch
+		host.native_voxel = false
+		host.converter.mmpx = false
+		host._menu_mudar("game_mode",1)
+		var fresh = load("res://launcher_nativo.gd").new()
+		fresh.root = scratch
+		fresh._load_choices()
+		if fresh.game_mode!="original": failures.append("original persistence")
+		fresh._menu_mudar("game_mode",1)
+		host._load_choices()
+		if host.game_mode!="rainbow_shell": failures.append("rainbow persistence")
+		fresh.free()
+		DirAccess.remove_absolute(scratch.path_join(".choices.json"))
+		DirAccess.remove_absolute(scratch)
 	host.free()
 	print("GAME_MODE: ", failures)
 	quit(0 if failures.is_empty() else 1)
