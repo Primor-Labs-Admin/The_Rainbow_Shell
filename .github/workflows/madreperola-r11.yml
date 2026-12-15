@@ -78,6 +78,7 @@ jobs:
           timeout 240 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_scale.gd
           test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 48
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: madreperola-r11-scale-${{ github.sha }}
           path: ${{ runner.temp }}/r11-scale/*.png
