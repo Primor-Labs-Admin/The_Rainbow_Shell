@@ -1,6 +1,8 @@
 extends RefCounted
 # Native launcher catalog. Source messages remain Portuguese; English is optional.
 const EN := {
+  "Tema da interface": "Interface theme",
+  "Altera o launcher e os menus internos de tela cheia. Vale na hora; não muda as regras do jogo.": "Changes the launcher and full-screen in-game menus. Applies immediately without changing game rules.",
   "Tema do launcher": "Launcher theme",
   "Altera somente a aparência do launcher e das configurações. Vale na hora; não muda a partida.": "Changes only the launcher and settings appearance. Applies immediately without changing gameplay.",
   "Não foi possível salvar o tema do launcher.": "Could not save the launcher theme.",

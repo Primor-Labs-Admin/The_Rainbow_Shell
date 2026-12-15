@@ -1,0 +1,55 @@
+name: Madrepérola R04 TUI1 validation
+on:
+  push:
+    branches: ['design/madreperola-r04']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  menus:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.4.1 and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri fonts-dejavu-core python3-pil
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+      - name: R02 and launcher regressions
+        run: |
+          export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          "$GODOT" --headless --path abalone/project --script res://madreperola/test_design.gd
+          GODOT="$GODOT" bash tests/menu_music_prova.sh
+      - name: Existing TUI1 regression
+        run: |
+          export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          bash tests/ui_abalone_prova.sh
+      - name: Launcher preference and TUI1 synchronization
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -eu
+          scratch="$(mktemp -d /tmp/trs-madre-XXXXXX)"
+          mkdir -p "$scratch/abalone" "$scratch/data" "$RUNNER_TEMP/r03"
+          cp -a abalone/project "$scratch/abalone/project"
+          export TRS_DADOS="$scratch/data" MADRE_CAPTURES="$RUNNER_TEMP/r03" XDG_DATA_HOME="$scratch/xdg"
+          xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_launcher.gd
+      - name: R04 synthetic menus and visual reversal
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export MADRE_FIXTURES="$RUNNER_TEMP/fixtures" MADRE_CAPTURES="$RUNNER_TEMP/r04" XDG_DATA_HOME="$RUNNER_TEMP/xdg-r04"
+          mkdir -p "$MADRE_FIXTURES" "$MADRE_CAPTURES" "$XDG_DATA_HOME"
+          python3 tools/madreperola_menu_fixtures.py "$MADRE_FIXTURES"
+          xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_internal.gd
+          test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 24
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: madreperola-r04-comparisons-${{ github.sha }}
+          path: ${{ runner.temp }}/r04/*.png
+          if-no-files-found: warn
