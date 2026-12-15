@@ -33,7 +33,7 @@ func run():
 	ids=h._menu_linhas("estados").map(func(r):return r.id)
 	ck(not "restore_auto_backup" in ids,"prior recovery protected")
 	h._start_pause_show()
-	ck(h.start_pause_buttons.size()==6 and not h.start_pause_buttons[1].disabled and not h.start_pause_buttons[3].disabled,"pause saves enabled")
+	ck(h.start_pause_buttons.size()==7 and not h.start_pause_buttons[1].disabled and not h.start_pause_buttons[3].disabled,"pause saves enabled")
 	h.live_original=true;h._start_pause_show();ck(h.start_pause_buttons[4].disabled,"classic protected")
 	h.live_original=false;h._start_pause_show();ck(not h.start_pause_buttons[4].disabled,"experimental fast option")
 	h.embed_pads={"up":JOY_BUTTON_DPAD_UP,"down":JOY_BUTTON_DPAD_DOWN}
