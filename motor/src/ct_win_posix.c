@@ -51,17 +51,13 @@ static int errnoDe(DWORD e) {
   }
 }
 
-/* Descritores abertos como pasta (O_DIRECTORY): fsync de pasta é aceito sem fazer nada. */
-#define DIRFD_MAX 32
-static int g_dirfd[DIRFD_MAX];
-static int g_ndirfd;
+/* Inspect the current OS handle, not an old descriptor number (the CRT reuses fds). */
 static int ehPastaFd(int fd) {
-  for (int i = 0; i < g_ndirfd; i++) if (g_dirfd[i] == fd) return 1;
-  return 0;
-}
-static void marcaPastaFd(int fd) {
-  for (int i = 0; i < g_ndirfd; i++) if (g_dirfd[i] == fd) return;
-  if (g_ndirfd < DIRFD_MAX) g_dirfd[g_ndirfd++] = fd;
+  intptr_t raw=_get_osfhandle(fd);
+  if(raw==-1)return 0;
+  BY_HANDLE_FILE_INFORMATION info;
+  return GetFileInformationByHandle((HANDLE)raw,&info) &&
+         (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
 int ct_win_open(const char* path, int flags, ...) {
@@ -101,7 +97,6 @@ int ct_win_open(const char* path, int flags, ...) {
                (flags & _O_APPEND ? _O_APPEND : 0) | (cloexec ? _O_NOINHERIT : 0);
   int fd = _open_osfhandle((intptr_t)h, cflags);
   if (fd < 0) { CloseHandle(h); errno = EMFILE; return -1; }
-  if (dir) marcaPastaFd(fd);
   return fd;
 }
 
@@ -142,6 +137,7 @@ int ct_win_rename(const char* from, const char* to) {
 }
 
 int ct_win_fsync(int fd) {
+  if (fd<0 || _get_osfhandle(fd)==-1){errno=EBADF;return -1;}
   if (ehPastaFd(fd)) return 0;
   return _commit(fd) == 0 ? 0 : -1;
 }
@@ -172,7 +168,7 @@ int ct_win_mkstemp(char* tmpl) {
   static uint64_t semente;
   if (!semente) {
     LARGE_INTEGER c; QueryPerformanceCounter(&c);
-    semente = (uint64_t)c.QuadPart ^ ((uint64_t)GetCurrentProcessId() << 32) ^ (uint64_t)GetTickCount64();
+    semente = (uint64_t)c.QuadPart ^ ((uint64_t)GetCurrentProcessId() << 32) ^ (uint64_t)GetTickCount();
   }
   for (int tentativa = 0; tentativa < 100; tentativa++) {
     for (int i = 0; i < 6; i++) {
