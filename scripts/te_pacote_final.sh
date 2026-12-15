@@ -90,6 +90,10 @@ mkdir -p "$R/mods/.installed"
 # Licenças em um só lugar
 cp "$R/runtime/LICENSE.Godot.txt" "$R/runtime/COPYRIGHT.Godot.txt" "$R/LICENCAS/"
 cp "$R/motor/licencas/"* "$R/LICENCAS/"
+# Fonte da interface: cópia original e licença SIL OFL 1.1 no índice central.
+cmp "$repo/abalone/project/madreperola/fonts/CrimsonPro.ttf" "$R/abalone/project/madreperola/fonts/CrimsonPro.ttf"
+cp "$R/abalone/project/madreperola/fonts/OFL.txt" "$R/LICENCAS/LICENSE.CrimsonPro.OFL.txt"
+cp "$repo/docs/MADREPEROLA_USO.md" "$R/MADREPEROLA.txt"
 
 # Versão
 {
@@ -101,7 +105,7 @@ cp "$R/motor/licencas/"* "$R/LICENCAS/"
 } > "$R/VERSAO.txt"
 
 # Auditoria: nada do jogo dentro do pacote
-bad="$(find "$R" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.srm' -o -iname '*.state' -o -name 'ct_assets.dat' -o -name 'ct_tables.dat' -o -name '*.ctmd' \) | wc -l)"
+bad="$(find "$R" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.srm' -o -iname '*.state' -o -name '*.rsave' -o -name 'ct_assets.dat' -o -name 'ct_tables.dat' -o -name '*.ctmd' \) | wc -l)"
 [[ "$bad" == 0 ]] || { echo "AUDITORIA: arquivo proibido no pacote"; exit 4; }
 if [[ -n "$rom" ]]; then
   # Fora os binários de terceiros e os .trsmod (conferidos à parte com tools/trsmod.py), varre tudo o que é nosso.
