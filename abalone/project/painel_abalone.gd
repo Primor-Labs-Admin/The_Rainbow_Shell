@@ -2,6 +2,7 @@ extends RefCounted
 ## DEV09 — pausa e confirmação no estilo Abalone (painel opaco, fonte lisa do launcher, foco visível), sem a Window
 ## cinza padrão do Godot e sem painel transparente por cima do menu do jogo. Desenho próprio, paleta do menu.gd.
 const Menu = preload("res://menu.gd")
+const Madre = preload("res://madreperola/design.gd")
 
 const PAINEL := Color("0b1a22")            # painel opaco (fundo do launcher, um tom acima do FUNDO_ESCURO)
 
@@ -15,6 +16,9 @@ class Veu extends Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
+		if get_meta("start_madre",false):
+			draw_rect(r, Color(Madre.OBSIDIAN, opacidade))
+			return
 		draw_rect(r, Color(Menu.FUNDO_ESCURO, opacidade))
 		# degradê diagonal do Abalone, bem leve, para o véu não ficar "preto chapado"
 		draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
@@ -37,7 +41,9 @@ class Estilo:
 
 	## Contorno arco-íris do painel (o realce do Abalone), desenhado por cima do estilo.
 	static func contorno_arco(c: Control) -> void:
-		c.draw.connect(func(): Menu.Desenho.borda_arco(c, Rect2(Vector2.ZERO, c.size), 8.0, 2.0, 0.0, 0.9))
+		c.draw.connect(func():
+			if c.get_meta("start_madre",false): Madre.draw_frame(c,Rect2(Vector2.ZERO,c.size),true)
+			else: Menu.Desenho.borda_arco(c, Rect2(Vector2.ZERO, c.size), 8.0, 2.0, 0.0, 0.9))
 
 	## Botão no estilo das linhas do Abalone: transparente; escolhido = turquesa 16% + filete turquesa → magenta.
 	static func estilizar_botao(b: Button, tamanho: int = 22) -> void:
@@ -58,7 +64,8 @@ class Estilo:
 		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
 		b.draw.connect(func():
 			if b.has_focus() or b.get_meta("escolhido", false):
-				b.draw_polyline_colors(PackedVector2Array([Vector2(2.0, 6), Vector2(2.0, b.size.y - 6)]), PackedColorArray([Menu.TURQ, Menu.MAGENTA]), 4.0, true))
+				var colors := PackedColorArray([Madre.GOLD, Madre.JADE]) if b.get_meta("start_madre",false) else PackedColorArray([Menu.TURQ, Menu.MAGENTA])
+				b.draw_polyline_colors(PackedVector2Array([Vector2(2.0, 6), Vector2(2.0, b.size.y - 6)]), colors, 4.0, true))
 		b.focus_entered.connect(b.queue_redraw)
 		b.focus_exited.connect(b.queue_redraw)
 
@@ -89,12 +96,76 @@ static func dica(pares: Array) -> HBoxContainer:
 	return Estilo.dica(pares)
 
 
+# Start-only appearance. Other Abalone dialogs retain their approved presentation.
+static func aplicar_start(n: Control, tema: String, escala: int) -> void:
+	var madre := tema=="madreperola"
+	var factor := float(escala if escala in [100,115,125] else 100)/100.0
+	n.set_meta("start_madre",madre)
+	if n is PanelContainer:
+		if not n.has_meta("start_panel_base"):
+			n.set_meta("start_panel_base",n.get_theme_stylebox("panel"))
+		var original: StyleBoxFlat=n.get_meta("start_panel_base")
+		var style:=original.duplicate() as StyleBoxFlat
+		if madre:
+			style.bg_color=Madre.OBSIDIAN
+			style.border_color=Madre.BRONZE
+			style.set_corner_radius_all(2)
+		n.add_theme_stylebox_override("panel",style)
+	if n is Label or n is Button:
+		if not n.has_meta("start_font_base"):
+			n.set_meta("start_font_base",n.get_theme_font_size("font_size"))
+			n.set_meta("start_color_base",n.get_theme_color("font_color"))
+		var base: int=n.get_meta("start_font_base")
+		n.add_theme_font_size_override("font_size",roundi(base*factor))
+		if n is Label:
+			if not n.has_meta("start_title_base") and n.material is ShaderMaterial:
+				n.set_meta("start_title_base",n.material)
+				n.set_meta("start_title_font",n.get_theme_font("font"))
+			if n.has_meta("start_title_base"):
+				n.material=null if madre else n.get_meta("start_title_base")
+				n.add_theme_font_override("font",Madre.heading_font() if madre else n.get_meta("start_title_font"))
+				n.add_theme_color_override("font_color",Madre.GOLD if madre else n.get_meta("start_color_base"))
+				if n.material is ShaderMaterial: n.material.set_shader_parameter("largura",n.get_minimum_size().x)
+			else:
+				n.add_theme_color_override("font_color",Madre.SILVER if madre else n.get_meta("start_color_base"))
+		else:
+			if not n.has_meta("start_button_base"):
+				var styles: Dictionary={}
+				var colors: Dictionary={}
+				for k in ["normal","disabled","hover","focus","pressed","hover_pressed"]:
+					styles[k]=n.get_theme_stylebox(k)
+				for k in ["font_color","font_disabled_color","font_hover_color","font_focus_color","font_pressed_color","font_hover_pressed_color"]:
+					colors[k]=n.get_theme_color(k)
+				n.set_meta("start_button_base",styles)
+				n.set_meta("start_button_colors",colors)
+			var styles: Dictionary=n.get_meta("start_button_base")
+			var colors: Dictionary=n.get_meta("start_button_colors")
+			for k in styles:
+				var st: StyleBoxFlat=styles[k].duplicate()
+				if madre and k not in ["normal","disabled"]:
+					st.bg_color=Madre.ABYSS
+					st.border_color=Madre.GOLD
+					st.set_border_width_all(1)
+					st.set_corner_radius_all(2)
+				n.add_theme_stylebox_override(k,st)
+			for k in colors:
+				var color: Color=colors[k]
+				if madre: color=Color(Madre.SILVER,0.42) if k=="font_disabled_color" else (Madre.SILVER if k=="font_color" else Madre.PEARL)
+				n.add_theme_color_override(k,color)
+	for child in n.get_children():
+		if child is Control: aplicar_start(child,tema,escala)
+	n.queue_redraw()
+
+
 ## Linha fina arco-íris (no lugar do HSeparator cinza do Godot).
 class Fio extends Control:
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 6)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
+		if get_meta("start_madre",false):
+			draw_line(Vector2(0,size.y*0.5),Vector2(size.x,size.y*0.5),Madre.BRONZE,1.0,true)
+			return
 		var pts := PackedVector2Array()
 		var cores := PackedColorArray()
 		for k in 9:
@@ -213,7 +284,7 @@ class Confirmacao extends Control:
 		for k in botoes.size():
 			botoes[k].set_meta("escolhido", k == foco)
 			botoes[k].add_theme_stylebox_override("normal", botoes[k].get_theme_stylebox("focus") if k == foco else botoes[k].get_theme_stylebox("disabled"))
-			botoes[k].add_theme_color_override("font_color", Menu.TEXTO if k == foco else Menu.AZUL)
+			botoes[k].add_theme_color_override("font_color", (Madre.PEARL if k == foco else Madre.SILVER) if botoes[k].get_meta("start_madre",false) else (Menu.TEXTO if k == foco else Menu.AZUL))
 			botoes[k].queue_redraw()
 
 	func _ativar() -> void:
