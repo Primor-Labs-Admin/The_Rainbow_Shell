@@ -1,7 +1,7 @@
 name: Madrepérola R14 native entrypoint, module lifecycle and gated candidates
 on:
   push:
-    branches: ['design/madreperola-r14']
+    branches: ['design/madreperola-r15']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Godot 4.4.1 and virtual display
         run: |
           sudo apt-get update
@@ -44,7 +44,7 @@ jobs:
           cp -a abalone/project "$scratch/abalone/project"
           export TRS_DADOS="$scratch/data" MADRE_CAPTURES="$RUNNER_TEMP/r03" XDG_DATA_HOME="$scratch/xdg"
           xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path "$scratch/abalone/project" --verbose --script res://madreperola/test_launcher.gd
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: madreperola-r14-launcher-${{ github.sha }}
           path: ${{ runner.temp }}/r03/*.png
@@ -58,7 +58,7 @@ jobs:
           python3 tools/madreperola_menu_fixtures.py "$MADRE_FIXTURES"
           xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_internal.gd
           test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 24
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: madreperola-r14-menus-${{ github.sha }}
           path: ${{ runner.temp }}/r04/*.png
@@ -77,7 +77,7 @@ jobs:
           mkdir -p "$MADRE_CAPTURES" "$XDG_DATA_HOME"
           timeout 240 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_scale.gd
           test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 48
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: madreperola-r14-scale-${{ github.sha }}
@@ -98,7 +98,7 @@ jobs:
           python3 tools/madreperola_field_fixtures.py "$MADRE_FIXTURES"
           timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_exploration.gd
           test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 28
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: madreperola-r14-exploration-${{ github.sha }}
@@ -124,7 +124,7 @@ jobs:
           mkdir -p "$MADRE_CAPTURES" "$XDG_DATA_HOME"
           timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_battle.gd
           test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 32
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: madreperola-r14-battle-${{ github.sha }}
@@ -136,8 +136,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Build dependencies
@@ -169,7 +169,7 @@ jobs:
       - name: Extract, verify checksums and start packaged launcher
         run: |
           python3 tests/madreperola_package_audit.py "$RUNNER_TEMP/pacote/TheRainbowShell-Linux-x86_64.tar.gz" "$RUNNER_TEMP/verified" --commit "$GITHUB_SHA" --smoke
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Madreperola-R14-1.0.8-Linux-${{ github.sha }}
           path: |
@@ -181,8 +181,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Build dependencies
@@ -210,7 +210,7 @@ jobs:
       - name: Extract and verify Windows candidate
         run: |
           python3 tests/madreperola_package_audit.py "$RUNNER_TEMP/pacote/TheRainbowShell-Windows-x86_64.zip" "$RUNNER_TEMP/verified" --commit "$GITHUB_SHA"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Madreperola-R14-1.0.8-Windows-${{ github.sha }}
           path: |
@@ -219,7 +219,7 @@ jobs:
           if-no-files-found: error
       - name: Preserve Windows compiler diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Windows-build-logs-${{ github.sha }}
           path: |
@@ -234,11 +234,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: Madreperola-R14-1.0.8-Windows-${{ github.sha }}
           path: candidate
@@ -249,7 +249,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/madreperola_jogar_windows_r14.py "$env:RUNNER_TEMP/verified/TheRainbowShell" "$env:RUNNER_TEMP/jogar-combined"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: R14-JOGAR-combined-${{ github.sha }}
@@ -263,7 +263,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install dependencies and verify Godot
         run: |
           sudo apt-get update
@@ -295,7 +295,7 @@ jobs:
           export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
           set -o pipefail
           bash scripts/validate-r11-local.sh | tee "$RUNNER_TEMP/r14-validation.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: Madreperola-R14-local-validation
@@ -306,13 +306,13 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Compile Windows native save audit with production compatibility layer
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-mingw-w64-x86-64
           x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Werror=implicit-function-declaration -D__USE_MINGW_ANSI_STDIO=1 -I motor/platform/windows/compat -I motor/src -include motor/src/ct_win_posix.h motor/tests/ct_te_save_windows_r13_test.c motor/src/ct_win_posix.c -o "$RUNNER_TEMP/save-audit.exe"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: r14-windows-audit-executable-${{ github.sha }}
           path: ${{ runner.temp }}/save-audit.exe
@@ -322,7 +322,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: r14-windows-audit-executable-${{ github.sha }}
           path: audit
@@ -340,7 +340,7 @@ jobs:
           & (Resolve-Path audit/save-audit.exe).Path ($root.Replace('\','/')) ($link.Replace('\','/')) 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/windows-save-audit.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ((Get-Content -Raw $sentinel) -ne "keep") { throw "junction target changed" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: r14-windows-save-audit-${{ github.sha }}
@@ -351,15 +351,15 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: Madreperola-R14-1.0.8-Linux-${{ github.sha }}
           path: combined
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: Madreperola-R14-1.0.8-Windows-${{ github.sha }}
           path: combined
@@ -374,17 +374,17 @@ jobs:
           mkdir -p "$TRS_DADOS"
           timeout 90 "$p/JOGAR" --headless --audio-driver Dummy --quit-after 60
           grep -q "Godot Engine v4.4.1" "$XDG_STATE_HOME/the-rainbow-shell/inicializacao.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Madreperola-R14-clean-Linux-${{ github.sha }}
           path: ${{ runner.temp }}/clean/*Linux*
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Madreperola-R14-clean-Windows-${{ github.sha }}
           path: ${{ runner.temp }}/clean/*Windows*
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Madreperola-R14-mods-${{ github.sha }}
           path: ${{ runner.temp }}/clean/*mods-independentes*
@@ -394,11 +394,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: Madreperola-R14-clean-Windows-${{ github.sha }}
           path: clean
@@ -410,7 +410,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/madreperola_jogar_windows_r14.py "$env:RUNNER_TEMP/clean-verified/TheRainbowShell" "$env:RUNNER_TEMP/jogar-clean"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: R14-JOGAR-clean-${{ github.sha }}
@@ -424,7 +424,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Retrieve original module packages and verified Godot
         run: |
           mkdir -p "$RUNNER_TEMP/mods"
@@ -449,7 +449,7 @@ jobs:
           export HOME="$scratch/home" XDG_DATA_HOME="$scratch/xdg" XDG_CONFIG_HOME="$scratch/config" XDG_STATE_HOME="$scratch/state" TRS_DADOS="$scratch/dados" R14_MOD_SOURCE="$RUNNER_TEMP/mods"
           export GODOT_SILENCE_ROOT_WARNING=1
           timeout 480 "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --headless --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_mod_lifecycle_r14.gd 2>&1 | tee "$RUNNER_TEMP/r14-mods.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: R14-module-lifecycle-${{ github.sha }}
