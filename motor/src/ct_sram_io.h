@@ -94,7 +94,9 @@ static inline int CtSramReplace(const char* path,const uint8_t* bytes,size_t n) 
   }
   unlinkat(dirfd,tempname,0);close(dirfd);return 0;
 #else
-  if(ok && rename(tmp,path)==0)return 1;
+  struct stat target;
+  int target_ok=lstat(path,&target)==0 ? S_ISREG(target.st_mode) : errno==ENOENT;
+  if(ok && target_ok && rename(tmp,path)==0)return 1;
   unlink(tmp);return 0;
 #endif
 }
