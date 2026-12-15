@@ -108,8 +108,8 @@ static void copyLabel(char* dst, size_t cap, const char* src) {
 static void splitBar(const char* v, char out[][48], int n, int cap) {
   char b[512]; snprintf(b, sizeof b, "%s", v);
   int i = 0; char* p = b;
-  while (i < n && p) { char* q = strchr(p, '|'); if (q) *q = 0; char t[128]; snprintf(t, sizeof t, "%s", p); trim(t);
-                       copyLabel(out[i], (size_t)cap, t); i++; p = q ? q + 1 : NULL; }
+  while (i < n && p) { char* q = strchr(p, '|'); if (q) *q = 0; trim(p);
+                       copyLabel(out[i], (size_t)cap, p); i++; p = q ? q + 1 : NULL; }
 }
 
 static uint8_t* readFile(const char* path, long* n) {
@@ -155,12 +155,13 @@ static int loadLayout(void) {
   char sec[32] = "";
   for (char* line = (char*)txt; line && *line; ) {       // (by hand: the values below use strtok)
     char* nl = strchr(line, '\n'); if (nl) *nl = 0;
-    char l[600]; snprintf(l, sizeof l, "%s", line); line = nl ? nl + 1 : NULL;
+    char l[600]; if(strlen(line)>=sizeof l){free(txt);return 0;} strcpy(l,line); line = nl ? nl + 1 : NULL;
     char* hash = strchr(l, '#'); if (hash && (hash == l || hash[-1] == ' ' || hash[-1] == '\t')) *hash = 0;   // comments
     trim(l); if (!l[0] || l[0] == ';') continue;
     if (l[0] == '[') { char* e = strchr(l, ']'); if (e) { *e = 0; if(strlen(l+1)>=sizeof sec){free(txt);return 0;} copyLabel(sec,sizeof sec,l+1); } continue; }
     char* eq = strchr(l, '='); if (!eq) continue;
-    *eq = 0; char k[64], v[512]; snprintf(k, sizeof k, "%s", l); snprintf(v, sizeof v, "%s", eq + 1); trim(k); trim(v);
+    *eq = 0; char k[64], v[512]; trim(l); trim(eq+1);
+    if(strlen(l)>=sizeof k||strlen(eq+1)>=sizeof v){free(txt);return 0;} strcpy(k,l); strcpy(v,eq+1);
     if (!strcmp(sec, "geral")) { if (!strcmp(k, "versao")) { if (strcmp(v, "1")) { free(txt); return 0; } versao = 1; }
       if (!strcmp(k, "painel_alfa")) { char* e; errno = 0; long a = strtol(v, &e, 10); if (e == v || *e || errno || a < 0 || a > 255) { free(txt); return 0; } L.painelAlfa = (int)a; } }
     else if (!strcmp(sec, "cores")) {
