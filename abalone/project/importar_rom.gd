@@ -370,6 +370,7 @@ var erro_jogo := ""
 var auto_checkpoint := false
 var quick_checkpoint := false
 var map_history := false
+var tema_visual := "abalone"
 var adaptive_render := false
 var mmpx := false
 var interface_language := "pt"   # native launcher interface language, separate from content
@@ -635,6 +636,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# DEV09: interface Abalone (TUI1) — o motor registra janelas e letras e o Abalone desenha; modo clássico fica como
 	# antes. Com ela ligada o painel antigo do combate (TBH1) não é pedido: um menu só.
 	env["TRS_UI_ABALONE"]="1" if embedded and ui_abalone and not classic else ""
+	env["TRS_UI_THEME"]="madreperola" if tema_visual=="madreperola" and env["TRS_UI_ABALONE"]=="1" else ""
 	env["TRS_CRONO_FALANTE"]="1" if crono_falante and env["TRS_UI_ABALONE"]=="1" else ""
 	# 1.0.7: na luta, a barra de um personagem enche e o cursor está parado no card de outro em que o jogador ainda não
 	# mexeu: o cursor passa para quem acabou de ficar pronto. Desligado (e no modo clássico): a regra do original.

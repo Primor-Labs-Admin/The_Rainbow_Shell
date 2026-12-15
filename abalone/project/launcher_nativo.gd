@@ -164,6 +164,7 @@ func _ready() -> void:
 	_ctrl_carregar()
 	_acess_carregar()
 	_tema_carregar()
+	converter.tema_visual = tema_visual
 	_display_load()
 	view = TextureRect.new()
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -797,7 +798,7 @@ func _menu_linhas(tab: String) -> Array:
 		"opcoes":
 			rows.append(_line("game_mode","Modo de jogo","Original" if game_mode=="original" else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
 			if option_group==0:
-				rows.append(_line("tema_visual","Tema da interface","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera o launcher, os menus internos e o combate modernizado. Vale na hora; não muda as regras do jogo."))
+				rows.append(_line("tema_visual","Tema da interface","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera a aparência da interface moderna. O minimapa usa o tema na próxima partida. Não muda as regras do jogo."))
 			if game_mode=="original":
 				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados. Os arquivos e as escolhas Rainbow Shell são preservados."))
 				if option_group==0: _display_rows(rows)
@@ -1072,6 +1073,7 @@ func _menu_mudar(id: String, delta: int) -> void:
 			_msg("Não foi possível salvar o tema do launcher.")
 			return
 		tema_visual = target
+		converter.tema_visual = tema_visual
 		if menu != null: menu.aplicar_tema(tema_visual)
 		if ui_abalone != null: ui_abalone.aplicar_tema(tema_visual)
 		if battle_hud != null: battle_hud.aplicar_tema(tema_visual)

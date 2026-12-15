@@ -83,7 +83,7 @@ func instalar(quadro: Control) -> void:
 	resized.connect(_redesenhar)
 
 
-## R05: full-screen menus and battle. Field and title remain Abalone.
+## R06: all documented TUI1 screens; unknown screens keep the original renderer.
 func aplicar_tema(id: String) -> void:
 	var target := "madreperola" if id == "madreperola" else "abalone"
 	if target != tema_visual:
@@ -96,8 +96,11 @@ func madre_menu() -> bool:
 func madre_combate() -> bool:
 	return tema_visual == "madreperola" and tela() == TELA_COMBATE
 
+func madre_exploracao() -> bool:
+	return tema_visual == "madreperola" and tela() in [TELA_CAMPO, TELA_TITULO]
+
 func madre_ativa() -> bool:
-	return madre_menu() or madre_combate()
+	return madre_menu() or madre_combate() or madre_exploracao()
 
 func cor_texto(id: int) -> Color:
 	return MADRE_CORES.get(id, Madre.PEARL) if madre_ativa() else CORES.get(id, TEXTO)
@@ -411,10 +414,18 @@ func _painel_madre(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float) 
 	var alpha := 0.78 * op if not selected else 0.40 * op
 	if madre_combate():
 		alpha = 0.90 * op if not selected else 0.30 * op
+	if madre_exploracao():
+		alpha = (0.90 if kind == 1 else 0.82) * op if not selected else 0.40 * op
 	var bg := Color(Madre.ABYSS if selected else Madre.OBSIDIAN, alpha)
 	var edge := Color(Madre.GOLD if selected or (madre_combate() and kind == 2) else Madre.BRONZE, op)
+	if madre_exploracao() and kind == 5:
+		edge = Color(Madre.GOLD, op)
 	var st := Madre.box_style(bg, edge, maxi(1, roundi(u * 0.35)), true)
 	st.draw(ci.get_canvas_item(), rect)
+	# Location/era banners receive a thin interior temporal line; no scene-wide overlay.
+	if madre_exploracao() and kind == 5 and rect.size.x >= 24.0 and rect.size.y >= 16.0:
+		var y := rect.end.y - 4.0
+		ci.draw_polyline_colors(PackedVector2Array([Vector2(rect.position.x+5.0,y),Vector2(rect.get_center().x,y),Vector2(rect.end.x-5.0,y)]),PackedColorArray([Color(Madre.JADE,op),Color(Madre.GOLD,op),Color(Madre.VIOLET,op)]),1.0,true)
 	if selected:
 		var x := rect.position.x + 2.0
 		ci.draw_line(Vector2(x, rect.position.y + 2.0), Vector2(x, maxf(rect.position.y + 2.0, rect.end.y - 2.0)), Color(Madre.GOLD, op), minf(2.0, rect.size.x * 0.25), true)

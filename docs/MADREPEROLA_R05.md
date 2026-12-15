@@ -7,3 +7,6 @@ Base R04 06cf1608 (CI 49537976434 success), distribuição 1.0.8. Branch design/
 - R04 mantém campo/título fora da cobertura. Fonte final, escala interna, hardware físico, Windows e aviso ObjectDB R03 ainda pendentes.
 
 Próximo R06: diálogos, campo, mapa e exploração, mantendo estados e brilho; validar texto PT/EN e cenas de transição. R07 acabamento audiovisual, R08 homologação e distribuição.
+
+## Estado recuperado na R06
+CI 49543117570 do commit 0942b9b1 ainda em execução na consulta de 15/12/2026: todas as regressões e etapa de C nativo/exportação concluídas com sucesso; renderização R05 ainda em execução, logs completos indisponíveis (404 BlobNotFound). Não declarar os 32 comparativos aprovados até confirmar. A execução anterior 49542843976 falhou no exportador por token hexadecimal, corrigido em 0942b9b1. R06 inclui limite de tempo explícito e mantém a prova R05 separada para não esconder falhas.
