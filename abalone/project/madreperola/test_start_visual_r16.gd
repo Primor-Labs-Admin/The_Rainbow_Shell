@@ -101,7 +101,7 @@ func run() -> void:
 		h._start_pause_show()
 		await snap(h,key+"-pause")
 		ck(h.start_pause_buttons[1].get_theme_font_size("font_size")==roundi(22.0*h.acess_escala/100.0),"actual pause font")
-		ck(h.start_pause_panel.get_meta("start_madre")== (h.tema_visual=="madreperola"),"actual theme")
+		ck(h.start_pause_panel.get_meta("start_madre",false)== (h.tema_visual=="madreperola"),"actual theme")
 		h.start_pause_buttons[1].pressed.emit()
 		await snap(h,key+"-save")
 		h.embed_dialog.canceled.emit()
@@ -137,6 +137,12 @@ func run() -> void:
 		if n<3: start_session(h,d,n)
 	ck(FileAccess.get_file_as_bytes(base)==fixture(0),"native bytes intact")
 	for n in range(1,4): ck(h._estado_bytes(n)==fixture(n),"state bytes intact %d"%n)
+	# Reversible theme/scale application without touching saved bytes.
+	h.tema_visual="madreperola";h.acess_escala=125;h._start_pause_show()
+	ck(h.start_pause_buttons[1].get_theme_font_size("font_size")==28 and h.start_pause_panel.get_meta("start_madre",false),"apply high contrast and scale")
+	h.tema_visual="abalone";h.acess_escala=100;h._start_pause_show()
+	ck(h.start_pause_buttons[1].get_theme_font_size("font_size")==22 and not h.start_pause_panel.get_meta("start_madre",false),"restore base theme and font")
+	ck(h.start_pause_panel.get_theme_stylebox("panel").bg_color==Color("0b1a22"),"restore classic panel color")
 	h.set_process(false)
 	h.menu_music.stop()
 	h.menu_music.stream=null
