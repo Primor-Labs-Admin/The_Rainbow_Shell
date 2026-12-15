@@ -50,7 +50,21 @@ static inline int CtSramReplace(const char* path,const uint8_t* bytes,size_t n) 
   int dirfd=open(parent,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
   if(dirfd<0)return 0;
 #endif
+#ifndef CT_WIN_POSIX
+  const char* name=slash?slash+1:path;
+  if(!*name||!strcmp(name,".")||!strcmp(name,"..")){close(dirfd);return 0;}
+  char tempname[4096];
+  int fd=-1;
+  /* O_EXCL prevents clobbering any pre-existing file, even with concurrent calls. */
+  for(unsigned attempt=0;attempt<128;attempt++){
+    int m=snprintf(tempname,sizeof tempname,"%s.tmp.%ld.%u",name,(long)getpid(),attempt);
+    if(m<0||(size_t)m>=sizeof tempname)break;
+    fd=openat(dirfd,tempname,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(fd>=0||errno!=EEXIST)break;
+  }
+#else
   int fd=mkstemp(tmp);
+#endif
   if(fd<0){
 #ifndef CT_WIN_POSIX
     close(dirfd);
@@ -58,9 +72,11 @@ static inline int CtSramReplace(const char* path,const uint8_t* bytes,size_t n) 
     return 0;
   }
   FILE* f=fdopen(fd,"wb");
-  if(!f){close(fd);unlink(tmp);
+  if(!f){close(fd);
 #ifndef CT_WIN_POSIX
-    close(dirfd);
+    unlinkat(dirfd,tempname,0);close(dirfd);
+#else
+    unlink(tmp);
 #endif
     return 0;}
   int ok=fwrite(bytes,1,n,f)==n && fflush(f)==0 && fsync(fd)==0;
@@ -68,11 +84,9 @@ static inline int CtSramReplace(const char* path,const uint8_t* bytes,size_t n) 
 #ifndef CT_WIN_POSIX
   /* Refuse a replaced parent observed before publication; rename relative to the
    * held directory, not a newly resolved path. Ancestor races are not eliminated. */
-  const char* name=slash?slash+1:path;
-  const char* tempname=strrchr(tmp,'/');
-  tempname=tempname?tempname+1:tmp;
-  struct stat held,now;
-  if(ok && !fstat(dirfd,&held) && !lstat(parent,&now) &&
+  struct stat held,now,target;
+  int target_ok=fstatat(dirfd,name,&target,AT_SYMLINK_NOFOLLOW)==0 ? S_ISREG(target.st_mode) : errno==ENOENT;
+  if(ok && target_ok && !fstat(dirfd,&held) && !lstat(parent,&now) &&
       held.st_dev==now.st_dev && held.st_ino==now.st_ino &&
       renameat(dirfd,tempname,dirfd,name)==0){
     if(fsync(dirfd)!=0)fprintf(stderr,"[save] directory sync failed after rename; durability uncertain\n");
