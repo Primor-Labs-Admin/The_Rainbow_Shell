@@ -125,12 +125,13 @@ var start_pause_buttons: Array[Button] = []
 # 1.0.5: Salvar / Salvar e sair da pausa. O motor grava o jogo onde ele está em <saves>/ct_sram.srm.estado (slot 0 de
 # uma imagem de 8 KB, à parte dos 9 jogos) e responde em "save-result": 1 salvo, L luta, C lugar sem salvar, F falha.
 const ESTADO_ARQ := "ct_sram.srm.estado"
-const ESTADO_NOTA := "Salvar permite escolher 1 de 3 estados, à parte dos 9 jogos.\nPara voltar: Jogar › Continuar de onde parei."
+const ESTADO_NOTA := "Salvar e Carregar estado: 3 estados, à parte dos 9 jogos.\nO carregamento reinicia a sessão no ponto guardado."
 var start_pause_note: Label
 var estado_pedido := ""          # "", "salvar" ou "sair": espera a resposta do motor
 var estado_pedido_ms := 0
 var estado_pedido_slot := 1
 var estado_pedido_incerto := false
+var estado_carregar_pendente: Dictionary = {}
 var estado_saiu := false         # a partida terminou por Salvar e sair (mensagem da volta ao início)
 const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":512,"y":2,"l":1024,"r":2048,"select":4,"start":8}
 
@@ -1699,6 +1700,8 @@ func _estado_previa_publicar(path: String, bytes: PackedByteArray) -> bool:
 func _estado_aviso(texto: String) -> void:
 	if start_pause_note != null and start_pause_panel != null and start_pause_panel.visible:
 		start_pause_note.text = texto
+		if start_pause_buttons.size()>6:
+			start_pause_buttons[6].disabled=pending_recovery or estado_pedido_incerto or embed_exit_pending or not estado_pedido.is_empty() or _estados_disponiveis().is_empty()
 	_msg(texto)
 
 # Choose an independent state. Existing saves require an explicit second confirmation.
@@ -1736,6 +1739,83 @@ func _estado_escolher(sair: bool) -> void:
 	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
 	dialog.popup_centered()
 	dialog.escolher(3)
+
+# Loading uses the existing authenticated boot path; never overwrite the chosen slot.
+func _estado_pode_carregar() -> bool:
+	return _game_running() and converter.embedded and converter.sessao_pausada() and not pending_recovery and not embed_exit_pending and not embed_resume_pending and not embed_confirm_pending and estado_pedido.is_empty() and not estado_pedido_incerto and estado_carregar_pendente.is_empty()
+
+func _estado_carregar_escolher() -> void:
+	if embed_dialog!=null or not _estado_pode_carregar(): return
+	var states:=_estados_disponiveis()
+	if states.is_empty():
+		_estado_aviso("Nenhum estado válido para carregar.")
+		return
+	var dialog:=PainelAbalone.Confirmacao.new()
+	embed_dialog=dialog
+	dialog.title="Carregar estado"
+	var rows: PackedStringArray=[]
+	for slot in range(1,4):
+		var info:=_estado_info(slot)
+		rows.append("Estado %d — %s" % [slot,"Vazio ou inválido" if info.is_empty() else info["quando"]])
+	dialog.dialog_text="Escolha um estado salvo.\n\n"+"\n".join(rows)
+	dialog.ok_button_text="Estado %d" % states[0]["slot"]
+	for i in range(1,states.size()):
+		dialog.adicionar_botao("Estado %d" % states[i]["slot"],str(states[i]["slot"]))
+	dialog.cancel_button_text="Voltar"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		_estado_dialog_fechar(dialog)
+		_estado_carregar_confirmar(states[0]))
+	dialog.custom_action.connect(func(id: String):
+		_estado_dialog_fechar(dialog)
+		for info in states:
+			if int(info["slot"])==int(id): _estado_carregar_confirmar(info); return)
+	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
+	dialog.popup_centered()
+	dialog.escolher(states.size())
+
+func _estado_carregar_confirmar(info: Dictionary) -> void:
+	if embed_dialog!=null or not _estado_pode_carregar(): return
+	if _estado_info(int(info["slot"]))!=info:
+		_estado_aviso("O estado mudou. Escolha novamente.")
+		return
+	var dialog:=PainelAbalone.Confirmacao.new()
+	embed_dialog=dialog
+	dialog.title="Carregar estado %d?" % info["slot"]
+	dialog.dialog_text="Salvo em: %s\n%s\n\nO progresso não salvo da partida atual será perdido. Os arquivos salvos serão preservados." % [info["quando"],info["desc"]]
+	dialog.ok_button_text="Carregar"
+	dialog.cancel_button_text="Voltar"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		_estado_dialog_fechar(dialog)
+		_estado_carregar_solicitar(info))
+	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
+	dialog.popup_centered()
+	dialog.escolher(1)
+
+func _estado_carregar_solicitar(info: Dictionary) -> void:
+	if embed_dialog!=null or not _estado_pode_carregar(): return
+	if _estado_info(int(info["slot"]))!=info:
+		_estado_aviso("O estado mudou. Escolha novamente.")
+		return
+	_embed_send(0)
+	if not _embed_marker("quit"):
+		_estado_aviso("Não foi possível encerrar a sessão atual. Tente novamente.")
+		return
+	estado_carregar_pendente={"slot":info["slot"],"pick":info["pick"],"sha":info["sha"],"original":live_original}
+	embed_close_app=false
+	embed_exit_pending=true
+	_estado_aviso("Carregando o estado %d…" % info["slot"])
+
+func _estado_carregar_apos_saida(code: int, request: Dictionary) -> void:
+	if code!=0:
+		_msg("A sessão anterior não encerrou normalmente. O estado não foi carregado.")
+		return
+	var atual:=_estado_request(int(request["slot"]))
+	if atual.is_empty() or atual["pick"]!=request["pick"] or atual["sha"]!=request["sha"]:
+		_msg("O estado mudou ou está inválido. Escolha novamente.")
+		return
+	_play(bool(request["original"]),false,String(request["pick"]),String(request["sha"]))
 
 func _estado_confirmar(sair: bool, slot: int) -> void:
 	if not _estado_target_safe(slot):
@@ -1812,7 +1892,7 @@ func _estado_tick() -> void:
 				else:
 					_estado_aviso("Jogo salvo, mas não foi possível sair. Use Sair.")
 			else:
-				_estado_aviso("Jogo salvo neste ponto. Para voltar: Jogar › Continuar de onde parei.")
+				_estado_aviso("Jogo salvo neste ponto. Para voltar: Start › Carregar estado, ou Jogar › Continuar de onde parei.")
 		"L": _estado_aviso("Durante a luta não dá para salvar. Termine a luta e salve de novo.")
 		"C": _estado_aviso("Aqui não dá para salvar (cena, transição ou tela de título). Ande um pouco e tente de novo.")
 		_: _estado_aviso("Não foi possível gravar. O jogo salvo antes e os 9 jogos continuam como estavam.")
@@ -2783,6 +2863,11 @@ func _process(_delta: float) -> void:
 		menu.eixo = Vector2i.ZERO
 		var saiu_salvo := estado_saiu
 		estado_saiu = false
+		var load_request:=estado_carregar_pendente
+		estado_carregar_pendente={}
+		if not load_request.is_empty():
+			_estado_carregar_apos_saida(code,load_request)
+			return
 		match code:
 			0: _msg("Jogo salvo e partida encerrada. Para voltar: Jogar › Continuar de onde parei." if saiu_salvo else "Partida encerrada. Dados locais preservados.")
 			73: _msg("Outra sessão está usando os salvamentos ou o bloqueio é inseguro. Feche a outra instância do jogo e tente novamente. Não apague o arquivo .lock.")
@@ -3188,7 +3273,7 @@ func _start_pause_build() -> void:
 	list.add_child(PainelAbalone.Fio.new())
 	# "Menu do Rainbow Shell" (índice 5, no fim para não mudar os outros): o mesmo que o Home. No Windows a Xbox Game Bar
 	# toma o botão central do controle e o Home nunca chega ao jogo; por aqui qualquer controle abre o menu do Abalone.
-	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell"]:
+	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell","Carregar estado"]:
 		var button := Button.new()
 		button.text=label
 		button.custom_minimum_size=Vector2(0,48)
@@ -3204,6 +3289,9 @@ func _start_pause_build() -> void:
 	start_pause_buttons[4].pressed.connect(func():
 		if not live_original and _embed_marker("f9"): _resume_game())
 	start_pause_buttons[5].pressed.connect(_start_pause_abrir_menu)
+	start_pause_buttons[6].pressed.connect(_estado_carregar_escolher)
+	# Keep existing indices for controller mappings/regressions; display load next to save.
+	list.move_child(start_pause_buttons[6],start_pause_buttons[2].get_index())
 	list.add_child(PainelAbalone.Fio.new())
 	start_pause_note = Menu._rotulo(ESTADO_NOTA,15,Menu.AZUL)
 	list.add_child(start_pause_note)
@@ -3220,6 +3308,7 @@ func _start_pause_show() -> void:
 	# Numa sessão de recuperação a bateria é outra: o estado não teria como voltar pelo Continuar.
 	start_pause_buttons[1].disabled=pending_recovery
 	start_pause_buttons[3].disabled=pending_recovery
+	start_pause_buttons[6].disabled=pending_recovery or estado_pedido_incerto or _estados_disponiveis().is_empty()
 	start_pause_note.text=ESTADO_NOTA if not pending_recovery else "Sessão de recuperação: Salvar fica para a partida normal."
 	start_pause_buttons[0].grab_focus()
 
@@ -3240,14 +3329,15 @@ func _start_pause_action(event: InputEvent, action: String) -> bool:
 	return false
 
 func _start_pause_input(event: InputEvent) -> bool:
-	if not estado_pedido.is_empty():
+	if embed_exit_pending or not estado_pedido.is_empty():
 		return true   # salvando: espera a resposta do motor (poucos milissegundos)
 	if _start_pause_action(event,"start") or _start_pause_action(event,"b") or (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE):
 		_resume_game()
 		return true
 	if _start_pause_action(event,"up") or _start_pause_action(event,"down"):
 		var available: Array[Button]=[]
-		for b in start_pause_buttons:
+		for idx_ in [0,1,6,2,3,4,5]:
+			var b:=start_pause_buttons[idx_]
 			if not b.disabled: available.append(b)
 		var idx:=0
 		for i in available.size():
