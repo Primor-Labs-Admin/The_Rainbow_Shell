@@ -22,7 +22,11 @@ godot --headless --path abalone/project --script res://madreperola/test_design.g
 godot --path abalone/project res://madreperola/preview.tscn
 godot --path abalone/project --script res://madreperola/test_design.gd -- --capture
 ```
-Capturas em user://, sintéticas. Não constituem gameplay ou homologação artística. Não substituir release anterior. Não há execução local Godot nesta sessão; a CI precisa confirmar o código.
+Capturas em user://, sintéticas. Não constituem gameplay ou homologação artística. Não substituir release anterior. Não houve execução local Godot nesta sessão; a execução CI remota abaixo confirmou o código.
 
 ## Próximo lote — R03
 Auditar menu.gd/launcher_nativo.gd, criar preferência de tema (Abalone padrão até homologação, Madrepérola opt-in), integração sem duplicar lógica, preservar fluxo, idioma, efeitos reduzidos, navegação e saves. Comparar ambos na mesma tela. R04 menus internos; R05 HUD/combate com seleção independente de alvo; R06 diálogo/mapa; R07 refinamento audiovisual; R08 homologação Linux/Windows e distribuição. Não alterar TUI1 sem necessidade justificada; usar a documentação docs/TUI1.md e docs/COMPACT_TARGET_SELECTION.md.
+
+
+## Evidência consolidada — 15/12/2026
+Commit de código caa1c40b408cee6cb7ecfb32937dc489c3ec8a50. CI [49525847058](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49525847058): concluída, success. Job 152477038856: Godot 4.4.1 headless, 38 verificações, 0 falhas; Xvfb com software GL, 50 verificações (incluem as 38 anteriores), 0 falhas; quatro capturas 960×720, 1280×720, 1280×800, 1680×720, dimensões verificadas. [Artefato ZIP 16870544350](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49525847058/artifacts/16870544350), 140782 bytes. Avisos do ambiente virtual: VSync não suportado, ALSA indisponível com fallback dummy, depreciação de ações Node. Não houve teste de áudio, gameplay, Windows, integração de tema com launcher/TUI1, inspeção visual humana ou medição de desempenho. Contraste calculado independentemente a partir dos tokens publicados: seis pares 6.40–13.80:1; controle negativo 1:1. Main verificada intacta em 747b983c. Este registro é documental; não muda o código testado nem a release.
