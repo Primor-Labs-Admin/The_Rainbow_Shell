@@ -132,7 +132,7 @@ jobs:
           if-no-files-found: warn
 
   linux:
-    needs: [menus, local-validation]
+    needs: [menus, local-validation, windows-save-audit]
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -175,7 +175,7 @@ jobs:
             ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz.sha256
           if-no-files-found: error
   windows:
-    needs: [menus, local-validation]
+    needs: [menus, local-validation, windows-save-audit]
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -285,3 +285,104 @@ jobs:
           name: Madreperola-R13-local-validation
           path: ${{ runner.temp }}/r13-validation.log
           if-no-files-found: error
+
+  windows-audit-compile:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Windows native save audit with production compatibility layer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Werror=implicit-function-declaration -D__USE_MINGW_ANSI_STDIO=1 -I motor/platform/windows/compat -I motor/src -include motor/src/ct_win_posix.h motor/tests/ct_te_save_windows_r13_test.c motor/src/ct_win_posix.c -o "$RUNNER_TEMP/save-audit.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r13-windows-audit-executable-${{ github.sha }}
+          path: ${{ runner.temp }}/save-audit.exe
+          if-no-files-found: error
+  windows-save-audit:
+    needs: windows-audit-compile
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: r13-windows-audit-executable-${{ github.sha }}
+          path: audit
+      - name: Run real Windows lock, sharing failure and recovery tests
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP ("trs-r13-" + [guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $target = Join-Path $root "target"
+          $link = Join-Path $root "junction"
+          New-Item -ItemType Directory -Path $target | Out-Null
+          New-Item -ItemType Junction -Path $link -Target $target | Out-Null
+          $sentinel = Join-Path $target "sentinel"
+          Set-Content -NoNewline -Path $sentinel -Value "keep"
+          & (Resolve-Path audit/save-audit.exe).Path ($root.Replace('\','/')) ($link.Replace('\','/')) 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/windows-save-audit.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Content -Raw $sentinel) -ne "keep") { throw "junction target changed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r13-windows-save-audit-${{ github.sha }}
+          path: ${{ runner.temp }}/windows-save-audit.log
+          if-no-files-found: warn
+  derive-clean:
+    needs: [linux, windows, windows-smoke]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Madreperola-R13-1.0.8-Linux-${{ github.sha }}
+          path: combined
+      - uses: actions/download-artifact@v4
+        with:
+          name: Madreperola-R13-1.0.8-Windows-${{ github.sha }}
+          path: combined
+      - name: Derive clean packages without rebuilding and compare every preserved file
+        run: python3 tests/madreperola_split_r13.py combined "$RUNNER_TEMP/clean" "$RUNNER_TEMP/derive" "$GITHUB_SHA"
+      - name: Start clean Linux package
+        run: |
+          python3 tests/madreperola_package_audit.py "$RUNNER_TEMP/clean/TheRainbowShell-1.0.8-Madreperola-R13-Linux-x86_64-clean.tar.gz" "$RUNNER_TEMP/clean-linux-smoke" --commit "$GITHUB_SHA" --no-mods --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R13-clean-Linux-${{ github.sha }}
+          path: ${{ runner.temp }}/clean/*Linux*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R13-clean-Windows-${{ github.sha }}
+          path: ${{ runner.temp }}/clean/*Windows*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R13-mods-${{ github.sha }}
+          path: ${{ runner.temp }}/clean/*mods-independentes*
+          if-no-files-found: error
+  clean-windows-smoke:
+    needs: derive-clean
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Madreperola-R13-clean-Windows-${{ github.sha }}
+          path: clean
+      - name: Smoke clean Windows package
+        shell: pwsh
+        run: |
+          $a=Get-ChildItem clean/*.zip | Select-Object -First 1
+          python tests/madreperola_package_audit.py "$($a.FullName)" "$env:RUNNER_TEMP/clean-verified" --commit "$env:GITHUB_SHA" --no-mods --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
