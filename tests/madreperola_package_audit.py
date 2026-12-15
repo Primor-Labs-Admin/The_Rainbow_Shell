@@ -19,6 +19,7 @@ def main():
     ap.add_argument("output",type=P)
     ap.add_argument("--commit",required=True)
     ap.add_argument("--smoke",action="store_true")
+    ap.add_argument("--no-mods",action="store_true")
     a=ap.parse_args()
     archive=a.archive.resolve()
     windows=archive.suffix==".zip"
@@ -59,8 +60,10 @@ def main():
     ofl=font.with_name("OFL.txt").read_text(encoding="utf-8")
     assert "SIL OPEN FONT LICENSE" in ofl and ofl==(root/"LICENCAS/LICENSE.CrimsonPro.OFL.txt").read_text(encoding="utf-8")
     assert (root/"MADREPEROLA.txt").is_file()
-    assert {p.name for p in (root/"mods").glob("*.trsmod")}==set(MODS)
-    for n,h in MODS.items(): assert digest(root/"mods"/n)==h,n
+    expected_mods={} if a.no_mods else MODS
+    assert {p.name for p in (root/"mods").glob("*.trsmod")}==set(expected_mods)
+    for n,h in expected_mods.items(): assert digest(root/"mods"/n)==h,n
+    if a.no_mods: assert not any(P(n).suffix.lower()==".trsmod" for n in files),"no bundled mods"
     for n in ["runtime/godot.exe","motor/TheRainbowShell-motor.exe","JOGAR.exe","kit/setup/oraculo/ct.exe"] if windows else ["runtime/godot","motor/TheRainbowShell-motor","JOGAR","iniciar.sh"]:
         assert n in files,n
         if not windows: assert os.access(root/n,os.X_OK),n

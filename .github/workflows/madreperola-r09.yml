@@ -1,0 +1,106 @@
+name: Madrepérola R09 producer candidate and measurements
+on:
+  push:
+    branches: ['design/madreperola-r09']
+    paths: ['.github/workflows/madreperola-r09.yml','tests/madreperola_*.py','abalone/project/madreperola/test_performance.gd']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  BASE: 79944f4854aa003056ef4b2d76698810ed1048cf
+jobs:
+  derive:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve immutable R08 binaries
+        run: |
+          mkdir -p "$RUNNER_TEMP/r08"
+          gh run download 49551036208 --repo "$GITHUB_REPOSITORY" -n "Madreperola-R08-1.0.8-Linux-$BASE" -D "$RUNNER_TEMP/r08"
+          gh run download 49551036208 --repo "$GITHUB_REPOSITORY" -n "Madreperola-R08-1.0.8-Windows-$BASE" -D "$RUNNER_TEMP/r08"
+      - name: Derive and audit clean distributions and independent modules
+        run: python3 tests/madreperola_split_packages.py "$RUNNER_TEMP/r08" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/work"
+      - name: Linux clean package full launcher entrypoint
+        run: |
+          set -eu
+          p="$RUNNER_TEMP/work/Linux-verified/TheRainbowShell"
+          profile="$(mktemp -d)"
+          export HOME="$profile" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_STATE_HOME="$profile/state" TRS_DADOS="$profile/dados" TRS_SEM_DIALOGO=1
+          mkdir -p "$TRS_DADOS"
+          printf '%s' '{"versao":1,"tema":"madreperola"}' > "$TRS_DADOS/interface-tema.json"
+          timeout 90 "$p/JOGAR" --headless --audio-driver Dummy --quit-after 60
+          log="$XDG_STATE_HOME/the-rainbow-shell/inicializacao.log"
+          cat "$log"
+          grep -q 'Godot Engine v4.4.1' "$log"
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$log"
+          test -z "$(find "$p/mods" -name '*.trsmod' -print -quit)"
+          echo 'CLEAN_JOGAR_LINUX PASS'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R09-1.0.8-Linux-clean
+          path: ${{ runner.temp }}/candidate/*Linux*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R09-1.0.8-Windows-clean
+          path: ${{ runner.temp }}/candidate/*Windows*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R09-mods-independentes
+          path: ${{ runner.temp }}/candidate/*mods-independentes*
+          if-no-files-found: error
+  windows:
+    needs: derive
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Madreperola-R09-1.0.8-Windows-clean
+          path: candidate
+      - name: Clean Windows native startup
+        shell: pwsh
+        run: |
+          $a = Get-ChildItem candidate/*.zip | Select-Object -First 1
+          python tests/madreperola_package_audit.py "$($a.FullName)" "$env:RUNNER_TEMP/verified" --commit "$env:BASE" --no-mods --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  perf:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Virtual display and verified Godot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri fonts-dejavu-core
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+      - name: Measure real launcher with software OpenGL
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '2'
+        run: |
+          scratch="$(mktemp -d /tmp/trs-madre-XXXXXX)"
+          mkdir -p "$scratch/abalone" "$scratch/data" "$RUNNER_TEMP/perf"
+          cp -a abalone/project "$scratch/abalone/project"
+          export TRS_DADOS="$scratch/data" XDG_DATA_HOME="$scratch/xdg" MADRE_PERF="$RUNNER_TEMP/perf/launcher.json"
+          timeout 270 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_performance.gd
+          python3 -c 'import json,os; d=json.load(open(os.environ["MADRE_PERF"])); assert len(d["rows"])==64 and all(r["n"]==45 and 0<r["median_ms"]<=r["p95_ms"]<=r["max_ms"] for r in d["rows"]); print("PERF_REPORT 64 rows / 2880 intervals")'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R09-launcher-performance
+          path: ${{ runner.temp }}/perf/launcher.json
+          if-no-files-found: error
