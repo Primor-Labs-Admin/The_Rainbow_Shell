@@ -30,6 +30,7 @@ func _run() -> void:
 	ui = U.new()
 	ui.instalar(frame)
 	var changed := 0
+	var coverage: Dictionary = {}
 	for dims in [Vector2i(960,720),Vector2i(1280,720),Vector2i(1280,800),Vector2i(1680,720)]:
 		root.size = dims
 		for page in ["inventario","equipamento","tecnicas","loja","formacao","salvar"]:
@@ -44,8 +45,13 @@ func _run() -> void:
 				var pair := Image.create(dims.x*3,dims.y,false,a.get_format())
 				pair.blit_rect(a,Rect2i(Vector2i.ZERO,dims),Vector2i.ZERO)
 				for i in [1,2]:
+					var before: int = ui.escala_ampliacoes
 					ui.aplicar_escala_texto(1.15 if i==1 else 1.25)
 					var b: Image = await shot()
+					var grew: bool = ui.escala_ampliacoes > before
+					var key := "%s/%dx%d/%d" % [theme,dims.x,dims.y,i]
+					if grew and b.get_data()!=a.get_data(): coverage[key] = true
+					print("SCALE ",page," ",key," growth=",ui.escala_ampliacoes-before," pixels_changed=",b.get_data()!=a.get_data())
 					ck(b.get_size()==dims,"dimensions")
 					if b.get_data()!=a.get_data(): changed += 1
 					pair.blit_rect(b,Rect2i(Vector2i.ZERO,dims),Vector2i(i*dims.x,0))
@@ -55,6 +61,7 @@ func _run() -> void:
 				ck(back.get_data()==a.get_data(),"pixel reversal")
 				ck(pair.save_png(dest.path_join("%s_%s_%dx%d.png" % [page,theme,dims.x,dims.y]))==OK,"capture")
 	ck(changed>0,"negative control: scaling changes actual pixels")
+	ck(coverage.size()==16,"actual growth and changed pixels for both scales, themes and all ratios")
 	ui.aplicar_escala_texto(9.0)
 	ck(ui.escala_texto==1.0,"invalid scale fallback")
 	frame.queue_free()
