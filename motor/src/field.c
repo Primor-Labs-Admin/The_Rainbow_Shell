@@ -6222,14 +6222,17 @@ static const char* fieldSramPath(void) {
   return CtTeSavePagePath(fieldSramBase(),g_sramPage,path,sizeof path)?path:NULL;
 }
 
-/* Refresh only when the displayed image/page changes, not at every frame. */
+/* Refresh on a successful write even if the displayed bytes are identical. */
+static unsigned g_saveDateRevision;
 static void fieldSaveDates(const uint8_t* bytes,long len) {
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
   static uint8_t last[CT_SRAM_BYTES];
   static int lastPage=-1;
+  static unsigned lastRevision;
   static char dates[3][17];
   if(!bytes||len!=CT_SRAM_BYTES){lastPage=-1;CtMenuSaveDates(NULL);return;}
-  if(lastPage!=g_sramPage||memcmp(last,bytes,sizeof last)){
+  if(lastPage!=g_sramPage||lastRevision!=g_saveDateRevision||memcmp(last,bytes,sizeof last)){
+    lastRevision=g_saveDateRevision;
     memcpy(last,bytes,sizeof last);lastPage=g_sramPage;
     for(int i=0;i<3;i++)CtTeSaveDateRead(fieldSramPath(),i,bytes,(size_t)len,dates[i]);
   }
@@ -8809,7 +8812,7 @@ static int g_placardFlipF[8]; static uint8_t g_placardFlipTo[8];
 static int g_placardEra = -1, g_placardX, g_placardW, g_placardPx;   // the era placard this OW compose drew
                                                                      // (-1 = none: not on this frame's draw list)
 static int g_bhudStripDy;         // the strip's Y origin (0 = the bottom layout, -152 = top), set by battleHudRenderStrip
-static char g_bhudShotBand[32];   // the iris band measured on the live compose (CT_BATTLESHOT_FIELD)
+static char g_bhudShotBand[64];   // the iris band measured on the live compose (CT_BATTLESHOT_FIELD)
 // ASCII -> CT textcode: the inverse of battle.c's ctChar() (battle_boot.md Section 4):
 // 'A'-'Z'=0xA0-0xB9, 'a'-'z'=0xBA-0xD3, '0'-'9'=0xD4-0xDD, space=0xFF (else: unmapped -> space; ctChar's
 // own ASCII decode -- which CtBattleEnemyName uses -- only ever emits letters/digits/space/'?').
@@ -13403,7 +13406,7 @@ int main(int argc, char** argv) {
             if (btop < 0) btop = y;
             bbot = y;
           }
-        char bb[24];
+        char bb[40];
         if (btop < 0) snprintf(bb, sizeof bb, "none");
         else          snprintf(bb, sizeof bb, "%d..%d(%d)", btop, bbot, bbot - btop + 1);
         printf("renderwram: hudband $CA1E=$%02X $CA1F=%d rows=%s\n", w[0xCA1E], w[0xCA1F], bb);
@@ -18790,8 +18793,11 @@ int main(int argc, char** argv) {
                       "Nao foi possivel gravar o save. Confira a pasta de dados, permissoes e copia .bak.",NULL);
                 }
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
-                if (ok && !selftest && !CtTeSaveDateStore(fieldSramPath(),menuSaveCur,fieldSram(),CT_SRAM_BYTES))
-                  fprintf(stderr,"[save] date not stored; SRAM already saved\n");
+                if (ok && !selftest) {
+                  if (!CtTeSaveDateStore(fieldSramPath(),menuSaveCur,fieldSram(),CT_SRAM_BYTES))
+                    fprintf(stderr,"[save] date not stored; SRAM already saved\n");
+                  ++g_saveDateRevision;
+                }
                 if (ok && !selftest && getenv("TRS_ABALONE_SESSION") && menuFb &&
                     !CtTeSavePreview(fieldSramPath(),menuSaveCur,fieldSram(),CT_SRAM_BYTES,menuFb,CAMW,CAMH))
                   fprintf(stderr,"[save] preview not stored; SRAM already saved\n");
