@@ -281,15 +281,8 @@ func montar() -> void:
 	paginas.add_child(play_preview)
 	_montar_casa()
 	_grad_abalone = fundo.texture
-	var g_m := Gradient.new()
-	g_m.colors = PackedColorArray([Madre.ABYSS, Madre.OBSIDIAN])
-	var gt_m := GradientTexture2D.new()
-	gt_m.gradient = g_m
-	gt_m.fill_to = Vector2.ONE
-	gt_m.width = 128
-	gt_m.height = 128
-	_grad_madre = gt_m
-	_fonte_madre = Madre.make_theme().get_font("font", "MadreHeading")
+	_grad_madre = Madre.nacre_texture()
+	_fonte_madre = Madre.heading_font()
 	_tema_guardar(palco)
 	resized.connect(_encaixar)
 	_encaixar()
@@ -550,6 +543,8 @@ func _desenhar_casa(cx: Control, i: int) -> void:
 func _filete(cx: Control, largura: float) -> void:
 	if tema_visual == "madreperola":
 		Madre.draw_frame(cx, Rect2(Vector2.ZERO, cx.size), true)
+		if cx.size.y > 12.0:
+			cx.draw_line(Vector2(3,6),Vector2(3,cx.size.y-6),Madre.sheen(fase,efeitos_reduzidos),2.0,true)
 		return
 	cx.draw_polyline_colors(PackedVector2Array([Vector2(1.5, 5), Vector2(1.5, cx.size.y-5)]), PackedColorArray([TURQ, MAGENTA]), largura, true)
 
@@ -941,7 +936,7 @@ func _process(dt: float) -> void:
 	if not visible:
 		return
 	t += dt
-	fase = 0.0 if efeitos_reduzidos or tema_visual == "madreperola" else fmod(t * 0.12, 1.0)
+	fase = 0.0 if efeitos_reduzidos else (floorf(fmod(t,8.0)*12.0)/96.0 if tema_visual == "madreperola" else fmod(t * 0.12, 1.0))
 	_encaixar()
 	if not efeitos_reduzidos and tema_visual != "madreperola":
 		luzes.t = t
@@ -1227,6 +1222,7 @@ class Concha extends Control:
 			var radius := minf(size.x, size.y) * 0.40
 			draw_arc(center, radius, 0, TAU, 96, Color(Madre.BRONZE, alfa), 2.0, true)
 			draw_arc(center, radius * 0.79, 0, TAU, 96, Color(Madre.JADE, alfa), 1.0, true)
+			draw_arc(center, radius * 0.64, TAU*fase, TAU*fase+PI*0.38, 16, Color(Madre.sheen(fase,false),alfa*0.65), 1.5, true)
 			for k in 24:
 				var d := Vector2.from_angle(TAU * k / 24.0)
 				draw_line(center + d * radius * (0.86 if k % 6 == 0 else 0.93), center + d * radius, Color(Madre.GOLD, alfa), 1.5, true)

@@ -105,7 +105,9 @@ func _run() -> void:
 	bad.close()
 	host._tema_carregar()
 	ck(host.tema_visual == "abalone", "invalid preference fallback")
+	host.menu_music.stop()
+	await create_timer(0.35).timeout
 	host.queue_free()
-	await process_frame
+	await create_timer(0.25).timeout
 	print("MADRE_R03 checks=",checks," failures=",failures)
 	quit(0 if checks > 45 and failures == 0 else 1)

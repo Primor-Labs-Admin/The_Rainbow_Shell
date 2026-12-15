@@ -10,6 +10,8 @@ static int dump(const char* dir, const char* name, unsigned seq) {
   uint8_t* b = serialize(&bytes);
   if (!b || snprintf(path,sizeof path,"%s/%s.ui",dir,name) >= (int)sizeof path) { free(b); return 0; }
   for (int j=0;j<4;j++) b[4+j]=(uint8_t)(seq>>(8*j));
+  /* Same mandatory logical dimensions as CtUiWrite. */
+  le16(b + 8, g_spaceW); le16(b + 10, g_spaceH);
   FILE* f=fopen(path,"wb");
   int ok=f && fwrite(b,1,bytes,f)==bytes;
   if(f && fclose(f)) ok=0;

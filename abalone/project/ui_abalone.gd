@@ -50,7 +50,7 @@ var fundo: Control
 var _lido_seq := -1
 var _lido_tam := -1
 var _grad: GradientTexture2D
-var _grad_madre: GradientTexture2D
+var _grad_madre: Texture2D
 var _fonte_madre: Font
 var tema_visual := "abalone"
 var desenhos := 0              # quadros desenhados (testes)
@@ -318,13 +318,7 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 func _fundo_menu(ci: CanvasItem) -> void:
 	if madre_menu():
 		if _grad_madre == null:
-			var g_m := Gradient.new()
-			g_m.colors = PackedColorArray([Madre.ABYSS, Madre.OBSIDIAN])
-			_grad_madre = GradientTexture2D.new()
-			_grad_madre.gradient = g_m
-			_grad_madre.fill_to = Vector2.ONE
-			_grad_madre.width = 128
-			_grad_madre.height = 128
+			_grad_madre = Madre.nacre_texture()
 		ci.draw_texture_rect(_grad_madre, Rect2(-get_global_position(), get_viewport_rect().size), false)
 		return
 	if _grad == null:
@@ -456,7 +450,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	# Serif only on explicit, large, non-spaced headings; dense cells retain the existing font.
 	if madre_ativa() and int(r["b"]) == 4 and classe >= 16 and not caps:
 		if _fonte_madre == null:
-			_fonte_madre = Madre.make_theme().get_font("font", "MadreHeading")
+			_fonte_madre = Madre.heading_font()
 		if _fonte_madre != null:
 			fonte = _fonte_madre
 	var entre := float(classe) * 4.0 / 3.0

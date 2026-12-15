@@ -1,6 +1,7 @@
 extends RefCounted
 # Native launcher catalog. Source messages remain Portuguese; English is optional.
 const EN := {
+  "Música do menu Madrepérola": "Madrepérola menu music",
   "Altera a aparência da interface moderna. O minimapa usa o tema na próxima partida. Não muda as regras do jogo.": "Changes the modern interface appearance. The minimap uses the theme on the next game session. Game rules are unchanged.",
   "Altera o launcher, os menus internos e o combate modernizado. Vale na hora; não muda as regras do jogo.": "Changes the launcher, in-game menus and modern battle interface. Applies immediately without changing game rules.",
   "Tema da interface": "Interface theme",

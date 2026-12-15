@@ -40,6 +40,7 @@ func _run() -> void:
 	dest=OS.get_environment("MADRE_CAPTURES")
 	if DisplayServer.get_name()=="headless" or fixtures.is_empty() or dest.is_empty():
 		quit(2);return
+	create_timer(90.0).timeout.connect(func(): quit(3))
 	DirAccess.make_dir_recursive_absolute(dest)
 	var background := ColorRect.new()
 	background.color=Color("#10151e")
@@ -80,7 +81,11 @@ func _run() -> void:
 		for id in ["commands","attack","tech","combo","item","cancel","confirm"]:
 			ui.atual=load_fixture(id)
 			ui._redesenhar()
-			ck(ui.valido() and ui.tela()==U.TELA_COMBATE,"native TUI1 "+id)
+			if not ui.valido() or ui.tela()!=U.TELA_COMBATE:
+				printerr("Invalid native TUI1: "+id)
+				quit(4)
+				return
+			ck(true,"native TUI1 "+id)
 			var records: Array=ui.atual.recs
 			var before: Dictionary=ui.atual.duplicate(true)
 			if target_names.has(id):

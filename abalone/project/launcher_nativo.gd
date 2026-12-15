@@ -206,6 +206,7 @@ func _ready() -> void:
 	menu.aplicar_tema(tema_visual)
 	menu_music = MenuMusic.new()
 	add_child(menu_music)
+	menu_music.aplicar_tema(tema_visual)
 	_sync_menu_music()
 	_start_pause_build()
 	_journal_build()
@@ -987,7 +988,7 @@ func _video_change(id: String, delta: int) -> void:
 					return
 
 func _append_menu_music_row(rows: Array) -> void:
-	rows.append(_line("menu_music","Música do menu Abalone","Ligado" if menu_music_enabled else "Desligado","escolha","Trilha original do launcher. Vale na hora; não toca durante a partida nem altera a música do jogo."))
+	rows.append(_line("menu_music","Música do menu Madrepérola" if tema_visual=="madreperola" else "Música do menu Abalone","Ligado" if menu_music_enabled else "Desligado","escolha","Trilha original do launcher. Vale na hora; não toca durante a partida nem altera a música do jogo."))
 
 func _sync_menu_music() -> void:
 	if menu_music != null:
@@ -1077,6 +1078,8 @@ func _menu_mudar(id: String, delta: int) -> void:
 		if menu != null: menu.aplicar_tema(tema_visual)
 		if ui_abalone != null: ui_abalone.aplicar_tema(tema_visual)
 		if battle_hud != null: battle_hud.aplicar_tema(tema_visual)
+		if menu_music != null: menu_music.aplicar_tema(tema_visual)
+		_sync_menu_music()
 		return
 	if id=="menu_music":
 		if delta==0 or _busy(): return
