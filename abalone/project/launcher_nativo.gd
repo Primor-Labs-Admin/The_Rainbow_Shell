@@ -1649,11 +1649,52 @@ func _save_latest_mtime() -> int:
 		if _save_slots(_save_bytes(path))>0: latest=maxi(latest,FileAccess.get_modified_time(path))
 	return latest
 
+# A legacy PNG is preserved on disk but is not displayed without a matching proof.
+# This is integrity binding, not authentication against a malicious local editor.
+func _estado_previa_bytes(path: String, limit: int) -> PackedByteArray:
+	if not Mods.native_root_safe(path.get_base_dir()): return PackedByteArray()
+	var d := DirAccess.open(path.get_base_dir())
+	if d==null or d.is_link(path.get_file()) or not d.file_exists(path.get_file()): return PackedByteArray()
+	var f := FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()<1 or f.get_length()>limit: return PackedByteArray()
+	return f.get_buffer(f.get_length())
+
+func _estado_previa_hash(bytes: PackedByteArray) -> String:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(bytes)
+	return h.finish().hex_encode()
+
 func _estado_previa_textura(slot: int = 1) -> Texture2D:
+	var req := _estado_request(slot)
+	if req.is_empty(): return null
 	var path := _estado_path(slot)+".png"
-	if _estado_bytes(slot).is_empty() or not FileAccess.file_exists(path): return null
-	var img := Image.load_from_file(path)
-	return ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null
+	var proof := _estado_previa_bytes(path+".sha256",129)
+	if proof.size()!=129: return null
+	var png := _estado_previa_bytes(path,16*1024*1024)
+	if png.is_empty(): return null
+	if proof.get_string_from_ascii()!=String(req["sha"])+" "+_estado_previa_hash(png): return null
+	var img := Image.new()
+	if img.load_png_from_buffer(png)!=OK or img.is_empty(): return null
+	return ImageTexture.create_from_image(img)
+
+# Optional previews use new temporary names; failure never changes the SRAM or backup.
+func _estado_previa_publicar(path: String, bytes: PackedByteArray) -> bool:
+	if not Mods.native_root_safe(path.get_base_dir()): return false
+	var d := DirAccess.open(path.get_base_dir())
+	if d==null or d.is_link(path.get_file()) or d.dir_exists(path.get_file()): return false
+	var tmp := path+".tmp-"+Crypto.new().generate_random_bytes(16).hex_encode()
+	if d.is_link(tmp.get_file()) or d.file_exists(tmp.get_file()) or d.dir_exists(tmp.get_file()): return false
+	var f := FileAccess.open(tmp,FileAccess.WRITE)
+	if f==null: return false
+	f.store_buffer(bytes)
+	f.flush()
+	var ok := f.get_error()==OK
+	f.close()
+	if ok and _estado_previa_bytes(tmp,16*1024*1024)==bytes:
+		if not d.is_link(path.get_file()) and not d.dir_exists(path.get_file()) and DirAccess.rename_absolute(tmp,path)==OK: return true
+	DirAccess.remove_absolute(tmp)
+	return false
 
 func _estado_aviso(texto: String) -> void:
 	if start_pause_note != null and start_pause_panel != null and start_pause_panel.visible:
@@ -1779,12 +1820,16 @@ func _estado_tick() -> void:
 # Uma foto do momento, só para a lista do início (o motor não depende dela).
 func _estado_guardar_previa(slot: int = 1) -> void:
 	if embed_texture == null: return
+	var req := _estado_request(slot)
+	if req.is_empty(): return
 	var img := embed_texture.get_image()
 	if img == null or img.is_empty(): return
+	var png := img.save_png_to_buffer()
+	if png.is_empty() or png.size()>16*1024*1024: return
 	var path := _estado_path(slot)+".png"
-	var d := DirAccess.open(path.get_base_dir())
-	if d == null or d.is_link(path.get_file()): return
-	img.save_png(path)
+	if _estado_previa_publicar(path,png) and _estado_request(slot)==req:
+		var proof := (String(req["sha"])+" "+_estado_previa_hash(png)).to_ascii_buffer()
+		_estado_previa_publicar(path+".sha256",proof)
 
 func _native_slot_request(n: int) -> Dictionary:
 	if n<0 or n>=9: return {}
