@@ -264,7 +264,7 @@ static void itemPanel(const CtUiBattleHud* in, int x, int y, int w, int seat) {
     int right = x + w - (roomy ? 40 : 8);
     CtUiText(x + 12, ry, (right - 28 - x - 12) / 8, CT_UI_S_MENU, col, CT_UI_A_LEFT, g);
     int cnt = rowNumber(v, lo, 15, 2);
-    if (cnt >= 0) { char t[8]; snprintf(t, sizeof t, "%d", cnt); CtUiText(right - 24, ry, 3, CT_UI_S_MENU, col, CT_UI_A_RIGHT, t); }
+    if (cnt >= 0) { char t[16]; snprintf(t, sizeof t, "%d", cnt); CtUiText(right - 24, ry, 3, CT_UI_S_MENU, col, CT_UI_A_RIGHT, t); }
     if (roomy && cellCode(v, lo, 22) != 0 && cellCode(v, lo, 22) != 0xFF)
       CtUiText(x + w - 36, ry, 4, CT_UI_S_MENU, CT_UI_C_DIM, CT_UI_A_LEFT, sis("batalha.item.tipo", "Item"));
   }
