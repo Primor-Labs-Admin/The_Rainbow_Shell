@@ -31,18 +31,58 @@ static inline int CtSramRead(const char* path,uint8_t* out,size_t n) {
   if(fclose(f))ok=0;
   return ok?1:-1;
 }
+/* On POSIX, hold the immediate parent through publication and sync the rename.
+ * Never report a committed rename as a failed write (callers would roll back WRAM).
+ * A failed post-rename sync is explicitly logged as uncertain durability. */
 static inline int CtSramReplace(const char* path,const uint8_t* bytes,size_t n) {
+  if(!path||!bytes||!n)return 0;
   char tmp[4096];
   int k=snprintf(tmp,sizeof tmp,"%s.tmp.XXXXXX",path);
   if(k<0||k>=(int)sizeof tmp)return 0;
+#ifndef CT_WIN_POSIX
+  char parent[4096];
+  const char* slash=strrchr(path,'/');
+  size_t len=slash?(size_t)(slash-path):0;
+  if(len>=sizeof parent)return 0;
+  if(!slash)strcpy(parent,".");
+  else if(!len)strcpy(parent,"/");
+  else {memcpy(parent,path,len);parent[len]=0;}
+  int dirfd=open(parent,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+  if(dirfd<0)return 0;
+#endif
   int fd=mkstemp(tmp);
-  if(fd<0)return 0;
+  if(fd<0){
+#ifndef CT_WIN_POSIX
+    close(dirfd);
+#endif
+    return 0;
+  }
   FILE* f=fdopen(fd,"wb");
-  if(!f){close(fd);unlink(tmp);return 0;}
+  if(!f){close(fd);unlink(tmp);
+#ifndef CT_WIN_POSIX
+    close(dirfd);
+#endif
+    return 0;}
   int ok=fwrite(bytes,1,n,f)==n && fflush(f)==0 && fsync(fd)==0;
   if(fclose(f))ok=0;
+#ifndef CT_WIN_POSIX
+  /* Refuse a replaced parent observed before publication; rename relative to the
+   * held directory, not a newly resolved path. Ancestor races are not eliminated. */
+  const char* name=slash?slash+1:path;
+  const char* tempname=strrchr(tmp,'/');
+  tempname=tempname?tempname+1:tmp;
+  struct stat held,now;
+  if(ok && !fstat(dirfd,&held) && !lstat(parent,&now) &&
+      held.st_dev==now.st_dev && held.st_ino==now.st_ino &&
+      renameat(dirfd,tempname,dirfd,name)==0){
+    if(fsync(dirfd)!=0)fprintf(stderr,"[save] directory sync failed after rename; durability uncertain\n");
+    close(dirfd);return 1;
+  }
+  unlinkat(dirfd,tempname,0);close(dirfd);return 0;
+#else
   if(ok && rename(tmp,path)==0)return 1;
   unlink(tmp);return 0;
+#endif
 }
 /* Preserve previous exact-size battery; refuse to overwrite a damaged file.
  * Caller decides whether to restore a backup, never silently here. */
