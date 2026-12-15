@@ -42,8 +42,13 @@ SndCoro* SndCoroNew(void (*fn)(void*), void* arg) {
 }
 void SndCoroResume(SndCoro* c) {
   if (!c || c->done) return;
-  if (!IsThreadAFiber()) ConvertThreadToFiber(NULL);
-  c->caller = GetCurrentFiber();
+  /* ConvertThreadToFiber is declared even with older MinGW SDK targets.\n   * An already converted thread/fiber reports ERROR_ALREADY_FIBER.\n   * Never switch using an invalid caller handle on other failures. */
+  void* caller = ConvertThreadToFiber(NULL);
+  if (!caller) {
+    if (GetLastError() != ERROR_ALREADY_FIBER) return;
+    caller = GetCurrentFiber();
+  }
+  c->caller = caller;
   SwitchToFiber(c->fiber);
 }
 void SndCoroYield(SndCoro* c) { SwitchToFiber(c->caller); }
