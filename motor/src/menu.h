@@ -525,6 +525,7 @@ const char* CtMenuLoaderChapter(int storyline, int used);              // C2/D26
 const char* CtMenuLoaderEra(int locId);                                // C2/D3AD -> $FF:D296/$FF:D396
 void CtMenuChromeLoaderAt(uint8_t* fb, int cursor);   // cursor row = the one not halved (-1 = none)
 void CtMenuSavePageDisplay(int page);
+void CtMenuSaveDates(const char dates[3][17]);
 void CtMenuRenderLoader(const CtMenuHost* h, uint8_t* fb, int cursor);
 typedef struct CtMenuSaveSummary {
   int used;      // 1 = valid save present (FF/F9C4 signature $E41B), 0 = empty / no-data

@@ -858,8 +858,11 @@ func atualizar() -> void:
 		if selected_id.begins_with("native_slot:") and host.has_method("_native_slot_preview"):
 			live=host._native_slot_preview(int(selected_id.trim_prefix("native_slot:")))
 			if live==null: play_context.text += "\nSem captura vinculada a este slot."
-		if selected_id=="load_state" and host.has_method("_estado_previa_textura"):
-			live=host._estado_previa_textura()
+		if selected_id.begins_with("pause_slot:") and host.has_method("_estado_previa_textura"):
+			live=host._estado_previa_textura(int(selected_id.trim_prefix("pause_slot:")))
+		if selected_id=="load_state" and host.has_method("_estado_latest"):
+			var latest: Dictionary=host._estado_latest()
+			if not latest.is_empty(): live=host._estado_previa_textura(int(latest["slot"]))
 		play_preview.texture=live
 		play_preview.visible=live!=null
 		play_context.position.y=468 if live!=null else 290
