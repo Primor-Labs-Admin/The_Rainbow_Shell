@@ -131,6 +131,25 @@ jobs:
           path: ${{ runner.temp }}/r05/*.png
           if-no-files-found: warn
 
+      - name: R15 actual Start visual and three-slot handoff regression
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -o pipefail
+          scratch="$(mktemp -d /tmp/trs-r15-XXXXXXXX)"
+          mkdir -p "$scratch/abalone" "$scratch/dados" "$scratch/home" "$scratch/xdg" "$RUNNER_TEMP/r15-start"
+          cp -a abalone/project "$scratch/abalone/project"
+          export TRS_DADOS="$scratch/dados" HOME="$scratch/home" XDG_DATA_HOME="$scratch/xdg" XDG_CONFIG_HOME="$scratch/config" XDG_STATE_HOME="$scratch/state" R15_CAPTURES="$RUNNER_TEMP/r15-start"
+          timeout 150 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_start_visual_r15.gd 2>&1 | tee "$RUNNER_TEMP/r15-start/RUN.log"
+          test "$(find "$R15_CAPTURES" -name '*.png' | wc -l)" -eq 24
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: madreperola-r15-start-visual-${{ github.sha }}
+          path: ${{ runner.temp }}/r15-start/
+          if-no-files-found: warn
+
+
   linux:
     needs: [menus, local-validation, windows-save-audit, mod-lifecycle]
     runs-on: ubuntu-22.04
