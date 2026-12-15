@@ -6,3 +6,6 @@ Base R05 0942b9b1; versão 1.0.8, branch design/madreperola-r06. Main, Jerky, ct
 - Aviso ObjectDB R03, fonte definitiva, ampliação interna, desempenho, Windows e testes reais pendentes.
 
 Próxima R07: refino de ornamentos, consistência, fonte portável/licença, acessibilidade e microanimações/áudio opcionais, sem prejudicar desempenho. Fechar qualquer falha R05/R06 antes de consolidar. R08 homologação Linux/Windows, pacotes e distribuição autorizada.
+
+## Evidência R06 — 15/12/2026
+Código 8b288846a6cd3736f9e83dfb5779464f8eb76377. CI 49545276738, job 152544788996: etapas R02/launcher, TUI1 original, sincronização, R04, paleta nativa do minimapa, prova visual de campo/título R06 e upload dos 28 PNG concluídas com success; prova nativa do combate também success. Artefato 16882047100 (1431376 bytes), https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49545276738/artifacts/16882047100 . A última regressão visual R05 ainda estava em execução, portanto a CI global não foi declarada concluída; logs integrais indisponíveis enquanto job ativo. Main conferida em 747b983c. Nenhuma homologação de gameplay, inspeção humana, Windows ou build integral. Atualização documental, sem alterar código testado.
