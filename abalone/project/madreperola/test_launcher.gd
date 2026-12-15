@@ -54,7 +54,7 @@ func _run() -> void:
 	var original_mode: String = host.game_mode
 	var selected_node: Control = menu.linhas_nos[index]["caixa"]
 	menu.acao("right")
-	ck(host.tema_visual == "madreperola" and menu.tema_visual == "madreperola" and host.ui_abalone.tema_visual == "madreperola", "live change and TUI1 sync")
+	ck(host.tema_visual == "madreperola" and menu.tema_visual == "madreperola" and host.ui_abalone.tema_visual == "madreperola" and host.battle_hud.tema_visual == "madreperola", "live change and TUI1 sync")
 	ck(menu.base_fundo.color == DS.OBSIDIAN, "real theme background")
 	ck(menu.cursor == index and menu.linhas_nos[index]["caixa"] == selected_node, "selection/node retained")
 	ck(host.game_mode == original_mode and host.choices == before_choice, "game and mods unchanged")
@@ -64,7 +64,7 @@ func _run() -> void:
 	ck(fresh.tema_visual == "madreperola", "fresh host preference")
 	fresh.free()
 	menu.acao("left")
-	ck(menu.tema_visual == "abalone" and host.ui_abalone.tema_visual == "abalone" and menu.base_fundo.color == menu.FUNDO_ESCURO, "reversible and TUI1 sync")
+	ck(menu.tema_visual == "abalone" and host.ui_abalone.tema_visual == "abalone" and host.battle_hud.tema_visual == "abalone" and menu.base_fundo.color == menu.FUNDO_ESCURO, "reversible and TUI1 sync")
 	for mode in ["original", "rainbow_shell"]:
 		host.game_mode = mode
 		var rows: Array = host._menu_linhas("opcoes")

@@ -1,6 +1,7 @@
 extends RefCounted
 # Native launcher catalog. Source messages remain Portuguese; English is optional.
 const EN := {
+  "Altera o launcher, os menus internos e o combate modernizado. Vale na hora; não muda as regras do jogo.": "Changes the launcher, in-game menus and modern battle interface. Applies immediately without changing game rules.",
   "Tema da interface": "Interface theme",
   "Altera o launcher e os menus internos de tela cheia. Vale na hora; não muda as regras do jogo.": "Changes the launcher and full-screen in-game menus. Applies immediately without changing game rules.",
   "Tema do launcher": "Launcher theme",

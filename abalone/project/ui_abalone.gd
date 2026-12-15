@@ -83,7 +83,7 @@ func instalar(quadro: Control) -> void:
 	resized.connect(_redesenhar)
 
 
-## R04: only full-screen TUI1 menus. Field, battle and title remain Abalone.
+## R05: full-screen menus and battle. Field and title remain Abalone.
 func aplicar_tema(id: String) -> void:
 	var target := "madreperola" if id == "madreperola" else "abalone"
 	if target != tema_visual:
@@ -93,8 +93,14 @@ func aplicar_tema(id: String) -> void:
 func madre_menu() -> bool:
 	return tema_visual == "madreperola" and tela() == TELA_MENU
 
+func madre_combate() -> bool:
+	return tema_visual == "madreperola" and tela() == TELA_COMBATE
+
+func madre_ativa() -> bool:
+	return madre_menu() or madre_combate()
+
 func cor_texto(id: int) -> Color:
-	return MADRE_CORES.get(id, Madre.PEARL) if madre_menu() else CORES.get(id, TEXTO)
+	return MADRE_CORES.get(id, Madre.PEARL) if madre_ativa() else CORES.get(id, TEXTO)
 
 func limpar() -> void:
 	var havia := not atual.is_empty() or not prox.is_empty()
@@ -357,7 +363,7 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 	var op := clampf(float(r["b"]) / 255.0, 0.35, 1.0)
 	var base := 0.78 if sob_quadro else 0.90 * op  # no menu cheio, translúcido sobre o degradê, como o launcher
 	var raio := clampf(u * 2.4, 3.0, minf(rect.size.x, rect.size.y) * 0.5)
-	if madre_menu():
+	if madre_ativa():
 		_painel_madre(ci, rect, int(r["a"]), op, u)
 		return
 	match int(r["a"]):
@@ -403,15 +409,17 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 func _painel_madre(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float) -> void:
 	var selected := kind == 4
 	var alpha := 0.78 * op if not selected else 0.40 * op
+	if madre_combate():
+		alpha = 0.90 * op if not selected else 0.30 * op
 	var bg := Color(Madre.ABYSS if selected else Madre.OBSIDIAN, alpha)
-	var edge := Color(Madre.GOLD if selected else Madre.BRONZE, op)
+	var edge := Color(Madre.GOLD if selected or (madre_combate() and kind == 2) else Madre.BRONZE, op)
 	var st := Madre.box_style(bg, edge, maxi(1, roundi(u * 0.35)), true)
 	st.draw(ci.get_canvas_item(), rect)
 	if selected:
 		var x := rect.position.x + 2.0
 		ci.draw_line(Vector2(x, rect.position.y + 2.0), Vector2(x, maxf(rect.position.y + 2.0, rect.end.y - 2.0)), Color(Madre.GOLD, op), minf(2.0, rect.size.x * 0.25), true)
 	elif op >= 0.95 and rect.size.x >= 24.0 and rect.size.y >= 24.0:
-		Madre.draw_frame(ci, rect, kind != 0 or rect.size.y < 80.0)
+		Madre.draw_frame(ci, rect, madre_combate() or kind != 0 or rect.size.y < 80.0)
 
 func _fonte() -> Font:
 	var f := get_theme_default_font()
@@ -431,11 +439,11 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var classe := int(r["a"]) if int(r["a"]) > 0 else 8
 	var linhas := txt.split("\n")
 	var cor: Color = cor_texto(int(r["b"]))
-	var arco := int(r["b"]) == 4 and not madre_menu()
+	var arco := int(r["b"]) == 4 and not madre_ativa()
 	# v1 bit 0: título pequeno dos menus do Abalone ("MENU PRINCIPAL"): maiúsculas, letras espaçadas
 	var caps := (int(r.get("v1", 0)) & 1) != 0
 	# Serif only on explicit, large, non-spaced headings; dense cells retain the existing font.
-	if madre_menu() and int(r["b"]) == 4 and classe >= 16 and not caps:
+	if madre_ativa() and int(r["b"]) == 4 and classe >= 16 and not caps:
 		if _fonte_madre == null:
 			_fonte_madre = Madre.make_theme().get_font("font", "MadreHeading")
 		if _fonte_madre != null:
@@ -503,6 +511,12 @@ func _texto_arco(ci: CanvasItem, fonte: Font, pos: Vector2, linha: String, tam: 
 func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var o := Vector2(r["x"], r["y"]) * s
 	var tipo := int(r["a"])
+	if madre_combate() and tipo == 2:
+		# Keep the native target anchor; no inferred target, extra command list or input.
+		var target := Rect2(o, Vector2(7.0, 8.0) * s)
+		Madre.draw_target(ci, target, Madre.GOLD)
+		ci.draw_circle(o + Vector2(3.5, 4.0) * s, maxf(1.0, minf(s.x,s.y)*0.6), Madre.PEARL)
+		return
 	if tipo == 3 or tipo == 4:
 		_seta_rolagem(ci, o, s, tipo == 3)
 		return
@@ -518,12 +532,12 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	for p in pts: sp.append(p + sombra)
 	ci.draw_colored_polygon(sp, Color(0, 0, 0, 0.55))
 	var cores := PackedColorArray([TURQ, AZUL_VIVO, MAGENTA, AZUL_VIVO]) if tipo != 2 else PackedColorArray([OURO, Color("fff1c9"), OURO, OURO])
-	if madre_menu():
+	if madre_ativa():
 		cores = PackedColorArray([Madre.JADE, Madre.GOLD, Madre.VIOLET, Madre.GOLD])
 	ci.draw_polygon(pts, cores)
 	var contorno := pts.duplicate()
 	contorno.append(pts[0])
-	ci.draw_polyline(contorno, Color(Madre.PEARL if madre_menu() else TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
+	ci.draw_polyline(contorno, Color(Madre.PEARL if madre_ativa() else TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
 	if tipo == 2:   # alvo: anel em volta da ponta
 		ci.draw_arc(o + Vector2(3.4, 4.0) * s, 5.2 * s.y, 0.0, TAU, 32, Color(OURO, 0.75), maxf(s.y * 0.25, 1.0), true)
 
@@ -541,7 +555,7 @@ func _seta_rolagem(ci: CanvasItem, o: Vector2, s: Vector2, sobe: bool) -> void:
 	var sp := PackedVector2Array()
 	for p in pts: sp.append(p + sombra)
 	ci.draw_colored_polygon(sp, Color(0, 0, 0, 0.55))
-	ci.draw_polygon(pts, PackedColorArray([Madre.VIOLET, Madre.GOLD, Madre.JADE]) if madre_menu() else PackedColorArray([MAGENTA, TURQ, AZUL_VIVO]))
+	ci.draw_polygon(pts, PackedColorArray([Madre.VIOLET, Madre.GOLD, Madre.JADE]) if madre_ativa() else PackedColorArray([MAGENTA, TURQ, AZUL_VIVO]))
 	var contorno := pts.duplicate()
 	contorno.append(pts[0])
 	ci.draw_polyline(contorno, Color(TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
@@ -550,7 +564,7 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var h := float(r["h"]) if int(r["h"]) > 0 and int(r["h"]) <= 8 else 2.0
 	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxf(float(r["w"]), 1.0) * s.x, maxf(h * s.y, 3.0)))
 	var raio := rect.size.y * 0.5
-	_caixa(Color(Madre.SILVER if madre_menu() else AZUL, 0.16), Color(0, 0, 0, 0.35), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
+	_caixa(Color(Madre.SILVER if madre_ativa() else AZUL, 0.16), Color(0, 0, 0, 0.35), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
 	var maximo := int(r["v2"])
 	var k := clampf(float(r["v1"]) / float(maximo), 0.0, 1.0) if maximo > 0 else 0.0
 	if k <= 0.0: return
@@ -559,11 +573,14 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		1: cor = AZUL_VIVO
 		2: cor = OURO if k >= 1.0 else MAGENTA
 		_: cor = CORES[5] if k < 0.25 else TURQ
-	if madre_menu():
+	if madre_ativa():
 		match int(r["a"]):
 			1: cor = Madre.VIOLET
-			2: cor = Madre.GOLD if k >= 1.0 else Madre.JADE
+			2: cor = Madre.GOLD if k >= 1.0 else (Madre.SILVER if madre_combate() else Madre.JADE)
 			_: cor = Madre.WARNING if k < 0.25 else Madre.JADE
+	if madre_combate():
+		ci.draw_rect(Rect2(rect.position, Vector2(rect.size.x * k, rect.size.y)), cor)
+		return
 	var cheio := Rect2(rect.position, Vector2(maxf(rect.size.x * k, rect.size.y), rect.size.y))
 	_caixa(cor, Color(0, 0, 0, 0), 0, raio).draw(ci.get_canvas_item(), cheio)
 	ci.draw_line(cheio.position + Vector2(raio, rect.size.y * 0.3), Vector2(cheio.end.x - raio, cheio.position.y + rect.size.y * 0.3), Color(1, 1, 1, 0.35), maxf(rect.size.y * 0.22, 1.0), true)
@@ -578,7 +595,7 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var metal := OURO
 	var secondary := AZUL
 	var bright := AZUL_VIVO
-	if madre_menu():
+	if madre_ativa():
 		cor = Madre.JADE if c <= 0x26 else (Madre.SILVER if c <= 0x28 else Madre.GOLD)
 		metal = Madre.GOLD
 		secondary = Madre.SILVER
