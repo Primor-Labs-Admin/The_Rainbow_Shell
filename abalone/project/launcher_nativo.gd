@@ -1738,8 +1738,9 @@ func _estado_escolher(sair: bool) -> void:
 		_estado_confirmar(sair,int(id)))
 	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
 	dialog.popup_centered()
-	PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
-	dialog._centralizar()
+	if tema_visual!="abalone" or acess_escala!=100:
+		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
+		dialog._centralizar()
 	dialog.escolher(3)
 
 # Loading uses the existing authenticated boot path; never overwrite the chosen slot.
@@ -1774,8 +1775,9 @@ func _estado_carregar_escolher() -> void:
 			if int(info["slot"])==int(id): _estado_carregar_confirmar(info); return)
 	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
 	dialog.popup_centered()
-	PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
-	dialog._centralizar()
+	if tema_visual!="abalone" or acess_escala!=100:
+		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
+		dialog._centralizar()
 	dialog.escolher(states.size())
 
 func _estado_carregar_confirmar(info: Dictionary) -> void:
@@ -1795,8 +1797,9 @@ func _estado_carregar_confirmar(info: Dictionary) -> void:
 		_estado_carregar_solicitar(info))
 	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
 	dialog.popup_centered()
-	PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
-	dialog._centralizar()
+	if tema_visual!="abalone" or acess_escala!=100:
+		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
+		dialog._centralizar()
 	dialog.escolher(1)
 
 func _estado_carregar_solicitar(info: Dictionary) -> void:
@@ -1846,8 +1849,9 @@ func _estado_confirmar(sair: bool, slot: int) -> void:
 		_estado_salvar(sair,slot))
 	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
 	dialog.popup_centered()
-	PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
-	dialog._centralizar()
+	if tema_visual!="abalone" or acess_escala!=100:
+		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
+		dialog._centralizar()
 	dialog.escolher(1)
 
 # Pede ao motor (parado na pausa) que grave o jogo. A resposta chega em _estado_tick.
@@ -3310,10 +3314,14 @@ func _start_pause_build() -> void:
 	start_pause_panel.hide()
 
 func _start_pause_show() -> void:
-	PainelAbalone.aplicar_start(start_pause_panel,tema_visual,acess_escala)
-	PainelAbalone.aplicar_start(start_pause_veu,tema_visual,acess_escala)
-	start_pause_panel.reset_size()
-	start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
+	var appearance := "%s:%d" % [tema_visual,acess_escala]
+	var previous: String=start_pause_panel.get_meta("start_appearance","abalone:100")
+	if appearance!=previous:
+		PainelAbalone.aplicar_start(start_pause_panel,tema_visual,acess_escala)
+		PainelAbalone.aplicar_start(start_pause_veu,tema_visual,acess_escala)
+		start_pause_panel.set_meta("start_appearance",appearance)
+		start_pause_panel.reset_size()
+		start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
 	menu.hide()
 	start_pause_panel.show()
 	start_pause_buttons[4].disabled=live_original
