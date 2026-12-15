@@ -130,7 +130,7 @@ int ct_win_rename(const char* from, const char* to) {
   if (!from || !to) { errno = EINVAL; return -1; }
   /* O Abalone pode estar lendo o destino (Godot abre sem permitir exclusão): espera até ~50 ms. */
   for (int i = 0; i < 50; i++) {
-    if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING)) return 0;
+    if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return 0;
     DWORD e = GetLastError();
     if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION) {
       errno = errnoDe(e); return -1;
