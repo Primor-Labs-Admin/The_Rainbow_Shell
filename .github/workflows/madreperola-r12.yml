@@ -87,6 +87,15 @@ jobs:
           echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+      - name: Additional save and recovery audit
+        run: |
+          set -eu
+          cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_save_edge_r12_test.c -o "$RUNNER_TEMP/save-edge"
+          "$RUNNER_TEMP/save-edge"
+          cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_recovery_test.c -lm -o "$RUNNER_TEMP/recovery"
+          "$RUNNER_TEMP/recovery"
+          cc -std=gnu11 -O2 -ffunction-sections -fdata-sections -DCT_DATAFREE -I motor/src motor/tests/ct_te_boot_pick_test.c motor/src/menu.c -Wl,--gc-sections -lm -o "$RUNNER_TEMP/boot-pick"
+          "$RUNNER_TEMP/boot-pick"
       - name: Execute complete local validation tool in isolated checkout
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
