@@ -1,0 +1,25 @@
+# Madrepérola R15 — homologação do produtor e carregamento pelo Start
+15/12/2026 · versão 1.0.8 · branch design/madreperola-r15.
+Base R14 bb350abd97d38b7d0af738fbfeac2d720b3f63aa, CI 49646198501 10/10, encerramento 06c2ec0ec52405118fb9180597b5e0ec583fb2ca. Branch R15 existente 2b887a058a8cf000ecd56d802d435888f02bdcef preservada; CI 49649758681 10/10 com Actions parcialmente atualizadas. 77476c47 reconciliou documentação completa R14 preservando anotação preliminar paralela. Main 747b983c8b39c30310dab41d758bf27ef72ce1ad, v1.08 0aa177e4d83bad3a0a8ed7ed5904beef5f65a9d1, não promover.
+## Start — solicitação do produtor
+Antes: Salvar e Salvar e sair escolhiam três estados (independentes dos nove jogos nativos), com data/hora e confirmação de sobrescrita; carregamento só no menu Jogar. d2884ed4 acrescenta Carregar estado no painel de pausa ao lado de Salvar. Mostra os três slots e datas; só oferece estados válidos, pede confirmação explícita sobre progresso não salvo, desativa em recuperação e em operação pendente/incerta. Revalida a seleção antes de solicitar quit e após saída normal do processo anterior, usa o boot pick e SHA já existentes, mantém modo original/normal; não inicia outro motor simultaneamente nem sobrescreve automaticamente. Se processo termina com erro ou estado muda, não inicia. O formato não muda. Não é restauração instantânea: música/inimigos do local reiniciam como no carregamento existente. Prévia vinculada permanece no seletor do launcher; diálogo Start mostra datas e resumo, não miniaturas. d961991a adiciona testes de cancelamento, alteração de estado, sessão em recuperação, saída anormal, pedido de saída e handoff com processo sintético, preservação de bytes. CI intermediária 49655409276 em andamento na consulta.
+## Avisos
+8c9d0a4 substitui IsThreadAFiber (não declarado no alvo MinGW) por ConvertThreadToFiber e ERROR_ALREADY_FIBER/GetCurrentFiber; evita switch se conversão falhar por outro motivo. Não muda código SPC700, mixer, cadência ou caminhos Linux. 8c0aac32 acrescenta teste determinístico de 20000 yields, duas corrotinas, conclusão, resume posterior e abandono. 6220408341151f8f1e268642ee3eff2816b3d485 atualiza upload-artifact v6 e download-artifact v7 (Node 24, runner >=2.327.1 conforme releases oficiais), conserva checkout v5/setup-python v6 e gates R14; adiciona teste de corrotina em Linux e Windows nativo com flags estritas. Arquivo de workflow/nomes de artefatos R14 mantidos por compatibilidade do derivador, branch e commit identificam R15. CI final 49655513745 em andamento na consulta. Não afirmar eliminação dos avisos Node transitivos, áudio audível, testes novos aprovados ou pacotes R15 finais antes de confirmar logs/artefatos desse commit.
+## Roteiro de homologação física H01–H13
+Usar instalação nova e perfil descartável, backup offline de toda pasta de dados; dados legítimos do produtor somente no computador local. Para cada ID registrar SO, resolução, CPU/GPU, RAM, versão/commit, tema, ação realizada, resultado PASS/FAIL/PENDENTE e reprodução. Nunca enviar ROM ou saves.
+| ID | Procedimento e critério |
+|---|---|
+| H01 | Linux JOGAR/Windows JOGAR.exe, limpo e combinado; preparar dados autorizados, reabrir; sem falhas nem migração inesperada. |
+| H02 | Alterar PT/EN, Abalone/Madrepérola; fechar e reabrir; preferências persistem. |
+| H03 | Explorar diálogos, escolhas e transições em épocas distintas; texto e eventos corretos. |
+| H04 | Inventário, equipar/remover, lojas, formação, técnicas; regras originais preservadas. |
+| H05 | Combate clássico/compacto: ataque, técnica, combo, item, alvo e cancelar; sem menu indevido. |
+| H06 | Minimap, posição, descoberta, persistência, mudança de era e área. |
+| H07 | Em cópia descartável: Start > Salvar em 1/2/3, datas e confirmação; Start > Carregar estado 1/2/3, cancelar, confirmar, comparar posição e progresso; slot vazio/inválido não carrega, sem sobrescrita; Salvar e sair, reabrir; testar nove slots Y, backups e recuperação sem tocar perfil original. Não provocar perda de energia no computador real. |
+| H08 | Teclado, mouse, gamepad, navegação Start, confirmação/cancelamento, foco e reconexão. |
+| H09 | Ouvir SPC700, efeitos, vozes e música launcher, transições, volumes, sem estalos/travamentos; comparar mesma cena R14/R15. |
+| H10 | 4:3,16:9,16:10,21:9, escalas 100/115/125, redução de efeitos, sem cortes. |
+| H11 | Sessão prolongada em hardware modesto; FPS/frametime/memória reais, não extrapolar benchmark launcher. |
+| H12 | Avaliação artística das duas interfaces e cenas reais pelo produtor. |
+| H13 | Instalar módulos separados, ativar/desativar, duplicata/conflito, remover/reimportar, comparar original, atualização entre versões distintas. |
+Todos os IDs físicos continuam PENDENTES até evidência do produtor. R14 é candidata automatizada aprovada; R15 funcional ainda aguarda gate integral. Validar hashes/manifestos dos novos pacotes, regressões anteriores (1506 + 16384 Start, 120 módulos, segurança) e novos testes Start/corrotina antes de encerrar. Sem promoção.
