@@ -4762,6 +4762,11 @@ static void svVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x0, int y
 }
 static uint8_t svSnap[MH * MW * 3];
 static int teSavePage = -1;
+static char teSaveDates[3][17];
+void CtMenuSaveDates(const char dates[3][17]) {
+  if(dates)memcpy(teSaveDates,dates,sizeof teSaveDates);
+  else memset(teSaveDates,0,sizeof teSaveDates);
+}
 void CtMenuSavePageDisplay(int page) { teSavePage=page>=0&&page<3?page:-1; }
 static void teSavePageCaption(const CtMenuHost* h,uint8_t* fb){
   if(teSavePage<0)return;
@@ -4811,7 +4816,9 @@ void CtMenuRenderSave(const CtMenuHost* h, uint8_t* fb, int cursor) {
     // renders it through the VWF (C2/F90C) into the buffer at $0DC5, at y+12, in the x[80,208) field.
     int used = CtMenuSaveSlot(h, i, &s) && CtMenuSaveSlotValid(h->sram, h->sramLen, i);
     int story = used ? h->sram[CtMenuSaveSlotBase(i) + 0x0603] : 0;   // C2/D276 LDA $300603,X
-    svVwf(h, fb, CtMenuLoaderChapter(story, used), 80, y + 12);
+    int showDate=used&&cursor>=0&&mUi(fb);
+    svVwf(h, fb, CtMenuLoaderChapter(story, used), 80, y + (showDate?4:12));
+    if(showDate)CtUiMText(80,y+19,16,CT_UI_S_MENU,mUiColour(),CT_UI_A_LEFT,teSaveDates[i][0]?teSaveDates[i]:"--/--/---- --:--");
     if (used && i == panelSlot) { cur = s; curUsed = 1; }
     mDim = 0;
     // The hand's ink box lands at (x8..23, y31..42 + 32*i): the sprite's opaque pixels sit at local (x0..15, y2..13)
@@ -5168,6 +5175,7 @@ void CtMenuRenderLoader(const CtMenuHost* h, uint8_t* fb, int cursor) {
     int used = CtMenuSaveSlot(h, i, &s) && CtMenuSaveSlotValid(h->sram, h->sramLen, i);
     int story = used ? h->sram[CtMenuSaveSlotBase(i) + 0x0603] : 0;    // C2/D276 LDA $300603,X
     ldrVwf(h, fb, CtMenuLoaderChapter(story, used), 80, 16, y + 4);   // BG3 cols 10-25, 16 tiles
+    if(used&&mUi(fb))CtUiMText(80,y+18,16,CT_UI_S_MENU,mUiColour(),CT_UI_A_LEFT,teSaveDates[i][0]?teSaveDates[i]:"--/--/---- --:--");
     if (used && i == cursor) { cur = s; curUsed = 1; }
     mDim = 0;
   }

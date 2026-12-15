@@ -1,0 +1,32 @@
+name: Save slots and dates R01
+on:
+  push:
+    branches: ['feature/save-slots-dates-r01']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native metadata tests and build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev ninja-build
+          cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_save_date_test.c -o "$RUNNER_TEMP/date-test"
+          "$RUNNER_TEMP/date-test"
+          cmake -S motor -B "$RUNNER_TEMP/motor" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON
+          ninja -C "$RUNNER_TEMP/motor" TheRainbowShell
+      - name: Godot 4.4.1
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+      - name: Pause and launcher regressions
+        run: |
+          export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          bash tests/rainbow/estado_pausa_prova.sh
+          bash tests/ui_abalone_prova.sh

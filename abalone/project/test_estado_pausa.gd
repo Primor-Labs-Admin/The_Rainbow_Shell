@@ -36,6 +36,12 @@ func estado_motor()->PackedByteArray:
 	return b
 func sha(b:PackedByteArray)->String:
 	var h:=HashingContext.new();h.start(HashingContext.HASH_SHA256);h.update(b.slice(0,0xa00));return h.finish().hex_encode()
+func choose_state(h,slot:int=1):
+	if h.embed_dialog==null: return
+	if slot==1: h.embed_dialog.confirmed.emit()
+	else: h.embed_dialog.custom_action.emit(str(slot))
+	if h.embed_dialog!=null: h.embed_dialog.confirmed.emit()
+
 func run():
 	var d:=OS.get_environment("TRS_DADOS")
 	if not d.begins_with("/tmp/trsestado-") or DirAccess.dir_exists_absolute(d.path_join("saves")):quit(2);return
@@ -61,7 +67,7 @@ func run():
 	ck(h.start_pause_note.text.contains("à parte dos 9 jogos"),"nota explica onde fica")
 	# luta, lugar sem salvar, falha: mensagem clara, nada de sair
 	for caso in [["L","luta"],["C","Aqui não dá"],["F","Não foi possível gravar"]]:
-		h.start_pause_buttons[1].pressed.emit()
+		h.start_pause_buttons[1].pressed.emit();choose_state(h)
 		ck(has(sess,"save-state") and h.estado_pedido=="salvar" and h.start_pause_note.text=="Salvando…","Salvar pede ao motor ("+caso[0]+")")
 		var cliques:=h._start_pause_input(InputEventKey.new())
 		h._resume_game();ck(cliques and not has(sess,"resume"),"enquanto salva, não retoma ("+caso[0]+")")
@@ -71,18 +77,18 @@ func run():
 		ck(not has(sess,"quit") and not h.embed_exit_pending,"resposta "+caso[0]+": continua na pausa")
 	ck(h._estado_info().is_empty(),"recusas não criam arquivo")
 	# o motor não responde
-	h.start_pause_buttons[1].pressed.emit();h.estado_pedido_ms-=6000;h._embed_tick()
+	h.start_pause_buttons[1].pressed.emit();choose_state(h);h.estado_pedido_ms-=6000;h._embed_tick()
 	ck(h.estado_pedido.is_empty() and not has(sess,"save-state") and h.status.contains("não respondeu"),"sem resposta em 5 s: desiste e avisa")
 	# salvo
 	var img:=Image.create(256,224,false,Image.FORMAT_RGB8);img.fill(Color("#305970"));h.embed_texture=ImageTexture.create_from_image(img)
-	h.start_pause_buttons[1].pressed.emit();DirAccess.remove_absolute(sess.path_join("save-state"))
+	h.start_pause_buttons[1].pressed.emit();choose_state(h);DirAccess.remove_absolute(sess.path_join("save-state"))
 	var est:=estado_motor();put(arq,est);mark(sess,"save-result","1");h._embed_tick()
 	ck(h.status.contains("Jogo salvo neste ponto") and not h.embed_exit_pending and not has(sess,"quit"),"Salvar: salvo e continua pausado")
 	ck(FileAccess.file_exists(arq+".png") and h._estado_previa_textura()!=null,"foto do momento para a lista")
 	# menu do Home (partida pausada): Salvar e Salvar e sair também
 	var ids:Array=h._menu_linhas("jogar").map(func(r):return r.id)
 	ck("salvar_partida" in ids and "encerrar_partida" in ids,"menu do Home oferece Salvar e Salvar e sair")
-	h._menu_ativar("salvar_partida");ck(has(sess,"save-state") and h.estado_pedido=="salvar","Home > Salvar pede ao motor")
+	h._menu_ativar("salvar_partida");choose_state(h);ck(has(sess,"save-state") and h.estado_pedido=="salvar","Home > Salvar pede ao motor")
 	DirAccess.remove_absolute(sess.path_join("save-state"));mark(sess,"save-result","1");h._embed_tick()
 	ck(h.estado_pedido.is_empty() and h.status.contains("Jogo salvo"),"Home > Salvar: salvo")
 	# sessão de recuperação: desligado
@@ -91,7 +97,7 @@ func run():
 	ck(not "encerrar_partida" in h._menu_linhas("jogar").map(func(r):return r.id),"recuperação: sem Salvar e sair no Home")
 	h.pending_recovery=false;h._start_pause_show()
 	# Salvar e sair: depois do "salvo" vem o pedido de sair
-	h.start_pause_buttons[3].pressed.emit()
+	h.start_pause_buttons[3].pressed.emit();choose_state(h)
 	ck(has(sess,"save-state") and h.estado_pedido=="sair","Salvar e sair pede ao motor")
 	DirAccess.remove_absolute(sess.path_join("save-state"));mark(sess,"save-result","1");h._embed_tick()
 	ck(has(sess,"quit") and h.embed_exit_pending and h.estado_saiu,"Salvar e sair: salvo e pede para sair")
@@ -123,4 +129,21 @@ func run():
 	h.converter.jogar_com_mods({},false,"estado",sha(est))
 	ck(h.converter.erro_jogo!="Seleção de início inválida.","pedido com selo passa da checagem: "+h.converter.erro_jogo)
 	ck(not h.converter.jogar_com_mods({},true,"estado",sha(est)) and h.converter.erro_jogo=="Seleção de início inválida.","recuperação não carrega o estado")
+	var other:=estado_motor()
+	put(h._estado_path(2),other)
+	ck(h._estado_bytes(2)==other and h._estado_request(2)["pick"]=="estado2","estado 2 independente")
+	h._menu_ativar("load_state")
+	ck(h.play_mode=="states" and h._play_rows().size()==3,"seletor de estados ocupados")
+	h._menu_ativar("pause_slot:2")
+	ck(h.requests.back()[2]=="estado2","carrega estado escolhido")
+	var stamp:="15/12/2026 14:35"
+	var payload: PackedByteArray="TRSDATE1".to_ascii_buffer()+sha(other).hex_decode()+stamp.to_ascii_buffer()
+	put(h._estado_path(2)+".date.slot0",payload)
+	ck(h._estado_info(2)["quando"]==stamp,"data real por estado")
+	put(base+".date.slot0","TRSDATE1".to_ascii_buffer()+sha(slot0()).hex_decode()+stamp.to_ascii_buffer())
+	h.play_mode="native"
+	ck(h._play_rows()[0]["valor"]==stamp,"data real por slot nativo")
+	ck(h._date_for_slot(base,0,"0".repeat(64)).is_empty(),"data de outro save recusada")
+	put(h._estado_path(3),falso)
+	ck(not h._estado_target_safe(3),"estado inválido protegido")
 	print("Estado da pausa: ",checks," checks passed; ",failures," failed");quit(1 if failures else 0)
