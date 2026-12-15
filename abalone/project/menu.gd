@@ -10,6 +10,7 @@
 extends Control
 
 const Nome := preload("res://nome.gd")
+const Madre = preload("res://madreperola/design.gd")
 const BASE := Vector2(1280, 720)           # o desenho e feito nesta medida e escalado para a janela (16:9 ou 4:3)
 # Paleta "Abalone" (aprovada pelo produtor em 2026-12-06)
 const FUNDO_ESCURO := Color("081419")
@@ -49,6 +50,11 @@ const ABAS := [
 	{"id":"sobre","nome":"Sobre","icone":"tela","desc":"Versão, créditos e licenças."},
 ]
 
+var tema_visual := "abalone"
+var _tema_base: Array[Dictionary] = []
+var _grad_abalone: Texture2D
+var _grad_madre: Texture2D
+var _fonte_madre: Font
 var host                                   # o main.gd
 var aba := 0                               # abre em Jogar
 var cursor := 0
@@ -274,6 +280,17 @@ func montar() -> void:
 	play_preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	paginas.add_child(play_preview)
 	_montar_casa()
+	_grad_abalone = fundo.texture
+	var g_m := Gradient.new()
+	g_m.colors = PackedColorArray([Madre.ABYSS, Madre.OBSIDIAN])
+	var gt_m := GradientTexture2D.new()
+	gt_m.gradient = g_m
+	gt_m.fill_to = Vector2.ONE
+	gt_m.width = 128
+	gt_m.height = 128
+	_grad_madre = gt_m
+	_fonte_madre = Madre.make_theme().get_font("font", "MadreHeading")
+	_tema_guardar(palco)
 	resized.connect(_encaixar)
 	_encaixar()
 
@@ -412,15 +429,18 @@ func _painel(pai: Control, r: Rect2, opacidade: float) -> Panel:
 	st.shadow_size = 10
 	painel.add_theme_stylebox_override("panel", st)
 	pai.add_child(painel)
+	painel.draw.connect(func():
+		if tema_visual == "madreperola":
+			Madre.draw_frame(painel, Rect2(Vector2.ZERO, painel.size)))
 	return painel
 
 func definir_cena_visivel(ativa: bool) -> void:
 	cena_visivel = ativa
 	# DEV09: com a partida pausada por baixo, um véu firme (o jogo fica de fundo, calmo): os painéis do Abalone não
 	# ficam transparentes por cima das janelas do jogo (antes 0.18/0.14: as duas interfaces se misturavam).
-	base_fundo.color = Color(FUNDO_ESCURO, 0.86 if ativa else 1.0)
+	base_fundo.color = Color(Madre.OBSIDIAN if tema_visual == "madreperola" else FUNDO_ESCURO, 0.86 if ativa else 1.0)
 	fundo.modulate.a = 0.55 if ativa else 1.0
-	luzes.visible = not ativa and not efeitos_reduzidos
+	luzes.visible = not ativa and not efeitos_reduzidos and tema_visual != "madreperola"
 	if concha != null:
 		concha.visible = not ativa
 	if casa_hero != null:
@@ -528,6 +548,9 @@ func _desenhar_casa(cx: Control, i: int) -> void:
 		_filete(cx, 4.0)
 
 func _filete(cx: Control, largura: float) -> void:
+	if tema_visual == "madreperola":
+		Madre.draw_frame(cx, Rect2(Vector2.ZERO, cx.size), true)
+		return
 	cx.draw_polyline_colors(PackedVector2Array([Vector2(1.5, 5), Vector2(1.5, cx.size.y-5)]), PackedColorArray([TURQ, MAGENTA]), largura, true)
 
 
@@ -744,6 +767,7 @@ func atualizar() -> void:
 		casa_modo.text = host._menu_modo_texto().to_upper()
 		casa_pend.text = host._menu_pendente()
 		situacao.text = host._menu_situacao()
+		_tema_dinamico(casa_nos)
 		return
 	left_panel.size.x=580 if play_screen else 290
 	right_panel.position.x=634 if play_screen else 346
@@ -794,6 +818,7 @@ func atualizar() -> void:
 		no["caixa"].custom_minimum_size.x=0 if play_screen else 580
 		no["valor"].custom_minimum_size.x=170 if play_screen else 240
 		no["descricao"].add_theme_font_size_override("font_size", roundi(15 * escala_texto))
+		no["descricao"].add_theme_color_override("font_color", _tema_cor(AZUL))
 		no["valor"].add_theme_color_override("font_color", TURQ if tipo != "info" else TEXTO)
 		no["caixa"].queue_redraw()
 	var compacto := linhas.size() > 5
@@ -853,6 +878,8 @@ func atualizar() -> void:
 	pendente.text = host._menu_pendente()
 	pendente.tooltip_text = pendente.text
 	situacao.text = host._menu_situacao()
+	_tema_dinamico(abas_nos)
+	_tema_dinamico(linhas_nos)
 	if cursor >= 0 and cursor < linhas_nos.size() and not foco_abas:
 		call_deferred("_garantir_visivel", linhas_nos[cursor]["caixa"].get_instance_id())
 
@@ -914,9 +941,9 @@ func _process(dt: float) -> void:
 	if not visible:
 		return
 	t += dt
-	fase = 0.0 if efeitos_reduzidos else fmod(t * 0.12, 1.0)
+	fase = 0.0 if efeitos_reduzidos or tema_visual == "madreperola" else fmod(t * 0.12, 1.0)
 	_encaixar()
-	if not efeitos_reduzidos:
+	if not efeitos_reduzidos and tema_visual != "madreperola":
 		luzes.t = t
 		luzes.queue_redraw()
 	if na_casa:
@@ -950,7 +977,7 @@ func aplicar_acessibilidade(reduzir: bool, escala: float) -> void:
 	efeitos_reduzidos = reduzir
 	escala_texto = clampf(escala, 1.0, 1.25)
 	if luzes != null:
-		luzes.visible = not reduzir and not cena_visivel
+		luzes.visible = not reduzir and not cena_visivel and tema_visual != "madreperola"
 	if reduzir:
 		fase = 0.0
 		modulate.a = 1.0
@@ -964,10 +991,93 @@ func aplicar_acessibilidade(reduzir: bool, escala: float) -> void:
 
 func _escalar_rotulos(n: Node) -> void:
 	for c in n.get_children():
-		if c is Label and c.has_meta("tam_base") and c.material == null:
+		if c is Label and c.has_meta("tam_base") and c.material == null and not c.has_meta("titulo_tema"):
 			c.add_theme_font_size_override("font_size", roundi(int(c.get_meta("tam_base")) * escala_texto))
 		_escalar_rotulos(c)
 
+
+# Theme changes affect only the existing visual nodes. No menu reconstruction or input changes.
+func _tema_cor(c: Color) -> Color:
+	if tema_visual != "madreperola":
+		return c
+	var opaque := Color(c, 1.0)
+	var mapped: Color = {FUNDO_ESCURO:Madre.OBSIDIAN, MAR:Madre.ABYSS, VIOLETA:Madre.VIOLET, TURQ:Madre.GOLD, AZUL_VIVO:Madre.BRONZE, MAGENTA:Madre.VIOLET, OURO:Madre.GOLD, TEXTO:Madre.PEARL, AZUL:Madre.SILVER, Color("172936"):Madre.ABYSS}.get(opaque, opaque)
+	return Color(mapped, c.a)
+
+func _tema_caixa(original: StyleBoxFlat) -> StyleBoxFlat:
+	if tema_visual != "madreperola":
+		return original
+	var s := original.duplicate() as StyleBoxFlat
+	s.bg_color = _tema_cor(original.bg_color)
+	s.border_color = _tema_cor(original.border_color)
+	if original.bg_color.a > 0.0 and Color(original.bg_color, 1.0) == TURQ:
+		s.bg_color = Color(Madre.ABYSS, 0.94)
+		s.border_color = Madre.GOLD
+		s.set_border_width_all(1)
+	elif original.border_color.a > 0.0:
+		s.border_color = Color(Madre.BRONZE, maxf(original.border_color.a, 0.65))
+	s.set_corner_radius_all(2)
+	return s
+
+func _tema_guardar(n: Node) -> void:
+	for c in n.get_children():
+		if c is Label or c is Button:
+			var entry := {"node":c, "color":c.get_theme_color("font_color")}
+			if c is Label and c.material is ShaderMaterial:
+				entry["material"] = c.material
+				entry["font"] = c.get_theme_font("font")
+				c.set_meta("titulo_tema", true)
+			_tema_base.append(entry)
+		elif c is Panel or c is PanelContainer:
+			var st: StyleBox = c.get_theme_stylebox("panel")
+			if st is StyleBoxFlat:
+				_tema_base.append({"node":c, "style":st})
+		elif c is Icone or c is Concha:
+			_tema_base.append({"node":c})
+		_tema_guardar(c)
+
+func _tema_dinamico(nodes: Array) -> void:
+	if tema_visual != "madreperola":
+		return
+	for n in nodes:
+		var cx: PanelContainer = n["caixa"]
+		var original := cx.get_theme_stylebox("panel") as StyleBoxFlat
+		if original != null:
+			cx.add_theme_stylebox_override("panel", _tema_caixa(original))
+		for k in ["rotulo", "nome", "valor"]:
+			if n.has(k):
+				var label: Label = n[k]
+				label.add_theme_color_override("font_color", _tema_cor(label.get_theme_color("font_color")))
+		if n.has("icone"):
+			var ic: Icone = n["icone"]
+			ic.cor = _tema_cor(ic.cor)
+			ic.queue_redraw()
+
+func aplicar_tema(id: String) -> void:
+	var target := "madreperola" if id == "madreperola" else "abalone"
+	if target == tema_visual or palco == null:
+		return
+	tema_visual = target
+	var active := target == "madreperola"
+	fundo.texture = _grad_madre if active else _grad_abalone
+	for entry in _tema_base:
+		var n: Control = entry["node"]
+		if not is_instance_valid(n):
+			continue
+		if entry.has("color"):
+			n.add_theme_color_override("font_color", _tema_cor(entry["color"]))
+		if entry.has("material"):
+			n.material = null if active else entry["material"]
+			n.add_theme_font_override("font", _fonte_madre if active else entry["font"])
+			if active:
+				n.add_theme_color_override("font_color", Madre.GOLD)
+		if entry.has("style"):
+			n.add_theme_stylebox_override("panel", _tema_caixa(entry["style"]))
+		if n is Icone or n is Concha:
+			n.madre = active
+		n.queue_redraw()
+	definir_cena_visivel(cena_visivel)
+	atualizar()
 
 func _estilo_linha(tipo: String) -> StyleBoxFlat:
 	if tipo == "info":
@@ -1100,6 +1210,7 @@ class Desenho:
 # Concha (vieira) so de contorno, com o degrade turquesa -> azul -> magenta. Desenho proprio: leque de costelas,
 # borda ondulada e as duas "orelhas" junto da dobradica.
 class Concha extends Control:
+	var madre := false
 	var fase := 0.0
 	var alfa := 1.0
 	var largura := 2.0
@@ -1111,6 +1222,17 @@ class Concha extends Control:
 		return Color(c, alfa * (0.85 + 0.15 * sin(TAU * fase + x * 0.02)))
 
 	func _draw() -> void:
+		if madre:
+			var center := size * 0.5
+			var radius := minf(size.x, size.y) * 0.40
+			draw_arc(center, radius, 0, TAU, 96, Color(Madre.BRONZE, alfa), 2.0, true)
+			draw_arc(center, radius * 0.79, 0, TAU, 96, Color(Madre.JADE, alfa), 1.0, true)
+			for k in 24:
+				var d := Vector2.from_angle(TAU * k / 24.0)
+				draw_line(center + d * radius * (0.86 if k % 6 == 0 else 0.93), center + d * radius, Color(Madre.GOLD, alfa), 1.5, true)
+			var diamond := PackedVector2Array([center + Vector2(0,-radius*0.66), center + Vector2(radius*0.27,0), center + Vector2(0,radius*0.66), center + Vector2(-radius*0.27,0), center + Vector2(0,-radius*0.66)])
+			draw_polyline_colors(diamond, PackedColorArray([Madre.JADE, Madre.VIOLET, Madre.GOLD, Madre.VIOLET, Madre.JADE]), 2.0, true)
+			return
 		var w := size.x
 		var h := size.y
 		var base := Vector2(w * 0.5, h * 0.80)          # dobradica
@@ -1166,10 +1288,17 @@ class Luzes extends Control:
 
 # Icones simples das abas (desenho proprio, formas basicas).
 class Icone extends Control:
+	var madre := false
 	var tipo := ""
 	var cor := Color.WHITE
 
 	func _draw() -> void:
+		if madre:
+			var id: String = {"jogar":"play", "mods":"diamond", "tela":"settings", "controles":"settings", "estado":"save", "sair":"back", "rom":"item"}.get(tipo, "diamond")
+			var tex := Madre.icon_texture(id, 32, cor)
+			if tex != null:
+				draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
+				return
 		var s := size
 		var c := s / 2.0
 		match tipo:

@@ -1,6 +1,8 @@
 extends Control
 # Native-only Abalone host. No legacy CtCore, ROM patcher or built-in mod catalog.
 const Menu = preload("res://menu.gd")
+const TEMA_ARQUIVO := "interface-tema.json"
+var tema_visual := "abalone"
 const MenuMusic = preload("res://menu_music.gd")
 const InterfaceLanguage = preload("res://interface_language.gd")
 const Mods = preload("res://mods.gd")
@@ -161,6 +163,7 @@ func _ready() -> void:
 	InterfaceLanguage.apply(converter.interface_language)
 	_ctrl_carregar()
 	_acess_carregar()
+	_tema_carregar()
 	_display_load()
 	view = TextureRect.new()
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -197,6 +200,7 @@ func _ready() -> void:
 	menu.montar()
 	_acess_aplicar()
 	menu.abrir_inicio()
+	menu.aplicar_tema(tema_visual)
 	menu_music = MenuMusic.new()
 	add_child(menu_music)
 	_sync_menu_music()
@@ -790,6 +794,8 @@ func _menu_linhas(tab: String) -> Array:
 			rows.append(_line("info","Salve dentro do jogo","","info","Esta edição usa uma pasta própria. Outros saves não são migrados automaticamente."))
 		"opcoes":
 			rows.append(_line("game_mode","Modo de jogo","Original" if game_mode=="original" else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
+			if option_group==0:
+				rows.append(_line("tema_visual","Tema do launcher","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera somente a aparência do launcher e das configurações. Vale na hora; não muda a partida."))
 			if game_mode=="original":
 				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados. Os arquivos e as escolhas Rainbow Shell são preservados."))
 				if option_group==0: _display_rows(rows)
@@ -1057,6 +1063,15 @@ func _effective_original(one_shot: bool = false) -> bool:
 	return one_shot or game_mode=="original"
 
 func _menu_mudar(id: String, delta: int) -> void:
+	if id=="tema_visual":
+		if delta==0 or converting or preparing: return
+		var target := "madreperola" if tema_visual=="abalone" else "abalone"
+		if not _tema_salvar(target):
+			_msg("Não foi possível salvar o tema do launcher.")
+			return
+		tema_visual = target
+		if menu != null: menu.aplicar_tema(tema_visual)
+		return
 	if id=="menu_music":
 		if delta==0 or _busy(): return
 		menu_music_enabled = not menu_music_enabled
@@ -3291,6 +3306,21 @@ func _ctrl_capturar(event: InputEvent) -> bool:
 	var erro := _ctrl_definir(ctrl_dispositivo,acao,nome)
 	_msg(erro if erro != "" else "%s agora é %s. Vale ao iniciar o jogo." % [CTRL_NOMES[acao], _ctrl_valor(acao)])
 	return true
+
+# Visual theme is a local host preference; separate from mod choices and saves.
+func _tema_carregar() -> void:
+	tema_visual = "abalone"
+	if not _arquivo_local_ok(TEMA_ARQUIVO):
+		return
+	var f := FileAccess.open(data.path_join(TEMA_ARQUIVO), FileAccess.READ)
+	if f == null or f.get_length() > 4096:
+		return
+	var v: Variant = JSON.parse_string(f.get_as_text())
+	if v is Dictionary and v.get("versao") == 1 and v.get("tema") in ["abalone", "madreperola"]:
+		tema_visual = v["tema"]
+
+func _tema_salvar(id: String) -> bool:
+	return id in ["abalone", "madreperola"] and _arquivo_local_ok(TEMA_ARQUIVO) and _gravar_atomico(data, TEMA_ARQUIVO, JSON.stringify({"versao":1,"tema":id}))
 
 # ---- TE-11: acessibilidade do launcher (so a interface do Abalone) -----------------------------------------
 const ACESS_ARQUIVO := "abalone_acessibilidade.json"

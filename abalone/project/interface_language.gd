@@ -1,6 +1,9 @@
 extends RefCounted
 # Native launcher catalog. Source messages remain Portuguese; English is optional.
 const EN := {
+  "Tema do launcher": "Launcher theme",
+  "Altera somente a aparência do launcher e das configurações. Vale na hora; não muda a partida.": "Changes only the launcher and settings appearance. Applies immediately without changing gameplay.",
+  "Não foi possível salvar o tema do launcher.": "Could not save the launcher theme.",
   "Música do menu Abalone": "Abalone menu music",
   "Trilha original do launcher. Vale na hora; não toca durante a partida nem altera a música do jogo.": "Original launcher soundtrack. Applies immediately; does not play during gameplay or change game music.",
   "Música do menu atualizada.": "Menu music preference updated.",
