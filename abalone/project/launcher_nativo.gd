@@ -808,7 +808,7 @@ func _menu_linhas(tab: String) -> Array:
 					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
 				if option_group==4:
 					rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
-					rows.append(_line("acess_texto","Escala do texto do launcher","%d%%" % acess_escala,"escolha","Aumenta as letras dos menus do Abalone (100, 115 ou 125%). O texto dentro do jogo não muda."))
+					rows.append(_line("acess_texto","Escala do texto","%d%%" % acess_escala,"escolha","Aumenta as letras do launcher e da interface moderna no jogo (100, 115 ou 125%). Células densas mantêm o tamanho seguro; interface original não muda."))
 				return rows
 			if option_group==3:
 				rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher e das telas próprias do motor. Não altera o idioma dos diálogos."))
@@ -845,7 +845,7 @@ func _menu_linhas(tab: String) -> Array:
 				return rows
 			if option_group==4:
 				rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
-				rows.append(_line("acess_texto","Escala do texto do launcher","%d%%" % acess_escala,"escolha","Aumenta as letras dos menus do Abalone (100, 115 ou 125%). O texto dentro do jogo não muda."))
+				rows.append(_line("acess_texto","Escala do texto","%d%%" % acess_escala,"escolha","Aumenta as letras do launcher e da interface moderna no jogo (100, 115 ou 125%). Células densas mantêm o tamanho seguro; interface original não muda."))
 				rows.append(_line("info","Vale na hora","","info","Preferência do launcher, aplicada imediatamente."))
 				return rows
 			if option_group==2:
@@ -3357,6 +3357,8 @@ func _acess_salvar() -> bool:
 func _acess_aplicar() -> void:
 	if menu != null and menu.has_method("aplicar_acessibilidade"):
 		menu.aplicar_acessibilidade(acess_reduzir,acess_escala / 100.0)
+	if ui_abalone != null:
+		ui_abalone.aplicar_escala_texto(acess_escala / 100.0)
 
 # ABALONE-UI-03: one host window; changes do not restart or send commands to the motor.
 func _display_load() -> void:
