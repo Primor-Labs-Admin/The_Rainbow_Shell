@@ -129,5 +129,11 @@ func run() -> void:
 		if n<3: start_session(h,d,n)
 	ck(FileAccess.get_file_as_bytes(base)==fixture(0),"native bytes intact")
 	for n in range(1,4): ck(h._estado_bytes(n)==fixture(n),"state bytes intact %d"%n)
+	h.set_process(false)
+	h.menu_music.stop()
+	h.menu_music.stream=null
+	h.queue_free()
+	await process_frame
+	await create_timer(0.2).timeout
 	print("R15 START VISUAL: ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)
