@@ -9,3 +9,6 @@ Base 1.0.8, R03 8ecf6a30 (CI 49531397262 success). Branch design/madreperola-r04
 - Pendência R03: aviso ObjectDB no encerramento do teste; não afirmar correção sem diagnóstico.
 
 Próximo R05: combate e HUD, incluindo seleção de alvo independente, manter semântica HP/MP/ATB e regras; comparação da mesma fixture, regressão de cancelamento/confirmar e brilho. R06 diálogos/exploração; R07 refinamento; R08 homologação e distribuição.
+
+## Evidência consolidada — 15/12/2026
+Código 36c0031c935000fb5736f0d991bc865fede58c50. CI 49537976434 concluída success, job 152519257748. Godot 4.4.1: R04 153/153, TUI1 original headless 134/134, R03 57/57, R02 38/38, idioma 24/24, música/launcher 21/21, game mode sem falhas. 24 PNG lado a lado (Abalone esquerda; Madrepérola direita) em quatro proporções; verificação de dimensões, diferença entre temas, reversão exata no mesmo binário e preservação dos registros. Artefato 16878446156, 3396228 bytes: https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49537976434/artifacts/16878446156 . Avisos VSync virtual e ObjectDB no teste R03 novamente; sem aviso equivalente no teste R04. Não houve inspeção humana, gameplay ou Windows. Main verificada 747b983c. Esta atualização é documental e não muda o código testado.
