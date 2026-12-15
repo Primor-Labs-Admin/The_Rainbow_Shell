@@ -65,6 +65,7 @@ func run():
 	mark(sess,"paused");h._start_pause_show()
 	ck(not h.start_pause_buttons[1].disabled and not h.start_pause_buttons[3].disabled,"Salvar e Salvar e sair ligados")
 	ck(h.start_pause_note.text.contains("à parte dos 9 jogos"),"nota explica onde fica")
+	ck(h.start_pause_buttons[6].disabled,"Carregar desativado sem estado")
 	# luta, lugar sem salvar, falha: mensagem clara, nada de sair
 	for caso in [["L","luta"],["C","Aqui não dá"],["F","Não foi possível gravar"]]:
 		h.start_pause_buttons[1].pressed.emit();choose_state(h)
@@ -161,4 +162,45 @@ func run():
 	ck(h._date_for_slot(base,0,"0".repeat(64)).is_empty(),"data de outro save recusada")
 	put(h._estado_path(3),falso)
 	ck(not h._estado_target_safe(3),"estado inválido protegido")
+	# R15: actual launcher handoff after a synthetic child process ends.
+	var sess2:=d.path_join("sessao-load");DirAccess.make_dir_recursive_absolute(sess2)
+	var fim2:=d.path_join("fim-load")
+	var pid2:=OS.create_process("sh",["-c","while [ ! -e '%s' ]; do sleep 0.05; done" % fim2])
+	h.converter.pid_jogo=pid2;h.converter.embedded=true;h.converter.session_dir=sess2
+	mark(sess2,"paused")
+	h.live_original=true;h._start_pause_show()
+	ck(not h.start_pause_buttons[6].disabled,"Start offers load when valid state exists")
+	var count:=h.requests.size()
+	h.start_pause_buttons[6].pressed.emit()
+	ck(h.embed_dialog!=null and h.embed_dialog.title=="Carregar estado" and h.embed_dialog.dialog_text.contains(stamp),"select state with real date")
+	h.embed_dialog.canceled.emit()
+	ck(h.embed_dialog==null and not has(sess2,"quit") and h.requests.size()==count,"cancel selection preserves session")
+	h.start_pause_buttons[6].pressed.emit();h.embed_dialog.custom_action.emit("2")
+	ck(h.embed_dialog!=null and h.embed_dialog.dialog_text.contains("progresso não salvo"),"explicit destructive progress warning")
+	h.embed_dialog.canceled.emit()
+	ck(not has(sess2,"quit") and h.requests.size()==count,"cancel confirmation preserves session")
+	h.start_pause_buttons[6].pressed.emit();h.embed_dialog.custom_action.emit("2")
+	put(h._estado_path(2),falso)
+	h.embed_dialog.confirmed.emit()
+	ck(not has(sess2,"quit") and h.estado_carregar_pendente.is_empty(),"changed state refused before quitting")
+	put(h._estado_path(2),other)
+	var request: Dictionary={"slot":2,"pick":"estado2","sha":sha(other),"original":true}
+	h._estado_carregar_apos_saida(1,request)
+	ck(h.requests.size()==count,"failed previous exit never boots")
+	put(h._estado_path(2),falso);h._estado_carregar_apos_saida(0,request)
+	ck(h.requests.size()==count,"changed state refused after exit")
+	put(h._estado_path(2),other)
+	h.pending_recovery=true;h._start_pause_show()
+	ck(h.start_pause_buttons[6].disabled,"recovery forbids normal-state load")
+	h.pending_recovery=false;h._start_pause_show()
+	h.start_pause_buttons[6].pressed.emit();h.embed_dialog.custom_action.emit("2");h.embed_dialog.confirmed.emit()
+	ck(has(sess2,"quit") and h.embed_exit_pending and h.estado_carregar_pendente["pick"]=="estado2","confirm queues graceful quit for selected slot")
+	ck(h.requests.size()==count and h._start_pause_input(InputEventKey.new()),"no new process or input while old session runs")
+	h._resume_game()
+	ck(not has(sess2,"resume"),"cannot resume during load")
+	mark(d,"fim-load");deadline=Time.get_ticks_msec()+3000
+	while OS.is_process_running(pid2) and Time.get_ticks_msec()<deadline: await create_timer(.02).timeout
+	await process_frame;await process_frame
+	ck(h.converter.pid_jogo==-1 and h.requests.size()==count+1 and h.requests.back()==[true,false,"estado2",sha(other),false],"clean exit boots exact selected slot preserving original mode")
+	ck(h.estado_carregar_pendente.is_empty() and h._estado_bytes(1)==est and h._estado_bytes(2)==other and FileAccess.get_file_as_bytes(arq+"3")==falso and FileAccess.get_file_as_bytes(base)==slot0(),"all state and native bytes unchanged")
 	print("Estado da pausa: ",checks," checks passed; ",failures," failed");quit(1 if failures else 0)
