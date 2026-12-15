@@ -54,6 +54,7 @@ var _grad_madre: Texture2D
 var _fonte_madre: Font
 var tema_visual := "abalone"
 var escala_texto := 1.0
+var escala_ampliacoes := 0 # diagnostic count of actual font growth
 var desenhos := 0              # quadros desenhados (testes)
 
 
@@ -93,7 +94,7 @@ func aplicar_tema(id: String) -> void:
 
 # R11: presentation only; dense cells retain the original vertical spacing.
 func aplicar_escala_texto(escala: float) -> void:
-	var target := escala if escala in [1.0, 1.15, 1.25] else 1.0
+	var target := 1.15 if is_equal_approx(escala, 1.15) else (1.25 if is_equal_approx(escala, 1.25) else 1.0)
 	if target != escala_texto:
 		escala_texto = target
 		_redesenhar()
@@ -445,6 +446,43 @@ static func tamanho_fonte(classe: int, u: float) -> float:
 	return float(classe) * u * fator
 
 
+# TUI1 h is the logical glyph class, not the actual font bounding box.
+# Find free vertical space around the existing text center; preserve dense rows.
+func _limite_vertical_texto(r: Dictionary, s: Vector2, linhas: int, classe: int) -> float:
+	var centro := float(r["y"]) + float(classe) * 0.5
+	var cima := 0.0
+	var baixo := float(atual.get("h", 224))
+	var area := INF
+	var x0 := float(r["x"])
+	var x1 := x0 + maxf(float(r["w"]), float(r.get("folga", 0.0)))
+	for o in atual.get("recs", []):
+		if int(o["t"]) != 1 or int(o["a"]) == 4: continue
+		var px := float(o["x"])
+		var py := float(o["y"])
+		var pw := float(o["w"])
+		var ph := float(o["h"])
+		if x0 >= px and x0 < px+pw and centro >= py and centro < py+ph and pw*ph < area:
+			area = pw*ph
+			cima = py
+			baixo = py+ph
+	for o in atual.get("recs", []):
+		if o == r or int(o["t"]) == 1: continue
+		var ox := float(o["x"])
+		var ow := maxf(float(o["w"]), float(o.get("folga", 0.0)))
+		if ow <= 0.0: ow = 8.0
+		if ox >= x1 or ox+ow <= x0: continue
+		var oy := float(o["y"])
+		var oh := maxf(float(o["h"]), 1.0)
+		if int(o["t"]) == 2:
+			oh = maxf(oh, _classe(o)*4.0/3.0*float(String(o["txt"]).split("\n").size()))
+		if oy+oh <= centro: cima = maxf(cima, oy+oh)
+		elif oy >= centro: baixo = minf(baixo, oy)
+		elif absf(oy + oh*0.5-centro) > 1.0: return 0.0
+	var margem := maxf(s.y*0.30, 1.0)
+	var folga := maxf(0.0, 2.0*minf(centro-cima, baixo-centro)*s.y-margem*2.0)
+	if linhas > 1: folga = minf(folga, float(classe)*s.y*4.0/3.0)
+	return folga
+
 func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var txt: String = r["txt"]
 	if txt.strip_edges().is_empty(): return
@@ -477,14 +515,13 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		# Preserve exact 100% rendering. Only grow where the existing cell permits it.
 		if escala_texto > 1.0 and not r.get("apertado", false) and caixa > 0.0:
 			var base_tam := tam
-			var limite_vertical := float(classe) * s.y * 4.0 / 3.0
-			if int(r["h"]) > 0:
-				limite_vertical = minf(limite_vertical, float(r["h"]) * s.y / float(linhas.size()))
+			var limite_vertical := _limite_vertical_texto(r, s, linhas.size(), classe)
 			var candidato := roundi(float(base_tam) * escala_texto)
 			while candidato > base_tam:
 				var largura_nova := _largura_linha(fonte, linha, candidato, caps)
 				if largura_nova + maxf(s.y * 0.30, 1.0) <= cabe and fonte.get_height(candidato) <= limite_vertical:
 					tam = candidato
+					escala_ampliacoes += 1
 					largura = largura_nova
 					break
 				candidato -= 1
