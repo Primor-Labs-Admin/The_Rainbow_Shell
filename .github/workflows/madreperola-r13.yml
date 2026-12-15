@@ -263,13 +263,14 @@ jobs:
           set -eu
           cc -std=gnu11 -O2 -Wall -Wextra -Werror -I motor/src motor/tests/ct_te_sha256_r13_test.c -o "$RUNNER_TEMP/sha-boundary"
           "$RUNNER_TEMP/sha-boundary"
+          cc -std=gnu11 -O2 -DCT_DATAFREE -Wformat-truncation=2 -Werror=format-truncation -Werror=stringop-overread -I motor/src -c motor/src/menu_wide.c -o "$RUNNER_TEMP/menu-wide.o"
           cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_save_r13_test.c -o "$RUNNER_TEMP/save-r13"
           "$RUNNER_TEMP/save-r13"
           cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_save_edge_r12_test.c -o "$RUNNER_TEMP/save-edge"
           "$RUNNER_TEMP/save-edge"
           cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_recovery_test.c -lm -o "$RUNNER_TEMP/recovery"
           "$RUNNER_TEMP/recovery"
-          cc -std=gnu11 -O2 -ffunction-sections -fdata-sections -DCT_DATAFREE -I motor/src motor/tests/ct_te_boot_pick_test.c motor/src/menu.c -Wl,--gc-sections -lm -o "$RUNNER_TEMP/boot-pick"
+          cc -std=gnu11 -O2 -ffunction-sections -fdata-sections -DCT_DATAFREE -Werror=discarded-qualifiers -I motor/src motor/tests/ct_te_boot_pick_test.c motor/src/menu.c -Wl,--gc-sections -lm -o "$RUNNER_TEMP/boot-pick"
           "$RUNNER_TEMP/boot-pick"
       - name: Execute complete local validation tool in isolated checkout
         env:
