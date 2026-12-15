@@ -1,0 +1,102 @@
+name: Madrepérola R12 clean candidate and isolated validation
+on:
+  push:
+    branches: ['design/madreperola-r12']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  BASE: 9a9b0764ca0abec740cd3b1eef5e40befb23514c
+jobs:
+  derive:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve immutable R11 binaries
+        run: |
+          mkdir -p "$RUNNER_TEMP/r11"
+          gh run download 49624194796 --repo "$GITHUB_REPOSITORY" -n "Madreperola-R11-1.0.8-Linux-$BASE" -D "$RUNNER_TEMP/r11"
+          gh run download 49624194796 --repo "$GITHUB_REPOSITORY" -n "Madreperola-R11-1.0.8-Windows-$BASE" -D "$RUNNER_TEMP/r11"
+      - name: Derive and audit clean distributions and independent modules
+        run: python3 tests/madreperola_split_r12.py "$RUNNER_TEMP/r11" "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/work"
+      - name: Linux clean package full launcher entrypoint
+        run: |
+          set -eu
+          p="$RUNNER_TEMP/work/Linux-verified/TheRainbowShell"
+          profile="$(mktemp -d)"
+          export HOME="$profile" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_STATE_HOME="$profile/state" TRS_DADOS="$profile/dados" TRS_SEM_DIALOGO=1
+          mkdir -p "$TRS_DADOS"
+          printf '%s' '{"versao":1,"tema":"madreperola"}' > "$TRS_DADOS/interface-tema.json"
+          timeout 90 "$p/JOGAR" --headless --audio-driver Dummy --quit-after 60
+          log="$XDG_STATE_HOME/the-rainbow-shell/inicializacao.log"
+          cat "$log"
+          grep -q 'Godot Engine v4.4.1' "$log"
+          ! grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$log"
+          test -z "$(find "$p/mods" -name '*.trsmod' -print -quit)"
+          echo 'CLEAN_JOGAR_LINUX PASS'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R12-1.0.8-Linux-clean
+          path: ${{ runner.temp }}/candidate/*Linux*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R12-1.0.8-Windows-clean
+          path: ${{ runner.temp }}/candidate/*Windows*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madreperola-R12-mods-independentes
+          path: ${{ runner.temp }}/candidate/*mods-independentes*
+          if-no-files-found: error
+  windows:
+    needs: derive
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Madreperola-R12-1.0.8-Windows-clean
+          path: candidate
+      - name: Clean Windows native startup
+        shell: pwsh
+        run: |
+          $a = Get-ChildItem candidate/*.zip | Select-Object -First 1
+          python tests/madreperola_package_audit.py "$($a.FullName)" "$env:RUNNER_TEMP/verified" --commit "$env:BASE" --no-mods --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  local-validation:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies and verify Godot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri fonts-dejavu-core python3-pil build-essential
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+      - name: Execute complete local validation tool in isolated checkout
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          set -o pipefail
+          bash scripts/validate-r11-local.sh | tee "$RUNNER_TEMP/r12-validation.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Madreperola-R12-local-validation
+          path: ${{ runner.temp }}/r12-validation.log
+          if-no-files-found: error
