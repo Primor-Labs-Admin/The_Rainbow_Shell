@@ -33,7 +33,7 @@ int main(int argc,char**argv) {
   publish(&h); CtUiCursor(80,80,CT_UI_K_TARGET);
   if(!dump(argv[1],"combo",4)) return 1;
   mem[0x95DB]=2; mem[0x9F35]=5;
-  g_rom[0x0C0B5E+5*11+1]=0xA8; g_rom[0x0C0B5E+5*11+2]=0xB3;
+  g_rom[0x0C0B5E + 5*11+1]=0xA8; g_rom[0x0C0B5E + 5*11+2]=0xB3;
   h.src=0x0E80; publish(&h); CtUiCursor(80,80,CT_UI_K_TARGET);
   if(!dump(argv[1],"item",5)) return 1;
   mem[0x9609]=0; publish(&h);
