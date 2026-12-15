@@ -53,6 +53,7 @@ var _grad: GradientTexture2D
 var _grad_madre: Texture2D
 var _fonte_madre: Font
 var tema_visual := "abalone"
+var escala_texto := 1.0
 var desenhos := 0              # quadros desenhados (testes)
 
 
@@ -88,6 +89,13 @@ func aplicar_tema(id: String) -> void:
 	var target := "madreperola" if id == "madreperola" else "abalone"
 	if target != tema_visual:
 		tema_visual = target
+		_redesenhar()
+
+# R11: presentation only; dense cells retain the original vertical spacing.
+func aplicar_escala_texto(escala: float) -> void:
+	var target := escala if escala in [1.0, 1.15, 1.25] else 1.0
+	if target != escala_texto:
+		escala_texto = target
 		_redesenhar()
 
 func madre_menu() -> bool:
@@ -466,6 +474,20 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		if caixa > 0.0 and largura > cabe:          # nunca invade a célula vizinha: encolhe até 55%
 			tam = maxi(int(floorf(maxf(fs * cabe / largura, fs * 0.55))), 6)
 			largura = _largura_linha(fonte, linha, tam, caps)
+		# Preserve exact 100% rendering. Only grow where the existing cell permits it.
+		if escala_texto > 1.0 and not r.get("apertado", false) and caixa > 0.0:
+			var base_tam := tam
+			var limite_vertical := float(classe) * s.y * 4.0 / 3.0
+			if int(r["h"]) > 0:
+				limite_vertical = minf(limite_vertical, float(r["h"]) * s.y / float(linhas.size()))
+			var candidato := roundi(float(base_tam) * escala_texto)
+			while candidato > base_tam:
+				var largura_nova := _largura_linha(fonte, linha, candidato, caps)
+				if largura_nova + maxf(s.y * 0.30, 1.0) <= cabe and fonte.get_height(candidato) <= limite_vertical:
+					tam = candidato
+					largura = largura_nova
+					break
+				candidato -= 1
 		var x := float(r["x"]) * s.x
 		if caixa > 0.0:
 			if int(r["c"]) == 1: x = (float(r["x"]) + float(r["w"])) * s.x - largura
