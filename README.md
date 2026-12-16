@@ -39,6 +39,8 @@ never modified and nothing is sent anywhere.
 
 ## Current release — 1.0.9
 
+**Current source (main, 2026-12-16):** includes the global Madrepérola theme fix (exit confirmations, host panels, live native minimap palette and bilingual messages), validated at functional commit `70ab48f9` by [CI 49769531587](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49769531587). The OpenCode roadmap and test infrastructure were consolidated via [PR #18](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/pull/18); new gameplay features remain pending. The previously published v1.09 binaries are separate from this newer source; do not assume they include these maintenance fixes. The version remains 1.0.9.
+
 The 1.0.9 candidate consolidates the current engine and Abalone work with the optional Madrepérola visual theme. Abalone remains the default; Madrepérola is selectable and reversible. The candidate includes the three independent Start pause states with per-slot dates and backups, the nine native save slots, the initial English interface catalog (separate from the game's dialogue language), the complete-phrase battle-technique localization fix, and the linear-time 2.5D background recovery. The R17 local acceptance tools and records are included in the source tree.
 
 Automated evidence: Madrepérola R16 CI 49670066129 (10/10), R17 acceptance CI 49680760931 (2/2), source package CI 49706089323 (3/3), official distribution release CI 49707096807 (4/4), and save-date/launcher regression CI 49708343020 (1/1), plus full post-release package revalidation CI 49708404876 (3/3 validation/build jobs; publication intentionally skipped). These checks do **not** replace physical producer acceptance: gameplay, audiovisual review, real-hardware performance and save/recovery checks H01–H13 remain pending. The package contains no ROM, saves or extracted game data; first-run import is performed locally from the player's own copy.
@@ -227,6 +229,8 @@ que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 m
 alterada e nada é enviado para a internet.
 
 ### Release atual — 1.0.9
+
+**Fonte atual (main, 16/12/2026):** inclui a correção global Madrepérola (confirmações de saída, painéis do host, paleta do minimapa nativo em tempo real e mensagens bilíngues), validada no commit funcional `70ab48f9` pela [CI 49769531587](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49769531587). Roadmap e infraestrutura de testes OpenCode consolidadas pela [PR #18](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/pull/18); novos recursos de gameplay permanecem pendentes. Os binários v1.09 publicados anteriormente são distintos desta fonte mais recente; não presumir que contenham as correções de manutenção. Versão mantida em 1.0.9.
 
 A candidata 1.0.9 consolida o motor e o trabalho recente do Abalone com o tema visual opcional Madrepérola. O Abalone continua como padrão; Madrepérola pode ser selecionada e revertida. A candidata inclui os três estados independentes da pausa Start com datas e backups próprios, os nove slots nativos, o catálogo inicial da interface em inglês (separado do idioma dos diálogos), a correção da tradução das descrições completas das técnicas de batalha e a recuperação 2.5D do fundo em tempo linear. As ferramentas locais de homologação R17 e seus registros permanecem no código-fonte.
 
