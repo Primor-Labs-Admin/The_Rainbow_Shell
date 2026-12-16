@@ -1,0 +1,57 @@
+name: OpenCode roadmap experimental validation
+on:
+  workflow_dispatch:
+  push:
+    branches: ['test/roadmap-opencode']
+    paths:
+      - 'motor/**'
+      - 'abalone/**'
+      - 'tests/**'
+      - 'tools/**'
+      - '.github/workflows/opencode-roadmap.yml'
+permissions:
+  contents: read
+concurrency:
+  group: opencode-roadmap-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  data-free-regressions:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and visual dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build libsdl2-dev xvfb xauth libgl1-mesa-dri
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+      - name: Preserve Crono runtime and historical approved catalog
+        run: |
+          cc -std=gnu11 -O2 -I motor/src tests/rainbow/test_crono_runtime.c -o "$RUNNER_TEMP/crono"
+          CRONO_CATALOGO="$PWD/docs/opencode/referencia/mods/idioma_textos/crono.txt" "$RUNNER_TEMP/crono"
+      - name: Preserve live minimap and 2.5D
+        run: |
+          mkdir -p "$RUNNER_TEMP/map"
+          cc -std=gnu11 -O2 -I motor/src motor/tests/madreperola_minimap_test.c -o "$RUNNER_TEMP/maptest"
+          "$RUNNER_TEMP/maptest" "$RUNNER_TEMP/map"
+          cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer motor/tests/ct_depth_test.c motor/src/vis25d.c -lm -o "$RUNNER_TEMP/depth"
+          "$RUNNER_TEMP/depth"
+      - name: Preserve launcher and global themes
+        run: |
+          set -euo pipefail
+          export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          chmod +x "$GODOT"
+          bash tests/menu_music_prova.sh
+          T="$(mktemp -d /tmp/trs-menu-XXXXXX)"
+          trap 'rm -rf -- "$T"' EXIT
+          mkdir -p "$T/abalone" "$T/dados" "$T/xdg"
+          cp -a abalone/project "$T/abalone/project"
+          export TRS_DADOS="$T/dados" XDG_DATA_HOME="$T/xdg"
+          timeout 180 "$GODOT" --headless --path "$T/abalone/project" --import
+          timeout 90 "$GODOT" --headless --path "$T/abalone/project" --script res://test_global_ui_theme.gd
+      - name: Compile native engine data-free
+        run: |
+          cmake -S motor -B "$RUNNER_TEMP/motor" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON
+          ninja -C "$RUNNER_TEMP/motor" TheRainbowShell
