@@ -5,7 +5,7 @@ name: TRS 1.0.9 validation and packages
 on:
   workflow_dispatch:
   push:
-    branches: [main, '1.0.9']
+    branches: [main, '1.0.9', 'fix/madreperola-global-ui']
     paths:
       - '.github/workflows/trs-packages.yml'
       - 'abalone/**'
@@ -40,6 +40,17 @@ jobs:
       - name: Abalone English and Portuguese interface regression
         run: |
           "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project -s res://test_interface_language.gd
+      - name: Global visual theme and actual exit confirmation regression
+        run: |
+          set -euo pipefail
+          T="$(mktemp -d /tmp/trs-menu-XXXXXX)"
+          trap 'rm -rf -- "$T"' EXIT
+          mkdir -p "$T/abalone" "$T/dados" "$T/xdg"
+          cp -a abalone/project "$T/abalone/project"
+          export TRS_DADOS="$T/dados" XDG_DATA_HOME="$T/xdg"
+          G="$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64"
+          timeout 180 "$G" --headless --path "$T/abalone/project" --import
+          timeout 90 "$G" --headless --path "$T/abalone/project" --script res://test_global_ui_theme.gd
       - name: 2.5D nearest-map regression with ASan and UBSan
         run: |
           cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer motor/tests/ct_depth_test.c motor/src/vis25d.c -lm -o "$RUNNER_TEMP/ct_depth_test"
