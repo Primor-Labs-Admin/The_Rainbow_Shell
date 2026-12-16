@@ -803,7 +803,7 @@ func _menu_linhas(tab: String) -> Array:
 		"opcoes":
 			rows.append(_line("game_mode","Modo de jogo","Original" if game_mode=="original" else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
 			if option_group==0:
-				rows.append(_line("tema_visual","Tema da interface","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera a aparência da interface moderna. O minimapa usa o tema na próxima partida. Não muda as regras do jogo."))
+				rows.append(_line("tema_visual","Tema da interface","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera a aparência da interface moderna. O minimapa acompanha o tema ao retomar a partida. Não muda as regras do jogo."))
 			if game_mode=="original":
 				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados. Os arquivos e as escolhas Rainbow Shell são preservados."))
 				if option_group==0: _display_rows(rows)
@@ -1080,6 +1080,8 @@ func _menu_mudar(id: String, delta: int) -> void:
 		tema_visual = target
 		_tema_aplicar_global()
 		_sync_menu_music()
+		if not _tema_publicar_sessao():
+			_msg("Tema salvo. O minimapa será sincronizado ao retomar a partida.")
 		return
 	if id=="menu_music":
 		if delta==0 or _busy(): return
@@ -2711,6 +2713,9 @@ func _resume_game() -> void:
 		_video_cancel_candidate()
 		embed_neutral=true
 		_embed_send(0)
+		if not _tema_publicar_sessao():
+			_msg("Não foi possível sincronizar o tema do minimapa; tente retomar novamente.")
+			return
 		if converter.pedir_retomada():
 			embed_resume_pending=true
 			_msg("Retomando a partida na mesma janela.")
@@ -3618,7 +3623,17 @@ func _ctrl_capturar(event: InputEvent) -> bool:
 	return true
 
 # Apply the single visual preference to every modern host presentation.
-# The native minimap is process-owned and uses TRS_UI_THEME on next launch.
+# The native minimap uses a private session record on the next rendered frame.
+# Publication is limited to the existing private embedded session. The native
+# renderer validates the fixed record and gates it on TUI1, never on game data.
+func _tema_publicar_sessao() -> bool:
+	if not converter.embedded or converter.session_dir.is_empty(): return true
+	var folder: String=converter.session_dir
+	if not Mods.native_root_safe(folder): return false
+	var d:=DirAccess.open(folder)
+	if d==null or d.is_link("ui-theme") or d.dir_exists("ui-theme"): return false
+	return _gravar_atomico(folder,"ui-theme","TRST1M" if tema_visual=="madreperola" else "TRST1A")
+
 func _tema_aplicar_global() -> void:
 	converter.tema_visual=tema_visual
 	if menu != null: menu.aplicar_tema(tema_visual)
