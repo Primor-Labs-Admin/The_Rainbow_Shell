@@ -20,3 +20,13 @@
 
 ## Evidência CI — consulta posterior
 - Job `test` 153296799055 concluído com sucesso. Log: `GLOBAL_UI: 21 checks, 0 failures`; interface PT/EN 24 checks, 0 failures; launcher de música 21 checks, 0 failures; música e modo de jogo aprovados; regressão 2.5D com ASan/UBSan aprovada. Os builds Linux e Windows estavam em execução; nenhum pacote aprovado foi presumido.
+
+## Etapa 2 — tema nativo em tempo de execução e auditoria ampla
+
+- Baseline 310527baa6dd8538f92adf098ee85ceafab32ba2. CI 49761357872: 3/3 jobs aprovados, incluindo os candidatos Linux/Windows do primeiro lote. Main e release v1.09 permanecem intactas.
+- A seleção do host grava `ui-theme` na sessão integrada existente, com registro de seis bytes `TRST1A` ou `TRST1M`, por renomeação de temporário. O motor valida diretório privado, arquivo regular, dono, tamanho, magic e conteúdo; recusa symlink/FIFO e respeita o gate TUI1/embedded. Sem registro válido, usa a preferência de inicialização. O fechamento da sessão remove ambos os arquivos. Não grava a preferência no save nem toca na máscara de descoberta.
+- A troca de paleta ocorre no próximo quadro renderizado do minimapa; durante pausa, a imagem já congelada não é redesenhada. Antes de retomar, o host tenta sincronizar novamente; uma falha cosmética não impede o jogador de continuar.
+- Separadores do diário também seguem a paleta; Abalone restaura os estilos de origem. A interface inglesa conserva as chaves antigas e recebe as novas mensagens.
+- Auditoria de superfícies modernas integradas: launcher, opções/mods, menus TUI1 de inventário/equipamentos/técnicas/loja/formação/saves, diálogos, título, placas e exploração, combate e HUD TBH1, pausa Start, confirmação Sair, recuperação, diário, aviso de captura e carregamento, avanço rápido, minimapa. O overlay F1 nativo Dear ImGui só é inicializado fora da sessão integrada; interfaces originais e registros TUI1 desconhecidos não são substituídos.
+- A suíte anterior preserva as 21 verificações e inclui publicação/reversão/limpeza do registro. A suíte C preserva os testes R06 e adiciona alternância no mesmo processo, formato inválido, gate clássico, links e FIFO. Matriz visual R04–R16 e R17 de ciclo de módulos novamente acionada, com 36 comparativos adicionais previstos do host (saída, recuperação, diário, quatro proporções e três escalas). São cenas sintéticas/controles reais, não gameplay com ROM.
+- CI principal do lote funcional: https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49769107689, revisão 1381164b30baabee9c5e34e84c03f2467370d451. O ajuste de texto PT/EN 3cfdc5c3 é posterior e requer nova validação integrada. Não declarar os resultados dos novos jobs antes de confirmação. Não publicar nem alterar a versão.
