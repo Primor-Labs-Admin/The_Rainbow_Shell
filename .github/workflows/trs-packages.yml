@@ -17,7 +17,7 @@ permissions:
   contents: read
 concurrency:
   group: trs-packages-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref == 'refs/heads/fix/madreperola-global-ui' }}
 env:
   TRS_VERSAO: '1.0.9'
   GH_TOKEN: ${{ github.token }}
@@ -55,6 +55,222 @@ jobs:
         run: |
           cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer motor/tests/ct_depth_test.c motor/src/vis25d.c -lm -o "$RUNNER_TEMP/ct_depth_test"
           ASAN_OPTIONS=detect_leaks=1 "$RUNNER_TEMP/ct_depth_test"
+      - name: Live native minimap theme protocol and palette regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/map"
+          cc -std=gnu11 -O2 -I motor/src motor/tests/madreperola_minimap_test.c -o "$RUNNER_TEMP/maptest"
+          "$RUNNER_TEMP/maptest" "$RUNNER_TEMP/map"
+  visual:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - name: Godot 4.4.1 and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri fonts-dejavu-core python3-pil build-essential
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+      - name: R02 and launcher regressions
+        run: |
+          export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          "$GODOT" --headless --path abalone/project --script res://madreperola/test_design.gd
+          GODOT="$GODOT" bash tests/menu_music_prova.sh
+      - name: R07 font material motion and music
+        run: |
+          timeout 90 "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --headless --audio-driver Dummy --path abalone/project --script res://madreperola/test_refinement.gd
+      - name: Existing TUI1 regression
+        run: |
+          export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          bash tests/ui_abalone_prova.sh
+      - name: Launcher preference and TUI1 synchronization
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -eu
+          scratch="$(mktemp -d /tmp/trs-madre-XXXXXX)"
+          mkdir -p "$scratch/abalone" "$scratch/data" "$RUNNER_TEMP/r03"
+          cp -a abalone/project "$scratch/abalone/project"
+          export TRS_DADOS="$scratch/data" MADRE_CAPTURES="$RUNNER_TEMP/r03" XDG_DATA_HOME="$scratch/xdg"
+          xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path "$scratch/abalone/project" --verbose --script res://madreperola/test_launcher.gd
+      - uses: actions/upload-artifact@v6
+        with:
+          name: madreperola-r16-launcher-${{ github.sha }}
+          path: ${{ runner.temp }}/r03/*.png
+          if-no-files-found: error
+      - name: R04 synthetic menus and visual reversal
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export MADRE_FIXTURES="$RUNNER_TEMP/fixtures" MADRE_CAPTURES="$RUNNER_TEMP/r04" XDG_DATA_HOME="$RUNNER_TEMP/xdg-r04"
+          mkdir -p "$MADRE_FIXTURES" "$MADRE_CAPTURES" "$XDG_DATA_HOME"
+          python3 tools/madreperola_menu_fixtures.py "$MADRE_FIXTURES"
+          xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_internal.gd
+          test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 24
+      - uses: actions/upload-artifact@v6
+        with:
+          name: madreperola-r16-menus-${{ github.sha }}
+          path: ${{ runner.temp }}/r04/*.png
+          if-no-files-found: error
+      - name: Save metadata and pause regressions
+        run: |
+          cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_save_date_test.c -o "$RUNNER_TEMP/date-test"
+          "$RUNNER_TEMP/date-test"
+          export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          bash tests/rainbow/estado_pausa_prova.sh
+      - name: R11 three-scale visual comparisons
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export MADRE_FIXTURES="$RUNNER_TEMP/fixtures" MADRE_CAPTURES="$RUNNER_TEMP/r11-scale" XDG_DATA_HOME="$RUNNER_TEMP/xdg-r11-scale"
+          mkdir -p "$MADRE_CAPTURES" "$XDG_DATA_HOME"
+          timeout 240 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_scale.gd
+          test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 48
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: madreperola-r16-scale-${{ github.sha }}
+          path: ${{ runner.temp }}/r11-scale/*.png
+          if-no-files-found: error
+      - name: Native minimap palette and preservation
+        run: |
+          mkdir -p "$RUNNER_TEMP/map" "$RUNNER_TEMP/r06"
+          cc -std=gnu11 -O2 -I motor/src motor/tests/madreperola_minimap_test.c -o "$RUNNER_TEMP/maptest"
+          "$RUNNER_TEMP/maptest" "$RUNNER_TEMP/map"
+          python3 -c 'from PIL import Image; from pathlib import Path; import sys; d=Path(sys.argv[1]); o=Path(sys.argv[2]); [(lambda a,b,p: (lambda c: (c.paste(a,(0,0)),c.paste(b,(a.width,0)),c.save(o/(p.stem.replace("abalone","comparison")+".png"))))(Image.new("RGB",(a.width*2,a.height))))(Image.open(p),Image.open(str(p).replace("abalone","madreperola")),p) for p in d.glob("map_abalone_*.ppm")]' "$RUNNER_TEMP/map" "$RUNNER_TEMP/r06"
+      - name: R06 field and title comparisons
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export MADRE_FIXTURES="$RUNNER_TEMP/field" MADRE_CAPTURES="$RUNNER_TEMP/r06" XDG_DATA_HOME="$RUNNER_TEMP/xdg-r06"
+          mkdir -p "$MADRE_FIXTURES" "$MADRE_CAPTURES" "$XDG_DATA_HOME"
+          python3 tools/madreperola_field_fixtures.py "$MADRE_FIXTURES"
+          timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_exploration.gd
+          test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 28
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: madreperola-r16-exploration-${{ github.sha }}
+          path: ${{ runner.temp }}/r06/*.png
+          if-no-files-found: warn
+      - name: Native compact target regression and data-free records
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/battle"
+          cc -std=gnu11 -O2 -Werror=format-truncation -I motor/src motor/tests/ct_ui_batalha_compacta_test.c -lm -o "$RUNNER_TEMP/compact"
+          env -u TRS_UI_BATALHA TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/compact" classico
+          TRS_UI_BATALHA=compacto TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/compact" compacto
+          cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_battle_hud_test.c -lm -o "$RUNNER_TEMP/hud"
+          "$RUNNER_TEMP/hud"
+          cc -std=gnu11 -O2 -I motor/src motor/tests/madreperola_battle_fixture.c -lm -o "$RUNNER_TEMP/fixture"
+          TRS_UI_BATALHA=compacto TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/fixture" "$RUNNER_TEMP/battle"
+          PYTHONPATH=tools python3 -c 'from te_ui_teste import cena_combate; from PIL import Image, ImageDraw; import sys; cena_combate(Image,ImageDraw).save(sys.argv[1])' "$RUNNER_TEMP/battle/arena.png"
+      - name: R05 real TUI1 records and fallback visual comparison
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export MADRE_FIXTURES="$RUNNER_TEMP/battle" MADRE_CAPTURES="$RUNNER_TEMP/r05" XDG_DATA_HOME="$RUNNER_TEMP/xdg-r05"
+          mkdir -p "$MADRE_CAPTURES" "$XDG_DATA_HOME"
+          timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path abalone/project --script res://madreperola/test_battle.gd
+          test "$(find "$MADRE_CAPTURES" -name '*.png' | wc -l)" -eq 32
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: madreperola-r16-battle-${{ github.sha }}
+          path: ${{ runner.temp }}/r05/*.png
+          if-no-files-found: warn
+
+      - name: R15 actual Start visual and three-slot handoff regression
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -o pipefail
+          scratch="$(mktemp -d /tmp/trs-r15-XXXXXXXX)"
+          mkdir -p "$scratch/abalone" "$scratch/dados" "$scratch/home" "$scratch/xdg" "$RUNNER_TEMP/r15-start"
+          cp -a abalone/project "$scratch/abalone/project"
+          export TRS_DADOS="$scratch/dados" HOME="$scratch/home" XDG_DATA_HOME="$scratch/xdg" XDG_CONFIG_HOME="$scratch/config" XDG_STATE_HOME="$scratch/state" R15_CAPTURES="$RUNNER_TEMP/r15-start"
+          timeout 150 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_start_visual_r15.gd 2>&1 | tee "$RUNNER_TEMP/r15-start/RUN.log"
+          test "$(find "$R15_CAPTURES" -name '*.png' | wc -l)" -eq 24
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: madreperola-r15-start-visual-${{ github.sha }}
+          path: ${{ runner.temp }}/r15-start/
+          if-no-files-found: warn
+
+
+      - name: R16 actual Start matrix - two themes and three scales
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -eu -o pipefail
+          for theme in abalone madreperola; do
+            for scale in 100 115 125; do
+              scratch="$(mktemp -d /tmp/trs-r16-XXXXXXXX)"
+              dest="$RUNNER_TEMP/r16-start/$theme-$scale"
+              mkdir -p "$scratch/abalone" "$scratch/dados" "$scratch/home" "$scratch/xdg" "$dest"
+              cp -a abalone/project "$scratch/abalone/project"
+              export TRS_DADOS="$scratch/dados" HOME="$scratch/home" XDG_DATA_HOME="$scratch/xdg" XDG_CONFIG_HOME="$scratch/config" XDG_STATE_HOME="$scratch/state" R16_CAPTURES="$dest" R16_THEME="$theme" R16_SCALE="$scale"
+              timeout 150 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --verbose --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_start_visual_r16.gd 2>&1 | tee "$dest/RUN.log"
+              grep -Eq 'R16 START VISUAL: (9[8-9]|[1-9][0-9]{2,}) checks, 0 failures' "$dest/RUN.log"
+              if grep -E 'ObjectDB instances leaked|Leaked instance:|SCRIPT ERROR|Parse Error' "$dest/RUN.log"; then exit 1; fi
+              test "$(find "$dest" -name '*.png' | wc -l)" -eq 25
+            done
+          done
+          python3 - "$RUNNER_TEMP/r16-start" <<'PY'
+          import hashlib, pathlib, sys
+          from PIL import Image
+          root=pathlib.Path(sys.argv[1])
+          dirs=[root/f"{t}-{s}" for t in ("abalone","madreperola") for s in (100,115,125)]
+          names={p.name for p in dirs[0].glob("*.png")}
+          assert len(names)==25
+          for d in dirs:
+              assert {p.name for p in d.glob("*.png")}==names
+          for n in names:
+              images=[Image.open(d/n).convert("RGB") for d in dirs]
+              assert len({im.size for im in images})==1
+              assert len({hashlib.sha256(im.tobytes()).hexdigest() for im in images})==6,n
+              for scale in (100,115,125):
+                  a=Image.open(root/f'abalone-{scale}'/n).convert('RGB'); b=Image.open(root/f'madreperola-{scale}'/n).convert('RGB')
+                  pair=Image.new('RGB',(a.width*2,a.height)); pair.paste(a,(0,0)); pair.paste(b,(a.width,0))
+                  dest=root/'comparisons'/str(scale); dest.mkdir(parents=True,exist_ok=True); pair.save(dest/n)
+          print("R16 MATRIX PASS: 150 PNGs, 25 groups with six distinct pixel buffers")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: madreperola-r16-start-matrix-${{ github.sha }}
+          path: ${{ runner.temp }}/r16-start/
+          if-no-files-found: warn
+      - name: Global host visual comparisons
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d /tmp/trs-ui-visual-XXXXXXXX)"
+          mkdir -p "$scratch/abalone" "$scratch/dados" "$scratch/home" "$scratch/xdg" "$RUNNER_TEMP/global-visual"
+          cp -a abalone/project "$scratch/abalone/project"
+          export TRS_DADOS="$scratch/dados" HOME="$scratch/home" XDG_DATA_HOME="$scratch/xdg" GLOBAL_CAPTURES="$RUNNER_TEMP/global-visual"
+          timeout 240 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_global_visual.gd 2>&1 | tee "$GLOBAL_CAPTURES/RUN.log"
+          grep -q 'GLOBAL_VISUAL: 132 checks, 0 failures' "$GLOBAL_CAPTURES/RUN.log"
+          test "$(find "$GLOBAL_CAPTURES" -name '*.png' | wc -l)" -eq 36
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: global-ui-comparisons-${{ github.sha }}
+          path: ${{ runner.temp }}/global-visual/
+          if-no-files-found: warn
+      - name: R17 module lifecycle regression on current source
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d /tmp/trs-r17-mod-XXXXXXXX)"
+          mkdir -p "$scratch/abalone" "$scratch/dados" "$scratch/home" "$scratch/xdg"
+          cp -a abalone/project "$scratch/abalone/project"
+          export TRS_DADOS="$scratch/dados" HOME="$scratch/home" XDG_DATA_HOME="$scratch/xdg"
+          timeout 120 "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --headless --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_mod_update_r17.gd
+
   linux:
     needs: test
     runs-on: ubuntu-22.04
