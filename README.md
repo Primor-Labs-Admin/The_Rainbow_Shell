@@ -37,6 +37,12 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
+## Current main branch — Madrepérola R17
+
+The development line in `main` now includes the Madrepérola R16 runtime candidate and the R17 isolated acceptance tools. R17 adds repeatable package-integrity and module-update checks; it does not change the production runtime relative to R16. The R16 Linux and Windows candidates passed the packaging CI (10/10 jobs), and the R17 acceptance workflow passed on Linux and Windows (2/2 jobs). These automated checks do **not** replace the producer's physical acceptance: gameplay, audiovisual review, real-hardware performance and save/recovery checks H01–H13 remain pending. The public version and tag remain **1.0.8**; no new release has been declared.
+
+See [the R17 consolidation and validation record](docs/CONSOLIDACAO_MADREPEROLA_R17.md).
+
 ## Version 1.0.8 — what is in it
 
 - **New in 1.0.8:**
@@ -214,7 +220,13 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
 
-### Versão 1.0.8 — o que tem
+### Main atual — Madrepérola R17
+
+A linha de desenvolvimento em `main` agora contém a candidata de runtime Madrepérola R16 e as ferramentas de homologação isolada R17. A R17 acrescenta verificações reproduzíveis de integridade dos pacotes e atualização de módulos; não altera o runtime de produção em relação à R16. Os candidatos Linux e Windows da R16 passaram pela CI de empacotamento (10/10 jobs), e o workflow de aceitação R17 passou no Linux e no Windows (2/2 jobs). Essas verificações automatizadas **não** substituem a homologação física do produtor: gameplay, avaliação audiovisual, desempenho em hardware real e testes de saves/recuperação H01–H13 continuam pendentes. A versão pública e a tag permanecem **1.0.8**; nenhuma nova release foi declarada.
+
+Veja o [registro de consolidação e validação R17](docs/CONSOLIDACAO_MADREPEROLA_R17.md).
+
+## Versão 1.0.8 — o que tem
 
 - **Novo na 1.0.8:**
   - **Orquestra nas músicas.** A maior parte da música do jogo agora toca com instrumentos de orquestra (cordas,
