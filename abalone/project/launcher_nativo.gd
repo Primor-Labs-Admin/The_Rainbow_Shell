@@ -2713,12 +2713,10 @@ func _resume_game() -> void:
 		_video_cancel_candidate()
 		embed_neutral=true
 		_embed_send(0)
-		if not _tema_publicar_sessao():
-			_msg("Não foi possível sincronizar o tema do minimapa; tente retomar novamente.")
-			return
+		var theme_synced := _tema_publicar_sessao()
 		if converter.pedir_retomada():
 			embed_resume_pending=true
-			_msg("Retomando a partida na mesma janela.")
+			_msg("Retomando a partida na mesma janela." if theme_synced else "Retomando. Não foi possível sincronizar o minimapa nesta sessão.")
 		return
 	if converter.pedir_retomada():
 		_msg("Retomando a mesma sessão. Se o compositor bloquear o foco, use Alt+Tab.")
