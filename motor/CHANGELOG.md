@@ -1,3 +1,12 @@
+## 1.0.9 — consolidação de distribuição (16/12/2026)
+
+- Madrepérola R16 integrada como tema visual opcional; Abalone permanece como padrão. Ferramentas R17 de homologação isolada e atualização de módulos preservadas no código-fonte.
+- Três estados independentes da pausa Start com data local e backup por estado; nove slots nativos preservados, sem mudança no formato SRAM.
+- Catálogo inicial de interface em inglês, independente do idioma dos diálogos; correção da tradução de descrições completas das técnicas de batalha.
+- Recuperação 2.5D do fundo sob sprites otimizada para tempo linear por linha.
+- Pacotes Linux x86_64 e Windows x86_64 com iniciadores de dois cliques (`JOGAR` e `JOGAR.exe`), sem ROM, saves ou dados comerciais incorporados.
+- Evidências anteriores: CI R16 49670066129 (10/10), CI R17 49680760931 (2/2). Homologação física H01–H13 continua pendente e não é declarada como gameplay aprovado.
+
 ## 1.0.8 — manutenção de código (14/12/2026)
 
 - Abalone: nomeação da Epoch e dos personagens com células literais, setas verticais e fade isolado; impede reaparecimento de menus anteriores. Corrige também a declaração após rótulo para MinGW GCC 10.
