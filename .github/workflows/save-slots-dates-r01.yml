@@ -14,7 +14,7 @@ jobs:
       - name: Native metadata tests and build
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsdl2-dev ninja-build
+          sudo apt-get install -y libsdl2-dev ninja-build python3-pil
           cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_save_date_test.c -o "$RUNNER_TEMP/date-test"
           "$RUNNER_TEMP/date-test"
           cmake -S motor -B "$RUNNER_TEMP/motor" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON
