@@ -6,7 +6,7 @@
 - PR #13: merged em `main`.
 - Commit de merge: `2041758b2d3033485daa17c87eaf908a01c2e9a5`.
 - Commit de acionamento da CI de pacotes: `f2ab91f4f34762b1322f8e774f56e09e0f13c9c0`.
-- Versão preservada: **1.0.8**. A tag/release `v1.08` não foi alterada nem substituída.
+- A linha 1.0.9 foi criada e promovida à `main` no commit `d196a70279f409b10b1a3faed53d77aac5da78b7`. A tag estável `v1.08` foi preservada; a tag/release `v1.09` ainda não foi publicada.
 - Branch de trabalho preservada: `design/madreperola-r17`.
 
 ## O que foi consolidado
@@ -58,4 +58,11 @@ O estado de desenvolvimento em `Primor-Labs-Admin/ctport` foi comparado com a di
 A integração na main não promove uma nova versão comercial nem altera a tag existente. A reconstrução acionada pela main deve fornecer os artefatos Linux e Windows para teste. Após baixar, extrair o pacote Linux e executar `JOGAR` por duplo clique. A homologação final no hardware do produtor permanece necessária.
 
 ## Branch de continuidade 1.0.9
-A branch `1.0.9` já existente foi avançada por fast-forward para o mesmo commit de `main` (`ec465e07b6a70e99b526bfbd8ce2dff45a895e96`). Comparação final: `main` e `1.0.9` idênticas, sem commits pendentes entre elas. Isso cria a linha de continuidade solicitada, mas não altera o número da versão executável: o pacote continua 1.0.8 até decisão explícita de versão.
+A branch `1.0.9` foi consolidada na `main` por fast-forward até `d196a70279f409b10b1a3faed53d77aac5da78b7`. Comparação final: `main` e `1.0.9` idênticas. A versão do pacote foi definida como **1.0.9** nos scripts e na CI. A tag estável `v1.08` continua preservada; a nova tag `v1.09` não foi publicada, pois a homologação física ainda está pendente.
+
+
+## Linha 1.0.9 promovida à main — 16/12/2026
+- Commit de consolidação 1.0.9: `d196a70279f409b10b1a3faed53d77aac5da78b7`, pai `ec465e07b6a70e99b526bfbd8ce2dff45a895e96`. Main e branch `1.0.9` agora apontam para o mesmo commit.
+- O workflow agora executa regressão do catálogo PT/EN e teste 2.5D com ASan/UBSan, além de gerar pacotes Linux e Windows nomeados 1.0.9.
+- Primeira execução do workflow no commit anterior falhou antes da criação de jobs; a sintaxe do comando Godot foi corrigida em `d196a702`. A execução atual na main é `49706089323`: job de testes aprovado; pacotes Linux e Windows em construção. A execução da branch `1.0.9` é `49706101877`.
+- Não criar a tag/release `v1.09` até a homologação do produtor. H01–H13 permanecem pendentes.
