@@ -1,3 +1,9 @@
+## 1.0.9 — manutenção candidata: Madrepérola global (16/12/2026)
+
+- Corrige propagação do tema em confirmações de saída, saves, avisos, diário, pausa Start e HUDs; alternância reversível no mesmo host.
+- Minimapa nativo segue a preferência da sessão no próximo quadro renderizado, sem reiniciar e sem alterar descoberta ou saves; registro temporário validado.
+- Nova regressão: GLOBAL_UI 26/26 e minimapa 152/152 aprovadas na CI 49769107689, commit 1381164b; comparativos e builds em verificação. Nenhuma substituição da release oficial v1.09.
+
 ## 1.0.9 — consolidação de distribuição (16/12/2026)
 
 - Madrepérola R16 integrada como tema visual opcional; Abalone permanece como padrão. Ferramentas R17 de homologação isolada e atualização de módulos preservadas no código-fonte.
