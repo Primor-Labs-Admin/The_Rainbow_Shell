@@ -1,0 +1,17 @@
+{
+  "project": "The Rainbow Shell",
+  "branch": "test/roadmap-opencode",
+  "baseline": "7c8a87333d83b50b606027b79521e3e784df428d",
+  "functional_baseline": "70ab48f9c758b279fe0c392c23c5848db9e6e216",
+  "version": "1.0.9",
+  "mission": "R01",
+  "state": "ready_not_started",
+  "agent": "OpenCode local",
+  "model": "ollama/qwen3-coder:30b",
+  "report": "docs/opencode/RELATORIO.md",
+  "checks": [],
+  "limitations": [
+    "Local agent execution not yet observed",
+    "ROM and private data must remain outside repository"
+  ]
+}
