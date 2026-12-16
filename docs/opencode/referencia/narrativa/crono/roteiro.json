@@ -1,0 +1,1662 @@
+{
+  "formato": "trs-crono-roteiro/1",
+  "base": "edb09825615ec135ad9caf4e3b929536a6fa3c26",
+  "route_blob": "e40595e79194781540324632df590e6a83834fa5",
+  "translation_blob": "cb114de7d0f28f24bf857177c5ba401556e9a370",
+  "estado": "roteiro_candidato_nao_homologado",
+  "falas": [
+    {
+      "id": "C001",
+      "trecho": "01_wakeup",
+      "contexto": "despertar após a mãe chamar",
+      "fala": "...Tô acordando.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C003",
+      "trecho": "03_kitchen",
+      "contexto": "mãe lembra da invenção, após a confirmação do nome de Lucca",
+      "fala": "Eu não esqueci. Já tô indo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C006",
+      "trecho": "06_marle",
+      "contexto": "após devolver o pingente e antes de aceitar companhia",
+      "fala": "Crono. E você?",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C008",
+      "trecho": "08_candy",
+      "contexto": "após Marle terminar de comprar doces",
+      "fala": "Ainda dá tempo de ver a invenção.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C009",
+      "trecho": "09_telepod",
+      "contexto": "reencontro com Lucca antes da demonstração",
+      "fala": "Dá certo?",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C010",
+      "trecho": "10_demo",
+      "contexto": "após o teste bem-sucedido do Telepod",
+      "fala": "Beleza. Dessa vez não explodiu.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C011",
+      "trecho": "11_gate",
+      "contexto": "após o desaparecimento de Marle e a explicação de Lucca",
+      "fala": "Eu vou buscar ela.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C012",
+      "trecho": "12_after_her",
+      "contexto": "antes de entrar no portal, depois de receber o pingente",
+      "fala": "Deixa comigo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C013",
+      "trecho": "13_canyon",
+      "contexto": "depois da primeira luta, quando pode falar sem interromper ação",
+      "fala": "Isso não parece a feira.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C016",
+      "trecho": "16_castle_in",
+      "contexto": "quando as guardas permitem a entrada; sem antecipar identidade",
+      "fala": "Só quero encontrar uma amiga.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C017",
+      "trecho": "17_queen",
+      "contexto": "imediatamente após Marle desaparecer",
+      "fala": "Marle!",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C018",
+      "trecho": "18_lucca",
+      "contexto": "após Lucca explicar a mudança na história",
+      "fala": "Então a gente encontra a rainha.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C022",
+      "trecho": "22_cathedral",
+      "contexto": "após revelar a emboscada, antes de seguir Frog",
+      "fala": "Você luta bem. Vamos juntos.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C023",
+      "trecho": "23_organ",
+      "contexto": "após abrir a passagem secreta",
+      "fala": "Tem mais coisa atrás dessa parede.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C026",
+      "trecho": "26_yakra",
+      "contexto": "após libertar Leene e derrotar Yakra",
+      "fala": "Chegamos a tempo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C027",
+      "trecho": "27_castle_return",
+      "contexto": "após a revelação e o retorno de Marle",
+      "fala": "Princesa ou não, ainda é minha amiga.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C029",
+      "trecho": "29_gate_home",
+      "contexto": "após confirmar retorno para sua era",
+      "fala": "Bora pra casa.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C030",
+      "trecho": "30_arrest",
+      "contexto": "após ser acusado, sem responder pelo jogador",
+      "fala": "Eu só trouxe ela de volta.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C031",
+      "trecho": "31_trial",
+      "contexto": "entre a acusação e a sentença, nunca durante pergunta/alternativa",
+      "fala": "Não fiz o que estão dizendo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C032",
+      "trecho": "32_cell",
+      "contexto": "após os guardas anunciarem a execução, se Crono ainda na cela",
+      "fala": "É sério isso?",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C033",
+      "trecho": "33_escape",
+      "contexto": "depois de reencontrar Lucca na fuga",
+      "fala": "Sabia que você vinha.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C035",
+      "trecho": "35_dragon_tank",
+      "contexto": "após a derrota do tanque",
+      "fala": "Foi por pouco.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C036",
+      "trecho": "36_castle_hall",
+      "contexto": "Marle decide acompanhar o grupo, antes da saída",
+      "fala": "Tem certeza?",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C037",
+      "trecho": "37_gate_2300",
+      "contexto": "após decidirem entrar no portal da floresta",
+      "fala": "Qualquer lugar é melhor que essa prisão.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C038",
+      "trecho": "38_lab16",
+      "contexto": "primeira chegada à superfície devastada, não durante exploração repetida",
+      "fala": "O que aconteceu aqui?",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C040",
+      "trecho": "40_guardian",
+      "contexto": "após Doan pedir ajuda, antes de descer",
+      "fala": "A gente vai ver o que tem lá.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C041",
+      "trecho": "41_arris_password",
+      "contexto": "após encontrar a semente, antes de voltar a Doan",
+      "fala": "Isso ainda pode crescer.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C044",
+      "trecho": "44_day_of_lavos",
+      "contexto": "após assistir ao registro do desastre de 1999",
+      "fala": "A gente pode impedir isso.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C045",
+      "trecho": "45_bike_key",
+      "contexto": "após entregar a semente e receber a chave",
+      "fala": "Cuida dela. A gente cuida do resto.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C046",
+      "trecho": "46_johnny",
+      "contexto": "após Johnny apresentar a corrida, antes da escolha",
+      "fala": "Corrida? Tá.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C047",
+      "trecho": "47_race",
+      "contexto": "somente após resultado de derrota, jamais na pergunta",
+      "fala": "Preciso treinar.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C049",
+      "trecho": "49_robo",
+      "contexto": "após Lucca reparar Robo, antes de ele se juntar",
+      "fala": "Bem-vindo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C050",
+      "trecho": "50_factory",
+      "contexto": "antes de entrar na fábrica, depois da explicação de Robo",
+      "fala": "Você conhece o caminho.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C054",
+      "trecho": "54_r_series",
+      "contexto": "após os robôs agredirem Robo, depois do combate",
+      "fala": "Não encostem nele de novo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C055",
+      "trecho": "55_spekkio",
+      "contexto": "após Gaspar explicar as regras do Fim do Tempo",
+      "fala": "Até o tempo tem fila.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C056",
+      "trecho": "56_medina_gate",
+      "contexto": "após deixar claro o destino do portal",
+      "fala": "Vamos procurar a saída.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C057",
+      "trecho": "57_medina_inn",
+      "contexto": "após descobrir hostilidade em Medina, em conversa não repetida",
+      "fala": "Melhor não chamar atenção.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C059",
+      "trecho": "59_heckran",
+      "contexto": "após Heckran revelar a responsabilidade atribuída a Magus",
+      "fala": "Então precisamos falar com ele.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C061",
+      "trecho": "61_zenan_supplies",
+      "contexto": "após receber a provisão para Zenan",
+      "fala": "A gente leva isso pro capitão.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C063",
+      "trecho": "63_zombor",
+      "contexto": "depois de vencer Zombor e liberar a ponte",
+      "fala": "Agora podem passar.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C065",
+      "trecho": "65_denadoro",
+      "contexto": "ao chegar à caverna da espada, fora de combate",
+      "fala": "É aqui.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C066",
+      "trecho": "66_masa_mune",
+      "contexto": "após apresentação de Masa e Mune, não durante a escolha",
+      "fala": "Eu vim pela espada.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C067",
+      "trecho": "67_masa_mune_fight",
+      "contexto": "após descobrir a espada quebrada",
+      "fala": "Então vamos consertar.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C069",
+      "trecho": "69_hero_medal",
+      "contexto": "após Tata entregar a medalha por vontade própria",
+      "fala": "Pode deixar com a gente.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C070",
+      "trecho": "70_bent_hilt",
+      "contexto": "após Frog mostrar a outra parte da espada",
+      "fala": "Não acabou ainda.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C071",
+      "trecho": "71_melchior",
+      "contexto": "após Melchior explicar a necessidade de material",
+      "fala": "Diz onde achar. A gente traz.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C073",
+      "trecho": "73_ayla",
+      "contexto": "após Ayla salvar o grupo, antes de seguir para Ioka",
+      "fala": "Valeu. Você é forte.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C074",
+      "trecho": "74_dreamstone",
+      "contexto": "após ganhar a Pedra dos Sonhos na festa",
+      "fala": "Nunca mais aceito um desafio de bebida.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C075",
+      "trecho": "75_ayla_joins",
+      "contexto": "após perceber o roubo da chave e Ayla se oferecer para ajudar",
+      "fala": "A gente recupera.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C076",
+      "trecho": "76_forest_maze",
+      "contexto": "após confirmar as pistas de Kino, sem atribuir culpa indevida",
+      "fala": "Vamos atrás dela.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C082",
+      "trecho": "82_nizbel",
+      "contexto": "após recuperar a chave e vencer Nizbel",
+      "fala": "Agora dá pra voltar.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C083",
+      "trecho": "83_gate_home",
+      "contexto": "despedida de Ayla, se presente",
+      "fala": "Até a próxima.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C084",
+      "trecho": "84_masamune_reforged",
+      "contexto": "após Melchior concluir a restauração da espada",
+      "fala": "Ficou como nova.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C085",
+      "trecho": "85_frog_joins",
+      "contexto": "após Frog aceitar acompanhar o grupo",
+      "fala": "Você não está sozinho nessa.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C086",
+      "trecho": "86_magic_cave",
+      "contexto": "após Frog abrir a Caverna Mágica com a espada",
+      "fala": "É uma boa espada.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C089",
+      "trecho": "89_castle_door",
+      "contexto": "antes de avançar no castelo, após revelar o desafio",
+      "fala": "Vamos até o fim.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C091",
+      "trecho": "91_flea",
+      "contexto": "depois da revelação de Flea, após luta",
+      "fala": "Não era bem o que eu esperava.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C092",
+      "trecho": "92_slash",
+      "contexto": "após derrotar Slash, não no meio de outra ação",
+      "fala": "Mais um.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C094",
+      "trecho": "94_ozzie_barrier",
+      "contexto": "após escapar das armadilhas de Ozzie",
+      "fala": "Ele fala demais.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C095",
+      "trecho": "95_magus",
+      "contexto": "antes do confronto com Magus; não antecipar identidade ou revelações",
+      "fala": "O que você fez com este mundo?",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C096",
+      "trecho": "96_laruba",
+      "contexto": "após descobrir a destruição de Laruba",
+      "fala": "Quem ainda precisa de ajuda?",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C097",
+      "trecho": "97_dactyl_nest",
+      "contexto": "após Ayla conseguir os dáctilos",
+      "fala": "Eu devia ter tomado café.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C099",
+      "trecho": "99_kino",
+      "contexto": "depois de libertar Kino",
+      "fala": "Sai daqui. A gente cuida deles.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C102",
+      "trecho": "102_nizbel",
+      "contexto": "após derrotar Nizbel novamente",
+      "fala": "Você de novo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C104",
+      "trecho": "104_black_tyrano",
+      "contexto": "antes do confronto final no covil, depois de Ayla decidir",
+      "fala": "A gente tá com você.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C105",
+      "trecho": "105_zeal",
+      "contexto": "após ver as ilhas flutuantes de Zeal, em conversa segura",
+      "fala": "Tá. Agora o chão fica no céu.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C106",
+      "trecho": "106_end_of_time",
+      "contexto": "após ser expulso da era e decidir buscar outra passagem",
+      "fala": "Tem que existir outro jeito.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C107",
+      "trecho": "107_keepers_dome",
+      "contexto": "após receber as informações de Belthasar",
+      "fala": "Vamos ver o que ele deixou.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C108",
+      "trecho": "108_epoch",
+      "contexto": "após confirmar que a máquina atravessa as eras",
+      "fala": "Lucca, você vai gostar disso.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C110",
+      "trecho": "110_mt_woe_summit",
+      "contexto": "ao chegar ao topo do Monte Woe, em cena antes do chefe",
+      "fala": "Chegamos.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C114",
+      "trecho": "114_giga_gaia",
+      "contexto": "após salvar Melchior e receber a Faca de Rubi",
+      "fala": "Vamos desligar aquela máquina.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C115",
+      "trecho": "115_dalton",
+      "contexto": "após derrotar Dalton, antes de seguir ao Palácio do Oceano",
+      "fala": "Sem perder tempo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C116",
+      "trecho": "116_ocean_palace_halls",
+      "contexto": "ao entrar no Palácio do Oceano, se houver diálogo seguro",
+      "fala": "É daqui que vem aquilo tudo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C122",
+      "trecho": "122_golem_twins_lavos",
+      "contexto": "antes do sacrifício, apenas se a cena oferecer pausa segura; preservar gesto e morte",
+      "fala": "Eu vou.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C137",
+      "trecho": "137_lavos_spawns_summit",
+      "contexto": "somente após a ressurreição e o reencontro",
+      "fala": "Eu morri, certo?",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C138",
+      "trecho": "138_eot_shop_black_omen",
+      "contexto": "após reencontrar Gaspar com Crono ressuscitado, se presente",
+      "fala": "Então não vou desperdiçar.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C156",
+      "trecho": "156_out_to_the_bucket",
+      "contexto": "antes de aceitar a viagem ao Dia de Lavos; fora da escolha",
+      "fala": "É agora.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C158",
+      "trecho": "158_lavos_shell_form_to_1da",
+      "contexto": "após vencer a casca, em pausa segura e se Crono no grupo",
+      "fala": "Ainda não acabou.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C159",
+      "trecho": "159_lavos_inner_form_core_fair",
+      "contexto": "antes do confronto com o núcleo, apenas se presente e houver caixa narrativa",
+      "fala": "Última vez. Prometo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "C160",
+      "trecho": "160_fair_farewells_the_end",
+      "contexto": "despedida na feira noturna, somente no final que permite o reencontro",
+      "fala": "Valeu por terem vindo comigo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S01",
+      "trecho": "feira",
+      "contexto": "antes da luta com Gato, após apresentação, fora de aposta",
+      "fala": "Vamos ver se essa lata aguenta.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S02",
+      "trecho": "feira",
+      "contexto": "após vencer o jogo do sino, se evento não repetitivo",
+      "fala": "Não foi tanta força assim.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S03",
+      "trecho": "feira",
+      "contexto": "após conseguir o gato, sem alterar prêmio",
+      "fala": "Mãe vai adorar. Ou não.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S04",
+      "trecho": "prisão",
+      "contexto": "após libertar Fritz, se ele estiver salvo",
+      "fala": "Vai pra casa. Corre.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S05",
+      "trecho": "Truce",
+      "contexto": "após reencontrar Fritz na loja, se libertado",
+      "fala": "Bom ver você por aqui.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S06",
+      "trecho": "futuro",
+      "contexto": "após vencer a corrida de Johnny, ramo de vitória",
+      "fala": "Dessa vez deu certo.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S07",
+      "trecho": "floresta de Fiona",
+      "contexto": "após aceitar ajudar Fiona, se Crono ressuscitado e presente",
+      "fala": "A gente dá um jeito nessa terra.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S08",
+      "trecho": "floresta de Fiona",
+      "contexto": "após reencontrar Robo no santuário, com Crono presente",
+      "fala": "Demorou, velho de lata.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S09",
+      "trecho": "acampamento de Fiona",
+      "contexto": "depois da conversa sobre as viagens, não na cena privada de Lucca",
+      "fala": "Valeu por não desistirem.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S10",
+      "trecho": "cena de Lara",
+      "contexto": "silêncio obrigatório durante viagem privada de Lucca",
+      "fala": "",
+      "estado": "silencio_ou_auditoria"
+    },
+    {
+      "id": "S11",
+      "trecho": "castelo de Guardia",
+      "contexto": "após descobrir o problema do rei, com Marle presente",
+      "fala": "Vamos falar com seu pai.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S12",
+      "trecho": "Rainbow Shell",
+      "contexto": "após achar a concha, antes de combinar o transporte",
+      "fala": "Isso não cabe na mochila.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S13",
+      "trecho": "julgamento do rei",
+      "contexto": "após a absolvição, somente no ramo concluído",
+      "fala": "Agora vocês podem conversar.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S14",
+      "trecho": "Sun Stone",
+      "contexto": "após confirmar desaparecimento da pedra na era correta",
+      "fala": "Alguém chegou antes da gente.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S15",
+      "trecho": "Sun Stone",
+      "contexto": "após a recuperação da pedra e entrega a Lucca",
+      "fala": "É sua vez.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S16",
+      "trecho": "Geno Dome",
+      "contexto": "após Robo decidir enfrentar seu passado, com Crono presente",
+      "fala": "Você não precisa fazer isso sozinho.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S17",
+      "trecho": "Geno Dome",
+      "contexto": "após a despedida de Atropos, se Crono presente",
+      "fala": "Sinto muito.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S18",
+      "trecho": "Geno Dome",
+      "contexto": "após Robo destruir o sistema, se Crono presente",
+      "fala": "Você escolheu bem.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S19",
+      "trecho": "Ozzie's Fort",
+      "contexto": "após Ozzie cair na própria armadilha, sem interferir no script",
+      "fala": "Até o gato cansou dele.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S20",
+      "trecho": "Northern Ruins",
+      "contexto": "após Frog decidir homenagear Cyrus, com Crono presente",
+      "fala": "Vamos terminar isso.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S21",
+      "trecho": "Northern Ruins",
+      "contexto": "após a despedida de Cyrus, fora da fala privada de Frog",
+      "fala": "Ele sabia.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S22",
+      "trecho": "Northern Ruins",
+      "contexto": "após a Masamune se fortalecer, com Frog presente",
+      "fala": "Agora é sua de verdade.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S23",
+      "trecho": "Black Omen",
+      "contexto": "na entrada, depois de escolher explorar, não em revisitas",
+      "fala": "Vamos acabar com isso.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S24",
+      "trecho": "Black Omen",
+      "contexto": "após a derrota da Rainha Zeal, se Crono presente",
+      "fala": "Não precisava terminar assim.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S25",
+      "trecho": "Magus no North Cape",
+      "contexto": "silêncio obrigatório: Crono ausente na rota original anterior à ressurreição",
+      "fala": "",
+      "estado": "silencio_ou_auditoria"
+    },
+    {
+      "id": "S26",
+      "trecho": "New Game+",
+      "contexto": "após escolher enfrentar Lavos cedo, somente quando presente e sem interromper seleção",
+      "fala": "Não vamos esperar por 1999.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S27",
+      "trecho": "final com Epoch intacta",
+      "contexto": "despedida, após decisão dos amigos, se Crono presente",
+      "fala": "A gente se vê.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S28",
+      "trecho": "final com Epoch destruída",
+      "contexto": "na despedida adequada à variante, não prometer retornar usando a Epoch",
+      "fala": "Vou sentir falta de vocês.",
+      "estado": "candidato_sem_ancora"
+    },
+    {
+      "id": "S29",
+      "trecho": "final sem ressurreição",
+      "contexto": "silêncio obrigatório: não criar fala de Crono morto",
+      "fala": "",
+      "estado": "silencio_ou_auditoria"
+    },
+    {
+      "id": "S30",
+      "trecho": "finais alternativos de New Game+",
+      "contexto": "somente após verificar a cena e a presença real de Crono; não inventar diálogo para finais sem o personagem",
+      "fala": "",
+      "estado": "silencio_ou_auditoria"
+    },
+    {
+      "id": "S31",
+      "trecho": "fim em casa",
+      "contexto": "após retorno à mãe, somente se essa cena realmente existir na variante",
+      "fala": "Mãe, cheguei.",
+      "estado": "candidato_sem_ancora"
+    }
+  ],
+  "cobertura": [
+    {
+      "trecho": "00_newgame",
+      "decisao": "sem_fala_antes_da_abertura",
+      "id": ""
+    },
+    {
+      "trecho": "01_wakeup",
+      "decisao": "candidato",
+      "id": "C001"
+    },
+    {
+      "trecho": "02_downstairs",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "03_kitchen",
+      "decisao": "candidato",
+      "id": "C003"
+    },
+    {
+      "trecho": "04_to_fair",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "05_bellstairs",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "06_marle",
+      "decisao": "candidato",
+      "id": "C006"
+    },
+    {
+      "trecho": "07_merchant",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "08_candy",
+      "decisao": "candidato",
+      "id": "C008"
+    },
+    {
+      "trecho": "09_telepod",
+      "decisao": "candidato",
+      "id": "C009"
+    },
+    {
+      "trecho": "10_demo",
+      "decisao": "candidato",
+      "id": "C010"
+    },
+    {
+      "trecho": "11_gate",
+      "decisao": "candidato",
+      "id": "C011"
+    },
+    {
+      "trecho": "12_after_her",
+      "decisao": "candidato",
+      "id": "C012"
+    },
+    {
+      "trecho": "13_canyon",
+      "decisao": "candidato",
+      "id": "C013"
+    },
+    {
+      "trecho": "14_canyon_out",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "15_forest_castle",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "16_castle_in",
+      "decisao": "candidato",
+      "id": "C016"
+    },
+    {
+      "trecho": "17_queen",
+      "decisao": "candidato",
+      "id": "C017"
+    },
+    {
+      "trecho": "18_lucca",
+      "decisao": "candidato",
+      "id": "C018"
+    },
+    {
+      "trecho": "19_to_forest",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "20_forest_fights",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "21_inn",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "22_cathedral",
+      "decisao": "candidato",
+      "id": "C022"
+    },
+    {
+      "trecho": "23_organ",
+      "decisao": "candidato",
+      "id": "C023"
+    },
+    {
+      "trecho": "24_sanctum_hall",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "25_sanctum_switches",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "26_yakra",
+      "decisao": "candidato",
+      "id": "C026"
+    },
+    {
+      "trecho": "27_castle_return",
+      "decisao": "candidato",
+      "id": "C027"
+    },
+    {
+      "trecho": "28_castle_out",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "29_gate_home",
+      "decisao": "candidato",
+      "id": "C029"
+    },
+    {
+      "trecho": "30_arrest",
+      "decisao": "candidato",
+      "id": "C030"
+    },
+    {
+      "trecho": "31_trial",
+      "decisao": "candidato",
+      "id": "C031"
+    },
+    {
+      "trecho": "32_cell",
+      "decisao": "candidato",
+      "id": "C032"
+    },
+    {
+      "trecho": "33_escape",
+      "decisao": "candidato",
+      "id": "C033"
+    },
+    {
+      "trecho": "34_to_bridge",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "35_dragon_tank",
+      "decisao": "candidato",
+      "id": "C035"
+    },
+    {
+      "trecho": "36_castle_hall",
+      "decisao": "candidato",
+      "id": "C036"
+    },
+    {
+      "trecho": "37_gate_2300",
+      "decisao": "candidato",
+      "id": "C037"
+    },
+    {
+      "trecho": "38_lab16",
+      "decisao": "candidato",
+      "id": "C038"
+    },
+    {
+      "trecho": "39_arris_shop",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "40_guardian",
+      "decisao": "candidato",
+      "id": "C040"
+    },
+    {
+      "trecho": "41_arris_password",
+      "decisao": "candidato",
+      "id": "C041"
+    },
+    {
+      "trecho": "42_arris_beyond",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "43_arris_info_center",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "44_day_of_lavos",
+      "decisao": "candidato",
+      "id": "C044"
+    },
+    {
+      "trecho": "45_bike_key",
+      "decisao": "candidato",
+      "id": "C045"
+    },
+    {
+      "trecho": "46_johnny",
+      "decisao": "candidato",
+      "id": "C046"
+    },
+    {
+      "trecho": "47_race",
+      "decisao": "candidato",
+      "id": "C047"
+    },
+    {
+      "trecho": "48_lab32_road",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "49_robo",
+      "decisao": "candidato",
+      "id": "C049"
+    },
+    {
+      "trecho": "50_factory",
+      "decisao": "candidato",
+      "id": "C050"
+    },
+    {
+      "trecho": "51_security",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "52_factory_floor",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "53_lasers_and_zabie",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "54_r_series",
+      "decisao": "candidato",
+      "id": "C054"
+    },
+    {
+      "trecho": "55_spekkio",
+      "decisao": "candidato",
+      "id": "C055"
+    },
+    {
+      "trecho": "56_medina_gate",
+      "decisao": "candidato",
+      "id": "C056"
+    },
+    {
+      "trecho": "57_medina_inn",
+      "decisao": "candidato",
+      "id": "C057"
+    },
+    {
+      "trecho": "58_heckran_cave",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "59_heckran",
+      "decisao": "candidato",
+      "id": "C059"
+    },
+    {
+      "trecho": "60_to_600ad",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "61_zenan_supplies",
+      "decisao": "candidato",
+      "id": "C061"
+    },
+    {
+      "trecho": "62_steel_saber",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "63_zombor",
+      "decisao": "candidato",
+      "id": "C063"
+    },
+    {
+      "trecho": "64_to_denadoro",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "65_denadoro",
+      "decisao": "candidato",
+      "id": "C065"
+    },
+    {
+      "trecho": "66_masa_mune",
+      "decisao": "candidato",
+      "id": "C066"
+    },
+    {
+      "trecho": "67_masa_mune_fight",
+      "decisao": "candidato",
+      "id": "C067"
+    },
+    {
+      "trecho": "68_porre",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "69_hero_medal",
+      "decisao": "candidato",
+      "id": "C069"
+    },
+    {
+      "trecho": "70_bent_hilt",
+      "decisao": "candidato",
+      "id": "C070"
+    },
+    {
+      "trecho": "71_melchior",
+      "decisao": "candidato",
+      "id": "C071"
+    },
+    {
+      "trecho": "72_mystic_mountain",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "73_ayla",
+      "decisao": "candidato",
+      "id": "C073"
+    },
+    {
+      "trecho": "74_dreamstone",
+      "decisao": "candidato",
+      "id": "C074"
+    },
+    {
+      "trecho": "75_ayla_joins",
+      "decisao": "candidato",
+      "id": "C075"
+    },
+    {
+      "trecho": "76_forest_maze",
+      "decisao": "candidato",
+      "id": "C076"
+    },
+    {
+      "trecho": "77_reptite_lair",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "78_lair_holes",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "79_lair_11e",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "80_lair_to_122",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "81_lair_to_121",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "82_nizbel",
+      "decisao": "candidato",
+      "id": "C082"
+    },
+    {
+      "trecho": "83_gate_home",
+      "decisao": "candidato",
+      "id": "C083"
+    },
+    {
+      "trecho": "84_masamune_reforged",
+      "decisao": "candidato",
+      "id": "C084"
+    },
+    {
+      "trecho": "85_frog_joins",
+      "decisao": "candidato",
+      "id": "C085"
+    },
+    {
+      "trecho": "86_magic_cave",
+      "decisao": "candidato",
+      "id": "C086"
+    },
+    {
+      "trecho": "87_magus_lair",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "88_porre_shopping",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "89_castle_door",
+      "decisao": "candidato",
+      "id": "C089"
+    },
+    {
+      "trecho": "90_castle_wings",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "91_flea",
+      "decisao": "candidato",
+      "id": "C091"
+    },
+    {
+      "trecho": "92_slash",
+      "decisao": "candidato",
+      "id": "C092"
+    },
+    {
+      "trecho": "93_ozzie_way",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "94_ozzie_barrier",
+      "decisao": "candidato",
+      "id": "C094"
+    },
+    {
+      "trecho": "95_magus",
+      "decisao": "candidato",
+      "id": "C095"
+    },
+    {
+      "trecho": "96_laruba",
+      "decisao": "candidato",
+      "id": "C096"
+    },
+    {
+      "trecho": "97_dactyl_nest",
+      "decisao": "candidato",
+      "id": "C097"
+    },
+    {
+      "trecho": "98_tyrano_lair_door",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "99_kino",
+      "decisao": "candidato",
+      "id": "C099"
+    },
+    {
+      "trecho": "100_lair_grind",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "101_ioka_rest",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "102_nizbel",
+      "decisao": "candidato",
+      "id": "C102"
+    },
+    {
+      "trecho": "103_lever_rest",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "104_black_tyrano",
+      "decisao": "candidato",
+      "id": "C104"
+    },
+    {
+      "trecho": "105_zeal",
+      "decisao": "candidato",
+      "id": "C105"
+    },
+    {
+      "trecho": "106_end_of_time",
+      "decisao": "candidato",
+      "id": "C106"
+    },
+    {
+      "trecho": "107_keepers_dome",
+      "decisao": "candidato",
+      "id": "C107"
+    },
+    {
+      "trecho": "108_epoch",
+      "decisao": "candidato",
+      "id": "C108"
+    },
+    {
+      "trecho": "109_mt_woe_climb",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "110_mt_woe_summit",
+      "decisao": "candidato",
+      "id": "C110"
+    },
+    {
+      "trecho": "111_mt_woe_chests",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "112_mt_woe_189",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "113_algetty_shop",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "114_giga_gaia",
+      "decisao": "candidato",
+      "id": "C114"
+    },
+    {
+      "trecho": "115_dalton",
+      "decisao": "candidato",
+      "id": "C115"
+    },
+    {
+      "trecho": "116_ocean_palace_halls",
+      "decisao": "candidato",
+      "id": "C116"
+    },
+    {
+      "trecho": "117_kajar_restock",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "118_ocean_palace_return",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "119_elevator",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "120_scouts",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "121_switches_bridge",
+      "decisao": "sem_fala_neste_trecho_ou_auditoria",
+      "id": ""
+    },
+    {
+      "trecho": "122_golem_twins_lavos",
+      "decisao": "candidato",
+      "id": "C122"
+    },
+    {
+      "trecho": "123_last_village_blackbird",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "124_blackbird_decks",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "125_blackbird_wing",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "126_wing_dalton",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "127_winged_epoch_179",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "128_epoch_d2",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "129_north_cape",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "130_black_omen_gaspar",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "131_c_trigger",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "132_keepers_dome",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "133_clone",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "134_death_peak_wind",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "135_death_peak_0f6",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "136_death_peak_terrace",
+      "decisao": "silencio_crono_ausente",
+      "id": ""
+    },
+    {
+      "trecho": "137_lavos_spawns_summit",
+      "decisao": "candidato",
+      "id": "C137"
+    },
+    {
+      "trecho": "138_eot_shop_black_omen",
+      "decisao": "candidato",
+      "id": "C138"
+    },
+    {
+      "trecho": "139_omen_circuit_a",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "140_omen_restock_a",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "141_omen_circuit_b",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "142_omen_restock_b",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "143_omen_circuit_c",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "144_omen_restock_c",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "145_omen_circuit_d",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "146_omen_circuit_e",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "147_omen_restock_d",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "148_omen_circuit_f",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "149_omen_circuit_g",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "150_omen_restock_e",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "151_omen_circuit_h",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "152_omen_circuit_i",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "153_omen_circuit_j",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "154_omen_restock_f",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "155_omen_circuit_k",
+      "decisao": "sem_fala_grind_revisita",
+      "id": ""
+    },
+    {
+      "trecho": "156_out_to_the_bucket",
+      "decisao": "candidato",
+      "id": "C156"
+    },
+    {
+      "trecho": "157_day_of_lavos_nine_fights",
+      "decisao": "sem_fala_batalha_continua",
+      "id": ""
+    },
+    {
+      "trecho": "158_lavos_shell_form_to_1da",
+      "decisao": "candidato",
+      "id": "C158"
+    },
+    {
+      "trecho": "159_lavos_inner_form_core_fair",
+      "decisao": "candidato",
+      "id": "C159"
+    },
+    {
+      "trecho": "160_fair_farewells_the_end",
+      "decisao": "candidato",
+      "id": "C160"
+    },
+    {
+      "trecho": "47b_race_win",
+      "decisao": "S06",
+      "id": ""
+    },
+    {
+      "trecho": "130b_tech_list_stars",
+      "decisao": "sem_fala_menu_fixture",
+      "id": ""
+    },
+    {
+      "trecho": "130c_tech_target_low_hp",
+      "decisao": "sem_fala_menu_fixture",
+      "id": ""
+    },
+    {
+      "trecho": "117b_tech_target_marle_kneels",
+      "decisao": "sem_fala_menu_fixture",
+      "id": ""
+    },
+    {
+      "trecho": "130d_item_hover_kept_scroll",
+      "decisao": "sem_fala_menu_fixture",
+      "id": ""
+    }
+  ],
+  "ancoras_textuais": [
+    {
+      "id": "C003",
+      "origem": "F7:0000",
+      "destino": "DB:7FF2",
+      "indice": 11,
+      "estado": "candidato_textual_nao_homologado"
+    },
+    {
+      "id": "C011",
+      "origem": "FC:BA00",
+      "destino": "43:0000",
+      "indice": 110,
+      "estado": "candidato_textual_nao_homologado"
+    },
+    {
+      "id": "C018",
+      "origem": "F7:4F20",
+      "destino": "F7:4F20",
+      "indice": 93,
+      "estado": "candidato_textual_nao_homologado"
+    },
+    {
+      "id": "C027",
+      "origem": "F7:4F20",
+      "destino": "F7:4F20",
+      "indice": 111,
+      "estado": "candidato_textual_nao_homologado"
+    },
+    {
+      "id": "C067",
+      "origem": "D8:D000",
+      "destino": "40:0000",
+      "indice": 41,
+      "estado": "candidato_textual_nao_homologado"
+    },
+    {
+      "id": "C108",
+      "origem": "DE:C000",
+      "destino": "40:3800",
+      "indice": 27,
+      "estado": "candidato_textual_nao_homologado"
+    }
+  ]
+}
