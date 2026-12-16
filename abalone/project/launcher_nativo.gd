@@ -3202,6 +3202,11 @@ func _embed_confirm_exit(close_app: bool) -> void:
 		dialog.hide()
 		dialog.queue_free())
 	dialog.popup_centered()
+	# A confirmação de encerramento também pertence à apresentação Madrepérola R16.
+	# Mantém a mesma moldura, paleta, tipografia e escala das demais janelas de pausa.
+	if tema_visual!="abalone" or acess_escala!=100:
+		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
+		dialog._centralizar()
 
 # DEV09: confirmações e avisos do menu (remover pacote, recuperar save, erro ao iniciar) no painel Abalone, com a fonte
 # lisa e as teclas do jogador (A/B, Enter/Esc, controle), no lugar das janelas cinza do Godot. Um por vez.
