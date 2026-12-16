@@ -1,0 +1,66 @@
+extends SceneTree
+# Isolated synthetic host regression. No ROM, game process, or real save writes.
+const Madre=preload("res://madreperola/design.gd")
+var failures:=0
+var checks:=0
+func ck(ok: bool, label_: String) -> void:
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("FAIL: "+label_)
+func _initialize() -> void:
+	call_deferred("run")
+func panel_color(n: Control) -> Color:
+	return (n.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+func run() -> void:
+	var d:=OS.get_environment("TRS_DADOS")
+	if not d.begins_with("/tmp/trs-menu-") or FileAccess.file_exists(d.path_join("interface-tema.json")):
+		quit(2);return
+	var h=load("res://launcher_nativo.gd").new()
+	root.add_child(h)
+	await process_frame
+	ck(h.tema_visual=="abalone","default Abalone")
+	var pause_base:=panel_color(h.start_pause_panel)
+	var journal_base:=panel_color(h.journal_panel)
+	h._menu_mudar("tema_visual",1)
+	ck(h.tema_visual=="madreperola","selector switches")
+	ck(h.converter.tema_visual==h.tema_visual and h.menu.tema_visual==h.tema_visual and h.ui_abalone.tema_visual==h.tema_visual and h.battle_hud.tema_visual==h.tema_visual,"launcher TUI1 TBH1 propagation")
+	ck(panel_color(h.start_pause_panel)==Madre.OBSIDIAN and h.start_pause_veu.get_meta("start_madre",false),"pause panel and veil")
+	ck(panel_color(h.journal_panel)==Madre.OBSIDIAN and h.journal_button.get_meta("start_madre",false),"journal and button")
+	h._embed_confirm_exit(false)
+	var exit_dialog=h.embed_dialog
+	ck(exit_dialog!=null,"actual exit opens")
+	if exit_dialog==null:
+		quit(1);return
+	ck(panel_color(exit_dialog.painel)==Madre.OBSIDIAN,"exit panel")
+	ck(exit_dialog.botoes[0].get_theme_color("font_color")==Madre.PEARL,"exit selected focus")
+	exit_dialog.escolher(1)
+	h._menu_mudar("tema_visual",1)
+	ck(panel_color(exit_dialog.painel)==pause_base and exit_dialog.foco==1,"live reversal retains focus")
+	ck(panel_color(h.journal_panel)==journal_base and panel_color(h.start_pause_panel)==pause_base,"reversible panels")
+	h._menu_mudar("tema_visual",1)
+	ck(panel_color(exit_dialog.painel)==Madre.OBSIDIAN and exit_dialog.foco==1,"second live switch")
+	exit_dialog.canceled.emit()
+	ck(h.embed_dialog==null,"cancel preserved")
+	var modal=h._modal_novo()
+	modal.title="Teste"
+	modal.adicionar_botao("Extra 1","1")
+	modal.adicionar_botao("Extra 2","2")
+	modal.popup_centered()
+	ck(panel_color(modal.painel)==Madre.OBSIDIAN and modal.botoes.size()==4,"generic modal and dynamic buttons")
+	for button in modal.botoes:
+		ck(button.get_meta("start_madre",false),"dynamic button inherits theme")
+	h.acess_escala=125
+	h._acess_aplicar()
+	ck(modal.botoes[0].get_theme_font_size("font_size")==28,"live text scale")
+	h._captura_avisar("Teste de captura")
+	ck(panel_color(h.captura_aviso)==Madre.OBSIDIAN,"capture notice")
+	h._menu_mudar("tema_visual",1)
+	ck(panel_color(h.captura_aviso)==pause_base and not modal.get_meta("start_madre",true),"notice and modal restore")
+	h._modal_fechar(modal)
+	h._tema_carregar()
+	ck(h.tema_visual=="abalone","persisted selection")
+	h.queue_free()
+	await process_frame
+	print("GLOBAL_UI: ",checks," checks, ",failures," failures")
+	quit(0 if failures==0 else 1)
