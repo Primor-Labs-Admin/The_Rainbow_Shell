@@ -60,6 +60,18 @@ func run() -> void:
 	h._modal_fechar(modal)
 	h._tema_carregar()
 	ck(h.tema_visual=="abalone","persisted selection")
+	# Exercise the same selector and private session file used by the real motor.
+	var session:=d.path_join("theme-session")
+	ck(DirAccess.make_dir_absolute(session)==OK,"isolated session")
+	h.converter.embedded=true
+	h.converter.session_dir=session
+	h._menu_mudar("tema_visual",1)
+	ck(FileAccess.get_file_as_string(session.path_join("ui-theme"))=="TRST1M","publish live Madrepérola")
+	h._menu_mudar("tema_visual",1)
+	ck(FileAccess.get_file_as_string(session.path_join("ui-theme"))=="TRST1A","publish live Abalone")
+	ck(not FileAccess.file_exists(session.path_join("ui-theme.tmp")),"no partial record")
+	h.converter.fechar_sessao()
+	ck(not DirAccess.dir_exists_absolute(session),"session theme cleanup")
 	h.queue_free()
 	await process_frame
 	print("GLOBAL_UI: ",checks," checks, ",failures," failures")
