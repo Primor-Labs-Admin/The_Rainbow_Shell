@@ -213,6 +213,7 @@ func _ready() -> void:
 	_sync_menu_music()
 	_start_pause_build()
 	_journal_build()
+	_tema_aplicar_global()
 	resized.connect(_display_aperture)
 	_display_apply()
 	_play_first_run()
@@ -1077,11 +1078,7 @@ func _menu_mudar(id: String, delta: int) -> void:
 			_msg("Não foi possível salvar o tema do launcher.")
 			return
 		tema_visual = target
-		converter.tema_visual = tema_visual
-		if menu != null: menu.aplicar_tema(tema_visual)
-		if ui_abalone != null: ui_abalone.aplicar_tema(tema_visual)
-		if battle_hud != null: battle_hud.aplicar_tema(tema_visual)
-		if menu_music != null: menu_music.aplicar_tema(tema_visual)
+		_tema_aplicar_global()
 		_sync_menu_music()
 		return
 	if id=="menu_music":
@@ -1716,7 +1713,7 @@ func _estado_escolher(sair: bool) -> void:
 	if not _game_running() or not converter.embedded or not converter.sessao_pausada() or pending_recovery:
 		_estado_aviso("Pause uma partida normal para salvar.")
 		return
-	var dialog:=PainelAbalone.Confirmacao.new()
+	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
 	dialog.title="Salvar e sair" if sair else "Salvar estado"
 	var rows: PackedStringArray=[]
@@ -1738,9 +1735,6 @@ func _estado_escolher(sair: bool) -> void:
 		_estado_confirmar(sair,int(id)))
 	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
 	dialog.popup_centered()
-	if tema_visual!="abalone" or acess_escala!=100:
-		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
-		dialog._centralizar()
 	dialog.escolher(3)
 
 # Loading uses the existing authenticated boot path; never overwrite the chosen slot.
@@ -1753,7 +1747,7 @@ func _estado_carregar_escolher() -> void:
 	if states.is_empty():
 		_estado_aviso("Nenhum estado válido para carregar.")
 		return
-	var dialog:=PainelAbalone.Confirmacao.new()
+	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
 	dialog.title="Carregar estado"
 	var rows: PackedStringArray=[]
@@ -1775,9 +1769,6 @@ func _estado_carregar_escolher() -> void:
 			if int(info["slot"])==int(id): _estado_carregar_confirmar(info); return)
 	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
 	dialog.popup_centered()
-	if tema_visual!="abalone" or acess_escala!=100:
-		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
-		dialog._centralizar()
 	dialog.escolher(states.size())
 
 func _estado_carregar_confirmar(info: Dictionary) -> void:
@@ -1785,7 +1776,7 @@ func _estado_carregar_confirmar(info: Dictionary) -> void:
 	if _estado_info(int(info["slot"]))!=info:
 		_estado_aviso("O estado mudou. Escolha novamente.")
 		return
-	var dialog:=PainelAbalone.Confirmacao.new()
+	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
 	dialog.title="Carregar estado %d?" % info["slot"]
 	dialog.dialog_text="Salvo em: %s\n%s\n\nO progresso não salvo da partida atual será perdido. Os arquivos salvos serão preservados." % [info["quando"],info["desc"]]
@@ -1797,9 +1788,6 @@ func _estado_carregar_confirmar(info: Dictionary) -> void:
 		_estado_carregar_solicitar(info))
 	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
 	dialog.popup_centered()
-	if tema_visual!="abalone" or acess_escala!=100:
-		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
-		dialog._centralizar()
 	dialog.escolher(1)
 
 func _estado_carregar_solicitar(info: Dictionary) -> void:
@@ -1834,7 +1822,7 @@ func _estado_confirmar(sair: bool, slot: int) -> void:
 	if info.is_empty():
 		_estado_salvar(sair,slot)
 		return
-	var dialog:=PainelAbalone.Confirmacao.new()
+	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
 	dialog.title="Substituir estado %d?" % slot
 	dialog.dialog_text="Último salvamento: %s\n%s\nA versão anterior ficará no backup." % [info["quando"],info["desc"]]
@@ -1849,9 +1837,6 @@ func _estado_confirmar(sair: bool, slot: int) -> void:
 		_estado_salvar(sair,slot))
 	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
 	dialog.popup_centered()
-	if tema_visual!="abalone" or acess_escala!=100:
-		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
-		dialog._centralizar()
 	dialog.escolher(1)
 
 # Pede ao motor (parado na pausa) que grave o jogo. A resposta chega em _estado_tick.
@@ -2916,6 +2901,7 @@ func _captura_avisar(texto: String) -> void:
 		captura_aviso.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		captura_aviso.add_child(Menu._rotulo("", 18, Menu.TEXTO))
 		add_child(captura_aviso)
+	PainelAbalone.aplicar_start(captura_aviso,tema_visual,acess_escala)
 	(captura_aviso.get_child(0) as Label).text = texto
 	captura_aviso.reset_size()
 	captura_aviso.position = Vector2(24, size.y - captura_aviso.size.y - 24)
@@ -3179,7 +3165,7 @@ func _embed_confirm_exit(close_app: bool) -> void:
 	# A/B do jogador (Z/X ou botões mapeados), Enter/Espaço/Esc e A/B/direcional do controle (ver painel_abalone.gd).
 	if embed_keys.is_empty():
 		_embed_load_bindings()
-	var dialog := PainelAbalone.Confirmacao.new()
+	var dialog := _novo_dialogo_tema()
 	embed_dialog=dialog
 	dialog.title="Encerrar partida"
 	dialog.dialog_text="Encerrar sem criar um estado rápido? O progresso desde o último salvamento pode ser perdido." if start_pause_panel.visible else "Salve no jogo antes de encerrar. O progresso desde o último salvamento pode ser perdido."
@@ -3202,19 +3188,21 @@ func _embed_confirm_exit(close_app: bool) -> void:
 		dialog.hide()
 		dialog.queue_free())
 	dialog.popup_centered()
-	# A confirmação de encerramento também pertence à apresentação Madrepérola R16.
-	# Mantém a mesma moldura, paleta, tipografia e escala das demais janelas de pausa.
-	if tema_visual!="abalone" or acess_escala!=100:
-		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
-		dialog._centralizar()
 
 # DEV09: confirmações e avisos do menu (remover pacote, recuperar save, erro ao iniciar) no painel Abalone, com a fonte
 # lisa e as teclas do jogador (A/B, Enter/Esc, controle), no lugar das janelas cinza do Godot. Um por vez.
+# All host confirmations use the same preference, including late-created buttons.
+func _novo_dialogo_tema() -> PainelAbalone.Confirmacao:
+	var d := PainelAbalone.Confirmacao.new()
+	d.estilo_aplicar=func(node: Control, id: String, scale_: int): PainelAbalone.aplicar_start(node,id,scale_)
+	d.aplicar_tema(tema_visual,acess_escala)
+	return d
+
 func _modal_novo() -> PainelAbalone.Confirmacao:
 	if modal_abalone!=null: return null
 	if embed_keys.is_empty():
 		_embed_load_bindings()
-	var d := PainelAbalone.Confirmacao.new()
+	var d := _novo_dialogo_tema()
 	modal_abalone=d
 	add_child(d)
 	return d
@@ -3318,7 +3306,8 @@ func _start_pause_build() -> void:
 	start_pause_panel.visibility_changed.connect(func(): start_pause_veu.visible=start_pause_panel.visible)
 	start_pause_panel.hide()
 
-func _start_pause_show() -> void:
+func _start_pause_aplicar_tema() -> void:
+	if start_pause_panel == null or start_pause_veu == null: return
 	var appearance := "%s:%d" % [tema_visual,acess_escala]
 	var previous: String=start_pause_panel.get_meta("start_appearance","abalone:100")
 	if appearance!=previous:
@@ -3327,6 +3316,9 @@ func _start_pause_show() -> void:
 		start_pause_panel.set_meta("start_appearance",appearance)
 		start_pause_panel.reset_size()
 		start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
+
+func _start_pause_show() -> void:
+	_start_pause_aplicar_tema()
 	menu.hide()
 	start_pause_panel.show()
 	start_pause_buttons[4].disabled=live_original
@@ -3625,6 +3617,23 @@ func _ctrl_capturar(event: InputEvent) -> bool:
 	_msg(erro if erro != "" else "%s agora é %s. Vale ao iniciar o jogo." % [CTRL_NOMES[acao], _ctrl_valor(acao)])
 	return true
 
+# Apply the single visual preference to every modern host presentation.
+# The native minimap is process-owned and uses TRS_UI_THEME on next launch.
+func _tema_aplicar_global() -> void:
+	converter.tema_visual=tema_visual
+	if menu != null: menu.aplicar_tema(tema_visual)
+	if ui_abalone != null: ui_abalone.aplicar_tema(tema_visual)
+	if battle_hud != null: battle_hud.aplicar_tema(tema_visual)
+	if menu_music != null: menu_music.aplicar_tema(tema_visual)
+	_tema_aplicar_paineis()
+
+func _tema_aplicar_paineis() -> void:
+	_start_pause_aplicar_tema()
+	for dialog in [embed_dialog,modal_abalone]:
+		if is_instance_valid(dialog): dialog.aplicar_tema(tema_visual,acess_escala)
+	for panel in [journal_panel,captura_aviso,journal_button,embed_loading,fast_status]:
+		if is_instance_valid(panel): PainelAbalone.aplicar_start(panel,tema_visual,acess_escala)
+
 # Visual theme is a local host preference; separate from mod choices and saves.
 func _tema_carregar() -> void:
 	tema_visual = "abalone"
@@ -3668,6 +3677,7 @@ func _acess_aplicar() -> void:
 		menu.aplicar_acessibilidade(acess_reduzir,acess_escala / 100.0)
 	if ui_abalone != null:
 		ui_abalone.aplicar_escala_texto(acess_escala / 100.0)
+	_tema_aplicar_paineis()
 
 # ABALONE-UI-03: one host window; changes do not restart or send commands to the motor.
 func _display_load() -> void:
