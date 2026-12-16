@@ -17,3 +17,6 @@
 - Nova suíte `test_global_ui_theme.gd`: usa o host real em perfil descartável sem ROM, simula alternância e chama a janela real de saída, compara cores, foco, persistência, escala, botões dinâmicos, diário e aviso de captura.
 - CI de validação e pacotes na revisão 828ed446df4673d00ccfc335e9a812cfd9f38e99: https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49761357872 (em execução na consulta inicial). Nenhum resultado final de build/homologação deve ser presumido.
 - Próximos aceites: executar regressões R16/R17, comparar visualmente diálogos e HUDs nos dois temas e escalas 100/115/125; verificar combate compacto/clássico e menu Y, lojas, inventário, diálogo e minimapa em gameplay; validar Linux/Windows. O pacote estável v1.09 não foi substituído. Qualquer promoção ou publicação deve respeitar autorização do produtor.
+
+## Evidência CI — consulta posterior
+- Job `test` 153296799055 concluído com sucesso. Log: `GLOBAL_UI: 21 checks, 0 failures`; interface PT/EN 24 checks, 0 failures; launcher de música 21 checks, 0 failures; música e modo de jogo aprovados; regressão 2.5D com ASan/UBSan aprovada. Os builds Linux e Windows estavam em execução; nenhum pacote aprovado foi presumido.
