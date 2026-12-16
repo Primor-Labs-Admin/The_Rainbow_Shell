@@ -1,4 +1,5 @@
 # Distribution build: producer-approved Madrepérola R17 is consolidated on main.
+# Package documentation identifies the R16 runtime candidate; R17 is tooling-only.
 name: TRS 1.0.8 validation and packages
 on:
   workflow_dispatch:
