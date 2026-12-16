@@ -113,6 +113,13 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 			flat.border_color=Madre.BRONZE
 			flat.set_corner_radius_all(2)
 		n.add_theme_stylebox_override("panel",style)
+	if n is HSeparator:
+		if not n.has_meta("start_separator_base"):
+			n.set_meta("start_separator_base",n.get_theme_stylebox("separator"))
+		var line:=StyleBoxLine.new()
+		line.color=Madre.BRONZE
+		line.thickness=1
+		n.add_theme_stylebox_override("separator",line if madre else n.get_meta("start_separator_base"))
 	if n is Label or n is Button:
 		if not n.has_meta("start_font_base"):
 			n.set_meta("start_font_base",n.get_theme_font_size("font_size"))
