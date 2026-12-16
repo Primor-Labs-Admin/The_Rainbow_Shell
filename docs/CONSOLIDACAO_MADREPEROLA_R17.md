@@ -55,14 +55,23 @@ O estado de desenvolvimento em `Primor-Labs-Admin/ctport` foi comparado com a di
 
 ## Limites e próximo passo
 
-A integração na main não promove uma nova versão comercial nem altera a tag existente. A reconstrução acionada pela main deve fornecer os artefatos Linux e Windows para teste. Após baixar, extrair o pacote Linux e executar `JOGAR` por duplo clique. A homologação final no hardware do produtor permanece necessária.
+A linha de código e os pacotes 1.0.9 foram promovidos à main para avaliação. A tag estável `v1.08` foi preservada e a tag pública `v1.09` ainda não foi criada. O pacote Linux 1.0.9 foi gerado pela CI e verificado; a homologação final no hardware do produtor permanece necessária.
 
 ## Branch de continuidade 1.0.9
-A branch `1.0.9` foi consolidada na `main` por fast-forward até `d196a70279f409b10b1a3faed53d77aac5da78b7`. Comparação final: `main` e `1.0.9` idênticas. A versão do pacote foi definida como **1.0.9** nos scripts e na CI. A tag estável `v1.08` continua preservada; a nova tag `v1.09` não foi publicada, pois a homologação física ainda está pendente.
+A branch `1.0.9` foi consolidada na `main`; ambas apontam agora para `86a50bbf1e67a5a62bd031d46b801d485207808a`. A versão do pacote é **1.0.9**. A tag estável `v1.08` continua preservada; a nova tag `v1.09` não foi publicada, pois a homologação física ainda está pendente.
 
 
 ## Linha 1.0.9 promovida à main — 16/12/2026
 - Commit de consolidação 1.0.9: `d196a70279f409b10b1a3faed53d77aac5da78b7`, pai `ec465e07b6a70e99b526bfbd8ce2dff45a895e96`. Main e branch `1.0.9` agora apontam para o mesmo commit.
 - O workflow agora executa regressão do catálogo PT/EN e teste 2.5D com ASan/UBSan, além de gerar pacotes Linux e Windows nomeados 1.0.9.
-- Primeira execução do workflow no commit anterior falhou antes da criação de jobs; a sintaxe do comando Godot foi corrigida em `d196a702`. A execução atual na main é `49706089323`: job de testes aprovado; pacotes Linux e Windows em construção. A execução da branch `1.0.9` é `49706101877`.
+- Primeira execução do workflow no commit anterior falhou antes da criação de jobs; a sintaxe do comando Godot foi corrigida em `d196a702`. A execução final na main é `49706696560`: 3/3 jobs aprovados (teste, Linux e Windows). O artefato Linux é `16956754899`, montado a partir do commit `86a50bbf1e67a5a62bd031d46b801d485207808a`. O pacote contém `VERSAO.txt` 1.0.9, aviso Madrepérola R16 1.0.9, `JOGAR` executável e checksum SHA-256 validado. O arquivo tar.gz tem SHA-256 `044dd0a050c4dc5673a891560053d90b0a44db81eb98f945363d89ca4bd573b7`.
 - Não criar a tag/release `v1.09` até a homologação do produtor. H01–H13 permanecem pendentes.
+
+
+## Build final 1.0.9 — 16/12/2026
+- Workflow main: run `49706696560`, 3/3 jobs aprovados: testes Abalone/PT-EN/2.5D, pacote Linux e pacote Windows.
+- Artefato Linux: ID `16956754899`, nome `TheRainbowShell-1.0.9-Linux-86a50bbf1e67a5a62bd031d46b801d485207808a`.
+- Arquivo interno `TheRainbowShell-Linux-x86_64.tar.gz`: 92.762.114 bytes. SHA-256 `044dd0a050c4dc5673a891560053d90b0a44db81eb98f945363d89ca4bd573b7`.
+- Verificação local: checksum externo e manifesto interno aprovados; `JOGAR` e `iniciar.sh` com modo executável; motor x86_64 e SDL2 portátil presentes; nenhuma ROM, SRAM, savestate ou dado extraído no pacote.
+- O pacote inclui Madrepérola R16 como tema opcional; R17 é a camada de ferramentas de homologação, não um novo runtime.
+- Não criar tag/release `v1.09` antes da homologação H01–H13 pelo produtor.
