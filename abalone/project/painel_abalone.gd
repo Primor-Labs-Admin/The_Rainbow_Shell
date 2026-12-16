@@ -107,7 +107,7 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 		var original: StyleBox=n.get_meta("start_panel_base")
 		var style: StyleBox=original
 		if madre:
-			style=original.duplicate() if original is StyleBoxFlat else Madre.panel_style(true)
+			style=original.duplicate() as StyleBox if original is StyleBoxFlat else Madre.panel_style(true)
 			var flat := style as StyleBoxFlat
 			flat.bg_color=Madre.OBSIDIAN
 			flat.border_color=Madre.BRONZE
@@ -215,8 +215,7 @@ class Confirmacao extends Control:
 			aplicar_aparencia()
 
 	func aplicar_aparencia() -> void:
-		if tema_visual!="abalone" or escala_visual!=100 or has_meta("start_madre"):
-			_aplicar_estilo()
+		_aplicar_estilo()
 		escolher(foco)
 		_centralizar()
 
