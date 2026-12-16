@@ -1,4 +1,4 @@
-THE RAINBOW SHELL 1.0.8 — MADREPÉROLA R16 / CANDIDATA DE AVALIAÇÃO
+THE RAINBOW SHELL 1.0.9 — MADREPÉROLA R16 / CANDIDATA DE AVALIAÇÃO
 
 PT-BR
 Esta é a candidata de runtime Madrepérola R16. A R17 acrescenta ferramentas de homologação isolada e não altera os binários de produção da R16. Não é uma nova versão pública nem substitui automaticamente a distribuição estável.
