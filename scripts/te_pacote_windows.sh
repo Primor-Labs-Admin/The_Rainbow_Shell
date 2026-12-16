@@ -118,6 +118,10 @@ cp "$repo/motor/LICENSE" "$R/LICENCAS/LICENSE.motor.txt"
 cp "$repo/motor/snes/LICENSE.LakeSnes.txt" "$R/LICENCAS/"
 cp "$repo/scripts/te_pacote_raiz/LICENSE.SDL2.txt" "$R/LICENCAS/"
 cp "$R/kit/setup/python/LICENSE.txt" "$R/LICENCAS/LICENSE.Python.txt"
+# Fonte da interface: cópia original e licença SIL OFL 1.1 no índice central.
+cmp "$repo/abalone/project/madreperola/fonts/CrimsonPro.ttf" "$R/abalone/project/madreperola/fonts/CrimsonPro.ttf"
+cp "$R/abalone/project/madreperola/fonts/OFL.txt" "$R/LICENCAS/LICENSE.CrimsonPro.OFL.txt"
+cp "$repo/docs/MADREPEROLA_USO.md" "$R/MADREPEROLA.txt"
 for f in "$R"/LICENCAS/*; do crlf "$f" "$f.tmp" && mv "$f.tmp" "$f"; done
 
 # ---- versão ----

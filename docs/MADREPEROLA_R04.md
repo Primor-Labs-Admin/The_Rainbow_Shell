@@ -1,0 +1,14 @@
+# Madrepérola R04 — menus internos TUI1 (15/12/2026)
+
+Base 1.0.8, R03 8ecf6a30 (CI 49531397262 success). Branch design/madreperola-r04. Main, Jerky, releases e ctport preservados. R03 evidência recuperada em MADREPEROLA_R03.md nesta descendente.
+
+- Preferência única interface-tema.json aplicada na criação e na mudança ao menu real e ao renderer interno. Seletor renomeado Tema da interface / Interface theme. Clássico (TUI1 desligado) permanece caminho original. Nenhum novo estado de jogo, comando, migração ou alteração de C.
+- TUI1 tela 1: fundo procedural, painéis e realces do DS R02, cores semânticas (desabilitado, aumento, aviso e redução), títulos grandes serifados, cursor direcional e rolagem, barras e ícones sem trocar seus significados. Geometria, alinhamento, largura, espaçamento, fontes de células densas e camada de arte preservados. Opacidade segue registros (mínimo herdado 35%); brilho aplicado nas duas camadas existentes. Escala de acessibilidade ainda exclusiva do launcher, não aumentar célula fixa sem prova de legibilidade. Sem animações novas.
+- Cobertura: qualquer menu cheio identificado como CT_UI_MENU. Inventário, equipamento, técnicas, lojas, formação e salvamento têm fixtures sintéticas representativas; não há prova de todas as rotas reais nem de que toda loja/overlay é tela 1. Campo, combate, títulos e modais host fora de R04, permanecem Abalone. Não inferir tipo por texto traduzido.
+- Testes: regressão TUI1 original, launcher/tema persistente, 24 comparativos sintéticos (seis layouts × quatro proporções), reversão pixel a pixel, integridade dos registros, escopo negativo, fade e fallback. Consultar CI do commit; sem inspeção humana, gameplay, Windows ou medição de desempenho.
+- Pendência R03: aviso ObjectDB no encerramento do teste; não afirmar correção sem diagnóstico.
+
+Próximo R05: combate e HUD, incluindo seleção de alvo independente, manter semântica HP/MP/ATB e regras; comparação da mesma fixture, regressão de cancelamento/confirmar e brilho. R06 diálogos/exploração; R07 refinamento; R08 homologação e distribuição.
+
+## Evidência consolidada — 15/12/2026
+Código 36c0031c935000fb5736f0d991bc865fede58c50. CI 49537976434 concluída success, job 152519257748. Godot 4.4.1: R04 153/153, TUI1 original headless 134/134, R03 57/57, R02 38/38, idioma 24/24, música/launcher 21/21, game mode sem falhas. 24 PNG lado a lado (Abalone esquerda; Madrepérola direita) em quatro proporções; verificação de dimensões, diferença entre temas, reversão exata no mesmo binário e preservação dos registros. Artefato 16878446156, 3396228 bytes: https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49537976434/artifacts/16878446156 . Avisos VSync virtual e ObjectDB no teste R03 novamente; sem aviso equivalente no teste R04. Não houve inspeção humana, gameplay ou Windows. Main verificada 747b983c. Esta atualização é documental e não muda o código testado.

@@ -98,11 +98,18 @@ static Box boxOf(const Rect* r, int W) {
   for (int i = 0; i < 4; i++) v[i] = (int)(r->c[i].pct * side[i] / 100.0f + (r->c[i].pct >= 0 ? 0.5f : -0.5f)) + r->c[i].off;
   Box b = { v[0], v[1], v[2], v[3] }; return b;
 }
+/* Keep existing valid layout labels; truncate only at a UTF-8 character boundary. */
+static void copyLabel(char* dst, size_t cap, const char* src) {
+  if(!cap)return;
+  size_t n=strlen(src);
+  if(n>=cap){n=cap-1;while(n && ((unsigned char)src[n]&0xc0)==0x80)--n;}
+  memcpy(dst,src,n);dst[n]=0;
+}
 static void splitBar(const char* v, char out[][48], int n, int cap) {
   char b[512]; snprintf(b, sizeof b, "%s", v);
   int i = 0; char* p = b;
-  while (i < n && p) { char* q = strchr(p, '|'); if (q) *q = 0; char t[128]; snprintf(t, sizeof t, "%s", p); trim(t);
-                       snprintf(out[i] , (size_t)cap, "%s", t); i++; p = q ? q + 1 : NULL; }
+  while (i < n && p) { char* q = strchr(p, '|'); if (q) *q = 0; trim(p);
+                       copyLabel(out[i], (size_t)cap, p); i++; p = q ? q + 1 : NULL; }
 }
 
 static uint8_t* readFile(const char* path, long* n) {
@@ -148,12 +155,13 @@ static int loadLayout(void) {
   char sec[32] = "";
   for (char* line = (char*)txt; line && *line; ) {       // (by hand: the values below use strtok)
     char* nl = strchr(line, '\n'); if (nl) *nl = 0;
-    char l[600]; snprintf(l, sizeof l, "%s", line); line = nl ? nl + 1 : NULL;
+    char l[600]; if(strlen(line)>=sizeof l){free(txt);return 0;} strcpy(l,line); line = nl ? nl + 1 : NULL;
     char* hash = strchr(l, '#'); if (hash && (hash == l || hash[-1] == ' ' || hash[-1] == '\t')) *hash = 0;   // comments
     trim(l); if (!l[0] || l[0] == ';') continue;
-    if (l[0] == '[') { char* e = strchr(l, ']'); if (e) { *e = 0; snprintf(sec, sizeof sec, "%s", l + 1); } continue; }
+    if (l[0] == '[') { char* e = strchr(l, ']'); if (e) { *e = 0; if(strlen(l+1)>=sizeof sec){free(txt);return 0;} copyLabel(sec,sizeof sec,l+1); } continue; }
     char* eq = strchr(l, '='); if (!eq) continue;
-    *eq = 0; char k[64], v[512]; snprintf(k, sizeof k, "%s", l); snprintf(v, sizeof v, "%s", eq + 1); trim(k); trim(v);
+    *eq = 0; char k[64], v[512]; trim(l); trim(eq+1);
+    if(strlen(l)>=sizeof k||strlen(eq+1)>=sizeof v){free(txt);return 0;} strcpy(k,l); strcpy(v,eq+1);
     if (!strcmp(sec, "geral")) { if (!strcmp(k, "versao")) { if (strcmp(v, "1")) { free(txt); return 0; } versao = 1; }
       if (!strcmp(k, "painel_alfa")) { char* e; errno = 0; long a = strtol(v, &e, 10); if (e == v || *e || errno || a < 0 || a > 255) { free(txt); return 0; } L.painelAlfa = (int)a; } }
     else if (!strcmp(sec, "cores")) {
@@ -169,11 +177,11 @@ static int loadLayout(void) {
       else if (!strcmp(k, "rotulos")) splitBar(v, L.rotulo, 6, 48);
       else if (!strcmp(k, "dicas")) { char t[6][48]; memset(t, 0, sizeof t); (void)t;
         char b[600]; snprintf(b, sizeof b, "%s", v); int i = 0; char* q = b;
-        while (i < 6 && q) { char* bar = strchr(q, '|'); if (bar) *bar = 0; snprintf(L.dica[i], sizeof L.dica[i], "%s", q); trim(L.dica[i]); i++; q = bar ? bar + 1 : NULL; } }
+        while (i < 6 && q) { char* bar = strchr(q, '|'); if (bar) *bar = 0; copyLabel(L.dica[i], sizeof L.dica[i], q); trim(L.dica[i]); i++; q = bar ? bar + 1 : NULL; } }
       else if (!strcmp(k, "grupo_rotulos")) { char t[3][48]; memset(t, 0, sizeof t); splitBar(v, t, 3, 48);
-        snprintf(L.nv, sizeof L.nv, "%s", t[0]); snprintf(L.pv, sizeof L.pv, "%s", t[1]); snprintf(L.pm, sizeof L.pm, "%s", t[2]); }
+        copyLabel(L.nv,sizeof L.nv,t[0]); copyLabel(L.pv,sizeof L.pv,t[1]); copyLabel(L.pm,sizeof L.pm,t[2]); }
       else if (!strcmp(k, "atributos")) { char t[7][48]; memset(t, 0, sizeof t); splitBar(v, t, 7, 48);
-        for (int i = 0; i < 7; i++) snprintf(L.atrib[i], sizeof L.atrib[i], "%s", t[i]); }
+        for (int i = 0; i < 7; i++) copyLabel(L.atrib[i],sizeof L.atrib[i],t[i]); }
     }
     else if (!strcmp(sec, "itens")) {
       if (!strcmp(k, "grupo")) L.iGrupo = parseRect(v);

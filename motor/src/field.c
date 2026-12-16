@@ -6199,6 +6199,7 @@ static CtWram* fieldWram(void) { if (!g_wram) g_wram = CtWramCreate(); return g_
 #include "ct_te_save_pages.h"
 #include "ct_te_boot_pick.h"
 #include "ct_te_save_preview.h"
+#include "ct_te_save_date.h"
 #define CT_SRAM_BYTES 0x2000
 static uint8_t g_sram[CT_SRAM_BYTES];
 static int g_sramReady = 0;
@@ -6219,6 +6220,26 @@ static const char* fieldSramPath(void) {
   static char path[4096];
   if(!g_sramPage) return fieldSramBase();
   return CtTeSavePagePath(fieldSramBase(),g_sramPage,path,sizeof path)?path:NULL;
+}
+
+/* Refresh on a successful write even if the displayed bytes are identical. */
+static unsigned g_saveDateRevision;
+static void fieldSaveDates(const uint8_t* bytes,long len) {
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+  static uint8_t last[CT_SRAM_BYTES];
+  static int lastPage=-1;
+  static unsigned lastRevision;
+  static char dates[3][17];
+  if(!bytes||len!=CT_SRAM_BYTES){lastPage=-1;CtMenuSaveDates(NULL);return;}
+  if(lastPage!=g_sramPage||lastRevision!=g_saveDateRevision||memcmp(last,bytes,sizeof last)){
+    lastRevision=g_saveDateRevision;
+    memcpy(last,bytes,sizeof last);lastPage=g_sramPage;
+    for(int i=0;i<3;i++)CtTeSaveDateRead(fieldSramPath(),i,bytes,(size_t)len,dates[i]);
+  }
+  CtMenuSaveDates(dates);
+#else
+  (void)bytes;(void)len;CtMenuSaveDates(NULL);
+#endif
 }
 
 static int g_sramForceFresh = 0;                  // the attract vehicle (`--scene 433` from cold): a blank cart
@@ -6408,21 +6429,32 @@ static void fieldEstadoPreparar(char why, const uint8_t* wram, int loc, int worl
   if (fieldEstadoValido(g_estadoImg)) g_estadoPronto = '1';
 }
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
-static int fieldEstadoPath(char out[4096]) {
+static int fieldEstadoPath(char out[4096],int slot) {
   const char* base = fieldSramBase();
   if (!base || !CT_PATH_IS_ABS(base)) return 0;
-  int n = snprintf(out, 4096, "%s.estado", base);
+  if(slot<1||slot>3)return 0;
+  int n = slot==1?snprintf(out,4096,"%s.estado",base):snprintf(out,4096,"%s.estado%d",base,slot);
   return n > 0 && n < 4096;
 }
 // The pause's request ("save-state" in the session): answers "save-result" = 1 saved, L battle, C not here, F failed.
 static void fieldEstadoPedido(void) {
-  if (!CtEmbedTake("save-state")) return;
-  char r = g_estadoPronto, path[4096];
+  int slot=0,count=0;
+  static const char* markers[]={"save-state","save-state-2","save-state-3"};
+  for(int i=0;i<3;i++)if(CtEmbedTake(markers[i])){slot=i+1;count++;}
+  if (!count) return;
+  char r = count==1?g_estadoPronto:'F', path[4096];
   if (r == '1') {
-    uint8_t prior[CT_SRAM_BYTES];
-    // CtSramStore keeps the previous state as .estado.bak and refuses to rotate a damaged file over it.
-    r = (fieldEstadoPath(path) && fieldEstadoValido(g_estadoImg) && CtSramRead(path, prior, sizeof prior) >= 0 &&
-         CtSramStore(path, g_estadoImg, sizeof g_estadoImg)) ? '1' : 'F';
+    uint8_t prior[CT_SRAM_BYTES];char backup[4096];
+    int safe=fieldEstadoPath(path,slot)&&fieldEstadoValido(g_estadoImg);
+    if(safe){
+      int n=snprintf(backup,sizeof backup,"%s.bak",path);
+      safe=n>0&&n<(int)sizeof backup;
+      if(safe){int q=CtSramRead(path,prior,sizeof prior);safe=q==0||(q==1&&fieldEstadoValido(prior));}
+      if(safe){int q=CtSramRead(backup,prior,sizeof prior);safe=q==0||(q==1&&fieldEstadoValido(prior));}
+    }
+    r = safe&&CtSramStore(path,g_estadoImg,sizeof g_estadoImg)?'1':'F';
+    if(r=='1'&&!CtTeSaveDateStore(path,0,g_estadoImg,sizeof g_estadoImg))
+      fprintf(stderr,"[save] pause date not stored; state already saved\n");
   }
   CtEmbedTake("save-result");
   int sent = CtEmbedWrite("save-result", "save-result.tmp", &r, 1, NULL, 0);
@@ -8780,7 +8812,7 @@ static int g_placardFlipF[8]; static uint8_t g_placardFlipTo[8];
 static int g_placardEra = -1, g_placardX, g_placardW, g_placardPx;   // the era placard this OW compose drew
                                                                      // (-1 = none: not on this frame's draw list)
 static int g_bhudStripDy;         // the strip's Y origin (0 = the bottom layout, -152 = top), set by battleHudRenderStrip
-static char g_bhudShotBand[32];   // the iris band measured on the live compose (CT_BATTLESHOT_FIELD)
+static char g_bhudShotBand[64];   // the iris band measured on the live compose (CT_BATTLESHOT_FIELD)
 // ASCII -> CT textcode: the inverse of battle.c's ctChar() (battle_boot.md Section 4):
 // 'A'-'Z'=0xA0-0xB9, 'a'-'z'=0xBA-0xD3, '0'-'9'=0xD4-0xDD, space=0xFF (else: unmapped -> space; ctChar's
 // own ASCII decode -- which CtBattleEnemyName uses -- only ever emits letters/digits/space/'?').
@@ -13030,7 +13062,7 @@ int main(int argc, char** argv) {
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
       // The pause's state: read once here and held; the battery pages are not touched. A changed file is refused.
       char ep[4096];
-      if (!fieldEstadoPath(ep) || CtSramRead(ep, g_estadoImg, sizeof g_estadoImg) != 1 || !fieldEstadoValido(g_estadoImg) ||
+      if (!fieldEstadoPath(ep,CtTeBootEstadoSlot(pick)) || CtSramRead(ep, g_estadoImg, sizeof g_estadoImg) != 1 || !fieldEstadoValido(g_estadoImg) ||
           !CtTeBootPickMatches(g_estadoImg, CT_SRAM_BYTES, 0, getenv("TRS_BOOT_SLOT_SHA"))) {
         fprintf(stderr,"[boot-pick] saved pause state missing, invalid or changed; no fallback\n"); return 74;
       }
@@ -13374,7 +13406,7 @@ int main(int argc, char** argv) {
             if (btop < 0) btop = y;
             bbot = y;
           }
-        char bb[24];
+        char bb[40];
         if (btop < 0) snprintf(bb, sizeof bb, "none");
         else          snprintf(bb, sizeof bb, "%d..%d(%d)", btop, bbot, bbot - btop + 1);
         printf("renderwram: hudband $CA1E=$%02X $CA1F=%d rows=%s\n", w[0xCA1E], w[0xCA1F], bb);
@@ -18761,6 +18793,11 @@ int main(int argc, char** argv) {
                       "Nao foi possivel gravar o save. Confira a pasta de dados, permissoes e copia .bak.",NULL);
                 }
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
+                if (ok && !selftest) {
+                  if (!CtTeSaveDateStore(fieldSramPath(),menuSaveCur,fieldSram(),CT_SRAM_BYTES))
+                    fprintf(stderr,"[save] date not stored; SRAM already saved\n");
+                  ++g_saveDateRevision;
+                }
                 if (ok && !selftest && getenv("TRS_ABALONE_SESSION") && menuFb &&
                     !CtTeSavePreview(fieldSramPath(),menuSaveCur,fieldSram(),CT_SRAM_BYTES,menuFb,CAMW,CAMH))
                   fprintf(stderr,"[save] preview not stored; SRAM already saved\n");
@@ -19003,6 +19040,7 @@ int main(int argc, char** argv) {
           if (uimFrame)                                              // (the picture's background: the key colour)
             for (size_t i = 0; i < (size_t)CAMW * CAMH; i++) { fb[i * 3] = CT_UI_KEY_R; fb[i * 3 + 1] = CT_UI_KEY_G; fb[i * 3 + 2] = CT_UI_KEY_B; }
           CtMenuSavePageDisplay(fieldSavePages()?g_sramPage:-1);
+          fieldSaveDates(lh2.sram,lh2.sramLen);
           CtMenuRenderLoader(&lh2, fb, ldrCur);
           // the composed list's signature, on the first frame each cursor row is drawn (the undimmed picture;
           // the hash catches the row geometry, a per-scanline scroll)
@@ -19195,6 +19233,7 @@ int main(int argc, char** argv) {
         else if (menuScreen == 6 || menuScreen == 0x0B) { CtMenuChrome(fb, 6, 5, 0);
                                     CtMenuSavePromptUp(menuSavePrompt || menuSavePromptHold > 0);
                                     CtMenuSavePageDisplay(fieldSavePages()?g_sramPage:-1);
+                                    fieldSaveDates(mh.sram,mh.sramLen);
                                     CtMenuRenderSave(&mh, fb, menuSaveCur);
                                     CtMenuRenderSavePrompt(&mh, fb, menuSavePrompt ? menuSavePrompt
                                                            : menuSavePromptHold > 0 ? menuSavePromptShown : 0); }   // Save (C2/CED4)

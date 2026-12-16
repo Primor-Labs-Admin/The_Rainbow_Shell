@@ -1,0 +1,43 @@
+name: Madrepérola R03 launcher validation
+on:
+  push:
+    branches: ['design/madreperola-r03']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  launcher:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.4.1 and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri fonts-dejavu-core
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+      - name: R02 primitives and existing launcher regressions
+        run: |
+          export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          "$GODOT" --headless --path abalone/project --script res://madreperola/test_design.gd
+          GODOT="$GODOT" bash tests/menu_music_prova.sh
+      - name: Real launcher visual comparison and persistence
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -eu
+          scratch="$(mktemp -d /tmp/trs-madre-XXXXXX)"
+          mkdir -p "$scratch/abalone" "$scratch/data" "$RUNNER_TEMP/madre-captures"
+          cp -a abalone/project "$scratch/abalone/project"
+          export TRS_DADOS="$scratch/data" MADRE_CAPTURES="$RUNNER_TEMP/madre-captures" XDG_DATA_HOME="$scratch/xdg"
+          xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_launcher.gd
+          test "$(find "$MADRE_CAPTURES" -name 'comparison_*.png' | wc -l)" -eq 8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: madreperola-r03-launcher-${{ github.sha }}
+          path: ${{ runner.temp }}/madre-captures/*.png
+          if-no-files-found: warn

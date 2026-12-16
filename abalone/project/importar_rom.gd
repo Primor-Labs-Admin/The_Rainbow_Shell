@@ -351,7 +351,7 @@ var embedded := false
 func fechar_sessao() -> void:
 	if session_dir.is_empty():
 		return
-	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","journal-ready","journal-ready.tmp","journal-open","journal-view","journal-view.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp"]:
+	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","journal-ready","journal-ready.tmp","journal-open","journal-view","journal-view.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp"]:
 		DirAccess.remove_absolute(session_dir.path_join(marker))
 	DirAccess.remove_absolute(session_dir)
 	session_dir = ""
@@ -370,6 +370,7 @@ var erro_jogo := ""
 var auto_checkpoint := false
 var quick_checkpoint := false
 var map_history := false
+var tema_visual := "abalone"
 var adaptive_render := false
 var mmpx := false
 var interface_language := "pt"   # native launcher interface language, separate from content
@@ -415,7 +416,7 @@ func jogar(recovery: bool = false, boot_pick: String = "", boot_sha: String = ""
 
 func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: String = "", boot_sha: String = "", classic: bool = false) -> bool:
 	erro_jogo = ""
-	if not boot_pick.is_empty() and (recovery or (boot_pick != "new" and (boot_pick not in ["1","2","3","4","5","6","7","8","9","estado"] or boot_sha.length()!=64))):
+	if not boot_pick.is_empty() and (recovery or (boot_pick != "new" and (boot_pick not in ["1","2","3","4","5","6","7","8","9","estado","estado2","estado3"] or boot_sha.length()!=64))):
 		erro_jogo = "Seleção de início inválida."
 		return false
 	if pid_preparo > 0:
@@ -635,6 +636,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# DEV09: interface Abalone (TUI1) — o motor registra janelas e letras e o Abalone desenha; modo clássico fica como
 	# antes. Com ela ligada o painel antigo do combate (TBH1) não é pedido: um menu só.
 	env["TRS_UI_ABALONE"]="1" if embedded and ui_abalone and not classic else ""
+	env["TRS_UI_THEME"]="madreperola" if tema_visual=="madreperola" and env["TRS_UI_ABALONE"]=="1" else ""
 	env["TRS_CRONO_FALANTE"]="1" if crono_falante and env["TRS_UI_ABALONE"]=="1" else ""
 	# 1.0.7: na luta, a barra de um personagem enche e o cursor está parado no card de outro em que o jogador ainda não
 	# mexeu: o cursor passa para quem acabou de ficar pronto. Desligado (e no modo clássico): a regra do original.

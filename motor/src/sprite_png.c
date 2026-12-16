@@ -315,8 +315,11 @@ static uint32_t crc32buf(const uint8_t* d, size_t n) {
   if (!init) { for (uint32_t i = 0; i < 256; i++) { uint32_t c = i; for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1; T[i] = c; } init = 1; }
   uint32_t c = 0xFFFFFFFFu; for (size_t i = 0; i < n; i++) c = T[(c ^ d[i]) & 0xFF] ^ (c >> 8); return c ^ 0xFFFFFFFFu;
 }
-static void joinPath(char* o, size_t n, const char* a, const char* b) {
-  size_t l = strlen(a); snprintf(o, n, "%s%s%s", a, (l && (a[l - 1] == '/' || a[l - 1] == '\\')) ? "" : "/", b);
+/* Never use a silently truncated resource path (it may name a different file). */
+static int joinPath(char* o, size_t n, const char* a, const char* b) {
+  size_t l=strlen(a), r=strlen(b), sep=!(l && (a[l-1]=='/' || a[l-1]=='\\'));
+  if(l>=n || sep>=n-l || r>=n-l-sep){if(n)o[0]=0;return 0;}
+  memcpy(o,a,l);if(sep)o[l++]='/';memcpy(o+l,b,r+1);return 1;
 }
 static int fileExists(const char* p) { FILE* f = fopen(p, "rb"); if (f) fclose(f); return f != NULL; }
 
@@ -326,19 +329,21 @@ int CtSpritesOverlay(CtAssets* a, const char* datPath) {
   int strict = off && !strcmp(off,"selected");
   g_newCount=0;
   if (strict && (!selectedMods || !*selectedMods)) return -1;
+  if(selectedMods&&strlen(selectedMods)>=4096)return strict?-1:0;
   if (off && !strcmp(off, "0")) return 0;
   // No implicit overlay from extracted/edited folders on a neutral launch.
   if (!(off && !strcmp(off, "1")) && !(selectedMods && *selectedMods)) return 0;
   char base[1024], dir[1024], p[1200];
   const char* env = getenv("CT_SPRITES_DIR");
-  if (env && *env) snprintf(base, sizeof base, "%s", env);
+  if (env && *env) {if(strlen(env)>=sizeof base)return strict?-1:0;strcpy(base,env);}
   else {
-    snprintf(dir, sizeof dir, "%s", datPath);
+    if(!datPath || strlen(datPath)>=sizeof dir)return strict?-1:0;
+    strcpy(dir,datPath);
     char* sl = strrchr(dir, '/'); char* bs = strrchr(dir, '\\'); if (bs > sl) sl = bs;
     if (sl) *sl = 0; else snprintf(dir, sizeof dir, ".");
-    joinPath(base, sizeof base, dir, "sprites");
+    if(!joinPath(base,sizeof base,dir,"sprites"))return strict?-1:0;
   }
-  joinPath(p, sizeof p, base, "indice.txt");
+  if(!joinPath(p,sizeof p,base,"indice.txt"))return strict?-1:0;
   FILE* f = fopen(p, "r");
   const char* mods = getenv("CT_SPRITES_MODS");
   if (!f) {
@@ -376,32 +381,33 @@ int CtSpritesOverlay(CtAssets* a, const char* datPath) {
   char ed[1024], pd[1024]; snprintf(pd, sizeof pd, "%s", base);
   { char* sl = strrchr(pd, '/'); char* bs = strrchr(pd, '\\'); if (bs > sl) sl = bs; if (sl) *sl = 0; else snprintf(pd, sizeof pd, "."); }
   const char* ee = getenv("CT_SPRITES_EDITADOS");
-  if (ee && *ee) snprintf(ed, sizeof ed, "%s", ee); else joinPath(ed, sizeof ed, pd, "sprites_editados");
+  int edOk=ee&&*ee ? strlen(ee)<sizeof ed : joinPath(ed,sizeof ed,pd,"sprites_editados");
+  if(ee&&*ee&&edOk)strcpy(ed,ee);
   if (off && !strcmp(off, "1")) for (int i = 0; i < nsh; i++) { // legacy development-only layer 1: the extracted sheets
     char rel[128]; snprintf(rel, sizeof rel, "folhas/%s.png", sh[i].name);
-    joinPath(p, sizeof p, base, rel);
+    if(!joinPath(p,sizeof p,base,rel)){nRef++;continue;}
     if (fileExists(p)) { if (applySheet(a, sh, nsh, &sh[i], p, 0)) nBase++; else nRef++; }
   }
   if (off && !strcmp(off, "1")) for (int i = 0; i < nsh; i++) { // legacy development-only layer 2: the user's edits
     char rel[128]; snprintf(rel, sizeof rel, "folhas/%s.png", sh[i].name);
-    joinPath(p, sizeof p, ed, rel);
+    if(!edOk || !joinPath(p,sizeof p,ed,rel)){nRef++;continue;}
     if (fileExists(p)) { if (applySheet(a, sh, nsh, &sh[i], p, 0)) nEd++; else nRef++; }
   }
   if (mods && *mods) {                                           // layer 3: the mods, in the order given
-    char list[4096]; snprintf(list, sizeof list, "%s", mods);
+    char list[4096]; strcpy(list,mods);
     for (char* m = strtok(list, ";"); m; m = strtok(NULL, ";")) {
       if (!*m) continue;
       for (int i = 0; i < nsh; i++) {
         char rel[128]; snprintf(rel, sizeof rel, "folhas/%s.png", sh[i].name);
-        joinPath(p, sizeof p, m, rel);
+        if(!joinPath(p,sizeof p,m,rel)){nRef++;continue;}
         if (fileExists(p)) { if (applySheet(a, sh, nsh, &sh[i], p, 1)) nMod++; else nRef++; }
       }
-      joinPath(p, sizeof p, m, "novos.txt");
+      if(!joinPath(p,sizeof p,m,"novos.txt")){nRef++;continue;}
       FILE* nf = fopen(p, "r");
       while (nf && fgets(line, sizeof line, nf)) {
         char nm[48] = {0}; if (sscanf(line, "%47s", nm) != 1 || nm[0] == '#' || strspn(nm, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(nm)) continue;
         char rel[128]; snprintf(rel, sizeof rel, "novos/%s.png", nm);
-        joinPath(p, sizeof p, m, rel);
+        if(!joinPath(p,sizeof p,m,rel)){nRef++;continue;}
         if (CtSpriteNewId(nm) < 0 && addNew(nm, p)) { nNew++; fprintf(stderr, "sprites: novo \"%s\" = id 0x%X\n", nm, CtSpriteNewId(nm)); }
         else nRef++;
       }

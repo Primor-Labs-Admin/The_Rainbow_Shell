@@ -18,11 +18,13 @@ func run():
 		ck(root.mode in [Window.MODE_EXCLUSIVE_FULLSCREEN,Window.MODE_FULLSCREEN],"actual startup fullscreen")
 	ck(m.casa_nos.size()==3,"home preserved")
 	m.casa_cursor=1;m.acao("accept")
-	ck(m.linhas.slice(0,3).map(func(r):return r.id)==["display_mode","display_ratio","display_vsync"],"always present without mods")
+	var ids: Array = m.linhas.map(func(r):return r.id)
+	var display_index := ids.find("display_mode")
+	ck(display_index>=0 and ids.slice(display_index,display_index+3)==["display_mode","display_ratio","display_vsync"],"always present without mods")
 	ck(Prefs.window_mode("fullscreen")==Window.MODE_EXCLUSIVE_FULLSCREEN,"exclusive request")
 	ck(Prefs.window_mode("borderless")==Window.MODE_FULLSCREEN,"borderless request")
 	ck(Prefs.window_mode("window")==Window.MODE_WINDOWED,"window request")
-	m.foco_abas=false;m.cursor=0
+	m.foco_abas=false;m.cursor=display_index
 	var event:=InputEventJoypadButton.new();event.button_index=JOY_BUTTON_DPAD_RIGHT;event.pressed=true
 	m.entrada(event)
 	ck(h.display_prefs.mode=="borderless","controller selection")

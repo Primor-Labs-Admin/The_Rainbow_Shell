@@ -325,7 +325,7 @@ func run() -> void:
 	h._start_pause_input(key(KEY_DOWN))
 	ck(h.start_pause_buttons[1].has_focus(), "pausa: ↓ chega a Salvar")
 	# Menu do Rainbow Shell: no Windows o botão central do controle vai para a Xbox Game Bar; o Start chega ao menu por aqui.
-	ck(h.start_pause_buttons.size() == 6 and h.start_pause_buttons[5].text == "Menu do Rainbow Shell" and not h.start_pause_buttons[5].disabled, "pausa: opção Menu do Rainbow Shell")
+	ck(h.start_pause_buttons.size() == 7 and h.start_pause_buttons[5].text == "Menu do Rainbow Shell" and not h.start_pause_buttons[5].disabled, "pausa: opção Menu do Rainbow Shell")
 	for i in 6:
 		if h.start_pause_buttons[5].has_focus(): break
 		h._start_pause_input(key(KEY_DOWN))

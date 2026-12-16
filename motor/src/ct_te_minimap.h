@@ -3,10 +3,11 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include <stdlib.h>
 /* Discovery only: no inferred terrain or undiscovered destinations. RGB24,
  * independent output buffer, no changes to world or simulation state. */
-static inline int CtTeMinimapDraw(const uint8_t* src,uint8_t* out,size_t cap,int w,int h,
- const uint8_t mask[4096],unsigned px,unsigned py,int mode){
+static inline int CtTeMinimapDrawPalette(const uint8_t* src,uint8_t* out,size_t cap,int w,int h,
+ const uint8_t mask[4096],unsigned px,unsigned py,int mode,int madre){
  if(!src||!out||src==out||!mask||w<128||h<128||w>8192||h>8192||mode<1||mode>2||px>=2048||py>=2048)return 0;
  size_t bytes=(size_t)w*h*3;if(cap<bytes)return 0;
  int side=(mode==2?h*3/4:h/3);if(side>w-12)side=w-12;if(side<64)side=64;
@@ -17,13 +18,21 @@ static inline int CtTeMinimapDraw(const uint8_t* src,uint8_t* out,size_t cap,int
  unsigned cx=px/32,cy=py/32;
  for(int y=-border;y<side+border;y++)for(int x=-border;x<side+border;x++){
    uint8_t* p=out+((size_t)(y+y0)*w+x+x0)*3;
-   if(x<0||y<0||x>=side||y>=side){p[0]=85;p[1]=166;p[2]=171;continue;}
+   if(x<0||y<0||x>=side||y>=side){p[0]=madre?156:85;p[1]=madre?120:166;p[2]=madre?75:171;continue;}
    unsigned mx=(unsigned)x*64/side,my=(unsigned)y*64/side;
    int dx=(int)mx-(int)cx,dy=(int)my-(int)cy;
-   if(dx>=-1&&dx<=1&&dy>=-1&&dy<=1){p[0]=255;p[1]=224;p[2]=126;}
-   else if(mask[my*64+mx]){p[0]=73;p[1]=156;p[2]=133;}
-   else {p[0]=(uint8_t)((p[0]*18+14*82)/100);p[1]=(uint8_t)((p[1]*18+25*82)/100);p[2]=(uint8_t)((p[2]*18+37*82)/100);}
+   if(dx>=-1&&dx<=1&&dy>=-1&&dy<=1){p[0]=madre?212:255;p[1]=madre?183:224;p[2]=madre?124:126;}
+   else if(mask[my*64+mx]){p[0]=madre?96:73;p[1]=madre?181:156;p[2]=madre?171:133;}
+   else {p[0]=(uint8_t)((p[0]*18+(madre?16:14)*82)/100);p[1]=(uint8_t)((p[1]*18+(madre?21:25)*82)/100);p[2]=(uint8_t)((p[2]*18+(madre?30:37)*82)/100);}
  }
  return 1;
+}
+/* Session-scoped presentation flag. Original palette remains the default.
+ * Explicit TUI1 + embedded gate prevents changing standalone/classic rendering. */
+static inline int CtTeMinimapDraw(const uint8_t* src,uint8_t* out,size_t cap,int w,int h,
+ const uint8_t mask[4096],unsigned px,unsigned py,int mode){
+ const char* theme=getenv("TRS_UI_THEME"), *ui=getenv("TRS_UI_ABALONE"), *embed=getenv("TRS_EMBEDDED");
+ int madre=theme&&ui&&embed&&!strcmp(theme,"madreperola")&&!strcmp(ui,"1")&&!strcmp(embed,"1");
+ return CtTeMinimapDrawPalette(src,out,cap,w,h,mask,px,py,mode,madre);
 }
 #endif

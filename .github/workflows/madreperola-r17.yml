@@ -1,0 +1,78 @@
+name: Madrepérola R17 isolated producer acceptance tools
+on:
+  push:
+    branches: ['design/madreperola-r17']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  linux-acceptance:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49670066129
+          name: Madreperola-R16-clean-Linux-63ab5d5253a1c283b874a8a6947780f2e3f1f402
+          path: candidate
+      - name: Verify unchanged R16 package and run local tool negative controls
+        run: |
+          set -euo pipefail
+          arc="$(find candidate -maxdepth 1 -name '*.tar.gz' -print -quit)"
+          test -n "$arc"
+          python tools/test_homologar_r17.py "$arc"
+          s="$(python tools/homologar_r17.py prepare "$arc" --parent "$RUNNER_TEMP")"
+          python tools/homologar_r17.py run "$s" --smoke
+          cp "$s/relatorio.json" "$RUNNER_TEMP/r17-linux-report.json"
+          scratch="$(mktemp -d /tmp/trs-r17-mod-XXXXXXXX)"
+          mkdir -p "$scratch/abalone" "$scratch/dados" "$scratch/home" "$scratch/xdg"
+          cp -a "$s/TheRainbowShell/abalone/project" "$scratch/abalone/project"
+          cp abalone/project/madreperola/test_mod_update_r17.gd "$scratch/abalone/project/madreperola/"
+          export TRS_DADOS="$scratch/dados" HOME="$scratch/home" XDG_DATA_HOME="$scratch/xdg" XDG_CONFIG_HOME="$scratch/config" XDG_STATE_HOME="$scratch/state"
+          timeout 120 "$s/TheRainbowShell/runtime/godot" --headless --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_mod_update_r17.gd 2>&1 | tee "$RUNNER_TEMP/r17-mod-update.log"
+          grep -q 'R17 MOD UPDATE: 22 checks, 0 failures' "$RUNNER_TEMP/r17-mod-update.log"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: R17-linux-acceptance-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/r17-linux-report.json
+            ${{ runner.temp }}/r17-mod-update.log
+          if-no-files-found: warn
+  windows-acceptance:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49670066129
+          name: Madreperola-R16-clean-Windows-63ab5d5253a1c283b874a8a6947780f2e3f1f402
+          path: candidate
+      - name: Run native Windows tool and integrity negative controls
+        shell: pwsh
+        run: |
+          $arc=(Get-ChildItem candidate/*.zip | Select-Object -First 1).FullName
+          python tools/test_homologar_r17.py "$arc"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $s=python tools/homologar_r17.py prepare "$arc" --parent "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/homologar_r17.py run "$s" --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "$s/relatorio.json" "$env:RUNNER_TEMP/r17-windows-report.json"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: R17-windows-acceptance-${{ github.sha }}
+          path: ${{ runner.temp }}/r17-windows-report.json
+          if-no-files-found: warn

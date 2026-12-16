@@ -1,0 +1,37 @@
+name: Madrepérola R02 design validation
+on:
+  push:
+    branches: ['design/madreperola-r02']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  design:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.4.1 and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri fonts-dejavu-core
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+      - name: Test procedural primitives
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://madreperola/test_design.gd
+      - name: Capture synthetic preview at four ratios
+        env:
+          XDG_DATA_HOME: ${{ runner.temp }}/madreperola-data
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          mkdir -p "$XDG_DATA_HOME"
+          xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --path abalone/project --script res://madreperola/test_design.gd -- --capture
+          test "$(find "$XDG_DATA_HOME" -name 'madreperola_*.png' | wc -l)" -eq 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madreperola-r02-synthetic-${{ github.sha }}
+          path: ${{ runner.temp }}/madreperola-data/**/madreperola_*.png
+          if-no-files-found: error

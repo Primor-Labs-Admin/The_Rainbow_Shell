@@ -11507,11 +11507,11 @@ void CtBattlePcLadderArm(CtBattleHost* h, int win, int defeatArm) {
     for (int seat = 0; seat < 3; seat++) {
       if (h->mem[0x2980 + seat] & 0x80) continue;
       int cid = h->mem[0x2980 + seat] & 7;
-      char pb[64] = "", db[64] = "";
+      char pb[96] = "", db[96] = "";
       for (int k = 0; k < 8; k++) {
         int pv = CtBattlePcWinPose(cid, h->pcLadderWin[seat], k, h->pcLadderFacing[seat]);
         int dv = CtBattlePcWinDwell(cid, h->pcLadderWin[seat], k);
-        char t[8];
+        char t[16];
         snprintf(t, sizeof t, "%02X", pv < 0 ? 0xFF : pv); strncat(pb, t, sizeof pb - strlen(pb) - 1);
         snprintf(t, sizeof t, "%d", dv < 0 ? 0 : dv >> 1);  strncat(db, t, sizeof db - strlen(db) - 1);
         if (k < 7) { strncat(pb, ",", sizeof pb - strlen(pb) - 1); strncat(db, ",", sizeof db - strlen(db) - 1); }

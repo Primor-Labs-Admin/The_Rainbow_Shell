@@ -6,6 +6,9 @@ const TRACK := "res://audio/abalone_menu.wav"
 const RATE := 22050
 const FRAMES := 352800
 var attempted := false
+var tema_visual := "abalone"
+var _madre_stream: AudioStreamWAV
+var _abalone_stream: AudioStreamWAV
 
 func _ready() -> void:
 	volume_db = -12.0
@@ -30,13 +33,51 @@ static func make_stream() -> AudioStreamWAV:
 	song.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	return song
 
+static func make_madre_stream() -> AudioStreamWAV:
+	# Eight seconds, integer cycles for seamless loop, soft arpeggios, no samples.
+	var n := RATE*8
+	var pcm := PackedByteArray()
+	pcm.resize(n*2)
+	var notes := [261.6256,329.6276,392.0,493.8833,440.0,392.0,329.6276,293.6648]
+	for j in n:
+		var x := float(j)/RATE
+		var beat := int(x)%8
+		var local := fmod(x,1.0)
+		var hz: float = notes[beat]
+		var env := pow(sin(PI*local),2.0)
+		var tone := (sin(TAU*hz*local)+0.21*sin(TAU*hz*2.0*local))*env*0.22
+		var pad := 0.07*sin(TAU*130.75*x)+0.035*sin(TAU*196.0*x)
+		pcm.encode_s16(j*2,roundi(clampf(tone+pad,-1.0,1.0)*32767.0))
+	var song := AudioStreamWAV.new()
+	song.format = AudioStreamWAV.FORMAT_16_BITS
+	song.mix_rate = RATE
+	song.data = pcm
+	song.loop_begin = 0
+	song.loop_end = n
+	song.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	return song
+
+func aplicar_tema(id: String) -> void:
+	var target := "madreperola" if id=="madreperola" else "abalone"
+	if target == tema_visual:
+		return
+	if playing: stop()
+	tema_visual = target
+	stream = null
+	attempted = false
+
 func sync(wanted: bool) -> void:
 	if not wanted:
 		if playing: stop()
 		return
 	if not attempted:
 		attempted = true
-		stream = make_stream()
+		if tema_visual=="madreperola":
+			if _madre_stream == null: _madre_stream = make_madre_stream()
+			stream = _madre_stream
+		else:
+			if _abalone_stream == null: _abalone_stream = make_stream()
+			stream = _abalone_stream
 		if stream == null:
 			push_warning("Abalone menu soundtrack missing or invalid; continuing without music.")
 	if stream != null and not playing:

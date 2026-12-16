@@ -1,6 +1,8 @@
 extends Control
 # Native-only Abalone host. No legacy CtCore, ROM patcher or built-in mod catalog.
 const Menu = preload("res://menu.gd")
+const TEMA_ARQUIVO := "interface-tema.json"
+var tema_visual := "abalone"
 const MenuMusic = preload("res://menu_music.gd")
 const InterfaceLanguage = preload("res://interface_language.gd")
 const Mods = preload("res://mods.gd")
@@ -123,10 +125,13 @@ var start_pause_buttons: Array[Button] = []
 # 1.0.5: Salvar / Salvar e sair da pausa. O motor grava o jogo onde ele está em <saves>/ct_sram.srm.estado (slot 0 de
 # uma imagem de 8 KB, à parte dos 9 jogos) e responde em "save-result": 1 salvo, L luta, C lugar sem salvar, F falha.
 const ESTADO_ARQ := "ct_sram.srm.estado"
-const ESTADO_NOTA := "Salvar guarda o jogo neste ponto, à parte dos 9 jogos.\nPara voltar: Jogar › Continuar de onde parei."
+const ESTADO_NOTA := "Salvar e Carregar estado: 3 estados, à parte dos 9 jogos.\nO carregamento reinicia a sessão no ponto guardado."
 var start_pause_note: Label
 var estado_pedido := ""          # "", "salvar" ou "sair": espera a resposta do motor
 var estado_pedido_ms := 0
+var estado_pedido_slot := 1
+var estado_pedido_incerto := false
+var estado_carregar_pendente: Dictionary = {}
 var estado_saiu := false         # a partida terminou por Salvar e sair (mensagem da volta ao início)
 const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":512,"y":2,"l":1024,"r":2048,"select":4,"start":8}
 
@@ -161,6 +166,8 @@ func _ready() -> void:
 	InterfaceLanguage.apply(converter.interface_language)
 	_ctrl_carregar()
 	_acess_carregar()
+	_tema_carregar()
+	converter.tema_visual = tema_visual
 	_display_load()
 	view = TextureRect.new()
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -172,8 +179,10 @@ func _ready() -> void:
 	add_child(view)
 	ui_abalone=UiAbalone.new()
 	ui_abalone.instalar(view)
+	ui_abalone.aplicar_tema(tema_visual)
 	battle_hud=preload("res://battle_hud.gd").new()
 	add_child(battle_hud)
+	battle_hud.aplicar_tema(tema_visual)
 	embed_loading=Label.new()
 	embed_loading.text="Iniciando o jogo…"
 	embed_loading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -197,8 +206,10 @@ func _ready() -> void:
 	menu.montar()
 	_acess_aplicar()
 	menu.abrir_inicio()
+	menu.aplicar_tema(tema_visual)
 	menu_music = MenuMusic.new()
 	add_child(menu_music)
+	menu_music.aplicar_tema(tema_visual)
 	_sync_menu_music()
 	_start_pause_build()
 	_journal_build()
@@ -790,6 +801,8 @@ func _menu_linhas(tab: String) -> Array:
 			rows.append(_line("info","Salve dentro do jogo","","info","Esta edição usa uma pasta própria. Outros saves não são migrados automaticamente."))
 		"opcoes":
 			rows.append(_line("game_mode","Modo de jogo","Original" if game_mode=="original" else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
+			if option_group==0:
+				rows.append(_line("tema_visual","Tema da interface","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera a aparência da interface moderna. O minimapa usa o tema na próxima partida. Não muda as regras do jogo."))
 			if game_mode=="original":
 				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados. Os arquivos e as escolhas Rainbow Shell são preservados."))
 				if option_group==0: _display_rows(rows)
@@ -798,7 +811,7 @@ func _menu_linhas(tab: String) -> Array:
 					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
 				if option_group==4:
 					rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
-					rows.append(_line("acess_texto","Escala do texto do launcher","%d%%" % acess_escala,"escolha","Aumenta as letras dos menus do Abalone (100, 115 ou 125%). O texto dentro do jogo não muda."))
+					rows.append(_line("acess_texto","Escala do texto","%d%%" % acess_escala,"escolha","Aumenta as letras do launcher e da interface moderna no jogo (100, 115 ou 125%). Células densas mantêm o tamanho seguro; interface original não muda."))
 				return rows
 			if option_group==3:
 				rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher e das telas próprias do motor. Não altera o idioma dos diálogos."))
@@ -835,7 +848,7 @@ func _menu_linhas(tab: String) -> Array:
 				return rows
 			if option_group==4:
 				rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
-				rows.append(_line("acess_texto","Escala do texto do launcher","%d%%" % acess_escala,"escolha","Aumenta as letras dos menus do Abalone (100, 115 ou 125%). O texto dentro do jogo não muda."))
+				rows.append(_line("acess_texto","Escala do texto","%d%%" % acess_escala,"escolha","Aumenta as letras do launcher e da interface moderna no jogo (100, 115 ou 125%). Células densas mantêm o tamanho seguro; interface original não muda."))
 				rows.append(_line("info","Vale na hora","","info","Preferência do launcher, aplicada imediatamente."))
 				return rows
 			if option_group==2:
@@ -978,7 +991,7 @@ func _video_change(id: String, delta: int) -> void:
 					return
 
 func _append_menu_music_row(rows: Array) -> void:
-	rows.append(_line("menu_music","Música do menu Abalone","Ligado" if menu_music_enabled else "Desligado","escolha","Trilha original do launcher. Vale na hora; não toca durante a partida nem altera a música do jogo."))
+	rows.append(_line("menu_music","Música do menu Madrepérola" if tema_visual=="madreperola" else "Música do menu Abalone","Ligado" if menu_music_enabled else "Desligado","escolha","Trilha original do launcher. Vale na hora; não toca durante a partida nem altera a música do jogo."))
 
 func _sync_menu_music() -> void:
 	if menu_music != null:
@@ -1057,6 +1070,20 @@ func _effective_original(one_shot: bool = false) -> bool:
 	return one_shot or game_mode=="original"
 
 func _menu_mudar(id: String, delta: int) -> void:
+	if id=="tema_visual":
+		if delta==0 or converting or preparing: return
+		var target := "madreperola" if tema_visual=="abalone" else "abalone"
+		if not _tema_salvar(target):
+			_msg("Não foi possível salvar o tema do launcher.")
+			return
+		tema_visual = target
+		converter.tema_visual = tema_visual
+		if menu != null: menu.aplicar_tema(tema_visual)
+		if ui_abalone != null: ui_abalone.aplicar_tema(tema_visual)
+		if battle_hud != null: battle_hud.aplicar_tema(tema_visual)
+		if menu_music != null: menu_music.aplicar_tema(tema_visual)
+		_sync_menu_music()
+		return
 	if id=="menu_music":
 		if delta==0 or _busy(): return
 		menu_music_enabled = not menu_music_enabled
@@ -1533,28 +1560,87 @@ func _native_slot_preview(n: int) -> Texture2D:
 	return ImageTexture.create_from_image(image)
 
 # ---- 1.0.5: o jogo salvo pela pausa (ct_sram.srm.estado) ------------------------------------------------------------
-func _estado_bytes() -> PackedByteArray:
-	var b := _save_bytes(Converter.pasta_save(data).path_join(ESTADO_ARQ))
+func _estado_path(slot: int) -> String:
+	if slot<1 or slot>3: return ""
+	return Converter.pasta_save(data).path_join(ESTADO_ARQ+("" if slot==1 else str(slot)))
+
+func _estado_pick(slot: int) -> String:
+	return "estado"+("" if slot==1 else str(slot))
+
+func _estado_marker(slot: int) -> String:
+	return "save-state"+("" if slot==1 else "-"+str(slot))
+
+func _estado_bytes(slot: int = 1) -> PackedByteArray:
+	if slot<1 or slot>3: return PackedByteArray()
+	var b := _save_bytes(_estado_path(slot))
 	# Selo do motor fora do slot (0x1FE4 "TRSE"): só um arquivo que o próprio Salvar gravou.
 	if b.size()!=8192 or not _slot_valid(b,0) or b.slice(0x1fe4,0x1fe8).get_string_from_ascii()!="TRSE":
 		return PackedByteArray()
 	return b
 
-func _estado_request() -> Dictionary:
-	var b := _estado_bytes()
+func _estado_request(slot: int = 1) -> Dictionary:
+	var b := _estado_bytes(slot)
 	if b.is_empty(): return {}
 	var hash := HashingContext.new()
 	hash.start(HashingContext.HASH_SHA256)
 	hash.update(b.slice(0,0xa00))
-	return {"pick":"estado","sha":hash.finish().hex_encode()}
+	return {"pick":_estado_pick(slot),"sha":hash.finish().hex_encode()}
 
-func _estado_info() -> Dictionary:
-	var req := _estado_request()
+func _date_for_slot(path: String, slot: int, sha: String) -> String:
+	var date_path := path+".date.slot%d" % slot
+	if not Mods.native_root_safe(path.get_base_dir()): return ""
+	var d := DirAccess.open(path.get_base_dir())
+	if d==null or d.is_link(date_path.get_file()) or not d.file_exists(date_path.get_file()): return ""
+	var f := FileAccess.open(date_path,FileAccess.READ)
+	if f==null or f.get_length()!=56: return ""
+	var b := f.get_buffer(56)
+	if b.size()!=56 or b.slice(0,8).get_string_from_ascii()!="TRSDATE1" or b.slice(8,40).hex_encode()!=sha: return ""
+	var value := b.slice(40,56).get_string_from_ascii()
+	var rx := RegEx.new()
+	rx.compile("^[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}$")
+	if rx.search(value)==null: return ""
+	var dd:=int(value.substr(0,2)); var mm:=int(value.substr(3,2)); var yy:=int(value.substr(6,4))
+	if yy<1970 or mm<1 or mm>12 or int(value.substr(11,2))>23 or int(value.substr(14,2))>59: return ""
+	var days: Array[int]=[31,28,31,30,31,30,31,31,30,31,30,31]
+	var limit: int=days[mm-1]+int(mm==2 and yy%4==0 and (yy%100!=0 or yy%400==0))
+	return value if dd>=1 and dd<=limit else ""
+
+func _estado_info(slot: int = 1) -> Dictionary:
+	var req := _estado_request(slot)
 	if req.is_empty(): return {}
-	var path := Converter.pasta_save(data).path_join(ESTADO_ARQ)
+	var path := _estado_path(slot)
 	var mtime := FileAccess.get_modified_time(path)
-	var quando := Time.get_datetime_string_from_unix_time(mtime + int(Time.get_time_zone_from_system().get("bias",0))*60, true)
-	return {"sha":req["sha"],"mtime":mtime,"quando":quando.substr(8,2)+"/"+quando.substr(5,2)+" "+quando.substr(11,5),"desc":_slot_desc(_estado_bytes(),0)}
+	var quando := _date_for_slot(path,0,req["sha"])
+	if quando.is_empty():
+		var stamp := Time.get_datetime_string_from_unix_time(mtime + int(Time.get_time_zone_from_system().get("bias",0))*60, true)
+		quando=stamp.substr(8,2)+"/"+stamp.substr(5,2)+"/"+stamp.substr(0,4)+" "+stamp.substr(11,5)+" (arquivo)"
+	return {"slot":slot,"pick":req["pick"],"sha":req["sha"],"mtime":mtime,"quando":quando,"desc":_slot_desc(_estado_bytes(slot),0)}
+
+func _estados_disponiveis() -> Array[Dictionary]:
+	var states: Array[Dictionary]=[]
+	for slot in range(1,4):
+		var info:=_estado_info(slot)
+		if not info.is_empty(): states.append(info)
+	return states
+
+func _estado_latest() -> Dictionary:
+	var best: Dictionary={}
+	for info in _estados_disponiveis():
+		if best.is_empty() or int(info["mtime"])>int(best["mtime"]): best=info
+	return best
+
+func _estado_target_safe(slot: int) -> bool:
+	var path:=_estado_path(slot)
+	if path.is_empty() or not Mods.native_root_safe(path.get_base_dir()): return false
+	var d:=DirAccess.open(path.get_base_dir())
+	if d==null: return false
+	for candidate in [path,path+".bak"]:
+		var name_: String=candidate.get_file()
+		if d.is_link(name_) or d.dir_exists(name_): return false
+		if d.file_exists(name_):
+			var b:=_save_bytes(candidate)
+			if not _slot_valid(b,0) or b.slice(0x1fe4,0x1fe8).get_string_from_ascii()!="TRSE": return false
+	return true
 
 func _save_latest_mtime() -> int:
 	var base := Converter.pasta_save(data).path_join("ct_sram.srm")
@@ -1564,19 +1650,212 @@ func _save_latest_mtime() -> int:
 		if _save_slots(_save_bytes(path))>0: latest=maxi(latest,FileAccess.get_modified_time(path))
 	return latest
 
-func _estado_previa_textura() -> Texture2D:
-	var path := Converter.pasta_save(data).path_join(ESTADO_ARQ+".png")
-	if _estado_bytes().is_empty() or not FileAccess.file_exists(path): return null
-	var img := Image.load_from_file(path)
-	return ImageTexture.create_from_image(img) if img != null and not img.is_empty() else null
+# A legacy PNG is preserved on disk but is not displayed without a matching proof.
+# This is integrity binding, not authentication against a malicious local editor.
+func _estado_previa_bytes(path: String, limit: int) -> PackedByteArray:
+	if not Mods.native_root_safe(path.get_base_dir()): return PackedByteArray()
+	var d := DirAccess.open(path.get_base_dir())
+	if d==null or d.is_link(path.get_file()) or not d.file_exists(path.get_file()): return PackedByteArray()
+	var f := FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_length()<1 or f.get_length()>limit: return PackedByteArray()
+	return f.get_buffer(f.get_length())
+
+func _estado_previa_hash(bytes: PackedByteArray) -> String:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(bytes)
+	return h.finish().hex_encode()
+
+func _estado_previa_textura(slot: int = 1) -> Texture2D:
+	var req := _estado_request(slot)
+	if req.is_empty(): return null
+	var path := _estado_path(slot)+".png"
+	var proof := _estado_previa_bytes(path+".sha256",129)
+	if proof.size()!=129: return null
+	var png := _estado_previa_bytes(path,16*1024*1024)
+	if png.is_empty(): return null
+	if proof.get_string_from_ascii()!=String(req["sha"])+" "+_estado_previa_hash(png): return null
+	var img := Image.new()
+	if img.load_png_from_buffer(png)!=OK or img.is_empty(): return null
+	return ImageTexture.create_from_image(img)
+
+# Optional previews use new temporary names; failure never changes the SRAM or backup.
+func _estado_previa_publicar(path: String, bytes: PackedByteArray) -> bool:
+	if not Mods.native_root_safe(path.get_base_dir()): return false
+	var d := DirAccess.open(path.get_base_dir())
+	if d==null or d.is_link(path.get_file()) or d.dir_exists(path.get_file()): return false
+	var tmp := path+".tmp-"+Crypto.new().generate_random_bytes(16).hex_encode()
+	if d.is_link(tmp.get_file()) or d.file_exists(tmp.get_file()) or d.dir_exists(tmp.get_file()): return false
+	var f := FileAccess.open(tmp,FileAccess.WRITE)
+	if f==null: return false
+	f.store_buffer(bytes)
+	f.flush()
+	var ok := f.get_error()==OK
+	f.close()
+	if ok and _estado_previa_bytes(tmp,16*1024*1024)==bytes:
+		if not d.is_link(path.get_file()) and not d.dir_exists(path.get_file()) and DirAccess.rename_absolute(tmp,path)==OK: return true
+	DirAccess.remove_absolute(tmp)
+	return false
 
 func _estado_aviso(texto: String) -> void:
 	if start_pause_note != null and start_pause_panel != null and start_pause_panel.visible:
 		start_pause_note.text = texto
+		if start_pause_buttons.size()>6:
+			start_pause_buttons[6].disabled=pending_recovery or estado_pedido_incerto or embed_exit_pending or not estado_pedido.is_empty() or _estados_disponiveis().is_empty()
 	_msg(texto)
 
+# Choose an independent state. Existing saves require an explicit second confirmation.
+func _estado_dialog_fechar(dialog: Control) -> void:
+	if embed_dialog==dialog: embed_dialog=null
+	if is_instance_valid(dialog):
+		dialog.hide()
+		dialog.queue_free()
+
+func _estado_escolher(sair: bool) -> void:
+	if embed_dialog!=null or not estado_pedido.is_empty() or embed_exit_pending: return
+	if not _game_running() or not converter.embedded or not converter.sessao_pausada() or pending_recovery:
+		_estado_aviso("Pause uma partida normal para salvar.")
+		return
+	var dialog:=PainelAbalone.Confirmacao.new()
+	embed_dialog=dialog
+	dialog.title="Salvar e sair" if sair else "Salvar estado"
+	var rows: PackedStringArray=[]
+	for slot in range(1,4):
+		var info:=_estado_info(slot)
+		var label: String="Indisponível (arquivo protegido)" if not _estado_target_safe(slot) else ("Vazio" if info.is_empty() else info["quando"])
+		rows.append("Estado %d — %s" % [slot,label])
+	dialog.dialog_text="Escolha um dos 3 estados, separados dos 9 jogos nativos.\n\n"+"\n".join(rows)
+	dialog.ok_button_text="Estado 1"
+	dialog.adicionar_botao("Estado 2","2")
+	dialog.adicionar_botao("Estado 3","3")
+	dialog.cancel_button_text="Voltar"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		_estado_dialog_fechar(dialog)
+		_estado_confirmar(sair,1))
+	dialog.custom_action.connect(func(id: String):
+		_estado_dialog_fechar(dialog)
+		_estado_confirmar(sair,int(id)))
+	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
+	dialog.popup_centered()
+	if tema_visual!="abalone" or acess_escala!=100:
+		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
+		dialog._centralizar()
+	dialog.escolher(3)
+
+# Loading uses the existing authenticated boot path; never overwrite the chosen slot.
+func _estado_pode_carregar() -> bool:
+	return _game_running() and converter.embedded and converter.sessao_pausada() and not pending_recovery and not embed_exit_pending and not embed_resume_pending and not embed_confirm_pending and estado_pedido.is_empty() and not estado_pedido_incerto and estado_carregar_pendente.is_empty()
+
+func _estado_carregar_escolher() -> void:
+	if embed_dialog!=null or not _estado_pode_carregar(): return
+	var states:=_estados_disponiveis()
+	if states.is_empty():
+		_estado_aviso("Nenhum estado válido para carregar.")
+		return
+	var dialog:=PainelAbalone.Confirmacao.new()
+	embed_dialog=dialog
+	dialog.title="Carregar estado"
+	var rows: PackedStringArray=[]
+	for slot in range(1,4):
+		var info:=_estado_info(slot)
+		rows.append("Estado %d — %s" % [slot,"Vazio ou inválido" if info.is_empty() else info["quando"]])
+	dialog.dialog_text="Escolha um estado salvo.\n\n"+"\n".join(rows)
+	dialog.ok_button_text="Estado %d" % states[0]["slot"]
+	for i in range(1,states.size()):
+		dialog.adicionar_botao("Estado %d" % states[i]["slot"],str(states[i]["slot"]))
+	dialog.cancel_button_text="Voltar"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		_estado_dialog_fechar(dialog)
+		_estado_carregar_confirmar(states[0]))
+	dialog.custom_action.connect(func(id: String):
+		_estado_dialog_fechar(dialog)
+		for info in states:
+			if int(info["slot"])==int(id): _estado_carregar_confirmar(info); return)
+	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
+	dialog.popup_centered()
+	if tema_visual!="abalone" or acess_escala!=100:
+		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
+		dialog._centralizar()
+	dialog.escolher(states.size())
+
+func _estado_carregar_confirmar(info: Dictionary) -> void:
+	if embed_dialog!=null or not _estado_pode_carregar(): return
+	if _estado_info(int(info["slot"]))!=info:
+		_estado_aviso("O estado mudou. Escolha novamente.")
+		return
+	var dialog:=PainelAbalone.Confirmacao.new()
+	embed_dialog=dialog
+	dialog.title="Carregar estado %d?" % info["slot"]
+	dialog.dialog_text="Salvo em: %s\n%s\n\nO progresso não salvo da partida atual será perdido. Os arquivos salvos serão preservados." % [info["quando"],info["desc"]]
+	dialog.ok_button_text="Carregar"
+	dialog.cancel_button_text="Voltar"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		_estado_dialog_fechar(dialog)
+		_estado_carregar_solicitar(info))
+	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
+	dialog.popup_centered()
+	if tema_visual!="abalone" or acess_escala!=100:
+		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
+		dialog._centralizar()
+	dialog.escolher(1)
+
+func _estado_carregar_solicitar(info: Dictionary) -> void:
+	if embed_dialog!=null or not _estado_pode_carregar(): return
+	if _estado_info(int(info["slot"]))!=info:
+		_estado_aviso("O estado mudou. Escolha novamente.")
+		return
+	_embed_send(0)
+	if not _embed_marker("quit"):
+		_estado_aviso("Não foi possível encerrar a sessão atual. Tente novamente.")
+		return
+	estado_carregar_pendente={"slot":info["slot"],"pick":info["pick"],"sha":info["sha"],"original":live_original}
+	embed_close_app=false
+	embed_exit_pending=true
+	_estado_aviso("Carregando o estado %d…" % info["slot"])
+
+func _estado_carregar_apos_saida(code: int, request: Dictionary) -> void:
+	if code!=0:
+		_msg("A sessão anterior não encerrou normalmente. O estado não foi carregado.")
+		return
+	var atual:=_estado_request(int(request["slot"]))
+	if atual.is_empty() or atual["pick"]!=request["pick"] or atual["sha"]!=request["sha"]:
+		_msg("O estado mudou ou está inválido. Escolha novamente.")
+		return
+	_play(bool(request["original"]),false,String(request["pick"]),String(request["sha"]))
+
+func _estado_confirmar(sair: bool, slot: int) -> void:
+	if not _estado_target_safe(slot):
+		_estado_aviso("Estado indisponível. O arquivo e o backup foram preservados.")
+		return
+	var info:=_estado_info(slot)
+	if info.is_empty():
+		_estado_salvar(sair,slot)
+		return
+	var dialog:=PainelAbalone.Confirmacao.new()
+	embed_dialog=dialog
+	dialog.title="Substituir estado %d?" % slot
+	dialog.dialog_text="Último salvamento: %s\n%s\nA versão anterior ficará no backup." % [info["quando"],info["desc"]]
+	dialog.ok_button_text="Substituir"
+	dialog.cancel_button_text="Voltar"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		_estado_dialog_fechar(dialog)
+		if _estado_info(slot)!=info:
+			_estado_aviso("O estado mudou. Escolha novamente.")
+			return
+		_estado_salvar(sair,slot))
+	dialog.canceled.connect(func(): _estado_dialog_fechar(dialog))
+	dialog.popup_centered()
+	if tema_visual!="abalone" or acess_escala!=100:
+		PainelAbalone.aplicar_start(dialog,tema_visual,acess_escala)
+		dialog._centralizar()
+	dialog.escolher(1)
+
 # Pede ao motor (parado na pausa) que grave o jogo. A resposta chega em _estado_tick.
-func _estado_salvar(sair: bool) -> void:
+func _estado_salvar(sair: bool, slot: int = 1) -> void:
 	if not estado_pedido.is_empty() or embed_exit_pending or embed_dialog != null: return
 	if not _game_running() or not converter.embedded or not converter.sessao_pausada():
 		_estado_aviso("Pause a partida (Start ou Home) para salvar.")
@@ -1584,10 +1863,17 @@ func _estado_salvar(sair: bool) -> void:
 	if pending_recovery:
 		_estado_aviso("Sessão de recuperação: Salvar fica para a partida normal.")
 		return
+	if estado_pedido_incerto:
+		_estado_aviso("Resultado anterior incerto. Reinicie a sessão antes de salvar outro estado.")
+		return
+	if not _estado_target_safe(slot):
+		_estado_aviso("Estado indisponível. Nenhum arquivo foi substituído.")
+		return
 	DirAccess.remove_absolute(converter.session_dir.path_join("save-result"))
-	if not _embed_marker("save-state"):
+	if not _embed_marker(_estado_marker(slot)):
 		_estado_aviso("Não foi possível pedir o salvamento. Tente de novo.")
 		return
+	estado_pedido_slot=slot
 	estado_pedido = "sair" if sair else "salvar"
 	estado_pedido_ms = Time.get_ticks_msec()
 	_estado_aviso("Salvando…")
@@ -1598,8 +1884,8 @@ func _estado_tick() -> void:
 	if not FileAccess.file_exists(path):
 		if Time.get_ticks_msec() - estado_pedido_ms > 5000:
 			estado_pedido = ""
-			DirAccess.remove_absolute(converter.session_dir.path_join("save-state"))
-			_estado_aviso("O jogo não respondeu. Nada foi salvo; tente de novo.")
+			estado_pedido_incerto=DirAccess.remove_absolute(converter.session_dir.path_join(_estado_marker(estado_pedido_slot)))!=OK
+			_estado_aviso("O jogo não respondeu. Resultado não confirmado; confira os estados.")
 		return
 	var r := FileAccess.get_file_as_string(path)
 	DirAccess.remove_absolute(path)
@@ -1607,7 +1893,7 @@ func _estado_tick() -> void:
 	estado_pedido = ""
 	match r:
 		"1":
-			_estado_guardar_previa()
+			_estado_guardar_previa(estado_pedido_slot)
 			if sair:
 				_embed_send(0)
 				if _embed_marker("quit"):
@@ -1618,20 +1904,24 @@ func _estado_tick() -> void:
 				else:
 					_estado_aviso("Jogo salvo, mas não foi possível sair. Use Sair.")
 			else:
-				_estado_aviso("Jogo salvo neste ponto. Para voltar: Jogar › Continuar de onde parei.")
+				_estado_aviso("Jogo salvo neste ponto. Para voltar: Start › Carregar estado, ou Jogar › Continuar de onde parei.")
 		"L": _estado_aviso("Durante a luta não dá para salvar. Termine a luta e salve de novo.")
 		"C": _estado_aviso("Aqui não dá para salvar (cena, transição ou tela de título). Ande um pouco e tente de novo.")
 		_: _estado_aviso("Não foi possível gravar. O jogo salvo antes e os 9 jogos continuam como estavam.")
 
 # Uma foto do momento, só para a lista do início (o motor não depende dela).
-func _estado_guardar_previa() -> void:
+func _estado_guardar_previa(slot: int = 1) -> void:
 	if embed_texture == null: return
+	var req := _estado_request(slot)
+	if req.is_empty(): return
 	var img := embed_texture.get_image()
 	if img == null or img.is_empty(): return
-	var path := Converter.pasta_save(data).path_join(ESTADO_ARQ+".png")
-	var d := DirAccess.open(path.get_base_dir())
-	if d == null or d.is_link(path.get_file()): return
-	img.save_png(path)
+	var png := img.save_png_to_buffer()
+	if png.is_empty() or png.size()>16*1024*1024: return
+	var path := _estado_path(slot)+".png"
+	if _estado_previa_publicar(path,png) and _estado_request(slot)==req:
+		var proof := (String(req["sha"])+" "+_estado_previa_hash(png)).to_ascii_buffer()
+		_estado_previa_publicar(path+".sha256",proof)
 
 func _native_slot_request(n: int) -> Dictionary:
 	if n<0 or n>=9: return {}
@@ -1650,7 +1940,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 		_msg("Aguarde a operação em curso ou feche o jogo.")
 		return
 	if not boot_pick.is_empty() and boot_pick!="new":
-		var request := _estado_request() if boot_pick=="estado" else _native_slot_request(int(boot_pick)-1)
+		var request := _estado_request(["estado","estado2","estado3"].find(boot_pick)+1) if boot_pick in ["estado","estado2","estado3"] else _native_slot_request(int(boot_pick)-1)
 		if request.is_empty() or request["pick"]!=boot_pick or request["sha"]!=boot_sha:
 			_msg("A partida selecionada mudou ou está inválida. Escolha novamente.")
 			return
@@ -1739,7 +2029,7 @@ func _menu_ativar(id: String) -> void:
 		_embed_confirm_exit(false)
 		return
 	if id in ["salvar_partida","encerrar_partida"] and _game_running() and converter.embedded:
-		_estado_salvar(id=="encerrar_partida")
+		_estado_escolher(id=="encerrar_partida")
 		return
 	if id == "continuar" and _game_running():
 		_resume_game()
@@ -1750,13 +2040,20 @@ func _menu_ativar(id: String) -> void:
 	if id=="play_back":
 		_play_back(); _msg("Seleção cancelada."); return
 	if id=="load_state":
-		var est := _estado_info()
-		if est.is_empty(): _msg("Nenhum jogo salvo pela pausa."); return
-		_play(false,false,"estado",String(est["sha"])); return
+		var states:=_estados_disponiveis()
+		if states.is_empty(): _msg("Nenhum jogo salvo pela pausa."); return
+		if states.size()>1:
+			play_mode="states"; _msg("Escolha um estado da pausa."); return
+		_play(false,false,String(states[0]["pick"]),String(states[0]["sha"])); return
+	if id.begins_with("pause_slot:"):
+		if play_mode!="states": return
+		var est:=_estado_info(int(id.trim_prefix("pause_slot:")))
+		if est.is_empty(): _msg("Estado inválido ou ausente."); return
+		_play(false,false,String(est["pick"]),String(est["sha"])); return
 	if id=="continue_saved":
-		var est := _estado_info()
+		var est := _estado_latest()
 		if not est.is_empty() and int(est["mtime"])>=_save_latest_mtime():
-			_play(false,false,"estado",String(est["sha"])); return
+			_play(false,false,String(est["pick"]),String(est["sha"])); return
 		var n := _continue_slot()
 		var req := _native_slot_request(n)
 		if req.is_empty():
@@ -2050,11 +2347,18 @@ func _play_rows() -> Array:
 		return [_line("importar_rom","Abrir ROM","","acao",_rom_guidance())]
 	var rows: Array=[]
 	var base:=Converter.pasta_save(data).path_join("ct_sram.srm")
-	if play_mode=="native":
+	if play_mode=="states":
+		for info in _estados_disponiveis():
+			rows.append(_line("pause_slot:%d" % int(info["slot"]),"Estado %d" % int(info["slot"]),String(info["quando"]),"acao",String(info["desc"])))
+		rows.append(_line("play_back","Voltar","","acao","Retorna ao menu Jogar."))
+	elif play_mode=="native":
 		for n in range(9):
 			var suffix: String="" if n<3 else ".page%d" % (floori(n/3.0)+1)
 			var bytes:=_save_bytes(base+suffix)
-			if _slot_valid(bytes,n%3): rows.append(_line("native_slot:%d" % n,"Jogo %d" % (n+1),"Válido","acao",_slot_desc(bytes,n%3)+"\nA: iniciar diretamente a partida selecionada."))
+			if _slot_valid(bytes,n%3):
+				var request:=_native_slot_request(n)
+				var date:=_date_for_slot(base+suffix,n%3,request.get("sha",""))
+				rows.append(_line("native_slot:%d" % n,"Jogo %d" % (n+1),date if not date.is_empty() else "Data desconhecida","acao",_slot_desc(bytes,n%3)+"\nA: iniciar diretamente a partida selecionada."))
 		rows.append(_line("play_back","Voltar","","acao","Retorna ao menu Jogar."))
 	elif play_mode=="rsave_export":
 		for n in range(9):
@@ -2107,10 +2411,12 @@ func _play_rows() -> Array:
 		rows.append(_line("srm_commit","Confirmar substituição" if srm_overwrite else "Confirmar importação","","acao",detail))
 	else:
 		var slots:=_save_total_slots()
-		var estado:=_estado_info()
+		var estado:=_estado_latest()
 		# A linha fica sempre no mesmo lugar (2ª): com o jogo salvo pela pausa é ação; sem ele, só explica.
 		var estado_linha:=_line("load_state","Continuar de onde parei",String(estado["quando"]),"acao","O jogo salvo pela pausa (Salvar ou Salvar e sair), à parte dos 9 jogos.\n"+String(estado["desc"])+"\nVolta ao mesmo lugar; a música e os inimigos do lugar recomeçam.") if not estado.is_empty() else \
 			_line("load_state","Continuar de onde parei","Nenhum","info","Na partida, aperte Start e escolha Salvar (ou Salvar e sair): o jogo fica guardado onde você está, à parte dos 9 jogos, e volta por aqui.")
+		if _estados_disponiveis().size()>1:
+			estado_linha["valor"]="%d estados" % _estados_disponiveis().size()
 		if slots==0:
 			if not estado.is_empty(): rows.append(estado_linha)
 			rows.append(_line("new_game","Novo jogo","","acao","Inicia o motor para uma nova aventura."))
@@ -2569,6 +2875,11 @@ func _process(_delta: float) -> void:
 		menu.eixo = Vector2i.ZERO
 		var saiu_salvo := estado_saiu
 		estado_saiu = false
+		var load_request:=estado_carregar_pendente
+		estado_carregar_pendente={}
+		if not load_request.is_empty():
+			_estado_carregar_apos_saida(code,load_request)
+			return
 		match code:
 			0: _msg("Jogo salvo e partida encerrada. Para voltar: Jogar › Continuar de onde parei." if saiu_salvo else "Partida encerrada. Dados locais preservados.")
 			73: _msg("Outra sessão está usando os salvamentos ou o bloqueio é inseguro. Feche a outra instância do jogo e tente novamente. Não apague o arquivo .lock.")
@@ -2625,6 +2936,8 @@ func _embed_marker(name_: String) -> bool:
 	return true
 
 func _embed_begin(original: bool=false) -> void:
+	estado_pedido=""
+	estado_pedido_incerto=false
 	live_original=original
 	live_mmpx=converter.mmpx and not original
 	_video_set_live("nitido" if original else String(_video_state()[0]))
@@ -2654,6 +2967,8 @@ func _embed_begin(original: bool=false) -> void:
 	embed_loading.show()
 
 func _embed_end() -> void:
+	estado_pedido=""
+	estado_pedido_incerto=false
 	fast_status.hide()
 	battle_hud.hide()
 	video_candidate=""
@@ -2970,7 +3285,7 @@ func _start_pause_build() -> void:
 	list.add_child(PainelAbalone.Fio.new())
 	# "Menu do Rainbow Shell" (índice 5, no fim para não mudar os outros): o mesmo que o Home. No Windows a Xbox Game Bar
 	# toma o botão central do controle e o Home nunca chega ao jogo; por aqui qualquer controle abre o menu do Abalone.
-	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell"]:
+	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell","Carregar estado"]:
 		var button := Button.new()
 		button.text=label
 		button.custom_minimum_size=Vector2(0,48)
@@ -2980,12 +3295,15 @@ func _start_pause_build() -> void:
 		list.add_child(button)
 		start_pause_buttons.append(button)
 	start_pause_buttons[0].pressed.connect(_resume_game)
-	start_pause_buttons[1].pressed.connect(func(): _estado_salvar(false))
+	start_pause_buttons[1].pressed.connect(func(): _estado_escolher(false))
 	start_pause_buttons[2].pressed.connect(func(): _embed_confirm_exit(false))
-	start_pause_buttons[3].pressed.connect(func(): _estado_salvar(true))
+	start_pause_buttons[3].pressed.connect(func(): _estado_escolher(true))
 	start_pause_buttons[4].pressed.connect(func():
 		if not live_original and _embed_marker("f9"): _resume_game())
 	start_pause_buttons[5].pressed.connect(_start_pause_abrir_menu)
+	start_pause_buttons[6].pressed.connect(_estado_carregar_escolher)
+	# Keep existing indices for controller mappings/regressions; display load next to save.
+	list.move_child(start_pause_buttons[6],start_pause_buttons[2].get_index())
 	list.add_child(PainelAbalone.Fio.new())
 	start_pause_note = Menu._rotulo(ESTADO_NOTA,15,Menu.AZUL)
 	list.add_child(start_pause_note)
@@ -2996,12 +3314,21 @@ func _start_pause_build() -> void:
 	start_pause_panel.hide()
 
 func _start_pause_show() -> void:
+	var appearance := "%s:%d" % [tema_visual,acess_escala]
+	var previous: String=start_pause_panel.get_meta("start_appearance","abalone:100")
+	if appearance!=previous:
+		PainelAbalone.aplicar_start(start_pause_panel,tema_visual,acess_escala)
+		PainelAbalone.aplicar_start(start_pause_veu,tema_visual,acess_escala)
+		start_pause_panel.set_meta("start_appearance",appearance)
+		start_pause_panel.reset_size()
+		start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
 	menu.hide()
 	start_pause_panel.show()
 	start_pause_buttons[4].disabled=live_original
 	# Numa sessão de recuperação a bateria é outra: o estado não teria como voltar pelo Continuar.
 	start_pause_buttons[1].disabled=pending_recovery
 	start_pause_buttons[3].disabled=pending_recovery
+	start_pause_buttons[6].disabled=pending_recovery or estado_pedido_incerto or _estados_disponiveis().is_empty()
 	start_pause_note.text=ESTADO_NOTA if not pending_recovery else "Sessão de recuperação: Salvar fica para a partida normal."
 	start_pause_buttons[0].grab_focus()
 
@@ -3022,14 +3349,15 @@ func _start_pause_action(event: InputEvent, action: String) -> bool:
 	return false
 
 func _start_pause_input(event: InputEvent) -> bool:
-	if not estado_pedido.is_empty():
+	if embed_exit_pending or not estado_pedido.is_empty():
 		return true   # salvando: espera a resposta do motor (poucos milissegundos)
 	if _start_pause_action(event,"start") or _start_pause_action(event,"b") or (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE):
 		_resume_game()
 		return true
 	if _start_pause_action(event,"up") or _start_pause_action(event,"down"):
 		var available: Array[Button]=[]
-		for b in start_pause_buttons:
+		for idx_ in [0,1,6,2,3,4,5]:
+			var b:=start_pause_buttons[idx_]
 			if not b.disabled: available.append(b)
 		var idx:=0
 		for i in available.size():
@@ -3292,6 +3620,21 @@ func _ctrl_capturar(event: InputEvent) -> bool:
 	_msg(erro if erro != "" else "%s agora é %s. Vale ao iniciar o jogo." % [CTRL_NOMES[acao], _ctrl_valor(acao)])
 	return true
 
+# Visual theme is a local host preference; separate from mod choices and saves.
+func _tema_carregar() -> void:
+	tema_visual = "abalone"
+	if not _arquivo_local_ok(TEMA_ARQUIVO):
+		return
+	var f := FileAccess.open(data.path_join(TEMA_ARQUIVO), FileAccess.READ)
+	if f == null or f.get_length() > 4096:
+		return
+	var v: Variant = JSON.parse_string(f.get_as_text())
+	if v is Dictionary and v.get("versao") == 1 and v.get("tema") in ["abalone", "madreperola"]:
+		tema_visual = v["tema"]
+
+func _tema_salvar(id: String) -> bool:
+	return id in ["abalone", "madreperola"] and _arquivo_local_ok(TEMA_ARQUIVO) and _gravar_atomico(data, TEMA_ARQUIVO, JSON.stringify({"versao":1,"tema":id}))
+
 # ---- TE-11: acessibilidade do launcher (so a interface do Abalone) -----------------------------------------
 const ACESS_ARQUIVO := "abalone_acessibilidade.json"
 const ACESS_ESCALAS := [100,115,125]
@@ -3318,6 +3661,8 @@ func _acess_salvar() -> bool:
 func _acess_aplicar() -> void:
 	if menu != null and menu.has_method("aplicar_acessibilidade"):
 		menu.aplicar_acessibilidade(acess_reduzir,acess_escala / 100.0)
+	if ui_abalone != null:
+		ui_abalone.aplicar_escala_texto(acess_escala / 100.0)
 
 # ABALONE-UI-03: one host window; changes do not restart or send commands to the motor.
 func _display_load() -> void:

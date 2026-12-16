@@ -1,5 +1,7 @@
 extends Control
 ## Presentation-only view of the native battle state; never drives combat logic.
+const Madre = preload("res://madreperola/design.gd")
+var tema_visual := "abalone"
 const BG := Color(0.035,0.075,0.12,0.86)
 const CYAN := Color("7ce2df")
 const PURPLE := Color("c4a0e7")
@@ -12,6 +14,17 @@ func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
+func aplicar_tema(id: String) -> void:
+	var target := "madreperola" if id == "madreperola" else "abalone"
+	if target != tema_visual:
+		tema_visual = target
+		queue_redraw()
+
+func cor_tema(c: Color) -> Color:
+	if tema_visual != "madreperola": return c
+	var colors := {TXT:Madre.PEARL, DIM:Madre.SILVER, CYAN:Madre.GOLD, PURPLE:Madre.VIOLET}
+	return colors.get(c,c)
+
 func set_packet(p: PackedByteArray) -> void:
 	if p.size()!=104 or p.slice(0,4).get_string_from_ascii()!="TBH1" or (p[4]>2 and p[4]!=255) or (p[4]<3 and p[5]>2):
 		hide();packet=PackedByteArray();return
@@ -19,8 +32,14 @@ func set_packet(p: PackedByteArray) -> void:
 		packet=p;queue_redraw()
 	show()
 func label_at(t: String, x: float, y: float, f: int, c: Color=TXT) -> void:
-	draw_string(ThemeDB.fallback_font,Vector2(x,y),t,HORIZONTAL_ALIGNMENT_LEFT,-1,f,c)
+	draw_string(ThemeDB.fallback_font,Vector2(x,y),t,HORIZONTAL_ALIGNMENT_LEFT,-1,f,cor_tema(c))
 func panel_at(r: Rect2, accent: Color) -> void:
+	if tema_visual == "madreperola":
+		var edge := Madre.GOLD if accent == CYAN else Madre.BRONZE
+		var st := Madre.box_style(Color(Madre.OBSIDIAN,BG.a),edge,1,true)
+		st.draw(get_canvas_item(),r)
+		Madre.draw_frame(self,r,true)
+		return
 	var x:=r.position.x;var y:=r.position.y;var w:=r.size.x;var h:=r.size.y
 	var points:=PackedVector2Array([Vector2(x+10,y),Vector2(x+w-10,y),Vector2(x+w,y+10),Vector2(x+w,y+h-10),Vector2(x+w-10,y+h),Vector2(x+10,y+h),Vector2(x,y+h-10),Vector2(x,y+10)])
 	draw_colored_polygon(points,BG)
@@ -29,6 +48,12 @@ func panel_at(r: Rect2, accent: Color) -> void:
 		draw_line(points[i],points[(i+1)%points.size()],Color(c,0.7),1.5,true)
 	draw_line(Vector2(x,y+11),Vector2(x,y+h-11),accent,3.0,true)
 func gauge(x: float,y: float,w: float,v: float,c: Color) -> void:
+	if tema_visual == "madreperola":
+		var fill := Madre.JADE if c == CYAN else (Madre.VIOLET if c == PURPLE else (Madre.GOLD if v >= 1.0 else Madre.SILVER))
+		if c == CYAN and v < 0.25: fill = Madre.WARNING
+		draw_rect(Rect2(x,y,w,5),Madre.ABYSS)
+		draw_rect(Rect2(x,y,w*clampf(v,0,1),5),fill)
+		return
 	draw_rect(Rect2(x,y,w,5),Color(0.37,0.48,0.56,0.36))
 	draw_rect(Rect2(x,y,w*clampf(v,0,1),5),c)
 func _draw() -> void:
@@ -74,7 +99,7 @@ func _draw() -> void:
 		label_at("COMANDOS",49,550,15,CYAN)
 		for i in range(3):
 			var y:=560+i*40
-			if i==row: draw_rect(Rect2(40,y,248,37),Color(0.13,0.43,0.55,0.8))
+			if i==row: draw_rect(Rect2(40,y,248,37),Color(Madre.ABYSS,0.95) if tema_visual=="madreperola" else Color(0.13,0.43,0.55,0.8))
 			label_at(("›  " if i==row else "    ")+CMDS[i],53,y+26,23)
 		panel_at(Rect2(314,630,592,58),PURPLE)
 		label_at(HELP[row],332,665,19)

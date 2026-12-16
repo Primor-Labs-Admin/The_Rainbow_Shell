@@ -13,6 +13,8 @@ extends Control
 ## Arquivo ausente ou inválido = nada é desenhado. Casamento com o quadro: usa o "ui" mais recente com sequência ≤ à
 ## do quadro mostrado; um "ui" adiantado (do próximo quadro) espera o quadro dele.
 const Menu = preload("res://menu.gd")
+const Madre = preload("res://madreperola/design.gd")
+const MADRE_CORES := {0:Madre.PEARL, 1:Madre.SILVER, 2:Madre.GOLD, 3:Madre.JADE, 4:Madre.GOLD, 5:Madre.WARNING, 6:Color("D5A5D9")}
 
 const TELA_CAMPO := 0
 const TELA_MENU := 1
@@ -48,6 +50,11 @@ var fundo: Control
 var _lido_seq := -1
 var _lido_tam := -1
 var _grad: GradientTexture2D
+var _grad_madre: Texture2D
+var _fonte_madre: Font
+var tema_visual := "abalone"
+var escala_texto := 1.0
+var escala_ampliacoes := 0 # diagnostic count of actual font growth
 var desenhos := 0              # quadros desenhados (testes)
 
 
@@ -77,6 +84,35 @@ func instalar(quadro: Control) -> void:
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_redesenhar)
 
+
+## R06: all documented TUI1 screens; unknown screens keep the original renderer.
+func aplicar_tema(id: String) -> void:
+	var target := "madreperola" if id == "madreperola" else "abalone"
+	if target != tema_visual:
+		tema_visual = target
+		_redesenhar()
+
+# R11: presentation only; dense cells retain the original vertical spacing.
+func aplicar_escala_texto(escala: float) -> void:
+	var target := 1.15 if is_equal_approx(escala, 1.15) else (1.25 if is_equal_approx(escala, 1.25) else 1.0)
+	if target != escala_texto:
+		escala_texto = target
+		_redesenhar()
+
+func madre_menu() -> bool:
+	return tema_visual == "madreperola" and tela() == TELA_MENU
+
+func madre_combate() -> bool:
+	return tema_visual == "madreperola" and tela() == TELA_COMBATE
+
+func madre_exploracao() -> bool:
+	return tema_visual == "madreperola" and tela() in [TELA_CAMPO, TELA_TITULO]
+
+func madre_ativa() -> bool:
+	return madre_menu() or madre_combate() or madre_exploracao()
+
+func cor_texto(id: int) -> Color:
+	return MADRE_CORES.get(id, Madre.PEARL) if madre_ativa() else CORES.get(id, TEXTO)
 
 func limpar() -> void:
 	var havia := not atual.is_empty() or not prox.is_empty()
@@ -289,6 +325,11 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 
 # Fundo da tela de menu cheio: o degradê do Abalone em toda a janela (sem tarjas pretas), um véu nas bordas.
 func _fundo_menu(ci: CanvasItem) -> void:
+	if madre_menu():
+		if _grad_madre == null:
+			_grad_madre = Madre.nacre_texture()
+		ci.draw_texture_rect(_grad_madre, Rect2(-get_global_position(), get_viewport_rect().size), false)
+		return
 	if _grad == null:
 		var g := Gradient.new()
 		g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
@@ -328,6 +369,9 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 	var op := clampf(float(r["b"]) / 255.0, 0.35, 1.0)
 	var base := 0.78 if sob_quadro else 0.90 * op  # no menu cheio, translúcido sobre o degradê, como o launcher
 	var raio := clampf(u * 2.4, 3.0, minf(rect.size.x, rect.size.y) * 0.5)
+	if madre_ativa():
+		_painel_madre(ci, rect, int(r["a"]), op, u)
+		return
 	match int(r["a"]):
 		1:  # diálogo: painel escuro com o contorno arco-íris do Abalone
 			var st := _caixa(Color(FUNDO_ESCURO, base), Color(0, 0, 0, 0), 0, raio)
@@ -367,6 +411,30 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 			st.draw(ci.get_canvas_item(), rect)
 
 
+# Keep the same record rectangle and layering. No shadows/ornaments outside it.
+func _painel_madre(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float) -> void:
+	var selected := kind == 4
+	var alpha := 0.78 * op if not selected else 0.40 * op
+	if madre_combate():
+		alpha = 0.90 * op if not selected else 0.30 * op
+	if madre_exploracao():
+		alpha = (0.90 if kind == 1 else 0.82) * op if not selected else 0.40 * op
+	var bg := Color(Madre.ABYSS if selected else Madre.OBSIDIAN, alpha)
+	var edge := Color(Madre.GOLD if selected or (madre_combate() and kind == 2) else Madre.BRONZE, op)
+	if madre_exploracao() and kind == 5:
+		edge = Color(Madre.GOLD, op)
+	var st := Madre.box_style(bg, edge, maxi(1, roundi(u * 0.35)), true)
+	st.draw(ci.get_canvas_item(), rect)
+	# Location/era banners receive a thin interior temporal line; no scene-wide overlay.
+	if madre_exploracao() and kind == 5 and rect.size.x >= 24.0 and rect.size.y >= 16.0:
+		var y := rect.end.y - 4.0
+		ci.draw_polyline_colors(PackedVector2Array([Vector2(rect.position.x+5.0,y),Vector2(rect.get_center().x,y),Vector2(rect.end.x-5.0,y)]),PackedColorArray([Color(Madre.JADE,op),Color(Madre.GOLD,op),Color(Madre.VIOLET,op)]),1.0,true)
+	if selected:
+		var x := rect.position.x + 2.0
+		ci.draw_line(Vector2(x, rect.position.y + 2.0), Vector2(x, maxf(rect.position.y + 2.0, rect.end.y - 2.0)), Color(Madre.GOLD, op), minf(2.0, rect.size.x * 0.25), true)
+	elif op >= 0.95 and rect.size.x >= 24.0 and rect.size.y >= 24.0:
+		Madre.draw_frame(ci, rect, madre_combate() or kind != 0 or rect.size.y < 80.0)
+
 func _fonte() -> Font:
 	var f := get_theme_default_font()
 	return f if f != null else ThemeDB.fallback_font
@@ -378,16 +446,59 @@ static func tamanho_fonte(classe: int, u: float) -> float:
 	return float(classe) * u * fator
 
 
+# TUI1 h is the logical glyph class, not the actual font bounding box.
+# Find free vertical space around the existing text center; preserve dense rows.
+func _limite_vertical_texto(r: Dictionary, s: Vector2, linhas: int, classe: int) -> float:
+	var centro := float(r["y"]) + float(classe) * 0.5
+	var cima := 0.0
+	var baixo := float(atual.get("h", 224))
+	var area := INF
+	var x0 := float(r["x"])
+	var x1 := x0 + maxf(float(r["w"]), float(r.get("folga", 0.0)))
+	for o in atual.get("recs", []):
+		if int(o["t"]) != 1 or int(o["a"]) == 4: continue
+		var px := float(o["x"])
+		var py := float(o["y"])
+		var pw := float(o["w"])
+		var ph := float(o["h"])
+		if x0 >= px and x0 < px+pw and centro >= py and centro < py+ph and pw*ph < area:
+			area = pw*ph
+			cima = py
+			baixo = py+ph
+	for o in atual.get("recs", []):
+		if o == r or int(o["t"]) == 1: continue
+		var ox := float(o["x"])
+		var ow := maxf(float(o["w"]), float(o.get("folga", 0.0)))
+		if ow <= 0.0: ow = 8.0
+		if ox >= x1 or ox+ow <= x0: continue
+		var oy := float(o["y"])
+		var oh := maxf(float(o["h"]), 1.0)
+		if int(o["t"]) == 2:
+			oh = maxf(oh, _classe(o)*4.0/3.0*float(String(o["txt"]).split("\n").size()))
+		if oy+oh <= centro: cima = maxf(cima, oy+oh)
+		elif oy >= centro: baixo = minf(baixo, oy)
+		elif absf(oy + oh*0.5-centro) > 1.0: return 0.0
+	var margem := maxf(s.y*0.30, 1.0)
+	var folga := maxf(0.0, 2.0*minf(centro-cima, baixo-centro)*s.y-margem*2.0)
+	if linhas > 1: folga = minf(folga, float(classe)*s.y*4.0/3.0)
+	return folga
+
 func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var txt: String = r["txt"]
 	if txt.strip_edges().is_empty(): return
 	var fonte := _fonte()
 	var classe := int(r["a"]) if int(r["a"]) > 0 else 8
 	var linhas := txt.split("\n")
-	var cor: Color = CORES.get(int(r["b"]), TEXTO)
-	var arco := int(r["b"]) == 4
+	var cor: Color = cor_texto(int(r["b"]))
+	var arco := int(r["b"]) == 4 and not madre_ativa()
 	# v1 bit 0: título pequeno dos menus do Abalone ("MENU PRINCIPAL"): maiúsculas, letras espaçadas
 	var caps := (int(r.get("v1", 0)) & 1) != 0
+	# Serif only on explicit, large, non-spaced headings; dense cells retain the existing font.
+	if madre_ativa() and int(r["b"]) == 4 and classe >= 16 and not caps:
+		if _fonte_madre == null:
+			_fonte_madre = Madre.heading_font()
+		if _fonte_madre != null:
+			fonte = _fonte_madre
 	var entre := float(classe) * 4.0 / 3.0
 	for i in linhas.size():
 		var linha: String = linhas[i]
@@ -401,6 +512,19 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		if caixa > 0.0 and largura > cabe:          # nunca invade a célula vizinha: encolhe até 55%
 			tam = maxi(int(floorf(maxf(fs * cabe / largura, fs * 0.55))), 6)
 			largura = _largura_linha(fonte, linha, tam, caps)
+		# Preserve exact 100% rendering. Only grow where the existing cell permits it.
+		if escala_texto > 1.0 and not r.get("apertado", false) and caixa > 0.0:
+			var base_tam := tam
+			var limite_vertical := _limite_vertical_texto(r, s, linhas.size(), classe)
+			var candidato := roundi(float(base_tam) * escala_texto)
+			while candidato > base_tam:
+				var largura_nova := _largura_linha(fonte, linha, candidato, caps)
+				if largura_nova + maxf(s.y * 0.30, 1.0) <= cabe and fonte.get_height(candidato) <= limite_vertical:
+					tam = candidato
+					escala_ampliacoes += 1
+					largura = largura_nova
+					break
+				candidato -= 1
 		var x := float(r["x"]) * s.x
 		if caixa > 0.0:
 			if int(r["c"]) == 1: x = (float(r["x"]) + float(r["w"])) * s.x - largura
@@ -451,6 +575,12 @@ func _texto_arco(ci: CanvasItem, fonte: Font, pos: Vector2, linha: String, tam: 
 func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var o := Vector2(r["x"], r["y"]) * s
 	var tipo := int(r["a"])
+	if madre_combate() and tipo == 2:
+		# Keep the native target anchor; no inferred target, extra command list or input.
+		var target := Rect2(o, Vector2(7.0, 8.0) * s)
+		Madre.draw_target(ci, target, Madre.GOLD)
+		ci.draw_circle(o + Vector2(3.5, 4.0) * s, maxf(1.0, minf(s.x,s.y)*0.6), Madre.PEARL)
+		return
 	if tipo == 3 or tipo == 4:
 		_seta_rolagem(ci, o, s, tipo == 3)
 		return
@@ -466,10 +596,12 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	for p in pts: sp.append(p + sombra)
 	ci.draw_colored_polygon(sp, Color(0, 0, 0, 0.55))
 	var cores := PackedColorArray([TURQ, AZUL_VIVO, MAGENTA, AZUL_VIVO]) if tipo != 2 else PackedColorArray([OURO, Color("fff1c9"), OURO, OURO])
+	if madre_ativa():
+		cores = PackedColorArray([Madre.JADE, Madre.GOLD, Madre.VIOLET, Madre.GOLD])
 	ci.draw_polygon(pts, cores)
 	var contorno := pts.duplicate()
 	contorno.append(pts[0])
-	ci.draw_polyline(contorno, Color(TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
+	ci.draw_polyline(contorno, Color(Madre.PEARL if madre_ativa() else TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
 	if tipo == 2:   # alvo: anel em volta da ponta
 		ci.draw_arc(o + Vector2(3.4, 4.0) * s, 5.2 * s.y, 0.0, TAU, 32, Color(OURO, 0.75), maxf(s.y * 0.25, 1.0), true)
 
@@ -487,7 +619,7 @@ func _seta_rolagem(ci: CanvasItem, o: Vector2, s: Vector2, sobe: bool) -> void:
 	var sp := PackedVector2Array()
 	for p in pts: sp.append(p + sombra)
 	ci.draw_colored_polygon(sp, Color(0, 0, 0, 0.55))
-	ci.draw_polygon(pts, PackedColorArray([MAGENTA, TURQ, AZUL_VIVO]))
+	ci.draw_polygon(pts, PackedColorArray([Madre.VIOLET, Madre.GOLD, Madre.JADE]) if madre_ativa() else PackedColorArray([MAGENTA, TURQ, AZUL_VIVO]))
 	var contorno := pts.duplicate()
 	contorno.append(pts[0])
 	ci.draw_polyline(contorno, Color(TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
@@ -496,7 +628,7 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var h := float(r["h"]) if int(r["h"]) > 0 and int(r["h"]) <= 8 else 2.0
 	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxf(float(r["w"]), 1.0) * s.x, maxf(h * s.y, 3.0)))
 	var raio := rect.size.y * 0.5
-	_caixa(Color(AZUL, 0.16), Color(0, 0, 0, 0.35), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
+	_caixa(Color(Madre.SILVER if madre_ativa() else AZUL, 0.16), Color(0, 0, 0, 0.35), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
 	var maximo := int(r["v2"])
 	var k := clampf(float(r["v1"]) / float(maximo), 0.0, 1.0) if maximo > 0 else 0.0
 	if k <= 0.0: return
@@ -505,6 +637,14 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		1: cor = AZUL_VIVO
 		2: cor = OURO if k >= 1.0 else MAGENTA
 		_: cor = CORES[5] if k < 0.25 else TURQ
+	if madre_ativa():
+		match int(r["a"]):
+			1: cor = Madre.VIOLET
+			2: cor = Madre.GOLD if k >= 1.0 else (Madre.SILVER if madre_combate() else Madre.JADE)
+			_: cor = Madre.WARNING if k < 0.25 else Madre.JADE
+	if madre_combate():
+		ci.draw_rect(Rect2(rect.position, Vector2(rect.size.x * k, rect.size.y)), cor)
+		return
 	var cheio := Rect2(rect.position, Vector2(maxf(rect.size.x * k, rect.size.y), rect.size.y))
 	_caixa(cor, Color(0, 0, 0, 0), 0, raio).draw(ci.get_canvas_item(), cheio)
 	ci.draw_line(cheio.position + Vector2(raio, rect.size.y * 0.3), Vector2(cheio.end.x - raio, cheio.position.y + rect.size.y * 0.3), Color(1, 1, 1, 0.35), maxf(rect.size.y * 0.22, 1.0), true)
@@ -516,47 +656,55 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var lw := maxf(s.y * 0.75, 1.5)
 	var c: int = int(r["v1"])
 	var cor := TURQ if c <= 0x26 else (AZUL_VIVO if c <= 0x28 else (MAGENTA if c == 0x29 else OURO))
+	var metal := OURO
+	var secondary := AZUL
+	var bright := AZUL_VIVO
+	if madre_ativa():
+		cor = Madre.JADE if c <= 0x26 else (Madre.SILVER if c <= 0x28 else Madre.GOLD)
+		metal = Madre.GOLD
+		secondary = Madre.SILVER
+		bright = Madre.JADE
 	var P := func(x: float, y: float) -> Vector2: return o + Vector2(x, y) * s
 	var sombra := Color(0, 0, 0, 0.5)
 	match c:
 		0x20:  # espada
 			ci.draw_line(P.call(1.6, 6.4), P.call(6.6, 1.4), cor, lw, true)
-			ci.draw_line(P.call(1.2, 4.6), P.call(3.4, 6.8), OURO, lw, true)
-			ci.draw_circle(P.call(1.1, 6.9), lw * 0.6, OURO)
+			ci.draw_line(P.call(1.2, 4.6), P.call(3.4, 6.8), metal, lw, true)
+			ci.draw_circle(P.call(1.1, 6.9), lw * 0.6, metal)
 		0x21:  # arco
 			ci.draw_arc(P.call(1.2, 4.0), 3.6 * s.y, -PI * 0.42, PI * 0.42, 16, cor, lw, true)
-			ci.draw_line(P.call(2.2, 0.8), P.call(2.2, 7.2), AZUL, lw * 0.5, true)
+			ci.draw_line(P.call(2.2, 0.8), P.call(2.2, 7.2), secondary, lw * 0.5, true)
 		0x22:  # arma de fogo
 			ci.draw_colored_polygon(PackedVector2Array([P.call(0.8, 2.2), P.call(7.2, 2.2), P.call(7.2, 4.0), P.call(3.6, 4.0), P.call(3.0, 6.8), P.call(1.4, 6.8), P.call(1.8, 4.0), P.call(0.8, 4.0)]), cor)
 		0x23:  # braço (luva mecânica)
 			ci.draw_rect(Rect2(P.call(1.0, 3.0), Vector2(4.2, 3.8) * s), cor)
-			ci.draw_rect(Rect2(P.call(5.2, 3.8), Vector2(2.0, 2.2) * s), AZUL_VIVO)
+			ci.draw_rect(Rect2(P.call(5.2, 3.8), Vector2(2.0, 2.2) * s), bright)
 			ci.draw_line(P.call(1.0, 4.4), P.call(5.2, 4.4), sombra, lw * 0.4)
 		0x24:  # katana
 			ci.draw_polyline(PackedVector2Array([P.call(1.8, 6.2), P.call(4.0, 3.6), P.call(5.6, 2.2), P.call(7.0, 1.2)]), cor, lw * 0.85, true)
-			ci.draw_circle(P.call(2.2, 5.8), lw * 0.75, OURO)
-			ci.draw_line(P.call(0.8, 7.4), P.call(2.0, 6.0), AZUL, lw, true)
+			ci.draw_circle(P.call(2.2, 5.8), lw * 0.75, metal)
+			ci.draw_line(P.call(0.8, 7.4), P.call(2.0, 6.0), secondary, lw, true)
 		0x25:  # punho
 			ci.draw_rect(Rect2(P.call(1.4, 2.2), Vector2(5.2, 4.6) * s), cor)
 			for k in 3: ci.draw_line(P.call(2.9 + k * 1.3, 2.2), P.call(2.9 + k * 1.3, 4.2), sombra, lw * 0.4)
 		0x26:  # foice
-			ci.draw_line(P.call(2.2, 7.4), P.call(4.4, 0.8), AZUL, lw * 0.7, true)
+			ci.draw_line(P.call(2.2, 7.4), P.call(4.4, 0.8), secondary, lw * 0.7, true)
 			ci.draw_arc(P.call(2.6, 3.0), 3.0 * s.y, -PI * 0.95, -PI * 0.15, 14, cor, lw, true)
 		0x27:  # elmo
 			ci.draw_arc(P.call(4.0, 5.0), 3.0 * s.y, PI, TAU, 16, cor, lw, true)
 			ci.draw_line(P.call(0.8, 5.0), P.call(7.2, 5.0), cor, lw, true)
-			ci.draw_line(P.call(4.0, 2.0), P.call(4.0, 5.0), AZUL, lw * 0.5, true)
+			ci.draw_line(P.call(4.0, 2.0), P.call(4.0, 5.0), secondary, lw * 0.5, true)
 		0x28:  # armadura
 			ci.draw_colored_polygon(PackedVector2Array([P.call(1.0, 1.6), P.call(3.0, 1.6), P.call(4.0, 2.6), P.call(5.0, 1.6), P.call(7.0, 1.6), P.call(6.4, 4.2), P.call(6.0, 7.0), P.call(2.0, 7.0), P.call(1.6, 4.2)]), cor)
 		0x29:  # acessório (anel com pedra)
 			ci.draw_arc(P.call(4.0, 4.8), 2.4 * s.y, 0.0, TAU, 20, cor, lw, true)
-			ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 0.6), P.call(5.2, 1.8), P.call(4.0, 3.0), P.call(2.8, 1.8)]), OURO)
+			ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 0.6), P.call(5.2, 1.8), P.call(4.0, 3.0), P.call(2.8, 1.8)]), metal)
 		0x2F:  # estrela (magia)
 			var pts := PackedVector2Array()
 			for k in 10:
 				var ang := -PI * 0.5 + k * PI / 5.0
 				var rr := (3.6 if k % 2 == 0 else 1.5) * s.y
 				pts.append(P.call(4.0, 4.2) + Vector2(cos(ang), sin(ang)) * rr)
-			ci.draw_colored_polygon(pts, OURO)
+			ci.draw_colored_polygon(pts, metal)
 		_:     # outros ícones do jogo: losango discreto
-			ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 1.6), P.call(6.4, 4.0), P.call(4.0, 6.4), P.call(1.6, 4.0)]), Color(AZUL, 0.9))
+			ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 1.6), P.call(6.4, 4.0), P.call(4.0, 6.4), P.call(1.6, 4.0)]), Color(secondary, 0.9))

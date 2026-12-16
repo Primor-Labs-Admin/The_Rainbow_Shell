@@ -6,7 +6,7 @@
 #include <stdio.h>
 
 int CtLauncherUi(CtLauncher* L, const char* dropped) {
-  char msg[512];
+  char msg[sizeof L->data + 512];
   const char* path = dropped;
   if (!path) {
     FILE* f = fopen(L->rom, "rb");                           // a ROM from an earlier, unfinished setup
