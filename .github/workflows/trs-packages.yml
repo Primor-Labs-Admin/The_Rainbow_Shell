@@ -37,7 +37,8 @@ jobs:
       - name: Abalone menu soundtrack, language and game mode
         run: GODOT="$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" bash tests/menu_music_prova.sh
       - name: Abalone English and Portuguese interface regression
-        run: "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project -s res://test_interface_language.gd
+        run: |
+          "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project -s res://test_interface_language.gd
       - name: 2.5D nearest-map regression with ASan and UBSan
         run: |
           cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer motor/tests/ct_depth_test.c motor/src/vis25d.c -lm -o "$RUNNER_TEMP/ct_depth_test"
