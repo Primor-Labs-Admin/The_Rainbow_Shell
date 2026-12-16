@@ -1,6 +1,13 @@
 # Consolidação Madrepérola R17 — 15/16-12-2026
 
-## Estado da distribuição
+## Atualização pós-publicação — estado vigente (16/12/2026)
+
+- A autorização posterior do produtor permitiu a publicação da v1.09 em `Primor-Labs-Admin/the-rainbow-shell`; a CI `49707096807` concluiu os quatro jobs com sucesso.
+- Fonte dos binários: `d196a70279f409b10b1a3faed53d77aac5da78b7`; release oficial: https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/tag/v1.09.
+- H01–H13 continuam pendentes; publicação e homologação física são marcos distintos. Os registros abaixo preservam o histórico anterior à autorização, não constituem instruções vigentes de bloqueio à publicação já realizada.
+- Para os hashes dos pacotes publicados, consulte [RELEASE_1.0.9.md](RELEASE_1.0.9.md).
+
+## Estado histórico da distribuição (antes da publicação)
 
 - Repositório: `Primor-Labs-Admin/the_rainbow_shell`.
 - PR #13: merged em `main`.
