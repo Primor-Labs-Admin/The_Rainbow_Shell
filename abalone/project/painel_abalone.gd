@@ -96,7 +96,7 @@ static func dica(pares: Array) -> HBoxContainer:
 	return Estilo.dica(pares)
 
 
-# Start-only appearance. Other Abalone dialogs retain their approved presentation.
+# Shared reversible presentation for all host panels and dialogs.
 static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 	var madre := tema=="madreperola"
 	var factor := float(escala if escala in [100,115,125] else 100)/100.0
@@ -104,12 +104,14 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 	if n is PanelContainer:
 		if not n.has_meta("start_panel_base"):
 			n.set_meta("start_panel_base",n.get_theme_stylebox("panel"))
-		var original: StyleBoxFlat=n.get_meta("start_panel_base")
-		var style:=original.duplicate() as StyleBoxFlat
+		var original: StyleBox=n.get_meta("start_panel_base")
+		var style: StyleBox=original
 		if madre:
-			style.bg_color=Madre.OBSIDIAN
-			style.border_color=Madre.BRONZE
-			style.set_corner_radius_all(2)
+			style=original.duplicate() if original is StyleBoxFlat else Madre.panel_style(true)
+			var flat := style as StyleBoxFlat
+			flat.bg_color=Madre.OBSIDIAN
+			flat.border_color=Madre.BRONZE
+			flat.set_corner_radius_all(2)
 		n.add_theme_stylebox_override("panel",style)
 	if n is Label or n is Button:
 		if not n.has_meta("start_font_base"):
@@ -141,12 +143,18 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 			var styles: Dictionary=n.get_meta("start_button_base")
 			var colors: Dictionary=n.get_meta("start_button_colors")
 			for k in styles:
-				var st: StyleBoxFlat=styles[k].duplicate()
-				if madre and k not in ["normal","disabled"]:
-					st.bg_color=Madre.ABYSS
-					st.border_color=Madre.GOLD
-					st.set_border_width_all(1)
-					st.set_corner_radius_all(2)
+				var st: StyleBox=styles[k]
+				if madre:
+					var flat := st.duplicate() as StyleBoxFlat if st is StyleBoxFlat else Madre.box_style(Color.TRANSPARENT,Color.TRANSPARENT)
+					if k not in ["normal","disabled"]:
+						flat.bg_color=Madre.ABYSS
+						flat.border_color=Madre.GOLD
+						flat.set_border_width_all(1)
+						flat.set_corner_radius_all(2)
+					else:
+						flat.bg_color=Color.TRANSPARENT
+						flat.border_color=Color.TRANSPARENT
+					st=flat
 				n.add_theme_stylebox_override(k,st)
 			for k in colors:
 				var color: Color=colors[k]
@@ -196,6 +204,27 @@ class Confirmacao extends Control:
 	var _titulo: Label
 	var _corpo: Label
 	var _eixo := 0
+	var tema_visual := "abalone"
+	var escala_visual := 100
+
+	# Set before opening; reapply after dynamic buttons exist, before focus styling.
+	func aplicar_tema(id: String, escala: int = 100) -> void:
+		tema_visual=id
+		escala_visual=escala
+		if visible:
+			aplicar_aparencia()
+
+	func aplicar_aparencia() -> void:
+		if tema_visual!="abalone" or escala_visual!=100 or has_meta("start_madre"):
+			_aplicar_estilo()
+		escolher(foco)
+		_centralizar()
+
+	func _aplicar_estilo() -> void:
+		# Callback supplied by the launcher before any popup.
+		if estilo_aplicar.is_valid(): estilo_aplicar.call(self,tema_visual,escala_visual)
+
+	var estilo_aplicar: Callable
 
 	func _init() -> void:
 		name = "ConfirmacaoAbalone"
@@ -260,7 +289,8 @@ class Confirmacao extends Control:
 		for k in botoes.size():
 			botoes[k].visible = k < textos.size()
 			if k < textos.size(): botoes[k].text = textos[k]
-		escolher(0)
+		foco=0
+		aplicar_aparencia()
 		show()
 		_centralizar.call_deferred()
 		_centralizar()
