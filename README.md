@@ -37,15 +37,21 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
-## Current main branch — Madrepérola R17
+## Current release — 1.0.9
 
-The development line in `main` now includes the Madrepérola R16 runtime candidate and the R17 isolated acceptance tools. R17 adds repeatable package-integrity and module-update checks; it does not change the production runtime relative to R16. The R16 Linux and Windows candidates passed the packaging CI (10/10 jobs), and the R17 acceptance workflow passed on Linux and Windows (2/2 jobs). These automated checks do **not** replace the producer's physical acceptance: gameplay, audiovisual review, real-hardware performance and save/recovery checks H01–H13 remain pending. The public version and tag remain **1.0.8**; no new release has been declared.
+Version 1.0.9 consolidates the current engine and Abalone work with the optional Madrepérola visual theme. Abalone remains the default; Madrepérola is selectable and reversible. The release includes the three independent Start pause states with per-slot dates and backups, the nine native save slots, the initial English interface catalog (separate from the game's dialogue language), the complete-phrase battle-technique localization fix, and the linear-time 2.5D background recovery. The R17 local acceptance tools and records are included in the source tree.
 
-See [the R17 consolidation and validation record](docs/CONSOLIDACAO_MADREPEROLA_R17.md).
+Automated evidence retained: Madrepérola R16 CI 49670066129 (10/10 jobs), R17 acceptance CI 49680760931 (2/2 jobs), and the post-merge Linux/Windows package build 49704507125 (3/3 jobs). These checks do **not** replace physical producer acceptance: gameplay, audiovisual review, real-hardware performance and save/recovery checks H01–H13 remain pending. The package contains no ROM, saves or extracted game data; first-run import is performed locally from the player's own copy.
 
-## Version 1.0.8 — what is in it
+Download: [official distribution release 1.0.9](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/tag/v1.09). See [the R17 consolidation and validation record](docs/CONSOLIDACAO_MADREPEROLA_R17.md) and [the 1.0.9 release record](docs/RELEASE_1.0.9.md).
 
-- **New in 1.0.8:**
+## Version 1.0.9 — what is in it
+
+- **New in 1.0.9:**
+  - **Madrepérola, optional.** A reversible visual theme for the launcher and the Start/save-load presentation; Abalone remains the default. It changes presentation, not game rules.
+  - **Safer pause saves with dates.** Three independent Start pause states, each with its own backup and local save date; the nine native slots remain separate and the SRAM format is unchanged.
+  - **English interface.** The launcher and supported native screens can switch between English and Portuguese independently of the game's dialogue language. This is an initial catalog; dynamic strings and mod-provided text may remain untranslated.
+  - **Battle and 2.5D fixes.** Full technique descriptions are resolved before localization, and 2.5D background recovery uses a linear per-row nearest-map pass.
   - **Orchestra in the music.** Most of the game's music now plays with real orchestral instruments (strings, brass,
     woodwinds, piano, harp, organ, timpani, bass drum and more) instead of the chip's synthesized sounds. Synths
     become their orchestral equivalent; choirs, sound effects and exotic percussion keep the original sound. Turn it
@@ -220,15 +226,21 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
 
-### Main atual — Madrepérola R17
+### Release atual — 1.0.9
 
-A linha de desenvolvimento em `main` agora contém a candidata de runtime Madrepérola R16 e as ferramentas de homologação isolada R17. A R17 acrescenta verificações reproduzíveis de integridade dos pacotes e atualização de módulos; não altera o runtime de produção em relação à R16. Os candidatos Linux e Windows da R16 passaram pela CI de empacotamento (10/10 jobs), e o workflow de aceitação R17 passou no Linux e no Windows (2/2 jobs). Essas verificações automatizadas **não** substituem a homologação física do produtor: gameplay, avaliação audiovisual, desempenho em hardware real e testes de saves/recuperação H01–H13 continuam pendentes. A versão pública e a tag permanecem **1.0.8**; nenhuma nova release foi declarada.
+A versão 1.0.9 consolida o motor e o trabalho recente do Abalone com o tema visual opcional Madrepérola. O Abalone continua como padrão; Madrepérola pode ser selecionada e revertida. A versão inclui os três estados independentes da pausa Start com datas e backups próprios, os nove slots nativos, o catálogo inicial da interface em inglês (separado do idioma dos diálogos), a correção da tradução das descrições completas das técnicas de batalha e a recuperação 2.5D do fundo em tempo linear. As ferramentas locais de homologação R17 e seus registros permanecem no código-fonte.
 
-Veja o [registro de consolidação e validação R17](docs/CONSOLIDACAO_MADREPEROLA_R17.md).
+Evidências automatizadas preservadas: CI Madrepérola R16 49670066129 (10/10 jobs), CI de aceitação R17 49680760931 (2/2 jobs) e compilação dos pacotes Linux/Windows após o merge 49704507125 (3/3 jobs). Esses testes **não** substituem a homologação física do produtor: gameplay, avaliação audiovisual, desempenho em hardware real e testes de saves/recuperação H01–H13 continuam pendentes. O pacote não contém ROM, saves nem dados extraídos do jogo; a importação inicial ocorre localmente a partir da cópia do próprio jogador.
 
-## Versão 1.0.8 — o que tem
+Download: [release oficial 1.0.9 na distribuição](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/tag/v1.09). Veja o [registro de consolidação R17](docs/CONSOLIDACAO_MADREPEROLA_R17.md) e o [registro da versão 1.0.9](docs/RELEASE_1.0.9.md).
 
-- **Novo na 1.0.8:**
+## Versão 1.0.9 — o que tem
+
+- **Novo na 1.0.9:**
+  - **Madrepérola, opcional.** Tema visual reversível para o launcher e a apresentação da pausa/seleção de saves; o Abalone continua como padrão. Muda a apresentação, não as regras do jogo.
+  - **Saves da pausa com datas.** Três estados independentes no Start, cada um com backup próprio e data local; os nove slots nativos continuam separados e o formato SRAM não muda.
+  - **Interface em inglês.** O launcher e as telas nativas compatíveis alternam entre inglês e português independentemente do idioma dos diálogos. O catálogo é inicial; textos dinâmicos e conteúdo de mods podem permanecer sem tradução.
+  - **Correções de batalha e 2.5D.** A descrição completa das técnicas é resolvida antes da tradução, e a recuperação do fundo 2.5D usa busca linear por linha.
   - **Orquestra nas músicas.** A maior parte da música do jogo agora toca com instrumentos de orquestra (cordas,
     metais, madeiras, piano, harpa, órgão, tímpano, bumbo e mais) em vez dos sons sintetizados do chip. Os
     sintetizadores viram o equivalente de orquestra; coro, efeitos e percussão exótica continuam com o som original.

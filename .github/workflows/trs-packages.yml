@@ -1,10 +1,10 @@
 # Distribution build: producer-approved Madrepérola R17 is consolidated on main.
 # Package documentation identifies the R16 runtime candidate; R17 is tooling-only.
-name: TRS 1.0.8 validation and packages
+name: TRS 1.0.9 validation and packages
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, '1.0.9']
     paths:
       - '.github/workflows/trs-packages.yml'
       - 'abalone/**'
@@ -18,7 +18,7 @@ concurrency:
   group: trs-packages-${{ github.ref }}
   cancel-in-progress: false
 env:
-  TRS_VERSAO: '1.0.8'
+  TRS_VERSAO: '1.0.9'
   GH_TOKEN: ${{ github.token }}
 jobs:
   test:
@@ -36,6 +36,12 @@ jobs:
           chmod +x "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64"
       - name: Abalone menu soundtrack, language and game mode
         run: GODOT="$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" bash tests/menu_music_prova.sh
+      - name: Abalone English and Portuguese interface regression
+        run: "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project -s res://test_interface_language.gd
+      - name: 2.5D nearest-map regression with ASan and UBSan
+        run: |
+          cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer motor/tests/ct_depth_test.c motor/src/vis25d.c -lm -o "$RUNNER_TEMP/ct_depth_test"
+          ASAN_OPTIONS=detect_leaks=1 "$RUNNER_TEMP/ct_depth_test"
   linux:
     needs: test
     runs-on: ubuntu-22.04
@@ -71,7 +77,7 @@ jobs:
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: TheRainbowShell-1.0.8-Linux-${{ github.sha }}
+          name: TheRainbowShell-1.0.9-Linux-${{ github.sha }}
           path: |
             ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz
             ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz.sha256
@@ -108,7 +114,7 @@ jobs:
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: TheRainbowShell-1.0.8-Windows-${{ github.sha }}
+          name: TheRainbowShell-1.0.9-Windows-${{ github.sha }}
           path: |
             ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip
             ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip.sha256
