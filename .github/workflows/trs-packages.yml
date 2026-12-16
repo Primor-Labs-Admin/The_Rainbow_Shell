@@ -1,3 +1,4 @@
+# Distribution build: producer-approved Madrepérola R17 is consolidated on main.
 name: TRS 1.0.8 validation and packages
 on:
   workflow_dispatch:
