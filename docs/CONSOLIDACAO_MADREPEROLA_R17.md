@@ -56,3 +56,6 @@ O estado de desenvolvimento em `Primor-Labs-Admin/ctport` foi comparado com a di
 ## Limites e próximo passo
 
 A integração na main não promove uma nova versão comercial nem altera a tag existente. A reconstrução acionada pela main deve fornecer os artefatos Linux e Windows para teste. Após baixar, extrair o pacote Linux e executar `JOGAR` por duplo clique. A homologação final no hardware do produtor permanece necessária.
+
+## Branch de continuidade 1.0.9
+A branch `1.0.9` já existente foi avançada por fast-forward para o mesmo commit de `main` (`ec465e07b6a70e99b526bfbd8ce2dff45a895e96`). Comparação final: `main` e `1.0.9` idênticas, sem commits pendentes entre elas. Isso cria a linha de continuidade solicitada, mas não altera o número da versão executável: o pacote continua 1.0.8 até decisão explícita de versão.
