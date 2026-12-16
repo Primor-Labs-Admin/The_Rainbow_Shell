@@ -81,6 +81,14 @@ func run() -> void:
 	root.mode=Window.MODE_WINDOWED
 	root.size=Vector2i(960,720)
 	await process_frame
+	# The ordinary exit confirmation must follow the selected visual theme too.
+	h._embed_confirm_exit(false)
+	ck(h.embed_dialog!=null,"exit confirmation opens")
+	if h.tema_visual=="madreperola":
+		ck(h.embed_dialog.get_meta("start_madre",false),"exit confirmation receives Madrepérola theme")
+		ck(h.embed_dialog.painel.get_theme_stylebox("panel").bg_color==Color("101820"),"exit confirmation uses Madrepérola obsidian panel")
+	await snap(h,"exit-confirm")
+	h.embed_dialog.canceled.emit()
 	var folder:String=h.Converter.pasta_save(d)
 	DirAccess.make_dir_recursive_absolute(folder)
 	var base:=folder.path_join("ct_sram.srm")
