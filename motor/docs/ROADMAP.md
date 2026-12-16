@@ -1,3 +1,7 @@
+## 1.0.9 — manutenção Madrepérola global (16/12/2026)
+
+Branch `fix/madreperola-global-ui`: correção de Sair/Encerrar, modais globais e minimapa em tempo de execução. CI 49769107689 aprovou 26 verificações de host e 152 nativas do minimapa. A matriz visual, os pacotes candidatos, a validação física H01–H13 e a promoção autorizada permanecem os próximos critérios; ver `../../docs/MADREPEROLA_GLOBAL_UI_FIX.md`. Não confundir fixtures sintéticas com gameplay. Main e versão 1.0.9 preservadas.
+
 ## 1.0.8 — manutenção (14/12/2026)
 Código do lote de batalha e idioma consolidado para integração na main por autorização do produtor, sem mudança de versão. Pendências: compilação integral, teste Godot, seleção de alvo em gameplay (ataque, técnica simples/dupla/tripla, item, cancelamento), reprodução do travamento 2.5D leve em Linux e auditoria de textos dinâmicos em inglês. Não considerar homologado até confirmação.
 
