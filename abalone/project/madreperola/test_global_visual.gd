@@ -15,7 +15,7 @@ func shot() -> Image:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	return root.get_texture().get_image()
-func pair(h: Control,label_: String,dims: Vector2i) -> void:
+func pair(h,label_: String,dims: Vector2i) -> void:
 	h.tema_visual="abalone"
 	h._tema_aplicar_global()
 	var a: Image=await shot()
