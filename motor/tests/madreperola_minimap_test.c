@@ -8,11 +8,19 @@ static void ppm(const char* dir,const char* name,int mode,int w,int h,const uint
  FILE* f=fopen(path,"wb");assert(f);fprintf(f,"P6\n%d %d\n255\n",w,h);
  assert(fwrite(pic,1,(size_t)w*h*3,f)==(size_t)w*h*3);assert(!fclose(f));
 }
+static void theme_record(const char* dir,const char* record){
+ char path[4096];snprintf(path,sizeof path,"%s/ui-theme",dir);
+ FILE* f=fopen(path,"wb");assert(f);
+ assert(fwrite(record,1,strlen(record),f)==strlen(record));assert(!fclose(f));
+}
 int main(int argc,char**argv){
  assert(argc==2);
  const int widths[]={256,398,358,522},h=224;
  uint8_t mask[4096]={0},before[4096];mask[0]=1;mask[1]=1;mask[64]=1;
  memcpy(before,mask,sizeof mask);
+ char session[]="/tmp/trs-map-theme-XXXXXX";assert(mkdtemp(session));
+ assert(!setenv("TRS_SESSION_DIR",session,1));
+ char record[4096];snprintf(record,sizeof record,"%s/ui-theme",session);
  int checks=0;
  for(int j=0;j<4;j++){
   int w=widths[j];size_t n=(size_t)w*h*3;
@@ -44,11 +52,35 @@ int main(int argc,char**argv){
    assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,b,n));checks++;
    setenv("TRS_UI_THEME","unknown",1);
    assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,a,n));checks++;
+   /* Same native process, same frame, switch repeatedly in both directions. */
+   setenv("TRS_UI_THEME","madreperola",1);
+   theme_record(session,"TRST1A");
+   assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,a,n));checks++;
+   theme_record(session,"TRST1M");
+   assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,b,n));checks++;
+   theme_record(session,"TRST1A");
+   assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,a,n));checks++;
+   theme_record(session,"TRST1M");
+   unsetenv("TRS_UI_ABALONE");
+   assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,a,n));checks++;
+   setenv("TRS_UI_ABALONE","1",1);
+   setenv("TRS_UI_THEME","",1);
+   theme_record(session,"TRST1Mextra");
+   assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,a,n));checks++;
+   theme_record(session,"TRST1X");
+   assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,a,n));checks++;
+   assert(!unlink(record));assert(!symlink("/dev/zero",record));
+   assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,a,n));checks++;
+   assert(!unlink(record));assert(!mkfifo(record,0600));
+   assert(CtTeMinimapDraw(src,c,n,w,h,mask,320,320,mode)&&!memcmp(c,a,n));checks++;
+   assert(!unlink(record));
+   assert(!memcmp(mask,before,sizeof mask));checks++;
    ppm(argv[1],"abalone",mode,w,h,a);ppm(argv[1],"madreperola",mode,w,h,b);
   }
   assert(!CtTeMinimapDrawPalette(src,c,n,w,h,mask,320,320,0,1));
   assert(!CtTeMinimapDrawPalette(src,c,n-1,w,h,mask,320,320,1,1));checks+=2;
   free(src);free(a);free(b);free(c);
  }
+ assert(!rmdir(session));unsetenv("TRS_SESSION_DIR");
  printf("MADRE_R06_MAP checks=%d failures=0\n",checks);return 0;
 }
