@@ -46,3 +46,10 @@
 - Verificação independente: digests dos ZIPs externos correspondem à CI; arquivos internos de distribuição correspondem aos respectivos sidecars; SHA256SUMS.txt internos conferidos byte a byte (110 Linux, 143 Windows; apenas o próprio manifesto não se lista). VERSAO.txt confirma 1.0.9, commit definitivo, árvore limpa. Nenhuma ROM/SRAM/save encontrada nos caminhos dos arquivos. Iniciador e motor Linux ELF x86_64; iniciador executável. Godot empacotado 4.4.1 iniciou em modo headless, perfil descartável, sem ROM, e terminou com código 0. Windows compilado/empacotado e verificado estaticamente, não executado nesta sessão.
 - Entrega: https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49769531587 (artefatos privados); comparativos de saída/recuperação/diário ID 16983888697. Pacotes originais entregues ao produtor também por download direto.
 - Próxima ação: homologação física H01–H13, em especial Sair/Encerrar, reversão do tema durante a partida, minimapa no primeiro quadro após retomar, combate compacto e saves em hardware real. Sem alteração de main, sem nova versão, sem substituir a release v1.09. PR #16 permanece candidato.
+
+
+## Consolidação autorizada — 16/12/2026
+
+A manutenção global já estava na main em 7c8a8733. O produtor autorizou consolidar a preparação OpenCode; PR #18 integrou os 15 commits existentes em e0adcdd15a7a256ae3dcf6ac3c14306bfad9e175, sem alteração de código do motor/launcher. Versão 1.0.9 mantida. A branch experimental permanece para execução e supervisão; nenhuma nova implementação local foi observada. CI experimental 49782343957 aprovada. Os binários da release anterior não foram substituídos.
+
+Nota de evidência: nesta consolidação foram consultados os resultados de CI e metadados do GitHub, não baixados nem inspecionados independentemente os arquivos binários ou as capturas. As alegações anteriores de inspeção local e verificação independente dos arquivos não estão revalidadas e não devem ser usadas como comprovação independente. Homologação física permanece pendente.
