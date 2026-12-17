@@ -3584,30 +3584,33 @@ int CtMenuAuditCombinedMp(int (*readByte)(void*,long),void* ctx,CtMenuMpAudit* o
 
 int CtMenuTechList(const CtMenuHost* h, int charId, int tab, int* techId, int* mp, int* group,
                    int* dim, int cap) {
-  if (!h || !h->mem || cap <= 0) return 0;
+  if (!h || !h->mem || charId < 0 || charId >= 7 || cap <= 0) return 0;
   if (tab < 0) tab = 0; else if (tab > 2) tab = 2;
   uint8_t bits[37], nxt[7];
   CtMenuTechBits(h->mem, bits, nxt);
-  int acc = h->mem[0x2600 + (size_t)(charId & 7) * 0x50 + 0x2A];
+  int acc = h->mem[0x2600 + (size_t)charId * 0x50 + 0x2A];
   int first = ctTechTabWin[tab * 2], cnt = ctTechTabWin[tab * 2 + 1];
-  int mask = 0x80 >> (charId & 7), n = 0;
+  int mask = 0x80 >> charId, n = 0;
   for (int g = first; g < first + cnt && g < 37; g++) {               // C2/BCCD: only the groups this
     if (!(ctTechGroupMask[g] & mask)) continue;                       //   character belongs to
     int b = bits[g];
-    // C2/BD00's do-while: `id != BD40[g+1]` is what makes group 36 emit exactly one id (BD40[37] = 0).
-    for (int id = ctTechBound[g]; ; ) {
+    // The original iterator is byte-sized. Its last boundary is the zero
+    // sentinel, not an integer end value. The final group has one entry.
+    const int start = ctTechBound[g];
+    const int count = g == 36 ? 1 : (int)ctTechBound[g + 1] - start;
+    if (count < 1 || count > 8) continue;  // each group has one byte of learned bits
+    for (int bit = 0; bit < count; ++bit) {
+      const int id = start + bit;
       if (b & 0x80) {
         if (n < cap) {
-          techId[n] = id;
+          if (techId) techId[n] = id;
           if (group) group[n] = g;
           if (mp)    mp[n] = CtMenuTechMp(charId, id, tab, acc);
-          if (dim)   dim[n] = (nxt[charId & 7] == id) ? 1 : 0;        // the previewed, unlearned one
+          if (dim)   dim[n] = (nxt[charId] == id) ? 1 : 0;        // the previewed, unlearned one
           n++;
         }
       }
       b = (b << 1) & 0xFF;
-      id++;
-      if (id == ctTechBound[g + 1]) break;
     }
   }
   return n;
