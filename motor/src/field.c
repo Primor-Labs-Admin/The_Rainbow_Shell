@@ -5702,7 +5702,20 @@ typedef struct {
   double spawnX, spawnY; int spawnZ;
   int mx0, my0, mx1, my1;         // the scroll mask in px = the CAMERA bounds (engine $1D1A-$1D1D);
   int loc;                        // the location fieldLoad opened (the Steam margins' key, fieldWideExtPic)
+  int visualMaskChanged;          // presentation copy only: script changed the loaded room mask
 } Field;                          // a scene map holds many rooms -- the camera stays in this one
+/* Presentation only: the VM can change the scroll mask during a visit. The
+ * load-time bounds must remain intact for the engine's own mask reset. */
+static Field fieldVisualBounds(const Field *f, const uint8_t *live) {
+  Field v = *f;
+  if (!live || !f->vm || f->W <= 0 || f->H <= 0) return v;
+  int x0=live[0x1D1A], x1=live[0x1D1B], y0=live[0x1D1C], y1=live[0x1D1D];
+  if (x0>x1 || y0>y1 || !(x0|x1|y0|y1)) return v; // uninitialised/reversed mask
+  v.mx0=x0*16; v.mx1=(x1+1)*16; v.my0=y0*16; v.my1=(y1+1)*16;
+  v.visualMaskChanged=v.mx0!=f->mx0 || v.mx1!=f->mx1 || v.my0!=f->my0 || v.my1!=f->my1;
+  return v;
+}
+
 /* TE-16 V4: the diorama in real 3D (ct_voxel_diorama.h). Presentation scratch
  * only, no references retained to live data: texture, foreground and collision
  * are read from the current room as the compositor left them, sprites from the
@@ -5873,7 +5886,7 @@ static const uint8_t *fieldVoxelPicture(const Field *f,const CtMotFrame *m,
                                        const uint8_t *shown,int w,float px,float py,int blank,int bright,int frameNo) {
   if (!f || !m || !shown) return fieldVoxelNo("inputs");
   if (!m->valid) return fieldVoxelNo("fixedframe");
-  if (m->canvas!=f->base || m->w!=w || (w!=256 && w!=398)) return fieldVoxelNo("canvas");
+  if (m->canvas!=f->base || m->w!=w || w<CAMW || w>CT_DIO_W || w>CT_MOT_W) return fieldVoxelNo("canvas");
   if (!isfinite(px) || !isfinite(py) || px<0 || py<0 || px>=f->W || py>=f->H) return fieldVoxelNo("lead");
   CtDioFrameIn in; memset(&in, 0, sizeof in);
   if (!fieldVoxelRoom(f, &in)) return fieldVoxelNo("mask");
@@ -5892,7 +5905,7 @@ static const uint8_t *fieldVoxelBattle(const Field *f,const CtMotFrame *m,const 
                                       int blank,int bright,int frameNo) {
   if (!f || !m || !shown || !g_voxBatOk) return fieldVoxelNo("inputs");
   if (!m->valid || m->scene!=0x20000) return fieldVoxelNo("fixedframe");
-  if (m->w!=w || (w!=256 && w!=398)) return fieldVoxelNo("canvas");
+  if (m->w!=w || w<CAMW || w>CT_DIO_W || w>CT_MOT_W) return fieldVoxelNo("canvas");
   CtDioFrameIn in; memset(&in, 0, sizeof in);
   if (!fieldVoxelRoom(f, &in)) return fieldVoxelNo("mask");
   in.w=w; in.camX=(float)(g_voxBatCX-viewX); in.camY=(float)g_voxBatCY;
@@ -5969,8 +5982,10 @@ static int fieldWideBg2Dy(void) {
 // location and bake.
 static int fieldHiddenBg(const Field* f, int bits) {
   static const void* lastSd; static const void* lastBase; static int lastLoc = -1, lastBits = -1, lastHid;
+  static int lastX0,lastY0,lastX1,lastY1;
   if (!f->sd || !(bits & 6)) return 0;
-  if (f->sd == lastSd && f->base == lastBase && f->loc == lastLoc && bits == lastBits) return lastHid;   // (a re-bake: again)
+  if (f->sd == lastSd && f->base == lastBase && f->loc == lastLoc && bits == lastBits &&
+      f->mx0==lastX0 && f->my0==lastY0 && f->mx1==lastX1 && f->my1==lastY1) return lastHid;   // (a re-bake: again)
   CtSceneLayers L; int o2x, o2y, o3x, o3y;
   if (!CtFieldSceneLayers(f->sd, &L) || !CtFieldSceneLayerOffsetsBaked(f->sd, &o2x, &o2y, &o3x, &o3y)) return 0;
   static const int bitOf[6] = { 4, 2, 1, 2, 1, 4 };
@@ -5996,6 +6011,7 @@ static int fieldHiddenBg(const Field* f, int bits) {
     if (covered) hid |= b;
   }
   lastSd = f->sd; lastBase = f->base; lastLoc = f->loc; lastBits = bits; lastHid = hid;
+  lastX0=f->mx0;lastY0=f->my0;lastX1=f->mx1;lastY1=f->my1;
   return hid;
 }
 // Where the Steam release draws over a room's background (widescreen, a mod): the locations whose background layers (the
@@ -6024,7 +6040,7 @@ static int fieldSteamCovers(int loc) {
 typedef struct { void* sd; int loc, w, h, xo, fill, mx0, mx1; uint8_t* rgb; uint8_t* cov; uint8_t* rgb2; uint8_t* cov2; } FieldWideExtPic;
 static const FieldWideExtPic* fieldWideExtPic(const Field* f) {
   static FieldWideExtPic p;
-  if (!CtSettingsGet()->wideSteamMargins || !f->sd) return NULL;
+  if (!CtSettingsGet()->wideSteamMargins || !f->sd || f->visualMaskChanged) return NULL; // authored margins only for the loaded mask
   if (p.sd == f->sd && p.loc == f->loc) return p.rgb ? &p : NULL;
   free(p.rgb); free(p.cov); free(p.rgb2); free(p.cov2); memset(&p, 0, sizeof p);
   p.sd = f->sd; p.loc = f->loc;
@@ -22273,7 +22289,16 @@ int main(int argc, char** argv) {
     // box and the rest below. The battle's picture is its own (the arena's scroll, its layers): pillarboxed.
     int wideW = (!battlePhase && !battleTest) ? hostWideW() : CAMW, wideX = (wideW - CAMW) / 2;
     const int wideXc = wideX;                        // (the screen's middle: where the screen-fixed overlays go)
-    if (wideW > CAMW && f.vm) wideX = fieldWideViewX(&f, wideW, camx);   // (the widescreen's camera)
+    const uint8_t *liveMask = f.vm && !inWorld && !battlePhase && !battleCompose && !menuPhase && !fieldEntry && !fieldResume ? CtSceneMem7E(f.vm) : NULL;
+    Field visualField = fieldVisualBounds(&f, liveMask);
+    if (wideW > CAMW && f.vm) wideX = fieldWideViewX(&visualField, wideW, camx);   // (the widescreen's camera)
+    if (getenv("CT_TE_VOXEL_WHY") || getenv("CT_WIDE_WHY")) {
+      static int prevLoc=-1, prevWidth=-1, prevX0=-1, prevY0=-1, prevX1=-1, prevY1=-1;
+      if (f.loc!=prevLoc || wideW!=prevWidth || visualField.mx0!=prevX0 || visualField.my0!=prevY0 || visualField.mx1!=prevX1 || visualField.my1!=prevY1) {
+        fprintf(stderr,"[wide-state] f%d loc=%d width=%d map=%dx%d mask=%d,%d..%d,%d live=%d view=%d\n",frameNo,f.loc,wideW,f.W,f.H,visualField.mx0,visualField.my0,visualField.mx1,visualField.my1,visualField.visualMaskChanged,wideX);
+        prevLoc=f.loc;prevWidth=wideW;prevX0=visualField.mx0;prevY0=visualField.my0;prevX1=visualField.mx1;prevY1=visualField.my1;
+      }
+    }
     // (the bake waits for the widescreen's camera: the still backdrop is held to the picture, fieldWideStill -- the field's,
     //  or in a fight the arena's, as wide as the host's)
     g_wideStill = 0; g_wideBg = 0;
@@ -22281,7 +22306,7 @@ int main(int argc, char** argv) {
       const uint8_t* pg = CtSceneMem7E(f.vm);
       if (battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
       g_wideBg = (pg[0x1D35] | pg[0x1D36]) & 0x06;
-      if (!battlePhase) g_wideBg &= ~fieldHiddenBg(&f, g_wideBg);   // (one the room covers everywhere: no sky)
+      if (!battlePhase) g_wideBg &= ~fieldHiddenBg(&visualField, g_wideBg);   // (one the room covers everywhere: no sky)
       int pw = hostWideW(), vx = battlePhase ? fieldWideViewX(&f, pw, camx) : wideX;
       g_wideStill = fieldWideStillBits(pg); g_wideStillVx = camx; g_wideStillVw = camx - vx + (pw - CAMW) / 2;
     }
@@ -22345,6 +22370,9 @@ int main(int argc, char** argv) {
       if (nb) { free(f.base); free(f.prio); f.base = nb; f.prio = nprio; f.W = nw; f.H = nh; }
       else free(nprio);
     }
+    /* Re-bake may replace the buffers; keep the presentation mask but refresh
+     * all pointers and dimensions from the live field before using it. */
+    visualField = fieldVisualBounds(&f, liveMask);
     g_bwW = 0;
     uint8_t* fbView = fb;
     if (wideW > CAMW) { fb = g_wfb; camx -= wideX; }
@@ -23172,12 +23200,12 @@ int main(int argc, char** argv) {
     g_bObjPalMask = colKeepMask;
     // The widescreen's sides end at the room's scroll mask when the map holds more than the room (fieldWideMask).
     if (wideW > CAMW) {
-      int wm0, wm1; fieldWideMask(&f, wideW, &wm0, &wm1);
-      const FieldWideExtPic* wext = fieldWideExtPic(&f);   // (the Steam margins, a mod: they take the room's edge back)
+      int wm0, wm1; fieldWideMask(&visualField, wideW, &wm0, &wm1);
+      const FieldWideExtPic* wext = fieldWideExtPic(&visualField);   // (the Steam margins, a mod: they take the room's edge back)
       // A room as wide as its map (fieldWideMask: it wraps) keeps the map going where the margins draw nothing: their
       // pixels go over it, as over the black of a room inside a larger map.
       const int wrapRoom = wm0 < -(1 << 29);
-      if (wext) { wm0 = f.mx0; wm1 = f.mx1; }
+      if (wext) { wm0 = visualField.mx0; wm1 = visualField.mx1; }
       static CtSceneLayers beyondL; int det = 0;     // (past the edge: the layers scrolling on their own -- fieldBeyondPixel)
       if (wm0 > -(1 << 29) && f.sd && (det = fieldBeyondLayers()) != 0 &&
           !CtFieldSceneLayers(f.sd, &beyondL)) det = 0;
@@ -24221,38 +24249,41 @@ int main(int argc, char** argv) {
       const char *vox = nativeVisual ? getenv("CT_TE_NATIVE_VOXEL") : NULL;
       const uint8_t *diorama = NULL;
       g_voxBig = NULL; g_voxSmall = NULL;
-      /* CT_TE_VOXEL_WHY=1 (test only): count, by its first reason, each field
-       * frame the diorama hands back to the original 2D picture. Metadata only. */
-      if (vox && !strcmp(vox,"1") && getenv("CT_TE_VOXEL_WHY")) {
-        const char *why = !CtEmbedEnabled()?"embed":!CtUiOn()?"ui":inWorld?"world":battlePhase||battleCompose?"battle":
-          menuPhase?"menu":fieldEntry||fieldResume?"entry":fade==3?"fade":gwPhase||gwN?"gate":seqOpen?"sequence":
-          coldResetHold?"reset":ldrCur>=0?"loader":nameId>=0?"name":atbGate?"atb":gameOver||defeatHold?"defeat":
-          g_hostTi?"title":motBright<0||motBright>15?"bright":CtSettingsGet()->interpolate||CtSettingsGet()->linearFilter?"smooth":
-          Ct25dOn(NULL)||(nativeMmpx&&!strcmp(nativeMmpx,"1"))?"filter":g_bgWinOn?"window":g_bg3RowOn?"bg3row":
-          g_objSubMixed?"objsub":fieldColPassOn()?"colour":bg3Plane?"bg3plane":
-          (!f.sd||CtFieldSceneRingCells(f.sd,NULL))?"ring":NULL;
+      /* The menu/effect fallbacks are presentation only. Use the same
+       * predicate for rendering and diagnostics, including battle and wipes. */
+      g_voxNo=NULL;
+      const int voxRequested=vox && !strcmp(vox,"1");
+      const int voxTrace=!!getenv("CT_TE_VOXEL_WHY");
+      const char *voxBlock=NULL;
+      if (voxRequested) {
+        voxBlock=!CtEmbedEnabled()?"embed":!CtUiOn()?"ui":inWorld?"world":
+          (!battlePhase&&battleCompose)?"battle-compose":menuPhase?"menu":fieldEntry||fieldResume?"entry":
+          fade==3?"fade":gwPhase||gwN?"gate":seqOpen?"sequence":coldResetHold?"reset":
+          ldrCur>=0?"loader":nameId>=0?"name":(!battlePhase&&atbGate)?"atb":
+          gameOver||defeatHold?"defeat":g_hostTi?"title":motBright<0||motBright>15?"bright":
+          CtSettingsGet()->interpolate||CtSettingsGet()->linearFilter?"smooth":
+          Ct25dOn(NULL)||(nativeMmpx&&!strcmp(nativeMmpx,"1"))?"filter":
+          g_bgWinOn?"window":g_bg3RowOn?"bg3row":g_objSubMixed?"objsub":
+          fieldColPassOn()?"colour":bg3Plane?"bg3plane":!f.sd?"scene":
+          CtFieldSceneRingCells(f.sd,NULL)?"ring":(battlePhase&&!g_voxBatOk)?"battle-camera":NULL;
+        if (!voxBlock) for(int y=0;y<CAMH;y++) if(g_wipeOn[y]) { voxBlock="wipe"; break; }
+      }
+      if (voxRequested && voxTrace) {
         static const char *names[32]; static unsigned counts[32]; static unsigned total; int k=0;
-        if (why) { while(k<32&&names[k]&&strcmp(names[k],why))k++; if(k<32){names[k]=why;counts[k]++;} }
+        if (voxBlock) { while(k<32&&names[k]&&strcmp(names[k],voxBlock))k++; if(k<32){names[k]=voxBlock;counts[k]++;} }
         if (++total % 600 == 0) {
           fprintf(stderr,"[voxel-why] f%d loc=%d frames=%u",frameNo,f.loc,total);
           for(k=0;k<32&&names[k];k++)fprintf(stderr," %s=%u",names[k],counts[k]);
           fprintf(stderr,"\n");
         }
       }
-      if (vox && !strcmp(vox,"1") && CtEmbedEnabled() && CtUiOn() &&
-          !inWorld && !battlePhase && !battleCompose && !menuPhase && !fieldEntry && !fieldResume &&
-          fade!=3 && !gwPhase && !gwN && !seqOpen && !coldResetHold && ldrCur<0 && nameId<0 && !atbGate &&
-          !gameOver && !defeatHold && !g_hostTi && motBright>=0 && motBright<=15 && !CtSettingsGet()->interpolate && !CtSettingsGet()->linearFilter &&
-          !Ct25dOn(NULL) && !(nativeMmpx && !strcmp(nativeMmpx,"1")) &&
-          !g_bgWinOn && !g_bg3RowOn && !g_objSubMixed && !fieldColPassOn() && !bg3Plane &&
-          f.sd && !CtFieldSceneRingCells(f.sd,NULL)) {
-        int wipe=0;for(int y=0;y<CAMH;y++)wipe|=g_wipeOn[y];
-        if(!wipe) {
+      if (voxRequested && !voxBlock && !battlePhase) {
+        {
           const char *bench=getenv("CT_TE_VOXEL_BENCH");
           int measure=bench&&!strcmp(bench,"1");
           double started=measure?hostNowMs():0;
           g_voxNo=NULL;
-          diorama=fieldVoxelPicture(&f,mot,shown,shownW,(float)px,(float)py,fieldBlank,motBright,frameNo);
+          diorama=fieldVoxelPicture(&visualField,mot,shown,shownW,(float)px,(float)py,fieldBlank,motBright,frameNo);
           if(getenv("CT_TE_VOXEL_WHY")&&!diorama&&g_voxNo){
             static const char *nn[16]; static unsigned nc[16]; static unsigned nt; int k=0;
             while(k<16&&nn[k]&&strcmp(nn[k],g_voxNo))k++;
@@ -24262,28 +24293,22 @@ int main(int argc, char** argv) {
           }
           if(measure) {
             /* Local metadata only: no game pixels, map data or script. */
-            static struct { unsigned n; double total,worst; } stats[512][2];
+            static struct { int width; unsigned n; double total,worst; } stats[512];
             if(diorama && f.loc>=0 && f.loc<512) {
-              int wi=shownW==398;double ms=hostNowMs()-started;
+              double ms=hostNowMs()-started;
+              if(stats[f.loc].width!=shownW){memset(&stats[f.loc],0,sizeof stats[f.loc]);stats[f.loc].width=shownW;}
               if(ms<0)ms=0;
-              stats[f.loc][wi].n++;stats[f.loc][wi].total+=ms;
-              if(ms>stats[f.loc][wi].worst)stats[f.loc][wi].worst=ms;
-              if(stats[f.loc][wi].n==1 || stats[f.loc][wi].n%60==0)
-                fprintf(stderr,"[voxel-bench] loc=%d width=%d frames=%u mean_ms=%.3f worst_ms=%.3f\n",f.loc,shownW,stats[f.loc][wi].n,stats[f.loc][wi].total/stats[f.loc][wi].n,stats[f.loc][wi].worst);
+              stats[f.loc].n++;stats[f.loc].total+=ms;
+              if(ms>stats[f.loc].worst)stats[f.loc].worst=ms;
+              if(stats[f.loc].n==1 || stats[f.loc].n%60==0)
+                fprintf(stderr,"[voxel-bench] loc=%d width=%d frames=%u mean_ms=%.3f worst_ms=%.3f\n",f.loc,shownW,stats[f.loc].n,stats[f.loc].total/stats[f.loc].n,stats[f.loc].worst);
             }
           }
         }
       }
       /* V5: a fight on the model (battle phase, the same gates otherwise) */
-      if (!diorama && vox && !strcmp(vox,"1") && CtEmbedEnabled() && CtUiOn() &&
-          !inWorld && battlePhase && !menuPhase && !fieldEntry && !fieldResume &&
-          fade!=3 && !gwPhase && !gwN && !seqOpen && !coldResetHold && ldrCur<0 && nameId<0 &&
-          !gameOver && !defeatHold && !g_hostTi && motBright>=0 && motBright<=15 && !CtSettingsGet()->interpolate && !CtSettingsGet()->linearFilter &&
-          !Ct25dOn(NULL) && !(nativeMmpx && !strcmp(nativeMmpx,"1")) &&
-          !g_bgWinOn && !g_bg3RowOn && !g_objSubMixed && !fieldColPassOn() && !bg3Plane &&
-          f.sd && !CtFieldSceneRingCells(f.sd,NULL) && g_voxBatOk) {
-        int wipe=0;for(int y=0;y<CAMH;y++)wipe|=g_wipeOn[y];
-        if(!wipe) {
+      if (!diorama && voxRequested && !voxBlock && battlePhase) {
+        {
           g_voxNo=NULL;
           diorama=fieldVoxelBattle(&f,mot,shown,shownW,shownW>CAMW?g_bwX:0,fieldBlank,motBright,frameNo);
           if(getenv("CT_TE_VOXEL_WHY")&&!diorama&&g_voxNo){
@@ -24294,6 +24319,14 @@ int main(int argc, char** argv) {
       if (battlePhase && vox && !strcmp(vox,"1") && getenv("CT_TE_VOXEL_WHY")) {   /* test only: fight frames on the model */
         static unsigned bt, bd; bt++; bd += diorama != NULL;
         if (bt % 300 == 0) fprintf(stderr,"[voxel-battle] f%d frames=%u diorama=%u\n",frameNo,bt,bd);
+      }
+      if (voxTrace) {
+        static int prevLoc=-1, prevW=-1; static const char *prevState=NULL;
+        const char *state=!voxRequested?"off":diorama?"active":voxBlock?voxBlock:g_voxNo?g_voxNo:"frame";
+        if (!prevState || strcmp(prevState,state) || prevLoc!=f.loc || prevW!=shownW) {
+          fprintf(stderr,"[voxel-state] f%d loc=%d width=%d requested=%d state=%s\n",frameNo,f.loc,shownW,voxRequested,state);
+          prevState=state;prevLoc=f.loc;prevW=shownW;
+        }
       }
       if (!battlePhase) g_voxBatOk = 0;
       if(diorama) hostPresentMot(pr,diorama,shownW,0);
