@@ -871,6 +871,20 @@ typedef struct {
   const CtMotFrame *m;
   const uint8_t *shown, *pic;    /* the final picture, and the picture before the overlays */
 } CtDioFrameIn;
+/* Optional single-room cache: exact byte snapshots, not pointer identity or
+ * hashes. The owner exclusively owns the ring scratch buffers until the next
+ * call. Camera, figures, shadows and overlays are always recomputed.
+ * Static storage in the live host; tests may leave sceneCache NULL. */
+#define CT_DIO_CACHE_TEXELS (CT_DIO_CELLS*16*CT_DIO_CELLS*16)
+typedef struct {
+  int valid, cols, rows, cap, overhang, plinth, ringStyle, battle, hasKeep;
+  unsigned hits, misses;
+  const uint8_t *xrgb, *xprio, *xshape;
+  size_t xTexels;
+  CtDioScene scene;
+  uint8_t rgb[CT_DIO_CACHE_TEXELS*3], prio[CT_DIO_CACHE_TEXELS];
+  uint8_t shape[CT_DIO_CELLS*CT_DIO_CELLS], keep[CT_DIO_CELLS*CT_DIO_CELLS];
+} CtDioSceneCache;
 #define CT_DIO_FIGMAX 64         /* figures a frame */
 typedef struct {
   int scale;                     /* 1..CT_DIO_SCALE_MAX */
@@ -889,6 +903,7 @@ typedef struct {
     CtDioFrameIn in; CtDioStyle st; CtDioRoom room; CtDioView view; const CtDioSun *sun;
     int nf; struct { int w, h, thick, contact, ghost; size_t at; float ax, ay, fx, fy, fz; } fig[CT_DIO_FIGMAX];
   } fr;
+  CtDioSceneCache *sceneCache; /* optional; zero-initialize before first use */
 } CtDioWork;
 /* V6: the room as drawn. Outdoors (no backdrop cells, not a fight) the world goes on round the room: a ring of
  * `ring` cells repeating the room's last cells on each side (a translation, never a mirror: the 3/4 drawing must
@@ -899,7 +914,7 @@ static inline int CtDioWrap(int t, int n, int P) {
   if (t >= n) return n - P + (t - n) % P;
   return t;
 }
-static inline int CtDioSceneFor(const CtDioFrameIn *in, const CtDioStyle *st, CtDioWork *wk, const uint8_t *keep,
+static inline int CtDioSceneForUncached(const CtDioFrameIn *in, const CtDioStyle *st, CtDioWork *wk, const uint8_t *keep,
                                 CtDioRoom *room, int *ring) {
   CtDioRoom r0 = { in->rgb, in->prio, in->shape, keep, in->cols, in->rows };
   *ring = 0; *room = r0;
@@ -938,6 +953,42 @@ static inline int CtDioSceneFor(const CtDioFrameIn *in, const CtDioStyle *st, Ct
   s->ring = g; s->fx0 = g * 16; s->fy0 = g * 16; s->fx1 = g * 16 + rw; s->fy1 = g * 16 + rh;
   CtDioHazeColour(s->fog);
   *room = r1; *ring = g;
+  return 1;
+}
+/* Reuse the scene and its expanded textures only when every geometry input
+ * is identical. Animated tiles, palette changes, priority/collision changes,
+ * V5 keep cells, battles and style changes all invalidate as needed. */
+static inline int CtDioSceneFor(const CtDioFrameIn *in, const CtDioStyle *st, CtDioWork *wk, const uint8_t *keep,
+                                CtDioRoom *room, int *ring) {
+  CtDioRoom r0 = { in->rgb, in->prio, in->shape, keep, in->cols, in->rows };
+  CtDioSceneCache *c=wk->sceneCache;
+  if (!c) return CtDioSceneForUncached(in,st,wk,keep,room,ring);
+  if (!CtDioRoomValid(&r0) || !CtDioStyleValid(st) || !wk->scene) { c->valid=0; return 0; }
+  size_t cells=(size_t)in->cols*in->rows, pixels=cells*256;
+  if (c->valid && c->cols==in->cols && c->rows==in->rows && c->cap==st->cap &&
+      c->overhang==st->overhang && c->plinth==st->plinth && c->ringStyle==st->ring &&
+      c->battle==in->battle && c->hasKeep==!!keep && c->xrgb==wk->xrgb &&
+      c->xprio==wk->xprio && c->xshape==wk->xshape && c->xTexels==wk->xTexels &&
+      !memcmp(c->shape,in->shape,cells) && (!keep || !memcmp(c->keep,keep,cells)) &&
+      !memcmp(c->prio,in->prio,pixels) && !memcmp(c->rgb,in->rgb,pixels*3)) {
+    *wk->scene=c->scene;
+    *ring=c->scene.ring;
+    *room=r0;
+    if (*ring) *room=(CtDioRoom){wk->xrgb,wk->xprio,wk->xshape,NULL,
+                               in->cols+2*(*ring),in->rows+2*(*ring)};
+    c->hits++;
+    return 1;
+  }
+  c->valid=0; c->misses++;
+  if (!CtDioSceneForUncached(in,st,wk,keep,room,ring)) return 0;
+  c->cols=in->cols; c->rows=in->rows; c->cap=st->cap; c->overhang=st->overhang;
+  c->plinth=st->plinth; c->ringStyle=st->ring; c->battle=in->battle; c->hasKeep=!!keep;
+  c->xrgb=wk->xrgb; c->xprio=wk->xprio; c->xshape=wk->xshape; c->xTexels=wk->xTexels;
+  memcpy(c->shape,in->shape,cells);
+  if (keep) memcpy(c->keep,keep,cells);
+  memcpy(c->prio,in->prio,pixels);
+  memcpy(c->rgb,in->rgb,pixels*3);
+  c->scene=*wk->scene; c->valid=1;
   return 1;
 }
 /* 1: the frame is prepared (the scene, the sun, the figures); 0 and *why: keep the 2D frame */

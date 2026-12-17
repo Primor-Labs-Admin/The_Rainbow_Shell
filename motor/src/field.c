@@ -5782,6 +5782,8 @@ static CtDioWork *fieldVoxelWork(void) {
   static uint8_t xrgb[CT_DIO_CELLS * 16 * CT_DIO_CELLS * 16 * 3], xprio[CT_DIO_CELLS * 16 * CT_DIO_CELLS * 16];
   static uint8_t xshape[CT_DIO_CELLS * CT_DIO_CELLS];
   static CtDioWork wk;
+  static CtDioSceneCache cache;
+  wk.sceneCache = getenv("CT_TE_VOXEL_CACHE_OFF") ? NULL : &cache;
   wk.scale = fieldVoxelScale(); wk.rgb = rgb; wk.depth = depth; wk.over = over; wk.tmp = tmp;
   wk.pixels = sizeof over; wk.small = small; wk.scene = &scene; wk.sun = &sun; wk.keep = keep;
   wk.figRgb = figRgb; wk.figA = figA; wk.figN = sizeof figA; wk.arenaOver = arenaOver;
@@ -5859,15 +5861,42 @@ static int fieldVoxelThreads(void) {
 }
 static const uint8_t *fieldVoxelRun(const CtDioFrameIn *in, const CtDioStyle *st, CtDioWork *wk, const char **why) {
   int n = fieldVoxelThreads();
-  if (n < 2) return CtDioDrawFrame(in, st, wk, why);
+  int measure = !!getenv("CT_TE_VOXEL_PROFILE");
+  double t0=measure?hostNowMs():0, t1=0,t2=0;
   if (!CtDioFramePrep(in, st, wk, why)) return NULL;
-  g_voxPool.wk = wk; g_voxPool.H = wk->outH; g_voxPool.bands = n * 2;
-  SDL_AtomicSet(&g_voxPool.next, 0); SDL_AtomicSet(&g_voxPool.fail, 0);
-  for (int i = 1; i < n; i++) SDL_SemPost(g_voxPool.go);
-  fieldVoxelBands();
-  for (int i = 1; i < n; i++) SDL_SemWait(g_voxPool.done);
-  if (SDL_AtomicGet(&g_voxPool.fail)) { if (why) *why = "render"; return NULL; }
-  return CtDioFrameFinish(wk);
+  if (measure) t1=hostNowMs();
+  if (n < 2) {
+    if (!CtDioFrameBand(wk,0,wk->outH)) { if (why) *why="render"; return NULL; }
+  } else {
+    g_voxPool.wk = wk; g_voxPool.H = wk->outH; g_voxPool.bands = n * 2;
+    SDL_AtomicSet(&g_voxPool.next, 0); SDL_AtomicSet(&g_voxPool.fail, 0);
+    for (int i = 1; i < n; i++) SDL_SemPost(g_voxPool.go);
+    fieldVoxelBands();
+    for (int i = 1; i < n; i++) SDL_SemWait(g_voxPool.done);
+    if (SDL_AtomicGet(&g_voxPool.fail)) { if (why) *why = "render"; return NULL; }
+  }
+  if (measure) t2=hostNowMs();
+  const uint8_t *out=CtDioFrameFinish(wk);
+  if (measure) {
+    static unsigned count, slow;
+    static double prep, draw, finish, worst;
+    static int lastW,lastScale,lastScene;
+    if(lastW!=in->w||lastScale!=wk->scale||lastScene!=in->m->scene){
+      count=slow=0; prep=draw=finish=worst=0;
+      lastW=in->w;lastScale=wk->scale;lastScene=in->m->scene;
+    }
+    double end=hostNowMs(), total=end-t0;
+    prep+=t1-t0;draw+=t2-t1;finish+=end-t2;
+    if(total>worst)worst=total;
+    slow+=total>16.667;
+    if(++count==120){
+      fprintf(stderr,"[voxel-profile] scene=%d width=%d scale=%d threads=%d prep_ms=%.3f draw_ms=%.3f finish_ms=%.3f worst_ms=%.3f over16ms=%u cache_hits=%u cache_misses=%u\n",
+              lastScene,lastW,lastScale,n,prep/count,draw/count,finish/count,worst,slow,
+              wk->sceneCache?wk->sceneCache->hits:0,wk->sceneCache?wk->sceneCache->misses:0);
+      count=slow=0;prep=draw=finish=worst=0;
+    }
+  }
+  return out;
 }
 static const uint8_t *fieldVoxelDraw(CtDioFrameIn *in, int frameNo) {
   CtDioWork *wk = fieldVoxelWork();
