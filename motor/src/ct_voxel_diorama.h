@@ -788,6 +788,72 @@ static inline void CtDioSunSweep(CtDioSun *sun) {
       sun->up[(size_t)gy * W + gx] = u;
     }
 }
+/* Static light is independent of camera, RGB and sprites. Cache the
+ * exact geometry that casts it, then overlay moving figures only on the
+ * independent diagonals they affect. Never accumulate last frame's figures. */
+typedef struct {
+  int valid, cols, rows, se, overhang;
+  unsigned hits, misses;
+  uint8_t kind[CT_DIO_CELLS * CT_DIO_CELLS], h[CT_DIO_CELLS * CT_DIO_CELLS];
+  CtDioSun base;
+} CtDioSunCache;
+typedef struct {
+  int lo[2 * CT_DIO_SUNMAX], hi[2 * CT_DIO_SUNMAX];
+} CtDioSunDirty;
+
+static inline int CtDioSunCachedBegin(CtDioSun *sun, const CtDioScene *s, int cols, int rows,
+                                     const CtDioStyle *st, CtDioSunCache *c, CtDioSunDirty *dirty) {
+  if (!sun || !s || !c || !dirty || cols < 1 || cols > CT_DIO_CELLS || rows < 1 || rows > CT_DIO_CELLS) return 0;
+  const size_t cells = (size_t)cols * rows;
+  const int se = st && st->sunSE, overhang = st ? st->overhang : 0;
+  if (c->valid && c->cols == cols && c->rows == rows && c->se == se && c->overhang == overhang &&
+      !memcmp(c->kind,s->kind,cells) && !memcmp(c->h,s->h,cells)) {
+    c->hits++;
+  } else {
+    c->valid = 0;
+    if (!CtDioSunBegin(&c->base,s,cols,rows,st)) return 0;
+    CtDioSunSweep(&c->base);
+    c->cols = cols; c->rows = rows; c->se = se; c->overhang = overhang;
+    memcpy(c->kind,s->kind,cells); memcpy(c->h,s->h,cells);
+    c->valid = 1; c->misses++;
+  }
+  sun->gw = c->base.gw; sun->gh = c->base.gh; sun->drop = c->base.drop; sun->se = c->base.se;
+  const size_t bytes = (size_t)sun->gw * sun->gh * sizeof(float);
+  memcpy(sun->occ,c->base.occ,bytes); memcpy(sun->up,c->base.up,bytes);
+  for (int i = 0; i < sun->gw + sun->gh - 1; i++) { dirty->lo[i] = sun->gh; dirty->hi[i] = -1; }
+  return 1;
+}
+static inline void CtDioSunCachedColumn(CtDioSun *sun, CtDioSunDirty *dirty, float x, float y, float top) {
+  int gx = (int)floorf(x / CT_DIO_SG), gy = (int)floorf(y / CT_DIO_SG);
+  if (!sun || !dirty || gx < 0 || gy < 0 || gx >= sun->gw || gy >= sun->gh || !(top > 0)) return;
+  size_t i = (size_t)gy * sun->gw + gx;
+  if (!(top > sun->occ[i])) return;
+  sun->occ[i] = top;
+  if (top <= sun->up[i]) return;
+  int d = sun->se ? gx - gy + sun->gh - 1 : gx + gy;
+  if (gy < dirty->lo[d]) dirty->lo[d] = gy;
+  if (gy > dirty->hi[d]) dirty->hi[d] = gy;
+}
+static inline void CtDioSunCachedSweep(CtDioSun *sun, const CtDioSunDirty *dirty) {
+  const int W = sun->gw, H = sun->gh, dx = sun->se ? -1 : 1;
+  for (int d = 0; d < W + H - 1; d++) {
+    int gy = dirty->hi[d];
+    if (gy < 1) continue;
+    int gx = sun->se ? d + gy - H + 1 : d - gy;
+    /* All changes already in occ. Same recurrence, same per-step float
+     * operations as a full sweep, with at most one visit per grid cell. */
+    while (gy > 0 && gx + dx >= 0 && gx + dx < W) {
+      size_t q = (size_t)gy * W + gx;
+      float a = sun->occ[q] > sun->up[q] ? sun->occ[q] : sun->up[q];
+      float u = a - sun->drop; if (u < 0) u = 0;
+      gy--; gx += dx;
+      size_t i = (size_t)gy * W + gx;
+      if (u == sun->up[i] && gy < dirty->lo[d]) break;
+      sun->up[i] = u;
+    }
+  }
+}
+
 static inline float CtDioSunShade(const struct CtDioSun *sun, float x, float y, float z) {
   int gx = (int)floorf(x / CT_DIO_SG), gy = (int)floorf(y / CT_DIO_SG);
   if (!sun || gx < 0 || gy < 0 || gx >= sun->gw || gy >= sun->gh) return 1.0f;
@@ -949,6 +1015,7 @@ typedef struct {
   const uint8_t *xrgb, *xprio, *xshape;
   size_t xTexels;
   CtDioScene scene;
+  CtDioSunCache sunCache; /* independent exact geometry key, even if RGB changes */
   uint8_t rgb[CT_DIO_CACHE_TEXELS*3], prio[CT_DIO_CACHE_TEXELS];
   uint8_t shape[CT_DIO_CELLS*CT_DIO_CELLS], keep[CT_DIO_CELLS*CT_DIO_CELLS];
 } CtDioSceneCache;
@@ -1237,7 +1304,14 @@ static inline int CtDioFramePrep(const CtDioFrameIn *in, const CtDioStyle *st0, 
   }
   wk->fr.nf = nf;
   /* the sun: what stands (boxes, what floats, each figure's columns), swept */
-  CtDioSun *sun = (st->sun && wk->sun && CtDioSunBegin(wk->sun, scene, Cx, Rx, st)) ? wk->sun : NULL;
+  CtDioSunDirty dirty;
+  CtDioSunCache *sunCache = wk->sceneCache ? &wk->sceneCache->sunCache : NULL;
+  CtDioSun *sun = NULL;
+  if (st->sun && wk->sun) {
+    int ok = sunCache ? CtDioSunCachedBegin(wk->sun,scene,Cx,Rx,st,sunCache,&dirty)
+                      : CtDioSunBegin(wk->sun,scene,Cx,Rx,st);
+    if (ok) sun = wk->sun;
+  }
   if (sun) {
     for (int q = 0; q < nf; q++) {
       int g = figG[q]; if (prop[g] && !obj[g]) continue;
@@ -1246,10 +1320,13 @@ static inline int CtDioFramePrep(const CtDioFrameIn *in, const CtDioStyle *st0, 
         for (int j = 0; j < wk->fr.fig[q].h; j++) if (wk->figA[wk->fr.fig[q].at + (size_t)j * wk->fr.fig[q].w + i2]) { top = j; break; }
         if (top < 0) continue;
         float ht = wk->fr.fig[q].ay - top; if (ht < 1) continue;
-        CtDioSunColumn(sun, footX[g] + (i2 - wk->fr.fig[q].ax) + 0.5f, footY[g] - 1.0f, footZ[g] + ht);
+        float sx = footX[g] + (i2 - wk->fr.fig[q].ax) + 0.5f;
+        if (sunCache) CtDioSunCachedColumn(sun,&dirty,sx,footY[g] - 1.0f,footZ[g] + ht);
+        else CtDioSunColumn(sun,sx,footY[g] - 1.0f,footZ[g] + ht);
       }
     }
-    CtDioSunSweep(sun);
+    if (sunCache) CtDioSunCachedSweep(sun,&dirty);
+    else CtDioSunSweep(sun);
   }
   view.sun = sun; wk->fr.sun = sun; wk->fr.view = view;
   wk->outW = bw; wk->outH = bh;
