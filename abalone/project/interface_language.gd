@@ -185,7 +185,7 @@ const EN := {
   "Idioma da interface atualizado. O motor aplica na próxima partida.": "Interface language updated. The engine applies it on the next launch.",
   "Alterna textos e interface entre inglês original e português brasileiro, conforme os recursos instalados.": "Switches game text between original English and Brazilian Portuguese, depending on installed resources.",
   "Compacto: a lista de comandos abre ao lado de quem vai agir e a equipe fica em cartões pequenos no canto de cima. Clássico: a faixa larga embaixo. Requer a interface Abalone. Vale na próxima partida.": "Compact: commands appear beside the active character and party cards sit in the upper corner. Classic: wide bottom strip. Requires Abalone. Applies next game.",
-  "Ajusta escala do HD-2D conforme custo medido, somente sem interpolação. Vale na próxima partida.": "Adjusts HD-2D scale based on measured cost, without interpolation. Applies next game.",
+  "Ajusta a escala do HD-2D (sem interpolação) e do voxel conforme o desempenho, sem mudar a lógica do jogo. Vale na próxima partida.": "Adjusts HD-2D (without interpolation) and voxel scale based on performance, without changing game logic. Applies next game.",
   "Não altera os custos, danos ou atributos originais nesta versão.": "Does not change original costs, damage or stats in this version.",
   "Não altera a música SPC original.": "Does not change original SPC music.",
   "Não altera os efeitos SPC originais.": "Does not change original SPC effects.",

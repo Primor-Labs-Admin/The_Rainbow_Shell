@@ -331,7 +331,7 @@ func _load_choices() -> void:
 	converter.auto_checkpoint = v.get(".auto_checkpoint",false)==true
 	converter.quick_checkpoint = v.get(".quick_checkpoint",false)==true
 	converter.map_history = v.get(".map_history",false)==true
-	converter.adaptive_render = v.get(".adaptive_render",false)==true
+	converter.adaptive_render = v.get(".adaptive_render",true)==true
 	converter.mmpx = v.get(".mmpx",false)==true
 	var fa = v.get(".filtro_abalone","")
 	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
@@ -840,7 +840,7 @@ func _menu_linhas(tab: String) -> Array:
 				_append_video_rows(rows)
 				rows.append(_line("ui_abalone","Interface Abalone no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do Abalone, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
 				rows.append(_line("menu_batalha","Menu de combate","Compacto" if converter.menu_batalha_compacto else "Clássico","escolha","Compacto: a lista de comandos abre ao lado de quem vai agir e a equipe fica em cartões pequenos no canto de cima. Clássico: a faixa larga embaixo. Requer a interface Abalone. Vale na próxima partida."))
-				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta escala do HD-2D conforme custo medido, somente sem interpolação. Vale na próxima partida."))
+				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta a escala do HD-2D (sem interpolação) e do voxel conforme o desempenho, sem mudar a lógica do jogo. Vale na próxima partida."))
 			if option_group==1:
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
 				if _tem_unissono():
