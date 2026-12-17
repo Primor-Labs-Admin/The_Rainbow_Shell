@@ -1210,6 +1210,12 @@ static inline const uint8_t *CtDioFrameFinish(CtDioWork *wk) {
         for (int yy = 0; yy < S; yy++)
           for (int xx = 0; xx < S; xx++) memcpy(wk->rgb + ((size_t)(y * S + yy) * bw + x * S + xx) * 3, sp, 3);
     }
+  /* At native resolution the final pixels already are the game-size picture.
+   * Preserve the overlay pass above, but avoid a redundant per-pixel average. */
+  if (S == 1) {
+    memcpy(wk->small, wk->rgb, (size_t)w * H * 3);
+    return wk->rgb;
+  }
   /* the same picture at the game's size (what the probes and the recorders read) */
   for (int y = 0; y < H; y++)
     for (int x = 0; x < w; x++) {

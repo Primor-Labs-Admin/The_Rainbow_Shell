@@ -44,7 +44,7 @@ class Tests(unittest.TestCase):
         self.mod["options"].append({"id":"on","name":"On","patches":[],"mapa_edicoes":"mapa.ctme"})
         self.make([("x/mapa.ctme", valid)])
         self.assertEqual(self.errors(), [])
-        for broken in (valid[:-1], valid[:-1]+b"\\x01", valid[:4]+struct.pack("<II",1,2)+valid[12:]*2):
+        for broken in (valid[:-1], valid[:-1]+bytes([1]), valid[:4]+struct.pack("<II",1,2)+valid[12:]*2):
             self.make([("x/mapa.ctme",broken)])
             self.assertTrue(self.errors())
         self.make()

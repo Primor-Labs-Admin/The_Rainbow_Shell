@@ -64,6 +64,7 @@ jobs:
           set -euo pipefail
           python3 tests/trsmod_auditoria_sintetica.py
           python3 tests/rainbow/test_voxel_room_bounds.py
+          python3 tests/rainbow/test_menu_tech_bounds.py
           git fetch --depth=1 origin 8760fe8d8510b005765be6f2fefc61e8b63e3184
           git show FETCH_HEAD:motor/src/vis25d.c > "$RUNNER_TEMP/vis25d-baseline.c"
           cc -std=c11 -O2 -I motor/src -DCt25dSelect=Baseline25dSelect -DCt25dOn=Baseline25dOn -DCt25dRender=Baseline25dRender -c "$RUNNER_TEMP/vis25d-baseline.c" -o "$RUNNER_TEMP/baseline.o"
