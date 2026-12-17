@@ -21,7 +21,7 @@ import tempfile
 import zipfile
 
 FORMATO = "trsmod/1"
-EXT_OK = {"json", "png", "mp3", "ogg", "wav", "txt", "md"}
+EXT_OK = {"json", "png", "mp3", "ogg", "wav", "txt", "md", "ctme"}
 EXT_PROIBIDA = {"sfc", "smc", "srm", "state", "ctmd", "dat"}
 MAX_ARQS = 2000
 MAX_BYTES = 256 * 1024 * 1024
@@ -188,6 +188,29 @@ def validar_mod(m):
     return ""
 
 
+def mapa_edicoes_valido(b):
+    """Same CTME v1/v2 bounds as the native launcher; never parse ROM data."""
+    if len(b) < 12 or len(b) > 1048576 or b[:4] != b"CTME":
+        return False
+    ver = int.from_bytes(b[4:8], "little")
+    count = int.from_bytes(b[8:12], "little")
+    at = 20 if ver == 2 else 12
+    if ver not in (1, 2) or count > 98304 or len(b) != at + count * 6:
+        return False
+    active = count > 0
+    if ver == 2:
+        if any(v >= 8 and v != 255 for v in b[12:20]):
+            return False
+        active = active or any(v != 255 for v in b[12:20])
+    seen = set()
+    for i in range(at, len(b), 6):
+        row = b[i:i+6]
+        if row[0] >= 8 or row[1] >= 2 or row[2] >= 96 or row[3] >= 64 or row[5] != 0 or row[:4] in seen:
+            return False
+        seen.add(row[:4])
+    return active
+
+
 def conferir(caminho, rom=None):
     """Devolve (lista_de_problemas, info). Lista vazia = pacote bom."""
     erros, mods = [], {}
@@ -220,6 +243,9 @@ def conferir(caminho, rom=None):
         ext = n.rsplit(".", 1)[-1].lower() if "." in n.split("/")[-1] else ""
         if ext in EXT_PROIBIDA:
             erros.append("arquivo proibido (%s): %s" % (ext, n))
+            continue
+        if ext == "ctme" and (len(n.split("/")) != 2 or n.split("/")[-1] != "mapa.ctme"):
+            erros.append("arquivo CTME fora do perfil: " + n)
             continue
         if ext not in EXT_OK:
             erros.append("extensão não aceita: " + n)
@@ -255,7 +281,13 @@ def conferir(caminho, rom=None):
         if not ID_RE.match(m["id"]) or m["id"] != pasta:
             erros.append("%s: o id do mod (%s) tem que ser igual ao nome da pasta e só ter a-z 0-9 _" % (pasta, m["id"]))
             continue
-        for o in m["options"]:
+        map_file = pasta + "/mapa.ctme"
+        declared = False
+        for idx, o in enumerate(m["options"]):
+            if "mapa_edicoes" in o:
+                declared = True
+                if idx == 0 or o["mapa_edicoes"] != "mapa.ctme" or o["patches"] or any(k in o for k in ("core", "voz", "sprites", "catalogo_interface", "mapa_voz", "rom_tamanho")):
+                    erros.append(pasta + ": edições de mapa inválidas ou ativas por padrão")
             for k, v in (o.get("voz") or {}).items():
                 for f in (v if isinstance(v, list) else [v] if isinstance(v, str) else []):
                     if pasta + "/" + f not in arqs:
@@ -277,6 +309,14 @@ def conferir(caminho, rom=None):
                         erros.append("%s: os bytes da ROM em %s não são os esperados (ROM diferente?)" % (pasta, p["addr"]))
                     elif nb == velho and "copiar" not in p:
                         erros.append("%s: a troca em %s repete os bytes da ROM (cópia de trecho do jogo)" % (pasta, p["addr"]))
+        if declared:
+            try:
+                if z.getinfo(map_file).file_size > 1048576 or not mapa_edicoes_valido(z.read(map_file)):
+                    erros.append(pasta + ": CTME inválido")
+            except (KeyError, RuntimeError, zipfile.BadZipFile):
+                erros.append(pasta + ": CTME ausente ou inválido")
+        elif map_file in arqs:
+            erros.append(pasta + ": mapa não declarado")
         mods[pasta] = m
     z.close()
     return erros, {"mods": sorted(mods), "arquivos": len(infos), "bytes": sum(i.file_size for i in infos)}

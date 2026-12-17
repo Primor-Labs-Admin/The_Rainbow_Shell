@@ -22311,7 +22311,7 @@ int main(int argc, char** argv) {
     // box and the rest below. The battle's picture is its own (the arena's scroll, its layers): pillarboxed.
     int wideW = (!battlePhase && !battleTest) ? hostWideW() : CAMW, wideX = (wideW - CAMW) / 2;
     const int wideXc = wideX;                        // (the screen's middle: where the screen-fixed overlays go)
-    const uint8_t *liveMask = f.vm && !inWorld && !battlePhase && !battleCompose && !menuPhase && !fieldEntry && !fieldResume ? CtSceneMem7E(f.vm) : NULL;
+    const uint8_t *liveMask = f.vm && !inWorld && !battlePhase && !(battleTest && btBattleFrame && btBattleFrame == frameNo) && !gameOver && !menuPhase && !fieldEntry && !fieldResume ? CtSceneMem7E(f.vm) : NULL;
     Field visualField = fieldVisualBounds(&f, liveMask);
     if (wideW > CAMW && f.vm) wideX = fieldWideViewX(&visualField, wideW, camx);   // (the widescreen's camera)
     if (getenv("CT_TE_VOXEL_WHY") || getenv("CT_WIDE_WHY")) {

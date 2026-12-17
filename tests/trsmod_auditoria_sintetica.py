@@ -38,6 +38,21 @@ class Tests(unittest.TestCase):
                     z.writestr(p,d)
     def errors(self):
         return trs.conferir(self.path)[0]
+    def test_ctme(self):
+        import struct
+        valid = b"CTME" + struct.pack("<II", 1, 1) + bytes([1,0,2,3,4,0])
+        self.mod["options"].append({"id":"on","name":"On","patches":[],"mapa_edicoes":"mapa.ctme"})
+        self.make([("x/mapa.ctme", valid)])
+        self.assertEqual(self.errors(), [])
+        for broken in (valid[:-1], valid[:-1]+b"\\x01", valid[:4]+struct.pack("<II",1,2)+valid[12:]*2):
+            self.make([("x/mapa.ctme",broken)])
+            self.assertTrue(self.errors())
+        self.make()
+        self.assertTrue(self.errors())
+        self.mod["options"].pop()
+        self.make([("x/mapa.ctme",valid)])
+        self.assertTrue(self.errors())
+
     def test_good(self):
         self.make()
         self.assertEqual(self.errors(), [])
