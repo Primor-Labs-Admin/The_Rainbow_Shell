@@ -81,6 +81,8 @@ jobs:
           done
           cc -std=c11 -O2 -I motor/src tests/rainbow/test_voxel_diorama_bench.c -lm -o "$RUNNER_TEMP/voxel-bench"
           "$RUNNER_TEMP/voxel-bench"
+          cc -std=c11 -O2 -I motor/src tests/rainbow/test_voxel_scene_cache_bench.c -lm -o "$RUNNER_TEMP/voxel-cache-bench"
+          "$RUNNER_TEMP/voxel-cache-bench"
       - name: Live native minimap theme protocol and palette regression
         run: |
           mkdir -p "$RUNNER_TEMP/map"

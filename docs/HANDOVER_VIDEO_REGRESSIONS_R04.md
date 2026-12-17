@@ -1,0 +1,7 @@
+# R04 — Cache de geometria e diagnóstico de desempenho
+
+Versão 1.0.9; branch fix/1.0.9-video-regressions-r01. Main c3b9c9b2 e release estável preservadas.
+R03 c85ba83: CI 50056501645 4/4 aprovado. Artefatos Linux 17117433163, Windows 17119251015, ambos com checksums. 24 módulos em quatro pacotes aprovados estruturalmente; 21.504 casos sintéticos de técnicas. Gameplay real ainda não homologado.
+R04 7cc8cb3: cache opcional de um cenário voxel, comparação exata RGB/prio/shape/keep (sem confiar em ponteiros ou hash). Parâmetros de geometria, dimensões, batalha e buffers de ring invalidam. Não reutiliza personagens, sombras dinâmicas, quadro, câmera ou HUD. Custo de memória adicional: cerca de 6,6 MB no máximo. CT_TE_VOXEL_CACHE_OFF=1 desliga o cache para diagnóstico; CT_TE_VOXEL_PROFILE=1 registra a cada 120 quadros bem-sucedidos médias de preparação/desenho/finalização, pior tempo, quadros acima de 16,667 ms, escala, largura, threads e contadores cumulativos do cache. Não registra dados comerciais.
+Testes novos: equivalência RGB/depth/saída reduzida em três escalas, invalidação no mesmo endereço e benchmark comparativo de preparação. Aguardar resultados CI do HEAD; sem extrapolar benchmark sintético ao J4125. Não reduzir recurso ou remover proteções de efeitos sem reprodução.
+Próximo: verificar CI R04; coletar perfil real nas florestas/plataformas/combates, confirmar fallback e retorno ao voxel; atacar rasterização e custo fixo do 2.5D se perfil demonstrar necessidade. Preservar os candidatos R03 para reversão.

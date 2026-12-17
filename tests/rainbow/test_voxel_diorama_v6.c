@@ -235,6 +235,45 @@ int main(void) {
       CK(CtDioFrameFinish(&wk) == big && !memcmp(big, big2, n));
     }
   }
+  /* R04: cached vs fresh RGB, depth, and ring at all three scales.
+   * Changes are made at the SAME memory addresses to catch stale geometry. */
+  static CtDioSceneCache cache;
+  static float depthRef[W*S3*H*S3];
+  static uint8_t smallRef[W*H*3];
+  room0(0); frame(0,1); in=input(0);
+  for(int scale=1;scale<=3;scale++){
+    wk=work(scale); cache.valid=0;
+    wk.sceneCache=&cache;
+    unsigned h0=cache.hits,m0=cache.misses;
+    for(int phase=0;phase<8;phase++){
+      CtDioStyle st=s0;
+      if(phase==1) tex[0]^=127;           /* animated or palette changed */
+      if(phase==2) prio[0]^=1;
+      if(phase==3) shape[0]^=1;
+      if(phase==4) in.battle=1;
+      if(phase==5) { in.battle=0; st.ring=0; }
+      if(phase==6) st.cap=48;
+      if(phase==7) { in.camX+=8; M.sprX[0]+=4; }
+      unsigned misses=cache.misses;
+      CK(CtDioDrawFrame(&in,&st,&wk,&why)!=NULL);
+      CK(cache.misses==misses+1 || phase==7);
+      size_t n=(size_t)wk.outW*wk.outH;
+      memcpy(big2,big,n*3);memcpy(depthRef,depth,n*sizeof(float));memcpy(smallRef,small,sizeof small);
+      unsigned hits=cache.hits;
+      CK(CtDioDrawFrame(&in,&st,&wk,&why)!=NULL && cache.hits==hits+1);
+      CK(!memcmp(big,big2,n*3) && !memcmp(depth,depthRef,n*sizeof(float)) && !memcmp(small,smallRef,sizeof small));
+      /* Uncached reference uses the same inputs and the same ring buffers. */
+      wk.sceneCache=NULL;
+      CK(CtDioDrawFrame(&in,&st,&wk,&why)!=NULL);
+      CK(!memcmp(big,big2,n*3) && !memcmp(depth,depthRef,n*sizeof(float)) && !memcmp(small,smallRef,sizeof small));
+      wk.sceneCache=&cache;
+    }
+    CK(cache.hits>=h0+8 && cache.misses>=m0+7);
+  }
+  /* A malformed shape must invalidate, even at a previously cached address. */
+  shape[0]=255; CK(!CtDioFramePrep(&in,&s0,&wk,&why) && !cache.valid);
+  shape[0]=0;
+  CK(CtDioFramePrep(&in,&s0,&wk,&why) && cache.valid);
   /* without the ring buffers there is no ring, and still a picture */
   wk = work(2); wk.xrgb = NULL;
   CK(CtDioDrawFrame(&in, &s0, &wk, &why) != NULL && wk.scene->ring == 0);
