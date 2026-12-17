@@ -112,6 +112,7 @@ const CASA := [
 	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie a aventura, carregue uma partida ou prepare o jogo."},
 	{"id":"opcoes","nome":"Configurações","icone":"tela","desc":"Vídeo, som, controles, salvamentos e todas as preferências."},
 	{"id":"sair","nome":"Sair","icone":"sair","desc":"Fecha o programa."},
+	{"id":"update_download","nome":"Baixar atualização","icone":"rom","desc":""},
 ]
 
 
@@ -390,7 +391,11 @@ func abrir_jogar(reset: bool=true) -> void:
 	cursor=_proxima(-1,1)
 	atualizar()
 
+func _casa_count() -> int:
+	return CASA.size() if host.has_method("_update_available") and host._update_available() else CASA.size()-1
+
 func _casa_ativar(i: int) -> void:
+	if i<0 or i>=_casa_count(): return
 	match CASA[i]["id"]:
 		"jogar":
 			host._home_play()
@@ -398,6 +403,8 @@ func _casa_ativar(i: int) -> void:
 			ir_aba(CASA[i]["id"])
 		"sair":
 			host._menu_ativar("sair")
+		"update_download":
+			host._menu_ativar("update_download")
 
 
 func _clique_casa(e: InputEvent, i: int) -> void:
@@ -476,7 +483,7 @@ func _montar_casa() -> void:
 	casa.add_child(secao)
 	for i in CASA.size():
 		var cx := PanelContainer.new()
-		cx.position = Vector2(54, 210 + i * 82)
+		cx.position = Vector2(54, 448 if i==3 else 210 + i * 82)
 		cx.custom_minimum_size = Vector2(322, 56)
 		var st := _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
 		st.content_margin_top = 4
@@ -593,13 +600,15 @@ func _mudar_aba(dir: int) -> void:
 
 func acao(a: String) -> void:
 	if na_casa:
+		var count := _casa_count()
+		if casa_cursor>=count: casa_cursor=0
 		match a:
 			"up", "down", "left", "right":
-				casa_cursor = (casa_cursor + (-1 if a in ["up", "left"] else 1) + CASA.size()) % CASA.size()
+				casa_cursor = (casa_cursor + (-1 if a in ["up", "left"] else 1) + count) % count
 			"aba_esq":
-				casa_cursor = (casa_cursor - 1 + CASA.size()) % CASA.size()
+				casa_cursor = (casa_cursor - 1 + count) % count
 			"aba_dir":
-				casa_cursor = (casa_cursor + 1) % CASA.size()
+				casa_cursor = (casa_cursor + 1) % count
 			"accept":
 				_casa_ativar(casa_cursor)
 			"cancel":
@@ -744,8 +753,11 @@ func _clique_linha(e: InputEvent, i: int) -> void:
 # ---- desenho --------------------------------------------------------------------------------------------
 func atualizar() -> void:
 	if na_casa:
+		var count := _casa_count()
+		if casa_cursor>=count: casa_cursor=0
 		for i in casa_nos.size():
 			var no: Dictionary = casa_nos[i]
+			no["caixa"].visible=i<count
 			var sel := i == casa_cursor
 			var st := _caixa(Color(TURQ, 0.16) if sel else Color.TRANSPARENT, Color.TRANSPARENT, 0)
 			st.content_margin_top = 4
@@ -757,8 +769,10 @@ func atualizar() -> void:
 			no["icone"].queue_redraw()
 		casa_nos[0]["rotulo"].text = "Retomar partida" if host._game_running() else "Jogar"
 		casa_nos[2]["rotulo"].text = "Sair da partida" if host._game_running() else "Sair"
+		casa_nos[3]["rotulo"].text = tr("Baixar atualização")
 		casa_titulo.text = casa_nos[casa_cursor]["rotulo"].text
 		casa_desc.text = "Volte à partida aberta sem reiniciar." if casa_cursor == 0 and host._game_running() else ("Encerre somente após confirmar; salve antes de sair." if casa_cursor==2 and host._game_running() else CASA[casa_cursor]["desc"])
+		if casa_cursor==3: casa_desc.text=host._update_description()
 		casa_modo.text = host._menu_modo_texto().to_upper()
 		casa_pend.text = host._menu_pendente()
 		situacao.text = host._menu_situacao()

@@ -1,6 +1,8 @@
 extends Control
 # Native-only Abalone host. No legacy CtCore, ROM patcher or built-in mod catalog.
 const Menu = preload("res://menu.gd")
+const ReleaseUpdates = preload("res://release_updates.gd")
+var release_updates: ReleaseUpdates
 const TEMA_ARQUIVO := "interface-tema.json"
 var tema_visual := "abalone"
 const MenuMusic = preload("res://menu_music.gd")
@@ -218,6 +220,31 @@ func _ready() -> void:
 	_display_apply()
 	_play_first_run()
 	_srm_prepare()
+	_release_updates_setup()
+
+func _release_updates_setup() -> void:
+	release_updates=ReleaseUpdates.new()
+	add_child(release_updates)
+	release_updates.installed=ReleaseUpdates.read_installed_version(ProjectSettings.globalize_path("res://").path_join("../../VERSAO.txt").simplify_path())
+	release_updates.changed.connect(_release_updates_changed)
+	if not release_updates.installed.is_empty(): release_updates.call_deferred("check")
+
+func _release_updates_changed() -> void:
+	if menu!=null and menu.visible and not _busy(): menu.atualizar()
+
+func _update_available() -> bool:
+	return release_updates!=null and not release_updates.download_url.is_empty() and not _busy()
+
+func _update_description() -> String:
+	return tr("Nova versão %s disponível. Abra o download oficial no navegador; o jogo continua disponível offline.") % release_updates.latest if _update_available() else ""
+
+func _update_status() -> String:
+	if release_updates==null: return tr("Não verificado")
+	if release_updates.state=="checking": return tr("Verificando…")
+	if _update_available(): return release_updates.latest
+	if release_updates.state=="current": return tr("Atualizado")
+	if release_updates.state=="unavailable": return tr("Consulta indisponível — jogo offline liberado")
+	return tr("Não verificado")
 
 # R14-PLAY: initialize only a fresh inbox with the four verified bundled files.
 # Never change an existing installation, custom selection or game data.
@@ -760,7 +787,9 @@ func _menu_linhas(tab: String) -> Array:
 				rows.append(_line("pacote","Pacote instalado",str(packages[pkg_idx]),"escolha","Selecione um pacote somente se precisar removê-lo."))
 				rows.append(_line("remover","Remover pacote selecionado","","acao","Solicita confirmação antes de remover o pacote; não apaga partidas."))
 		"sobre":
-			rows.append(_line("info","The Rainbow Shell","DEV09","info","Produção e direção criativa: Capivara Elétrica. Canal: @CapivaraEletricaLab. Projeto independente; Chrono Trigger pertence aos seus titulares."))
+			rows.append(_line("info","The Rainbow Shell",release_updates.installed if release_updates!=null and not release_updates.installed.is_empty() else "DEV09","info","Produção e direção criativa: Capivara Elétrica. Canal: @CapivaraEletricaLab. Projeto independente; Chrono Trigger pertence aos seus titulares."))
+			rows.append(_line("update_check","Verificar atualizações",_update_status(),"acao","Consulta opcional ao GitHub oficial. Nenhuma conexão é necessária para jogar."))
+			if _update_available(): rows.append(_line("update_download","Baixar atualização",release_updates.latest,"acao",_update_description()))
 			rows.append(_line("info","Licenças","","info","Consulte os arquivos de licença e créditos fornecidos no pacote. Nenhuma ROM é distribuída com o motor."))
 		"estados":
 			if not _game_running():
@@ -2023,6 +2052,13 @@ func _menu_ativar(id: String) -> void:
 		return
 	if _busy():
 		_msg("Conclua a operação ou feche o jogo.")
+		return
+	if id=="update_check":
+		if release_updates!=null: release_updates.check()
+		return
+	if id=="update_download":
+		if _update_available() and OS.shell_open(release_updates.download_url)!=OK:
+			_msg(tr("Não foi possível abrir o navegador."))
 		return
 	if id=="play_back":
 		_play_back(); _msg("Seleção cancelada."); return

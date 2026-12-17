@@ -40,6 +40,9 @@ jobs:
       - name: Abalone English and Portuguese interface regression
         run: |
           "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project -s res://test_interface_language.gd
+      - name: Optional update checker (offline fixtures)
+        run: |
+          timeout 60 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_release_updates.gd
       - name: Global visual theme and actual exit confirmation regression
         run: |
           set -euo pipefail
