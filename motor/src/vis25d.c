@@ -76,7 +76,7 @@ static int render(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t*
 // Na escala 4 o efeito é desenhado em 2 e ampliado 2x2 (medido: 27 ms -> ~10 ms por quadro; o quadro tem 16,7 ms).
 int Ct25dRender(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t* out) {
   if (!g_on || !m || !fb || !out || !m->valid || m->w != w || w <= 0 || w > CT_MOT_W || k < 1 || k > 4) return 0;
-  if (k != 4 && k != 8) return render(m, fb, w, k, out);
+  if (k != 4) return render(m, fb, w, k, out);
   static uint8_t* tmp; static size_t tmpN;
   size_t n = (size_t)w * 2 * H * 2 * 3;
   if (tmpN < n) { free(tmp); tmp = (uint8_t*)malloc(n); tmpN = tmp ? n : 0; }
@@ -238,7 +238,9 @@ static int render(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t*
     for(int d=-radii[y];d<=radii[y];d++)
       weights[y][d+8]=radii[y]?expf(-(float)(d*d)/(2*sig[y]*sig[y])):1.0f;
   }
-  for (int pass = 0; pass < 2; pass++) {
+  // No blur: the old two passes only copied the same values.
+  if (p->desfoque == 0) memcpy(D,S,(size_t)N*3*sizeof(float));
+  else for (int pass = 0; pass < 2; pass++) {
     const float* src = pass ? T : S; float* dst = pass ? D : T;
     for (int y = 0; y < H; y++) for (int x = 0; x < w; x++) {
       int i = y * w + x;
@@ -275,12 +277,14 @@ static int render(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t*
         if (xx<0||xx>=w||yy<0||yy>=H) continue;
         int j=yy*w+xx;
         if (km[j]!=1) continue;
+        const float* c=D+j*3;
+        float l=(c[0]*0.2126f+c[1]*0.7152f+c[2]*0.0722f);
+        // A non-emitting texel contributes exactly zero, so do not trace its ray.
+        if(l<=190.0f)continue;
         // HD-2D bloom obeys the same visibility constraint as local halos.
         // Legacy profiles retain their original diffusion.
         if(p->localLight>0 && !haloVisible(m,kind,w,xx,yy,x,y))continue;
-        const float* c=D+j*3;
-        float l=(c[0]*0.2126f+c[1]*0.7152f+c[2]*0.0722f);
-        float strength=l>190.0f?(l-190.0f)/65.0f:0.0f;
+        float strength=(l-190.0f)/65.0f;
         for(int k3=0;k3<3;k3++) sum[k3]+=c[k3]*strength;
       }
       for(int k3=0;k3<3;k3++) d[k3]=(float)lim(src[k3]+sum[k3]*p->bloom*0.025,0,255);
