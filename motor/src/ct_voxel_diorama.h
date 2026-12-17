@@ -467,14 +467,71 @@ static inline void CtDioBackdrop(CtDioView *v, const CtDioScene *s, int plinth) 
 }
 #define CT_DIO_PLINTH 20         /* V5: how deep the model's base is cut, texels */
 
+/* Broad-phase visibility, in independent 8x8 cell groups. A group bounds
+ * the geometry emitted by its cells, including the full box runs (whose
+ * top can reach another group), the canopy's southward offset and plinth.
+ * Only reject if every corner is beyond the same screen plane, or all are
+ * behind the near plane. Intersecting groups stay on the exact raster path.
+ * This is presentation-only, with no effect on scene/sun construction. */
+#define CT_DIO_GROUP 8
+#define CT_DIO_GROUPS ((CT_DIO_CELLS + CT_DIO_GROUP - 1) / CT_DIO_GROUP)
+static inline int CtDioGroupVisible(const CtDioView *v, float x0, float y0, float z0,
+                                   float x1, float y1, float z1) {
+  unsigned outside = 31;
+  const float side = v->w * 0.5f + 2.0f;
+  const float top = CtDioCY(v) - v->y0 + 2.0f;
+  const float bottom = CtDioRowEnd(v) - CtDioCY(v) + 2.0f;
+  for (int i = 0; i < 8; i++) {
+    float x, y, z;
+    CtDioToCam(v, i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0, &x, &y, &z);
+    /* Homogeneous screen planes: valid even if an edge crosses the near
+     * plane. The extra two pixels and epsilon keep boundary cases. */
+    unsigned mask = (v->f * x + side * z < -0.01f ? 1u : 0u) |
+                    (v->f * x - side * z > 0.01f ? 2u : 0u) |
+                    (v->f * y - top * z > 0.01f ? 4u : 0u) |
+                    (v->f * y + bottom * z < -0.01f ? 8u : 0u) |
+                    (z < 1.99f ? 16u : 0u);
+    outside &= mask;
+    if (!outside) return 1;
+  }
+  return !outside;
+}
+static inline void CtDioVisibility(const CtDioView *v, const CtDioRoom *r, const CtDioScene *s,
+                                  const CtDioStyle *st, uint8_t visible[CT_DIO_GROUPS][CT_DIO_GROUPS]) {
+  for (int gy = 0; gy < r->rows; gy += CT_DIO_GROUP)
+    for (int gx = 0; gx < r->cols; gx += CT_DIO_GROUP) {
+      int ex = gx + CT_DIO_GROUP, ey = gy + CT_DIO_GROUP;
+      if (ex > r->cols) ex = r->cols;
+      if (ey > r->rows) ey = r->rows;
+      float ymin = gy * 16.f, ymax = ey * 16.f, zmax = 0;
+      for (int y = gy; y < ey; y++) for (int x = gx; x < ex; x++) {
+        int i = y * r->cols + x;
+        if (s->kind[i] == CT_DIO_BOX) {
+          float top = s->top[i] * 16.f, bot = (s->bot[i] + 1) * 16.f;
+          if (top < ymin) ymin = top;
+          if (bot > ymax) ymax = bot;
+          if (s->h[i] > zmax) zmax = s->h[i];
+        } else if (s->kind[i] == CT_DIO_OVER) {
+          float end = (y + 1) * 16.f + st->overhang;
+          if (end > ymax) ymax = end;
+          if (st->overhang > zmax) zmax = (float)st->overhang;
+        }
+      }
+      visible[gy / CT_DIO_GROUP][gx / CT_DIO_GROUP] = (uint8_t)CtDioGroupVisible(v,
+          gx * 16.f, ymin, st->plinth ? -CT_DIO_PLINTH : 0, ex * 16.f, ymax, zmax);
+    }
+}
 /* Draw the room. The buffer starts at the backdrop, empty (depth 0). */
-static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene *s, const CtDioStyle *st) {
+static inline int CtDioRenderInternal(CtDioView *v, const CtDioRoom *r, const CtDioScene *s, const CtDioStyle *st, int cull) {
   if (!v || !CtDioRoomValid(r) || !s || !CtDioStyleValid(st) || !v->rgb || !v->depth || v->f <= 0) return 0;
   size_t n = (size_t)v->w * v->h;
   CtDioBackdrop(v, s, st->plinth);
   memset(v->depth, 0, n * sizeof(float));
   if (v->over) memset(v->over, 0, n);
   int C = r->cols, R = r->rows, tw = C * 16, th = R * 16;
+  uint8_t visible[CT_DIO_GROUPS][CT_DIO_GROUPS];
+  if (cull) CtDioVisibility(v,r,s,st,visible);
+#define CT_DIO_VISIBLE (!cull || visible[y / CT_DIO_GROUP][x / CT_DIO_GROUP])
   CtDioPaint paint = { r->rgb, r->prio, tw, th, 1.0f, 0, { 0, 0, 0 }, -1.0f, s->kind, C, 0, 0, 0, 0, 0,
                        s->fx0, s->fy0, s->fx1, s->fy1, s->ring ? s->ring * 16.0f : 0.0f, { s->fog[0], s->fog[1], s->fog[2] } };
   const int sun = st->sun && v->sun;
@@ -490,7 +547,7 @@ static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene
       float X0 = x * 16.f, X1 = X0 + 16, Y0 = y * 16.f, Y1 = Y0 + 16;
       paint.mode = k == CT_DIO_OVER ? 2 : 0; paint.shade = 1.0f;
       paint.aoV = (y > 0 && s->kind[i - C] == CT_DIO_BOX) ? Y0 : -1.0f;
-      CtDioQuad(v, &paint, X0, Y0, 0, X0, Y0, X1, Y0, 0, X1, Y0, X1, Y1, 0, X1, Y1, X0, Y1, 0, X0, Y1);
+      if (CT_DIO_VISIBLE) CtDioQuad(v, &paint, X0, Y0, 0, X0, Y0, X1, Y0, 0, X1, Y0, X1, Y1, 0, X1, Y1, X0, Y1, 0, X0, Y1);
     }
   paint.aoV = -1.0f;
   /* boxes: one front face and one top a run, a side where the neighbour is lower */
@@ -498,6 +555,12 @@ static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene
     for (int y = 0; y < R; y++) {
       int i = y * C + x;
       if (s->kind[i] != CT_DIO_BOX) continue;
+      if (!CT_DIO_VISIBLE) {
+        /* A run's final cell sets the paint mode for subsequent sides,
+         * even if none of its faces need rasterizing. */
+        if (y == s->bot[i]) { paint.mode = 0; paint.sunq = 0; }
+        continue;
+      }
       float h = s->h[i], X0 = x * 16.f, X1 = X0 + 16;
       float ty0 = s->top[i] * 16.f, yb = (s->bot[i] + 1) * 16.f, vtop = yb - h;
       if (vtop < ty0) vtop = ty0;
@@ -552,7 +615,7 @@ static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene
     for (int y = 0; y < R; y++)
       for (int x = 0; x < C; x++) {
         int i = y * C + x;
-        if (s->kind[i] == CT_DIO_VOID) continue;
+        if (s->kind[i] == CT_DIO_VOID || !CT_DIO_VISIBLE) continue;
         float X0 = x * 16.f, X1 = X0 + 16, Y0 = y * 16.f, Y1 = Y0 + 16;
         int south = y == R - 1 || s->kind[i + C] == CT_DIO_VOID;
         int west = x == 0 || s->kind[i - 1] == CT_DIO_VOID, east = x == C - 1 || s->kind[i + 1] == CT_DIO_VOID;
@@ -577,7 +640,7 @@ static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene
     paint.mode = 1; paint.shade = 0.96f; paint.sunq = 0;
     for (int y = 0; y < R; y++)
       for (int x = 0; x < C; x++) {
-        if (s->kind[y * C + x] != CT_DIO_OVER) continue;
+        if (s->kind[y * C + x] != CT_DIO_OVER || !CT_DIO_VISIBLE) continue;
         float X0 = x * 16.f, X1 = X0 + 16, Y0 = y * 16.f, Y1 = Y0 + 16;
         CtDioQuad(v, &paint, X0, Y0 + H, H, X0, Y0, X1, Y0 + H, H, X1, Y0, X1, Y1 + H, H, X1, Y1, X0, Y1 + H, H, X0, Y1);
       }
@@ -588,7 +651,7 @@ static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene
       for (int y = 0; y < R; y++)
         for (int x = 0; x < C; x++) {
           int i = y * C + x;
-          if (s->kind[i] != CT_DIO_OVER) continue;
+          if (s->kind[i] != CT_DIO_OVER || !CT_DIO_VISIBLE) continue;
           float X0 = x * 16.f, X1 = X0 + 16, Y0 = y * 16.f, Y1 = Y0 + 16;
           /* (the rim shows the edge's own last rows going inward, so it keeps the leaves' grain) */
           const float cn = (float)st->canopy;
@@ -607,7 +670,11 @@ static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene
         }
     }
   }
+#undef CT_DIO_VISIBLE
   return 1;
+}
+static inline int CtDioRender(CtDioView *v, const CtDioRoom *r, const CtDioScene *s, const CtDioStyle *st) {
+  return CtDioRenderInternal(v,r,s,st,1);
 }
 
 /* Project a room point; returns 0 behind the camera. */
