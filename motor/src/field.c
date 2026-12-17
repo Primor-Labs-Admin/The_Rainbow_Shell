@@ -3070,7 +3070,7 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
       static int lastScene=-1,lastRequested=0;
       const char* adaptive=getenv("CT_TE_ADAPTIVE");
       int requested=k, chosen=k;
-      int useAdaptive=adaptive&&!strcmp(adaptive,"1")&&!interp;
+      int useAdaptive=(!adaptive||!strcmp(adaptive,"1"))&&!interp;
       if(!useAdaptive||lastScene!=m->scene||lastRequested!=requested){memset(&perf,0,sizeof perf);lastScene=m->scene;lastRequested=requested;}
       if(useAdaptive&&perf.scale)chosen=(int)perf.scale;
       size_t n=(size_t)w*chosen*CAMH*chosen*3;
@@ -5793,12 +5793,15 @@ static int fieldVoxelRoom(const Field *f, CtDioFrameIn *in) {
   static uint8_t roomRGB[CT_DIO_CELLS*16*CT_DIO_CELLS*16*3], roomMask[CT_DIO_CELLS*16*CT_DIO_CELLS*16];
   static uint8_t roomShape[CT_DIO_CELLS*CT_DIO_CELLS];
   if (!f || !f->sd || !f->vm || !f->base || !f->prio || !f->C.shp || f->C.cw<1 || f->C.cw>CT_DIO_CELLS || f->C.ch<1 ||
-      f->C.ch>CT_DIO_CELLS || f->W!=f->C.cw*16 || f->H!=f->C.ch*16) return 0;
+      f->C.ch>CT_DIO_CELLS || f->W<1 || f->H<1) return 0;
   int ox=f->mx0,oy=f->my0,ex=f->mx1,ey=f->my1;
-  if(ox<0||oy<0||ex>f->W||ey>f->H||ex<=ox||ey<=oy||((ox|oy|ex|ey)&15))return 0;
+  /* BG2/BG3 can extend the canvas beyond the collision grid. A room must
+   * fit both independent grids; wrapping or invented collision is unsafe. */
+  if(ox<0||oy<0||ex>f->W||ey>f->H||ex>f->C.cw*16||ey>f->C.ch*16||
+     ex<=ox||ey<=oy||((ox|oy|ex|ey)&15))return 0;
   int rw=ex-ox,rh=ey-oy,cols=rw/16,rows=rh/16;
   const uint8_t *tex=f->base,*mask=f->prio,*shape=f->C.shp;
-  if(ox||oy||ex!=f->W||ey!=f->H){
+  if(ox||oy||ex!=f->W||ey!=f->H||ex!=f->C.cw*16||ey!=f->C.ch*16){
     for(int y=0;y<rh;y++){
       size_t src=(size_t)(oy+y)*f->W+ox,dst=(size_t)y*rw;
       memcpy(roomRGB+dst*3,f->base+src*3,(size_t)rw*3);
@@ -5875,9 +5878,28 @@ static const uint8_t *fieldVoxelDraw(CtDioFrameIn *in, int frameNo) {
     if(ve&&ve[0]>='0'&&ve[0]<='6'&&!ve[1])st.voxel=ve[0]-'0'; }
   { const char *se=getenv("CT_TE_VOXEL_SUN");       /* test only: 0 = no cast shadows, no base (V4's light) */
     if(se&&se[0]=='0'&&!se[1]){st.sun=0;st.plinth=0;} }
+  /* Keep the user's requested scale as the ceiling, not a per-frame cost
+   * commitment. Explicit benchmark/capture/scale probes stay deterministic. */
+  static CtTePerf perf={0};
+  static int lastRequested=0;
+  const char *adaptive=getenv("CT_TE_ADAPTIVE");
+  int requested=wk->scale;
+  int useAdaptive=(!adaptive||!strcmp(adaptive,"1")) &&
+    !getenv("CT_TE_VOXEL_SCALE") && !getenv("CT_TE_VOXEL_BENCH") &&
+    !getenv("CT_TE_VOXEL_SHOTS") && !getenv("CT_TE_VOXEL_DUMP");
+  if(!useAdaptive||lastRequested!=requested){memset(&perf,0,sizeof perf);lastRequested=requested;}
+  if(useAdaptive&&perf.scale)wk->scale=(int)perf.scale;
+  double started=useAdaptive?hostNowMs():0;
   const char *why = NULL;
   const uint8_t *big = fieldVoxelRun(in, &st, wk, &why);
   if (!big) return fieldVoxelNo(why ? why : "frame");
+  if(useAdaptive){
+    double ms=hostNowMs()-started;
+    unsigned us=ms<0?0:ms>1000?1000000:(unsigned)(ms*1000);
+    unsigned next=CtTePerfSample(&perf,(unsigned)requested,us);
+    if(next!=(unsigned)wk->scale&&getenv("CT_TE_VOXEL_WHY"))
+      fprintf(stderr,"[adaptive] voxel scale %d -> %u, render %.2f ms\n",wk->scale,next,ms);
+  }
   fieldVoxelProbe(in, wk, frameNo);
   g_voxBig = big; g_voxBigW = wk->outW; g_voxBigH = wk->outH; g_voxSmall = wk->small; g_voxSmallW = in->w;
   return wk->small;
