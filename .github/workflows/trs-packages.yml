@@ -82,6 +82,7 @@ jobs:
           set +e; "$RUNNER_TEMP/25d-replay" >/dev/null 2>&1; usage=$?; set -e; test "$usage" -eq 2
           python3 tests/rainbow/test_25d_tempos.py
           python3 -I tests/rainbow/test_te_matriz.py
+          python3 -I tests/rainbow/test_auditar_contagem16.py
           for test in test_voxel_diorama test_voxel_diorama_v5 test_voxel_diorama_v6 test_voxel_live test_voxel_surface test_voxel_actors; do
             cc -std=c11 -O1 -g -fsanitize=undefined -fno-sanitize-recover=all -I motor/src "tests/rainbow/$test.c" -lm -o "$RUNNER_TEMP/$test"
             "$RUNNER_TEMP/$test"
