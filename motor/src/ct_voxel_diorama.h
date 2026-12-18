@@ -21,6 +21,15 @@
 #include <stdlib.h>
 #include "motion.h"
 
+/* R05 (1.0.9): (int)floorf(f), without the library's general path. Exact for every input: inside the range an
+ * int holds, truncation toward zero is one too high only for a negative fraction ((float)i is exact there: below
+ * 2^24 every integer is a float, above it f is already whole); outside it (and for a NaN) the same expression as
+ * before is evaluated. */
+static inline int CtDioFloorI(float f) {
+  if (f > -1.0e9f && f < 1.0e9f) { int i = (int)f; return i - ((float)i > f); }
+  return (int)floorf(f);
+}
+
 #define CT_DIO_ROOM 64           /* a room's cells per side, at most (a map is <= 64 x 64 tiles) */
 #define CT_DIO_RING_MAX 8        /* V6: cells of the world continued round an outdoor room, at most */
 #define CT_DIO_CELLS (CT_DIO_ROOM + 2 * CT_DIO_RING_MAX)   /* cells per side of what is drawn, ring included */
@@ -93,6 +102,7 @@ static inline int CtDioStyleValid(const CtDioStyle *s) {
 }
 
 struct CtDioSun;                 /* V5: the sun's shadow line over the room (below) */
+struct CtDioShadeLut;            /* R05: shaded texel values already worked out (below) */
 
 /* One room, already cut to the scroll mask: rgb/prio are (cols*16) x (rows*16). */
 typedef struct {
@@ -292,6 +302,8 @@ typedef struct {
   /* V6: the room inside a ring of continued world (texels [fx0, fx1) x [fy0, fy1)); a texel outside it fades
    * into fog[] with its distance from the room, all of it at fogSpan texels (fogSpan 0 = no ring) */
   int fx0, fy0, fx1, fy1; float fogSpan; uint8_t fog[3];
+  /* R05, optional (NULL = none): the memo of shaded texel values the faces of one render call share */
+  struct CtDioShadeLut *lut;
 } CtDioPaint;
 /* How far texel (tu, tv) has faded into the ring's fog (0 = inside the room). */
 static inline float CtDioRingFade(const CtDioPaint *p, int tu, int tv) {
@@ -318,6 +330,61 @@ static inline size_t CtDioBeside(const CtDioPaint *p, size_t ti, int tu) {
   return (size_t)-1;
 }
 
+/* R05 (1.0.9): what one render call (a band, on its own thread) has already worked out. Nothing is shared
+ * between calls, and every value kept is the value the pixel's own expression gives.
+ *
+ * The shade memo. A face's texel is c * k * tint clamped to a byte (CtDioShadeByte): the same three numbers
+ * always give the same byte, and a picture has few light levels k (a face's shade, in or out of the sun's shadow)
+ * over many pixels. For the levels asked for most the memo keeps the byte each of the 256 texel values gives,
+ * worked out the first time it is asked for. A level takes a slot only after CT_DIO_LUT_RUN pixels in a row asked
+ * for it, so a gradient's ever-changing levels (a wall's foot, a shadow's edge) never do; each level has two slots
+ * it may take, and takes the one not used for longer.
+ *
+ * The beside memo. CtDioBeside's answer depends on the texel alone (the room's priority texels do not change
+ * during a call), and at scale 2 or 3 each texel is asked for several times. */
+#define CT_DIO_LUT_SLOTS 32
+#define CT_DIO_LUT_RUN 8
+#define CT_DIO_BESIDE_SLOTS 256
+typedef struct CtDioShadeLut {
+  uint32_t key[CT_DIO_LUT_SLOTS], age[CT_DIO_LUT_SLOTS], tick;
+  uint8_t used[CT_DIO_LUT_SLOTS];
+  int last;                                   /* the slot the last pixel used */
+  uint32_t cand; int run;
+  uint16_t val[CT_DIO_LUT_SLOTS][3][256];     /* 0: not worked out yet; else 0x100 | the byte */
+  size_t besideKey[CT_DIO_BESIDE_SLOTS], besideVal[CT_DIO_BESIDE_SLOTS];   /* key: the texel + 1 (0 = empty) */
+} CtDioShadeLut;
+static inline void CtDioShadeLutReset(CtDioShadeLut *L) {
+  memset(L->used, 0, sizeof L->used); memset(L->age, 0, sizeof L->age); memset(L->key, 0, sizeof L->key);
+  L->tick = 0; L->last = 0; L->cand = 0; L->run = 0;
+  memset(L->besideKey, 0, sizeof L->besideKey);
+}
+static inline uint8_t CtDioShadeByte(uint8_t c, float k, float tint) {
+  float o = c * k * tint;
+  return (uint8_t)(o > 255 ? 255 : o < 0 ? 0 : o);
+}
+/* The memo's slot for level k, or -1: the pixel works its bytes out itself. */
+static inline int CtDioShadeSlot(CtDioShadeLut *L, float k) {
+  uint32_t kb; memcpy(&kb, &k, sizeof kb);
+  int a = L->last;
+  if (L->key[a] == kb && L->used[a]) return a;
+  unsigned h1 = (kb * 2654435761u) >> 27, h2 = ((kb ^ (kb >> 15)) * 2246822519u) >> 27;   /* 5 bits: CT_DIO_LUT_SLOTS */
+  if (h2 == h1) h2 = (h1 + 1) & (CT_DIO_LUT_SLOTS - 1);
+  if (L->used[h1] && L->key[h1] == kb) { L->last = (int)h1; L->age[h1] = ++L->tick; return (int)h1; }
+  if (L->used[h2] && L->key[h2] == kb) { L->last = (int)h2; L->age[h2] = ++L->tick; return (int)h2; }
+  if (L->cand != kb || !L->run) { L->cand = kb; L->run = 1; return -1; }
+  if (++L->run < CT_DIO_LUT_RUN) return -1;
+  unsigned h = !L->used[h1] ? h1 : !L->used[h2] ? h2 : L->age[h1] <= L->age[h2] ? h1 : h2;
+  L->key[h] = kb; L->used[h] = 1; L->age[h] = ++L->tick; L->last = (int)h; L->run = 0;
+  memset(L->val[h], 0, sizeof L->val[h]);
+  return (int)h;
+}
+static inline size_t CtDioBesideMemo(CtDioShadeLut *L, const CtDioPaint *p, size_t ti, int tu) {
+  if (!L) return CtDioBeside(p, ti, tu);
+  size_t q = ti & (CT_DIO_BESIDE_SLOTS - 1);
+  if (L->besideKey[q] != ti + 1) { L->besideVal[q] = CtDioBeside(p, ti, tu); L->besideKey[q] = ti + 1; }
+  return L->besideVal[q];
+}
+
 static inline void CtDioTri(CtDioView *v, const CtDioPaint *p, const float s[3][5]) {
   /* s[k] = { sx, sy, 1/z, u/z, v/z } */
   float minx = fminf(s[0][0], fminf(s[1][0], s[2][0])), maxx = fmaxf(s[0][0], fmaxf(s[1][0], s[2][0]));
@@ -333,54 +400,74 @@ static inline void CtDioTri(CtDioView *v, const CtDioPaint *p, const float s[3][
   float C0 = (s[1][0] * s[2][1] - s[2][0] * s[1][1]) * ia;
   float A1 = (s[2][1] - s[0][1]) * ia, B1 = (s[0][0] - s[2][0]) * ia;
   float C1 = (s[2][0] * s[0][1] - s[0][0] * s[2][1]) * ia;
+  /* R05: what the pixel loop reads is copied out first. The picture is bytes, and as far as the compiler knows a
+   * store to it could change the face, the view or the corners, so each was read again for every pixel. Every
+   * expression below is the one it was: same operands, same order. */
+  const CtDioPaint pp = *p;
+  const float z0 = s[0][2], z1 = s[1][2], z2 = s[2][2], u0 = s[0][3], u1 = s[1][3], u2 = s[2][3];
+  const float t0 = s[0][4], t1 = s[1][4], t2 = s[2][4];
+  const float tint[3] = { v->tint[0], v->tint[1], v->tint[2] };
+  const struct CtDioSun *sun = pp.sunq ? v->sun : NULL;
+  CtDioShadeLut *const lut = pp.lut;
+  uint8_t *const rgb = v->rgb, *const over = v->over; float *const depth = v->depth;
+  const int vw = v->w, vy0 = v->y0;
   for (int y = y0; y <= y1; y++) {
     float py = y + 0.5f, px0 = x0 + 0.5f;
     float w0 = A0 * px0 + B0 * py + C0, w1 = A1 * px0 + B1 * py + C1;
+    const size_t row = (size_t)(y - vy0) * vw;
     for (int x = x0; x <= x1; x++, w0 += A0, w1 += A1) {
       float w2 = 1.0f - w0 - w1;
       if (w0 < -1e-5f || w1 < -1e-5f || w2 < -1e-5f) continue;
-      float iz = w0 * s[0][2] + w1 * s[1][2] + w2 * s[2][2];
-      size_t at = CtDioAt(v, x, y);
-      if (iz <= v->depth[at]) continue;
-      float u = (w0 * s[0][3] + w1 * s[1][3] + w2 * s[2][3]) / iz;
-      float t = (w0 * s[0][4] + w1 * s[1][4] + w2 * s[2][4]) / iz;
-      int tu = (int)floorf(u), tv = (int)floorf(t);
-      if (tu < 0) tu = 0; else if (tu >= p->tw) tu = p->tw - 1;
-      if (tv < 0) tv = 0; else if (tv >= p->th) tv = p->th - 1;
-      size_t ti = (size_t)tv * p->tw + tu;
-      float k = p->shade;
-      if (p->mode == 3) {
+      float iz = w0 * z0 + w1 * z1 + w2 * z2;
+      size_t at = row + x;
+      if (iz <= depth[at]) continue;
+      float u = (w0 * u0 + w1 * u1 + w2 * u2) / iz;
+      float t = (w0 * t0 + w1 * t1 + w2 * t2) / iz;
+      int tu = CtDioFloorI(u), tv = CtDioFloorI(t);
+      if (tu < 0) tu = 0; else if (tu >= pp.tw) tu = pp.tw - 1;
+      if (tv < 0) tv = 0; else if (tv >= pp.th) tv = pp.th - 1;
+      size_t ti = (size_t)tv * pp.tw + tu;
+      float k = pp.shade;
+      if (pp.mode == 3) {
         for (int ch = 0; ch < 3; ch++) {
-          float o = p->flat[ch] * k * v->tint[ch];
-          v->rgb[at * 3 + ch] = (uint8_t)(o > 255 ? 255 : o);
+          float o = pp.flat[ch] * k * tint[ch];
+          rgb[at * 3 + ch] = (uint8_t)(o > 255 ? 255 : o);
         }
-        v->depth[at] = iz; if (v->over) v->over[at] = 0; continue;
+        depth[at] = iz; if (over) over[at] = 0; continue;
       }
-      if (p->mode == 1) { if (!p->prio[ti]) continue; }
-      else if (p->mode == 2 && p->prio[ti]) {
+      if (pp.mode == 1) { if (!pp.prio[ti]) continue; }
+      else if (pp.mode == 2 && pp.prio[ti]) {
         /* What lies under a floating thing was never drawn: take the floor
          * beside it, in its shade (a balloon or a sign floats once, not
          * twice). A wide canopy keeps its own art, darker. */
-        size_t alt = CtDioBeside(p, ti, tu);
+        size_t alt = CtDioBesideMemo(lut, &pp, ti, tu);
         if (alt != (size_t)-1) { ti = alt; k *= 0.80f; } else k *= 0.58f;
       }
-      else if (p->mode == 0 && p->kind && p->prio[ti] && p->kind[(size_t)(tv >> 4) * p->kc + (tu >> 4)] == CT_DIO_OVER) {
+      else if (pp.mode == 0 && pp.kind && pp.prio[ti] && pp.kind[(size_t)(tv >> 4) * pp.kc + (tu >> 4)] == CT_DIO_OVER) {
         /* a box's top reads the art north of it: what floats there is drawn
          * once, floating, not also painted on the top */
-        size_t alt = CtDioBeside(p, ti, tu);
+        size_t alt = CtDioBesideMemo(lut, &pp, ti, tu);
         if (alt != (size_t)-1) ti = alt;
       }
-      if (p->aoV >= 0) { float d = t - p->aoV; if (d >= 0 && d < 8) k *= 0.62f + 0.38f * d / 8.0f; }
-      if (p->sunq && v->sun) k *= CtDioSunShade(v->sun, u, p->wa * t + p->wb, p->wc * t + p->wd);
-      const uint8_t *c = p->tex + ti * 3;
-      float fade = CtDioRingFade(p, tu, tv);
-      for (int ch = 0; ch < 3; ch++) {
-        float o = c[ch] * k * v->tint[ch];
-        if (fade > 0) o += (p->fog[ch] - o) * fade;
-        v->rgb[at * 3 + ch] = (uint8_t)(o > 255 ? 255 : o < 0 ? 0 : o);
-      }
-      v->depth[at] = iz;
-      if (v->over) v->over[at] = p->mode == 1;
+      if (pp.aoV >= 0) { float d = t - pp.aoV; if (d >= 0 && d < 8) k *= 0.62f + 0.38f * d / 8.0f; }
+      if (sun) k *= CtDioSunShade(sun, u, pp.wa * t + pp.wb, pp.wc * t + pp.wd);
+      const uint8_t *c = pp.tex + ti * 3;
+      float fade = CtDioRingFade(&pp, tu, tv);
+      int slot = (lut && !(fade > 0)) ? CtDioShadeSlot(lut, k) : -1;
+      if (slot >= 0) {
+        for (int ch = 0; ch < 3; ch++) {
+          uint16_t *e = &lut->val[slot][ch][c[ch]];
+          if (!*e) *e = (uint16_t)(0x100 | CtDioShadeByte(c[ch], k, tint[ch]));
+          rgb[at * 3 + ch] = (uint8_t)*e;
+        }
+      } else
+        for (int ch = 0; ch < 3; ch++) {
+          float o = c[ch] * k * tint[ch];
+          if (fade > 0) o += (pp.fog[ch] - o) * fade;
+          rgb[at * 3 + ch] = (uint8_t)(o > 255 ? 255 : o < 0 ? 0 : o);
+        }
+      depth[at] = iz;
+      if (over) over[at] = pp.mode == 1;
     }
   }
 }
@@ -393,16 +480,22 @@ static inline void CtDioPoly(CtDioView *v, const CtDioPaint *p, const CtDioVert 
     CtDioToCam(v, q[k].x, q[k].y, q[k].z, &c[k][0], &c[k][1], &c[k][2]);
     c[k][3] = q[k].u; c[k][4] = q[k].v;
   }
-  for (int k = 0; k < n; k++) {
-    const float *a = c[k], *b = c[(k + 1) % n];
-    int ain = a[2] >= nearZ, bin = b[2] >= nearZ;
-    if (ain) { memcpy(cam[m], a, sizeof cam[m]); m++; }
-    if (ain != bin) {
-      float t = (nearZ - a[2]) / (b[2] - a[2]);
-      for (int j = 0; j < 5; j++) cam[m][j] = a[j] + (b[j] - a[j]) * t;
-      m++;
+  /* R05: a polygon wholly in front of the near plane (nearly all of them) is its own clipped polygon: the
+   * loop below would copy every corner and cut nothing */
+  int ahead = 1;
+  for (int k = 0; k < n; k++) ahead &= c[k][2] >= nearZ;
+  if (ahead) { memcpy(cam, c, (size_t)n * sizeof cam[0]); m = n; }
+  else
+    for (int k = 0; k < n; k++) {
+      const float *a = c[k], *b = c[(k + 1) % n];
+      int ain = a[2] >= nearZ, bin = b[2] >= nearZ;
+      if (ain) { memcpy(cam[m], a, sizeof cam[m]); m++; }
+      if (ain != bin) {
+        float t = (nearZ - a[2]) / (b[2] - a[2]);
+        for (int j = 0; j < 5; j++) cam[m][j] = a[j] + (b[j] - a[j]) * t;
+        m++;
+      }
     }
-  }
   if (m < 3) return;
   float s[8][5];
   for (int k = 0; k < m; k++) {
@@ -410,6 +503,16 @@ static inline void CtDioPoly(CtDioView *v, const CtDioPaint *p, const CtDioVert 
     s[k][0] = v->w * 0.5f + v->f * cam[k][0] * iz;
     s[k][1] = CtDioCY(v) - v->f * cam[k][1] * iz;
     s[k][2] = iz; s[k][3] = cam[k][3] * iz; s[k][4] = cam[k][4] * iz;
+  }
+  /* R05: a polygon whose every corner is beyond the same edge of the picture (or of this band) has no triangle
+   * inside it: each triangle's own test (CtDioTri's first, the same comparisons over a subset of these corners)
+   * would send it away */
+  {
+    float minx = s[0][0], maxx = s[0][0], miny = s[0][1], maxy = s[0][1];
+    for (int k = 1; k < m; k++) {
+      minx = fminf(minx, s[k][0]); maxx = fmaxf(maxx, s[k][0]); miny = fminf(miny, s[k][1]); maxy = fmaxf(maxy, s[k][1]);
+    }
+    if (maxx < 0 || maxy < v->y0 || minx >= v->w || miny >= CtDioRowEnd(v)) return;
   }
   for (int k = 1; k + 1 < m; k++) {
     float t[3][5];
@@ -435,15 +538,23 @@ static inline void CtDioSky(CtDioView *v) {
   uint8_t fog[3]; CtDioHazeColour(fog);
   static const float top[3] = { 96, 148, 212 };
   const int fh = v->fullH ? v->fullH : v->h, sc = v->scale > 1 ? v->scale : 1, bands = 5;
+  /* R05: a pixel's colour depends on its texel row (y / sc) and on its texel column's place in the 4 x 4 dither
+   * ((x / sc) & 3) alone: four colours a texel row, worked out by the expressions each pixel used, then laid along
+   * the row; the other rows of the same texel row are that row again. */
+  const uint8_t *prev = NULL; int prevTy = -1;
   for (int y = v->y0; y < CtDioRowEnd(v); y++) {
     uint8_t *row = v->rgb + CtDioAt(v, 0, y) * 3;
+    if (prev && y / sc == prevTy) { memcpy(row, prev, (size_t)v->w * 3); continue; }
     float t = ((y / sc) * sc + sc * 0.5f) / (fh * 0.7f); if (t > 1) t = 1;   /* (a texel row is one row of bands) */
-    for (int x = 0; x < v->w; x++) {
-      float d = (bayer[(y / sc) & 3][(x / sc) & 3] + 0.5f) / 16.0f;
+    uint8_t col[4][3];
+    for (int q = 0; q < 4; q++) {
+      float d = (bayer[(y / sc) & 3][q] + 0.5f) / 16.0f;
       int lv = (int)floorf(t * bands + d - 0.5f); if (lv < 0) lv = 0; if (lv > bands) lv = bands;
       float k = (float)lv / bands;
-      for (int c = 0; c < 3; c++) row[x * 3 + c] = (uint8_t)(top[c] + (fog[c] - top[c]) * k);
+      for (int c = 0; c < 3; c++) col[q][c] = (uint8_t)(top[c] + (fog[c] - top[c]) * k);
     }
+    for (int x = 0; x < v->w; x++) memcpy(row + x * 3, col[(x / sc) & 3], 3);
+    prev = row; prevTy = y / sc;
   }
 }
 static inline void CtDioBackdrop(CtDioView *v, const CtDioScene *s, int plinth) {
@@ -531,9 +642,14 @@ static inline int CtDioRenderInternal(CtDioView *v, const CtDioRoom *r, const Ct
   int C = r->cols, R = r->rows, tw = C * 16, th = R * 16;
   uint8_t visible[CT_DIO_GROUPS][CT_DIO_GROUPS];
   if (cull) CtDioVisibility(v,r,s,st,visible);
+
 #define CT_DIO_VISIBLE (!cull || visible[y / CT_DIO_GROUP][x / CT_DIO_GROUP])
   CtDioPaint paint = { r->rgb, r->prio, tw, th, 1.0f, 0, { 0, 0, 0 }, -1.0f, s->kind, C, 0, 0, 0, 0, 0,
-                       s->fx0, s->fy0, s->fx1, s->fy1, s->ring ? s->ring * 16.0f : 0.0f, { s->fog[0], s->fog[1], s->fog[2] } };
+                       s->fx0, s->fy0, s->fx1, s->fy1, s->ring ? s->ring * 16.0f : 0.0f, { s->fog[0], s->fog[1], s->fog[2] },
+                       NULL };
+  /* R05: the shaded texel memo of this call (cull = 0, the reference path of the tests, has none) */
+  CtDioShadeLut lut;
+  if (cull) { CtDioShadeLutReset(&lut); paint.lut = &lut; }
   const int sun = st->sun && v->sun;
   /* face light: V4's, or with the sun in the south-west the west and south faces lit, the east one in shade */
   const int v6 = CtDioStyleV6(st), se = sun && st->sunSE;
@@ -855,7 +971,7 @@ static inline void CtDioSunCachedSweep(CtDioSun *sun, const CtDioSunDirty *dirty
 }
 
 static inline float CtDioSunShade(const struct CtDioSun *sun, float x, float y, float z) {
-  int gx = (int)floorf(x / CT_DIO_SG), gy = (int)floorf(y / CT_DIO_SG);
+  int gx = CtDioFloorI(x / CT_DIO_SG), gy = CtDioFloorI(y / CT_DIO_SG);
   if (!sun || gx < 0 || gy < 0 || gx >= sun->gw || gy >= sun->gh) return 1.0f;
   float d = sun->up[(size_t)gy * sun->gw + gx] - z;
   if (d <= 0.5f) return 1.0f;
@@ -911,12 +1027,19 @@ static inline void CtDioFigureDraw(CtDioView *v, const CtDioFig *g, float fx, fl
     float m = fmaxf(fabsf(tUp), fabsf(tSide)) * thick;
     steps = (int)ceilf(m); if (steps < 1) steps = 1; if (steps > 24) steps = 24;
   }
-  for (int j = 0; j < g->h; j++)
+  /* R05: a band draws every figure, and most of a figure's rows are another band's. A texel's blocks all start
+   * between its own row and thick * tUp above it and are k (at least one pixel) high: a row whose every block
+   * ends above this band or starts below it (two pixels to spare for the rounding) draws nothing here. */
+  const float reach = steps ? fabsf(tUp) * thick : 0.0f, kTall = k > 1.0f ? k : 1.0f;
+  const float bandTop = (float)v->y0 - 2.0f, bandEnd = (float)CtDioRowEnd(v) + 2.0f;
+  for (int j = 0; j < g->h; j++) {
+    const float rowY = sy + (j - g->ay) * k;
+    if (rowY + kTall < bandTop || rowY - reach > bandEnd) continue;
     for (int i = 0; i < g->w; i++) {
       size_t ti = (size_t)j * g->w + i;
       int a = g->a[ti]; if (!a) continue;
       float dx = i - g->ax, dy = j - g->ay;              /* dy < 0: above the foot */
-      float px = sx + dx * k, py = sy + dy * k, zt = CtDioCardDepth(v, iz, (int)floorf(dy));
+      float px = sx + dx * k, py = sy + dy * k, zt = CtDioCardDepth(v, iz, CtDioFloorI(dy));
       const uint8_t *c = g->rgb + ti * 3;
       float lit = sun ? CtDioSunShade(sun, fx + dx + 0.5f, fy + 1.0f, fz - dy) : 1.0f;
       float face[3] = { c[0] * lit, c[1] * lit, c[2] * lit };
@@ -941,6 +1064,7 @@ static inline void CtDioFigureDraw(CtDioView *v, const CtDioFig *g, float fx, fl
       }
       CtDioBlock(v, px, py, k, zt, face, a == 2, ghost);
     }
+  }
 }
 
 /* The miniature look: rows blur more the farther they are from the band
@@ -1149,7 +1273,7 @@ static inline int CtDioFramePrep(const CtDioFrameIn *in, const CtDioStyle *st0, 
       for (int x = 0; x < w; x++) {
         size_t i = (size_t)y * w + x; wk->arenaOver[i] = 0;
         if ((m->own[i] & 0x7f) >= CT_MOT_SPR || m->own[i] == CT_MOT_FIXED || (in->blank && y >= 211)) continue;
-        int rx = (int)floorf(x + cx), ry = (int)floorf(y + cy);
+        int rx = CtDioFloorI(x + cx), ry = CtDioFloorI(y + cy);
         if (rx < 0 || ry < 0 || rx >= rw || ry >= rh) continue;
         arena++;
         const uint8_t *tp = in->rgb + ((size_t)ry * rw + rx) * 3, *sp = in->shown + i * 3;
@@ -1360,8 +1484,19 @@ static inline int CtDioFrameBand(CtDioWork *wk, int y0, int y1) {
     if (sc->ring) { memcpy(fog, sc->fog, 3); mx = 0.80f; } else { memcpy(fog, sc->back, 3); mx = 0.45f; }
     const float D = v.f / (float)(v.scale ? v.scale : 1), dA = 1.4f * D, dB = 3.6f * D;
     size_t n = (size_t)v.w * v.h;
+    /* R05: most of a picture is nearer than the haze begins (1 / iz <= dA), and the division only said so. A
+     * float division is correctly rounded, so 1.0f / iz never grows with iz: there is one smallest iz that passes
+     * `1.0f / iz <= dA`, found here by that very test; at or above it a pixel is skipped as it was, below it the
+     * division is made as before. (No such number found in a few steps: every pixel takes the division.) */
+    float izNear = INFINITY;
+    if (dA > 0 && isfinite(dA)) {
+      float z = 1.0f / dA; int steps = 0;
+      while (!(1.0f / z <= dA) && steps < 16) { z = nextafterf(z, INFINITY); steps++; }
+      while (z > 0 && 1.0f / nextafterf(z, 0.0f) <= dA && steps < 16) { z = nextafterf(z, 0.0f); steps++; }
+      if (steps < 16 && 1.0f / z <= dA && !(1.0f / nextafterf(z, 0.0f) <= dA)) izNear = z;
+    }
     for (size_t i = 0; i < n; i++) {
-      float iz = v.depth[i]; if (iz <= 0) continue;
+      float iz = v.depth[i]; if (iz <= 0 || iz >= izNear) continue;
       float d = 1.0f / iz; if (d <= dA) continue;
       float f = (d - dA) / (dB - dA); if (f > 1) f = 1; f *= mx;
       for (int c = 0; c < 3; c++) v.rgb[i * 3 + c] = (uint8_t)(v.rgb[i * 3 + c] + (fog[c] - v.rgb[i * 3 + c]) * f);
@@ -1372,7 +1507,9 @@ static inline int CtDioFrameBand(CtDioWork *wk, int y0, int y1) {
   const int bright = wk->fr.in.bright;
   if (bright < 15 && !wk->fr.st.tilt) {
     size_t n3 = (size_t)v.w * v.h * 3;
-    for (size_t i = 0; i < n3; i++) v.rgb[i] = bright <= 0 ? 0 : (uint8_t)(v.rgb[i] * bright / 15);
+    uint8_t dim[256];                 /* R05: the rule once a byte value, not once a byte */
+    for (int c = 0; c < 256; c++) dim[c] = bright <= 0 ? 0 : (uint8_t)(c * bright / 15);
+    for (size_t i = 0; i < n3; i++) v.rgb[i] = dim[v.rgb[i]];
   }
   return 1;
 }
@@ -1412,6 +1549,27 @@ static inline const uint8_t *CtDioFrameFinish(CtDioWork *wk) {
     return wk->rgb;
   }
   /* the same picture at the game's size (what the probes and the recorders read) */
+  /* R05: the mean of S x S pixels, S known in each loop -- the same sums and the same whole division, without a
+   * division instruction three times a pixel */
+  if (S == 2) {
+    for (int y = 0; y < H; y++) {
+      const uint8_t *r0 = wk->rgb + (size_t)(y * 2) * bw * 3, *r1 = r0 + (size_t)bw * 3;
+      uint8_t *o = wk->small + (size_t)y * w * 3;
+      for (int x = 0; x < w; x++, r0 += 6, r1 += 6, o += 3)
+        for (int c = 0; c < 3; c++) o[c] = (uint8_t)(((unsigned)r0[c] + r0[c + 3] + r1[c] + r1[c + 3]) / 4u);
+    }
+    return wk->rgb;
+  }
+  if (S == 3) {
+    for (int y = 0; y < H; y++) {
+      const uint8_t *r0 = wk->rgb + (size_t)(y * 3) * bw * 3, *r1 = r0 + (size_t)bw * 3, *r2 = r1 + (size_t)bw * 3;
+      uint8_t *o = wk->small + (size_t)y * w * 3;
+      for (int x = 0; x < w; x++, r0 += 9, r1 += 9, r2 += 9, o += 3)
+        for (int c = 0; c < 3; c++)
+          o[c] = (uint8_t)(((unsigned)r0[c] + r0[c + 3] + r0[c + 6] + r1[c] + r1[c + 3] + r1[c + 6] + r2[c] + r2[c + 3] + r2[c + 6]) / 9u);
+    }
+    return wk->rgb;
+  }
   for (int y = 0; y < H; y++)
     for (int x = 0; x < w; x++) {
       unsigned acc[3] = { 0, 0, 0 };

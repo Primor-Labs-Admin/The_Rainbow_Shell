@@ -5,7 +5,7 @@ name: TRS 1.0.9 validation and packages
 on:
   workflow_dispatch:
   push:
-    branches: [main, '1.0.9', 'fix/madreperola-global-ui', 'fix/1.0.9-video-regressions-r01', 'fix/1.0.9-voxel-visibility-r05']
+    branches: [main, '1.0.9', 'fix/madreperola-global-ui', 'fix/1.0.9-video-regressions-r01', 'fix/1.0.9-voxel-visibility-r05', 'claude/project-thread-h8i5pa']
     paths:
       - '.github/workflows/trs-packages.yml'
       - 'abalone/**'
@@ -17,7 +17,7 @@ permissions:
   contents: read
 concurrency:
   group: trs-packages-${{ github.ref == 'refs/heads/fix/madreperola-global-ui' && 'global-ui-final' || github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/fix/madreperola-global-ui' || github.ref == 'refs/heads/fix/1.0.9-video-regressions-r01' || github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/fix/madreperola-global-ui' || github.ref == 'refs/heads/fix/1.0.9-video-regressions-r01' || github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' || github.ref == 'refs/heads/claude/project-thread-h8i5pa' }}
 env:
   TRS_VERSAO: '1.0.9'
   GH_TOKEN: ${{ github.token }}
@@ -59,7 +59,7 @@ jobs:
           cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer motor/tests/ct_depth_test.c motor/src/vis25d.c -lm -o "$RUNNER_TEMP/ct_depth_test"
           ASAN_OPTIONS=detect_leaks=1 "$RUNNER_TEMP/ct_depth_test"
       - name: Video regressions and mod package controls
-        if: github.ref == 'refs/heads/fix/1.0.9-video-regressions-r01' || github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05'
+        if: github.ref == 'refs/heads/fix/1.0.9-video-regressions-r01' || github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' || github.ref == 'refs/heads/claude/project-thread-h8i5pa'
         run: |
           set -euo pipefail
           python3 tests/trsmod_auditoria_sintetica.py
@@ -84,12 +84,25 @@ jobs:
           cc -std=c11 -O2 -I motor/src tests/rainbow/test_voxel_scene_cache_bench.c -lm -o "$RUNNER_TEMP/voxel-cache-bench"
           "$RUNNER_TEMP/voxel-cache-bench"
       - name: Voxel R05 conservative visibility differential
-        if: github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05'
+        if: github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' || github.ref == 'refs/heads/claude/project-thread-h8i5pa'
         run: |
           cc -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I motor/src tests/rainbow/test_voxel_visibility.c -lm -o "$RUNNER_TEMP/voxel-visibility"
           "$RUNNER_TEMP/voxel-visibility"
           cc -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I motor/src tests/rainbow/test_voxel_sun_cache.c -lm -o "$RUNNER_TEMP/voxel-sun-cache"
           "$RUNNER_TEMP/voxel-sun-cache"
+      - name: Voxel R05 rasteriser differential against R04, sanitizers and negative controls
+        if: github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' || github.ref == 'refs/heads/claude/project-thread-h8i5pa'
+        run: |
+          set -euo pipefail
+          # The candidate header against the R04 header taken from Git: every buffer byte for byte, then the same
+          # test must FAIL for eight single-constant changes of the reference (tests/rainbow/voxel_raster_controls.sh).
+          SAN=1 bash tests/rainbow/voxel_raster_controls.sh "$RUNNER_TEMP/voxel-raster"
+          # The local tool for real frames (the player's own dumps, never in Git) must build clean and refuse an empty run.
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I motor/src -I "$RUNNER_TEMP/voxel-raster/ref" tests/rainbow/voxel_dio_compare.c -lm -o "$RUNNER_TEMP/voxel-dio-compare"
+          if "$RUNNER_TEMP/voxel-dio-compare"; then echo "voxel_dio_compare accepted an empty run"; exit 1; fi
+          # Per-stage synthetic profile (prep, bands, finish; p50/p95/p99). Runner timings: context only, not FPS.
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I motor/src tests/rainbow/test_voxel_raster_profile.c -lm -o "$RUNNER_TEMP/voxel-raster-profile"
+          "$RUNNER_TEMP/voxel-raster-profile" 60 8
       - name: Live native minimap theme protocol and palette regression
         run: |
           mkdir -p "$RUNNER_TEMP/map"
@@ -332,7 +345,7 @@ jobs:
           9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18  Widescreen.trsmod
           EOF
       - name: Audit every distributed mod package (no ROM)
-        if: github.ref == 'refs/heads/fix/1.0.9-video-regressions-r01' || github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05'
+        if: github.ref == 'refs/heads/fix/1.0.9-video-regressions-r01' || github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' || github.ref == 'refs/heads/claude/project-thread-h8i5pa'
         run: |
           set -euo pipefail
           for mod in "$RUNNER_TEMP"/mods/*.trsmod; do
