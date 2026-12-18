@@ -37,6 +37,8 @@ MODS (na pasta mods, separados do jogo)
 SE ALGO DER ERRADO
    Registro da abertura: ~/.local/state/the-rainbow-shell/inicializacao.log
    Registro dos mods no jogo: ~/.local/share/the-rainbow-shell/dados/mods-motor.log
+   Medir o desempenho nesta máquina (jogo fechado, ~31 minutos, grava só números em ~/rainbow-medicao-DATA):
+       bash diagnostico/MEDIR.sh 1        (1 = o espaço do jogo salvo que ele abre, de 1 a 9)
    Relate em: github.com/Primor-Labs-Admin/The_Rainbow_Shell/issues (sem anexar ROM, saves ou imagens do jogo).
 
 Código-fonte (licença MIT): github.com/Primor-Labs-Admin/The_Rainbow_Shell
