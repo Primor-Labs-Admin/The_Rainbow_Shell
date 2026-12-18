@@ -45,6 +45,7 @@ const VOZES_ANTERIORES := [
 	"c4a3ef830566b38100f4d7d261403986db4991fa21c3b9ba9fda6c4409651a8b",
 	"b4404363d2c01645408f8fc1f6c35acbe753daf3d7a57ee9f147ba8a20a736fd",
 	"98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1",
+	"7cfebb5415501698b0eb1cb9704fb00e3d805887153bc557c51153c6bb6f2cb8",
 ]
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
@@ -54,7 +55,7 @@ const EXTENSOES_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
-	"Vozes.trsmod": "7cfebb5415501698b0eb1cb9704fb00e3d805887153bc557c51153c6bb6f2cb8",
+	"Vozes.trsmod": "4575149b3ecf144d8291ebdfcd51ffd654e40c3ab5c136412122f3fee3565a17",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -599,6 +600,11 @@ func _jogo_em_ingles() -> bool:
 	return not (_group_on("catalogo_interface") or _group_on("texto_nativo") or _group_on("textos_jogo"))
 
 func _option_voz(m: Dictionary) -> Dictionary:
+	# 1.1.1: the solo techs follow the game language too (Vozes R14.10): English names when the game is in English.
+	if _jogo_em_ingles():
+		var solo_en := _option_mapa(m,AudioMapa.MAPA_SOLO_EN)
+		if not solo_en.is_empty():
+			return solo_en
 	if vozes_duplas == "unissono":
 		if _jogo_em_ingles():
 			var en := _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN)
@@ -649,7 +655,8 @@ func _language_set(on: bool) -> void:
 # The duo/trio module follows the duo preference and, in unison, the game language (1.1.0). Voices off stay off.
 func _vozes_duplas_atualiza() -> void:
 	for m in mods:
-		if choices.has(m["id"]) and not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty() and Mods.chosen(m,choices).has("mapa_voz"):
+		var segue_idioma := not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty() or not _option_mapa(m,AudioMapa.MAPA_SOLO_EN).is_empty()
+		if choices.has(m["id"]) and segue_idioma and Mods.chosen(m,choices).has("mapa_voz"):
 			choices[m["id"]] = _option_voz(m)["id"]
 
 func _wide_options() -> Dictionary:
