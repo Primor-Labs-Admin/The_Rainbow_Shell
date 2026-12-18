@@ -385,11 +385,14 @@ var native_effect := ""
 var native_wide := ""
 var native_depth := ""
 var native_voxel := false
+# R07: uma sessão em modo visual seguro depois de o motor fechar de forma inesperada. Só esta sessão: as escolhas
+# gravadas (native_*, mmpx) não mudam, e a próxima volta a usá-las.
+var visual_seguro := false
 
 # Native options are separate from the external mod whitelist.
 func native_visual_env(classic: bool, recovery: bool, env: Dictionary) -> Dictionary:
 	var out := {"CT_TE_NATIVE_EFFECT":"", "CT_TE_NATIVE_WIDE":"", "CT_TE_NATIVE_DEPTH":"", "CT_TE_MMPX":"0", "CT_TE_NATIVE_VOXEL":"0"}
-	if classic or recovery: return out
+	if classic or recovery or visual_seguro: return out
 	if String(env.get("CT_EFFECT_MOD", "")).is_empty() and String(env.get("CT_EFFECT_PROFILE", "")).is_empty():
 		out["CT_TE_NATIVE_EFFECT"] = native_effect
 	if String(env.get("CT_PRESENT_MOD", "")).is_empty() and String(env.get("CT_PRESENT_PROFILE", "")).is_empty():
