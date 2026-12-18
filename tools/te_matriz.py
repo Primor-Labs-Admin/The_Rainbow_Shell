@@ -102,7 +102,8 @@ def run(a, nome, env_extra, script, pasta):
     r = subprocess.run([sys.executable, "-I", str(HERE / "te_host.py"), "--motor", a.motor, "--dados", a.dados, "--sram", a.sram,
                         "--saida", str(pasta), "--slot", str(a.slot), "--ui", "--display", a.display,
                         "--env", str(pasta / "env.txt"), str(pasta / "roteiro.txt")], capture_output=True, text=True)
-    return colher(pasta, nome, env, r.stdout, r.returncode, round(time.time() - t, 1))
+    sem_caminho = {k: (Path(v).name if k == "CT_25D_TEMPOS" else v) for k, v in env.items()}   # no home path in the report
+    return colher(pasta, nome, sem_caminho, r.stdout, r.returncode, round(time.time() - t, 1))
 
 
 def colher(pasta, nome, env, stdout, returncode, segundos):
@@ -140,7 +141,7 @@ def colher(pasta, nome, env, stdout, returncode, segundos):
                                          "p95": round(sorted(v)[int(len(v) * 0.95)], 2), "max": round(max(v), 2)} for k, v in ms.items()}
     vb = re.findall(r"\[voxel-bench\] loc=(\d+) width=(\d+) frames=(\d+) mean_ms=([\d.]+) worst_ms=([\d.]+)", log)
     if vb: res["voxel_ms"] = {"media": max(float(x[3]) for x in vb), "pior": max(float(x[4]) for x in vb)}
-    res["erros"] = [l for l in log.splitlines() if re.search(r"(?i)segmentation|abort|assert|fatal", l)][:5]
+    res["erros"] = [l for l in log.splitlines() if re.search(r"(?i)segmentation|abort|assert|fatal|^FAIL", l)][:5]
     return res
 
 
@@ -196,6 +197,9 @@ def main():
           "Mede o motor (CPU) como o Abalone o roda; o desenho do Abalone na GPU não entra. Não é homologação.", "",
           "Roteiro: 14 s para abrir o save, depois 12 s andando e 4 s parado. 60 quadros/s é o ritmo do jogo.", "", cab]
     md += [linha(r) for r in resultados]
+    falhas = [r for r in resultados if r["erros"]]
+    if falhas:
+        md += ["", "Erros no log do motor:"] + ["- %s: %s" % (r["nome"], r["erros"][0]) for r in falhas]
     if longos:
         md += ["", "## Sessões longas", "", cab] + [linha(r) for r in longos]
         for r in longos:

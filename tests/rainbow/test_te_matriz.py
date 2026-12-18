@@ -61,5 +61,10 @@ with tempfile.TemporaryDirectory(prefix="trs-matriz-") as d:
     assert "| 16:9 2D | - | - | - | - | - | 2D |" in tm.linha(r2); checks += 1
     r3 = tm.colher(vazia, "x", {}, "", 2, 0.1)
     assert r3["fim"] == "te_host 2"; checks += 1
+    # A motor that refuses to start (exit 75) says why in the report.
+    recusa = Path(d) / "c02"; recusa.mkdir()
+    (recusa / "motor.log").write_text("FAIL: tables: no table pack (ct_tables.dat beside the assets)\n")
+    r4 = tm.colher(recusa, "16:9 2D", {}, "motor: 75\n", 0, 1.0)
+    assert r4["fim"] == "motor: 75" and r4["erros"] and r4["erros"][0].startswith("FAIL: tables"); checks += 1
 
 print("te_matriz: %d verificações" % checks)

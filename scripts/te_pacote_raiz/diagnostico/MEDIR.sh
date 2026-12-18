@@ -22,7 +22,7 @@ slot="${1:-1}"; minutos="${2:-10}"
 motor="$pacote/motor/TheRainbowShell-motor"
 [[ -x "$motor" ]] || { echo "Motor não encontrado em $motor (rode este arquivo de dentro da pasta TheRainbowShell)"; exit 2; }
 dados="${TRS_DADOS:-${XDG_DATA_HOME:-$HOME/.local/share}/the-rainbow-shell/dados}"
-[[ -f "$dados/ct_assets.dat" ]] || { echo "Dados do jogo não preparados em $dados: abra o jogo uma vez com JOGAR e prepare a partir da sua ROM."; exit 2; }
+[[ -f "$dados/ct_assets.dat" && -f "$dados/ct_tables.dat" ]] || { echo "Dados do jogo não preparados em $dados: abra o jogo uma vez com JOGAR e prepare a partir da sua ROM."; exit 2; }
 pasta_saves="$dados/saves"
 [[ -d "$pasta_saves" ]] || pasta_saves="$dados/saves-time-egg"
 # 9 espaços = 3 páginas de 3: ct_sram.srm (1-3), ct_sram.srm.page2 (4-6), ct_sram.srm.page3 (7-9).
