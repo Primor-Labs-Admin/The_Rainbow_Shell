@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include "move.h"
 #include "ct_transfer_origin.h"
+#include "ct_hd_frame_audit.h" /* opt-in diagnostic; no render authorization */
 /* Unknown bank-7F byte writer. Report the exact physical destination,
  * including equal-value writes; the existing store remains the lvalue.
  * No observer is installed in ordinary uninstrumented execution. */
@@ -5350,6 +5351,9 @@ int CtFieldOamTag(int entry, int* obj, int* frame, int* piece) {
   if (piece) *piece = g_ctOamTagPiece[entry];
   return 1;
 }
+static CtHdFrameAudit g_ctHdFrameAudit;
+static int g_ctHdFrameTrace=-1;
+static unsigned g_ctHdFrameAttempts;
 static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int hc) {
   static const int HIDST[4][6] = { { 0x4F00 },
                                    { 0x4F00, 0x4F01 },
@@ -5366,9 +5370,30 @@ static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int h
     }
   }
   for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[0x10000 + ((HIDST[cls][g] + obj) & 0xFFFF)];
+  /* R02: observe the actual emitted template only, after main+high writes.
+   * Unlike the historic motion tag, never substitute the requested frame
+   * when no completed template was observed. */
+  if (g_ctHdFrameAudit.active) {
+    int actor=obj>>1;
+    if (obj<0 || obj>=0x80 || (obj&1) || !g_ctAnimShownOk[actor] ||
+        g_ctAnimShown[actor]==0xFF || mc<0x0700 || mc+16*ent>0x0900 ||
+        (mc&15) || hc!=0x0900+(mc-0x0700)/16) {
+      g_ctHdFrameAudit.failed=1;
+    } else {
+      unsigned ax=(r[0x0A00+obj]|(r[0x0A01+obj]<<8))&511u;
+      unsigned ay=(r[0x0A80+obj]|(r[0x0A81+obj]<<8))&511u;
+      for(int e=0;e<4*ent;++e)
+        if (!CtHdFrameRecord(&g_ctHdFrameAudit,r,r+0x0700,0x220,
+              (mc-0x0700)/4+e,actor,g_ctAnimShown[actor],e,4*ent,ax,ay)) break;
+    }
+  }
 }
 int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   int drawn = 0, unres = 0; gCtDrawSkipped = 0; gCtDrawClsMask = 0;
+  if(g_ctHdFrameTrace<0) { const char* e=getenv("CT_HD_FRAME_TRACE"); g_ctHdFrameTrace=e && e[0]=='1' && !e[1]; }
+  if(g_ctHdFrameTrace && g_ctHdFrameAttempts<600u) {
+    ++g_ctHdFrameAttempts; CtHdFrameBegin(&g_ctHdFrameAudit,r);
+  }
   r[0x0189] = 0x01; r[0x018A] = 0x09;                      // B271 LDX #0901 / B274 STX $89
   r[0x018B] = 0x00; r[0x018C] = 0x00;                      // B276 / B279
   r[0x0181] = 0x07; r[0x0182] = 0x09;                      // B27B LDX #0907 / B27E STX $81
@@ -5387,7 +5412,7 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
       // Port-side non-convergence guard, not ROM behaviour: the ROM's B2B2 loop is unbounded because its $0E81 chain
       // is always well-formed. If the port's chain is ever corrupted (unlink/relink leaving stale heads), this makes
       // a counted wrong frame (gCtDrawRunaway) instead of a hang; 128 is above any real chain (at most 64 objects).
-      if (++guard > 128) { gCtDrawRunaway++; if (unresolved) *unresolved = unres; return -1; }
+      if (++guard > 128) { if(g_ctHdFrameAudit.active) CtHdFrameAbort(&g_ctHdFrameAudit); gCtDrawRunaway++; if (unresolved) *unresolved = unres; return -1; }
       r[0x016D] = (uint8_t)obj;                            // B2AD / B2B9 STA $6D (8-bit)
       int c = CtAnimRelease(r, obj);                        // B309 JSR C0/B701
       if (c < 0) unres++;                                  // an undecided gate (no class produces one now)
@@ -5436,6 +5461,14 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
       x = r[CUR[g]] | (r[CUR[g] + 1] << 8);                 // B2D8 LDX $DB (re-read: the loop used a copy)
       r[MARK[g]] = (uint8_t)x; r[MARK[g] + 1] = (uint8_t)(x >> 8);            // B2DA STX $7B
     } }
+  if(g_ctHdFrameAudit.active) {
+    if(!unres && CtHdFrameFinish(&g_ctHdFrameAudit,r,r+0x0700,0x220))
+      CtHdFrameTrace(&g_ctHdFrameAudit,stderr);
+    else {
+      fprintf(stderr,"[hd-frame-rejected] pass=%" PRIu64 " diagnostic_only=1\n",g_ctHdFrameAudit.pass);
+      CtHdFrameAbort(&g_ctHdFrameAudit);
+    }
+  }
   if (unresolved) *unresolved = unres;
   return drawn;
 }
