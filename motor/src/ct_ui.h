@@ -25,6 +25,15 @@ enum { CT_UI_S_MENU = 8, CT_UI_S_DIALOGUE = 12, CT_UI_S_TITLE = 16 };
 enum { CT_UI_G_HP = 0, CT_UI_G_MP = 1, CT_UI_G_ATB = 2 };
 enum { CT_UI_K_HAND = 0, CT_UI_K_ARROW = 1, CT_UI_K_TARGET = 2, CT_UI_K_SCROLL_UP = 3, CT_UI_K_SCROLL_DOWN = 4 };   // 3/4: setas de rolagem das listas (8x8, centro da caixa)
 
+// 1.1.0 -- the new interfaces' own art (docs/TUI1.md, "Arte própria das interfaces"). Icon codes past the game's 20-2F:
+// the six commands of the main menu's ribbon (plain, and +8 = the selected one), the ten Config settings, the check
+// box (empty / checked) and the two ends of the speed strip. A 16x16 box at x, y (the strip ends: 16x8).
+enum { CT_UI_I_FITA = 0x30, CT_UI_I_FITA_SEL = 0x38, CT_UI_I_AJUSTE = 0x40, CT_UI_I_CAIXA = 0x4A, CT_UI_I_CAIXA_ON = 0x4B,
+       CT_UI_I_VELOZ = 0x4C, CT_UI_I_LENTO = 0x4D };
+// Character art (record type 6): the face (the 48x48 portrait, the 16x16 head of the save screens) or the whole
+// figure (the menus' standing sprite). Flag bit 0 = dimmed (a member that cannot be picked).
+enum { CT_UI_ARTE_ROSTO = 0, CT_UI_ARTE_CORPO = 1 };
+
 #define CT_UI_KEY_R 255
 #define CT_UI_KEY_G 0
 #define CT_UI_KEY_B 254
@@ -58,10 +67,15 @@ void CtUiTextMenuCodes(int x, int y, int cells, int size, int color, int align, 
 void CtUiGlyph(int x, int y, int code, int color);
 void CtUiCursor(int x, int y, int kind);
 void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind);
+// The host asks for its own art (never on by default; both need CtUiOn()):
+int  CtUiIconesNovos(void);     // TRS_UI_ICONES=1: the menus' picture icons go as icon records (CT_UI_I_*), not pixels
+int  CtUiRetratosNovos(void);   // TRS_UI_RETRATOS=1: portraits and standing figures go as character-art records
+void CtUiArte(int x, int y, int w, int h, int kind, int charId, int flags);   // record type 6 (CT_UI_ARTE_*)
 void CtUiIcon(int x, int y, int icon);          // the game's icon code (20-2F: weapon/armour/helmet/accessory/star...)
 // Decode helpers (UTF-8 out, NUL-terminated; return length).
 int  CtUiDecodeMenuCode(int code, char out[8]);  // one menu-font code; 0 = not a letter (icon/control)
 int  CtUiDecodeVwfCode(int code, char out[8]);   // one dialogue-font code (ASCII + F4-FE accents)
+int  CtUiTypedLine(const char* full, int n, char* out, int cap);   // 1.1.0: the visible share of a typed description
 // Seal the game frame's records (called once per game frame, before its presents): from then on every present of
 // that frame publishes the same list, until the next seal. Without a seal CtUiWrite publishes and clears as it goes.
 void CtUiSeal(void);

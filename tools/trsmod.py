@@ -188,6 +188,27 @@ def validar_mod(m):
     return ""
 
 
+RETRATOS_NOMES = ("crono", "marle", "lucca", "robo", "frog", "ayla", "magus", "epoch")   # abalone/project/retratos.gd
+
+
+def retratos_arquivos():
+    """Os 15 PNG do conjunto de retratos (capacidade "retratos"): oito retratos e sete figuras (o Epoch só tem retrato)."""
+    return (["retratos/rosto/%s.png" % n for n in RETRATOS_NOMES] +
+            ["retratos/corpo/%s.png" % n for n in RETRATOS_NOMES[:7]])
+
+
+def retrato_png_valido(b, rosto):
+    """Mesmas regras de retratos.gd (png_valido): só o cabeçalho; retrato quadrado RGB/RGBA 256..1024, figura RGBA."""
+    if len(b) < 57 or len(b) > 4 * 1024 * 1024 or b[:8] != b"\x89PNG\r\n\x1a\n" or b[12:16] != b"IHDR":
+        return False
+    w, h = int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big")
+    if b[24] != 8 or b[26] or b[27] or b[28]:
+        return False
+    if rosto:
+        return w == h and 256 <= w <= 1024 and b[25] in (2, 6)
+    return b[25] == 6 and w >= 64 and 128 <= h <= 1024 and w <= 1024
+
+
 def mapa_edicoes_valido(b):
     """Same CTME v1/v2 bounds as the native launcher; never parse ROM data."""
     if len(b) < 12 or len(b) > 1048576 or b[:4] != b"CTME":
@@ -292,6 +313,12 @@ def conferir(caminho, rom=None):
                 for f in (v if isinstance(v, list) else [v] if isinstance(v, str) else []):
                     if pasta + "/" + f not in arqs:
                         erros.append("%s: a opção '%s' cita o áudio %s, que não está no pacote" % (pasta, o["id"], f))
+            if "retratos" in o:
+                if idx == 0 or o["retratos"] != "retratos" or o["patches"] or len(o) != 4:
+                    erros.append(pasta + ": retratos inválidos ou ativos por padrão")
+                for f in retratos_arquivos():
+                    if pasta + "/" + f not in arqs or not retrato_png_valido(z.read(pasta + "/" + f), "/rosto/" in f):
+                        erros.append("%s: retrato ausente ou inválido: %s" % (pasta, f))
             sp = o.get("sprites")
             if isinstance(sp, str) and not any(a.startswith(pasta + "/" + sp + "/") and a.endswith(".png") for a in arqs):
                 erros.append("%s: a opção '%s' cita a pasta de sprites %s, sem PNG no pacote" % (pasta, o["id"], sp))

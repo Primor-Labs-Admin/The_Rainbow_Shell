@@ -14,6 +14,8 @@ extends Control
 ## do quadro mostrado; um "ui" adiantado (do próximo quadro) espera o quadro dele.
 const Menu = preload("res://menu.gd")
 const Madre = preload("res://madreperola/design.gd")
+const Icones = preload("res://icones_interface.gd")
+const Retratos = preload("res://retratos.gd")
 const MADRE_CORES := {0:Madre.PEARL, 1:Madre.SILVER, 2:Madre.GOLD, 3:Madre.JADE, 4:Madre.GOLD, 5:Madre.WARNING, 6:Color("D5A5D9")}
 
 const TELA_CAMPO := 0
@@ -56,6 +58,10 @@ var tema_visual := "abalone"
 var escala_texto := 1.0
 var escala_ampliacoes := 0 # diagnostic count of actual font growth
 var desenhos := 0              # quadros desenhados (testes)
+var retratos: Dictionary = {}  # 1.1.0: arte dos personagens ("rosto:0" … "corpo:6" -> Image; retratos.gd)
+var _arte_cache: Dictionary = {}   # "chave:altura" -> ImageTexture já no tamanho da tela
+var artes_desenhadas := 0      # registros de arte desenhados no último quadro (testes)
+var icones_novos := 0          # ícones-figura próprios (30–4D) desenhados no último quadro (testes)
 
 
 class Camada extends Control:
@@ -204,7 +210,7 @@ static func ler(b: PackedByteArray) -> Dictionary:
 		if p + 20 + ln > b.size():
 			return {}
 		var t := int(b[p])
-		if t >= 1 and t <= 5:
+		if t >= 1 and t <= 6:
 			recs.append({"t": t, "a": int(b[p + 1]), "b": int(b[p + 2]), "c": int(b[p + 3]),
 				"x": b.decode_s16(p + 4), "y": b.decode_s16(p + 6), "w": b.decode_s16(p + 8), "h": b.decode_s16(p + 10),
 				"v1": b.decode_u16(p + 12), "v2": b.decode_u16(p + 14),
@@ -313,6 +319,10 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 			if r["t"] == 1: _painel(ci, r, s, true)
 		return
 	desenhos += 1
+	artes_desenhadas = 0
+	icones_novos = 0
+	for r in atual["recs"]:          # a arte dos personagens primeiro: as letras e os cursores ficam por cima
+		if int(r["t"]) == 6: _arte(ci, r, s)
 	for r in atual["recs"]:
 		match int(r["t"]):
 			1:
@@ -650,11 +660,113 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	ci.draw_line(cheio.position + Vector2(raio, rect.size.y * 0.3), Vector2(cheio.end.x - raio, cheio.position.y + rect.size.y * 0.3), Color(1, 1, 1, 0.35), maxf(rect.size.y * 0.22, 1.0), true)
 
 
+## 1.1.0 — o estilo dos ícones-figura segue a interface escolhida ("retro" fica pronto para a terceira interface).
+func estilo_icones() -> String:
+	return tema_visual if tema_visual in Icones.ESTILOS else "abalone"
+
+
+## 1.1.0 — troca a arte dos personagens (Retratos.carregar: {"rosto:0": Image, …}); {} = sem arte nova.
+func definir_retratos(imagens: Dictionary) -> void:
+	retratos = imagens
+	_arte_cache.clear()
+	_redesenhar()
+
+
+# A imagem `chave` reduzida para a altura da tela (Lanczos, uma vez por tamanho): nítida em qualquer janela.
+func _arte_tex(chave: String, alto_px: float) -> Texture2D:
+	var im: Image = retratos.get(chave)
+	if im == null:
+		return null
+	var alto := clampi(int(round(alto_px)), 8, im.get_height())
+	var id := "%s:%d" % [chave, alto]
+	if _arte_cache.has(id):
+		return _arte_cache[id]
+	var c: Image = im
+	if alto < im.get_height():
+		c = im.duplicate()
+		c.resize(maxi(1, int(round(float(im.get_width()) * alto / im.get_height()))), alto, Image.INTERPOLATE_LANCZOS)
+	var tex := ImageTexture.create_from_image(c)
+	if _arte_cache.size() >= 96:
+		_arte_cache.clear()
+	_arte_cache[id] = tex
+	return tex
+
+
+# 1.1.0 — arte de personagem (registro 6): a = 0 rosto (retrato 48×48, rostinho 16×16) ou 1 figura de corpo inteiro;
+# v1 = personagem (0 Crono … 6 Magus, 7 Epoch); b bit 0 = apagado. O motor só manda o registro quando o Abalone pediu
+# (TRS_UI_RETRATOS=1), e o Abalone só pede com todas as imagens carregadas; sem a imagem, nada é desenhado.
+func _arte(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
+	var rosto := int(r["a"]) == 0
+	var id := int(r["v1"])
+	var caixa := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
+	var apagado := (int(r["b"]) & 1) != 0
+	if rosto:
+		var pequeno := minf(caixa.size.x, caixa.size.y) <= float(Retratos.ROSTINHO)
+		var tr := _arte_tex(("rostinho:%d" % id) if pequeno else Retratos.chave(true, id), caixa.size.y)
+		if tr == null:
+			return
+		artes_desenhadas += 1
+		_arte_rosto(ci, tr, caixa)
+		return
+	# figura: inteira dentro da caixa, de pé na base, no meio; uma sombra discreta no chão
+	var im: Image = retratos.get(Retratos.chave(false, id))
+	if im == null:
+		return
+	var t := Vector2(im.get_size())
+	var k := minf(caixa.size.x / t.x, caixa.size.y / t.y)
+	var tam := t * k
+	var tex := _arte_tex(Retratos.chave(false, id), tam.y)
+	if tex == null:
+		return
+	artes_desenhadas += 1
+	var onde := Rect2(Vector2(caixa.position.x + (caixa.size.x - tam.x) * 0.5, caixa.end.y - tam.y), tam)
+	var chao := Vector2(caixa.get_center().x, caixa.end.y - tam.y * 0.012)
+	ci.draw_set_transform(chao, 0.0, Vector2(1.0, 0.22))
+	ci.draw_circle(Vector2.ZERO, tam.x * 0.42, Color(0, 0, 0, 0.32))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_texture_rect(tex, onde, false, Color(0.42, 0.45, 0.52, 0.92) if apagado else Color.WHITE)
+
+
+# O retrato na moldura da interface: Abalone = borda no arco turquesa → magenta; Madrepérola = aro de bronze e ouro
+# com cantoneiras; retro = moldura dupla clara. A imagem já vem com os cantos arredondados (retratos.gd).
+func _arte_rosto(ci: CanvasItem, tex: Texture2D, caixa: Rect2) -> void:
+	var lado := minf(caixa.size.x, caixa.size.y)
+	var fino := lado < 120.0                       # o rostinho 16×16 das telas de salvar
+	var larg := maxf(lado * (0.05 if fino else 0.028), 1.5)
+	match estilo_icones():
+		"madreperola":
+			ci.draw_rect(caixa.grow(larg * 0.5), Color(Madre.OBSIDIAN, 0.9), true)
+			ci.draw_texture_rect(tex, caixa, false)
+			ci.draw_rect(caixa.grow(larg * 0.5), Madre.BRONZE, false, larg, true)
+			ci.draw_rect(caixa.grow(larg * 1.6), Color(Madre.GOLD, 0.85), false, maxf(larg * 0.4, 1.0), true)
+			if not fino:
+				var l := lado * 0.16
+				for sg in [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]:
+					var p: Vector2 = caixa.get_center() - Vector2(sg.x, sg.y) * (caixa.size * 0.5 + Vector2(larg, larg) * 1.6)
+					ci.draw_polyline_colors(PackedVector2Array([p + Vector2(sg.x * l, 0), p, p + Vector2(0, sg.y * l)]),
+						PackedColorArray([Madre.JADE, Madre.PEARL, Madre.GOLD]), maxf(larg * 0.9, 1.5), true)
+		"retro":
+			ci.draw_texture_rect(tex, caixa, false)
+			ci.draw_rect(caixa.grow(larg * 0.5), Color("f8f8f8"), false, larg)
+			ci.draw_rect(caixa.grow(larg * 1.5), Color("182848"), false, larg)
+		_:
+			var raio := lado * Retratos.RAIO_CANTO
+			_caixa(Color(0, 0, 0, 0.45), Color(0, 0, 0, 0), 0, raio).draw(ci.get_canvas_item(), Rect2(caixa.position + Vector2(larg, larg * 1.4), caixa.size))
+			ci.draw_texture_rect(tex, caixa, false)
+			Menu.Desenho.borda_arco(ci, caixa.grow(larg * 0.5), raio + larg * 0.5, larg, 0.0)
+
+
 # Ícones do jogo (20–2F), desenho vetorial próprio numa célula 8×8.
 func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var o := Vector2(r["x"], r["y"]) * s
 	var lw := maxf(s.y * 0.75, 1.5)
 	var c: int = int(r["v1"])
+	# 1.1.0: os ícones-figura dos menus (30–4D) têm desenho próprio em cada interface (icones_interface.gd)
+	if c >= Icones.FITA:
+		if Icones.conhece(c):
+			Icones.desenhar(ci, c, Rect2(o, Icones.caixa(c) * s), estilo_icones())
+			icones_novos += 1
+		return                       # código desconhecido: nada, nunca um desenho trocado
 	var cor := TURQ if c <= 0x26 else (AZUL_VIVO if c <= 0x28 else (MAGENTA if c == 0x29 else OURO))
 	var metal := OURO
 	var secondary := AZUL

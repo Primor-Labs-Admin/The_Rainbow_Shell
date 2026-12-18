@@ -23,7 +23,7 @@ from pathlib import Path
 BITS = {"up": 16, "down": 32, "left": 64, "right": 128, "a": 256, "b": 1, "x": 512, "y": 2, "l": 1024, "r": 2048,
         "select": 4, "start": 8}
 ORDER = sorted(BITS, key=lambda k: BITS[k].bit_length())          # counter i = bit i
-AJUSTES_TRS = ("TRS_UI_BATALHA", "TRS_CURSOR_SEGUE")                 # TRS_* settings --env may pass (docs/MENU_BATALHA_COMPACTO.md)
+AJUSTES_TRS = ("TRS_UI_BATALHA", "TRS_CURSOR_SEGUE", "TRS_UI_ICONES", "TRS_UI_RETRATOS")                 # TRS_* settings --env may pass (docs/MENU_BATALHA_COMPACTO.md)
 
 
 class Host:
@@ -54,16 +54,17 @@ def rec_ui(sess, out, seconds):
             if len(raw) >= 24 and raw[:4] == b"TUI1":
                 seq, sw, sh, screen, ver, cnt = struct.unpack_from("<IHHBBH", raw, 4)
                 if seq != seen:
-                    seen = seq; p = 24; texts = []; icons = []; ok = True
+                    seen = seq; p = 24; texts = []; icons = []; arte = []; ok = True
                     for _ in range(cnt):
                         if p + 20 > len(raw): ok = False; break
                         t, a, b, c, x, y, w, h, v1, v2, ln, _r = struct.unpack_from("<BBBBhhhhHHHH", raw, p)
                         if p + 20 + ln > len(raw): ok = False; break
                         if t == 2: texts.append([x, y, b, raw[p + 20:p + 20 + ln].decode("utf-8", "replace")])
                         elif t == 5: icons.append([x, y, v1])
+                        elif t == 6: arte.append([x, y, w, h, a, v1, b])
                         p += 20 + ln
                     if ok:
-                        o.write(json.dumps({"seq": seq, "screen": screen, "texts": texts, "icons": icons}, ensure_ascii=False) + "\n"); n += 1
+                        o.write(json.dumps({"seq": seq, "screen": screen, "texts": texts, "icons": icons, "arte": arte}, ensure_ascii=False) + "\n"); n += 1
             time.sleep(0.002)
     return n
 

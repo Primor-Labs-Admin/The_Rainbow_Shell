@@ -4718,7 +4718,8 @@ static void uiNameScreen(uint8_t* fb, int charId, const uint8_t* codes, const ui
   CtUiFrameBegin();  // This modal owns the frame; no records from a prior screen.
   const int x0 = uiViewX();
   if (fade < 16) memset(fb, 0, (size_t)CAMW * 224 * 3); else uiKeyFill(fb);
-  if (charId >= 0 && charId < 8 && nsPortrait[charId]) {       // the portrait: the game's art, kept
+  const int rostoNovo = charId >= 0 && charId < 8 && CtUiRetratosNovos();   // (the host draws the member's own portrait)
+  if (!rostoNovo && charId >= 0 && charId < 8 && nsPortrait[charId]) {      // the portrait: the game's art, kept
     const uint8_t* p = nsPortrait[charId]; int pw = p[0], ph = p[1]; const uint8_t* pb = p + 2;
     for (int j = 0; j < ph; j++) for (int i = 0; i < pw; i++) {
       int dx = NS_PX + i, dy = NS_PY + j;
@@ -4729,6 +4730,7 @@ static void uiNameScreen(uint8_t* fb, int charId, const uint8_t* codes, const ui
   }
   if (fade < 16) return;
   CtUiSetScreen(CT_UI_MENU);
+  if (rostoNovo) CtUiArte(x0 + NS_PX, NS_PY, 48, 48, CT_UI_ARTE_ROSTO, charId, 0);
   int mx = 16, my = 72, mw = 224, mh = 40;                      // the prompt's window (C2/E40E's $0D13 = 7F)
   if (nsMsg) { mx = nsMsg[0] | (nsMsg[1] << 8); my = (nsMsg[2] | (nsMsg[3] << 8)) - NS_HEAD;
                mw = nsMsg[4] | (nsMsg[5] << 8); mh = nsMsg[6] | (nsMsg[7] << 8); }
@@ -12440,11 +12442,14 @@ static int uiNameSelftest(void) {
   uint8_t grid[80], name[6] = {0xA4,0xC9,0xC8,0xBC,0xC1,0};
   memset(grid, 0xA0, sizeof grid); grid[79] = 0xEF;
   nsPortrait[7] = portrait;
+  // 1.1.0: with the new portraits asked for (TRS_UI_RETRATOS=1) the game's portrait is not painted and one art
+  // record (type 6) takes its box.
+  const int novo = CtUiRetratosNovos(), esperado = 89 + (novo ? 1 : 0);
   // Deliberately seed unrelated records before each direct modal render.
   for (int id = 0; id < 8; id++) {
     CtUiFrameBegin(); CtUiTextLiteral(0,0,10,8,0,0,"STALE PARTY");
     uiNameScreen(fb,id,name,grid,5,0,0,16,0);
-    if (CtUiCount() != 89) { fprintf(stderr,"name record count: %d\\n",CtUiCount()); return 1; }
+    if (CtUiCount() != esperado) { fprintf(stderr,"name record count: %d\\n",CtUiCount()); return 1; }
   }
   for (int bri = 15; bri >= 0; bri -= 1) {
     uiNameScreen(fb,7,name,grid,5,0,0,16,0);
@@ -12452,7 +12457,7 @@ static int uiNameSelftest(void) {
     if (bri > 0) {
       size_t p = ((size_t)NS_PY * CAMW + NS_PX) * 3;
       if (fb[0]!=CT_UI_KEY_R || fb[1]!=CT_UI_KEY_G || fb[2]!=CT_UI_KEY_B ||
-          fb[p]!=120*bri/15 || CtUiCount()!=89) return 1;
+          fb[p]!=(novo ? CT_UI_KEY_R : 120*bri/15) || CtUiCount()!=esperado) return 1;
     } else {
       if (CtUiCount()!=0) return 1;
       for (size_t i=0;i<sizeof fb;i++) if (fb[i]) return 1;

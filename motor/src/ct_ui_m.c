@@ -9,7 +9,7 @@
 #define UIM_POOL (96 * 1024)
 #define UIM_LAYERS 4
 
-enum { R_PANEL = 1, R_TEXT = 2, R_CURSOR = 3, R_GAUGE = 4, R_ICON = 5, R_GLYPH = 6 };
+enum { R_PANEL = 1, R_TEXT = 2, R_CURSOR = 3, R_GAUGE = 4, R_ICON = 5, R_GLYPH = 6, R_ARTE = 7 };
 typedef struct {
   uint8_t type, layer, a, b, c;
   int16_t x, y, w, h;
@@ -80,6 +80,12 @@ void CtUiMText(int x, int y, int cells, int size, int color, int align, const ch
   r->text = pooled(utf8, &r->len);
   CtUiMBreak();
 }
+// The same, published as it is: never looked up in the game-text table (a part of a line being typed).
+void CtUiMTextLiteral(int x, int y, int cells, int size, int color, int align, const char* utf8) {
+  int n0 = g_n;
+  CtUiMText(x, y, cells, size, color, align, utf8);
+  if (g_n > n0) g_r[g_n - 1].v1 = 1;
+}
 // c = 1: the panel's top is a cut (a band of a window, not its top edge); 2: its bottom is.
 static void panelCut(int x, int y, int w, int h, int kind, int cut) {
   if (w <= 0 || h <= 0) return;
@@ -121,6 +127,13 @@ void CtUiMGauge(int x, int y, int w, int h, int value, int max, int kind) {
 void CtUiMIcon(int x, int y, int code) {
   URec* r = add(R_ICON); if (!r) return;
   r->x = (int16_t)x; r->y = (int16_t)y; r->w = 8; r->h = 8; r->v1 = (uint16_t)code;
+  if (code >= CT_UI_I_FITA) { r->w = 16; r->h = (int16_t)(code >= CT_UI_I_VELOZ ? 8 : 16); }   // the new interfaces' icons
+}
+void CtUiMArte(int x, int y, int w, int h, int kind, int charId, int flags) {
+  if (w <= 0 || h <= 0) return;
+  URec* r = add(R_ARTE); if (!r) return;
+  r->a = (uint8_t)kind; r->b = (uint8_t)flags; r->v1 = (uint16_t)charId;
+  r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->h = (int16_t)h;
 }
 
 typedef struct { int layer, x0, y0, x1, y1; } Area;
@@ -128,7 +141,7 @@ static int dropErase(const URec* r, const void* ctx) {
   const Area* a = (const Area*)ctx;
   if (r->layer != a->layer) return 0;
   if (r->type == R_PANEL) return r->x >= a->x0 && r->y >= a->y0 && r->x + r->w <= a->x1 && r->y + r->h <= a->y1;
-  int cx = r->x + (r->type == R_TEXT ? 4 : r->w / 2), cy = r->y + (r->type == R_GAUGE ? r->h / 2 : 4);
+  int cx = r->x + (r->type == R_TEXT ? 4 : r->w / 2), cy = r->y + (r->type == R_GAUGE || r->type == R_ARTE ? r->h / 2 : 4);
   return cx >= a->x0 && cx < a->x1 && cy >= a->y0 && cy < a->y1;
 }
 void CtUiMErase(int x, int y, int w, int h) {
@@ -152,7 +165,8 @@ void CtUiMLayerBlit(int layer, int dx, int dy, int x0, int y0, int x1, int y1) {
     if (g_r[i].layer != layer) continue;
     URec r = g_r[i];
     r.x = (int16_t)(r.x + dx); r.y = (int16_t)(r.y + dy);
-    int cx = r.x + (r.type == R_PANEL ? r.w / 2 : 4), cy = r.y + (r.type == R_PANEL ? r.h / 2 : 4);
+    int box = r.type == R_PANEL || r.type == R_ARTE;
+    int cx = r.x + (box ? r.w / 2 : 4), cy = r.y + (box ? r.h / 2 : 4);
     if (cx < x0 || cx >= x1 || cy < y0 || cy >= y1) continue;
     r.layer = 0; r.order = ++g_order;
     g_r[g_n++] = r;
@@ -245,11 +259,13 @@ void CtUiMFlush(int dx, int dy) {
       case R_TEXT:
         if (r->len >= sizeof t) break;
         memcpy(t, g_pool + r->text, r->len); t[r->len] = 0;
-        CtUiText(r->x + dx, r->y + dy, r->w / 8, r->a, r->b, r->c, t);
+        if (r->v1) CtUiTextLiteral(r->x + dx, r->y + dy, r->w / 8, r->a, r->b, r->c, t);
+        else CtUiText(r->x + dx, r->y + dy, r->w / 8, r->a, r->b, r->c, t);
         break;
       case R_CURSOR: CtUiCursor(r->x + dx, r->y + dy, r->a); break;
       case R_GAUGE:  CtUiGauge(r->x + dx, r->y + dy, r->w, r->h, r->v1, r->v2, r->a); break;
       case R_ICON:   CtUiIcon(r->x + dx, r->y + dy, r->v1); break;
+      case R_ARTE:   CtUiArte(r->x + dx, r->y + dy, r->w, r->h, r->a, r->v1, r->b); break;
     }
   }
   flushGlyphs(dx, dy);

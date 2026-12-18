@@ -32,6 +32,19 @@ int CtUiOn(void) {
   }
   return g_on;
 }
+static int pedido(const char* nome, int* cache) {
+  if (*cache < 0) {
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+    const char* v = getenv(nome);
+    *cache = v && !strcmp(v, "1");
+#else
+    *cache = 0;
+#endif
+  }
+  return *cache && CtUiOn();
+}
+int CtUiIconesNovos(void) { static int c = -1; return pedido("TRS_UI_ICONES", &c); }
+int CtUiRetratosNovos(void) { static int c = -1; return pedido("TRS_UI_RETRATOS", &c); }
 void CtUiFrameBegin(void) { g_nrec = 0; g_ngl = 0; g_npool = 0; g_screen = CT_UI_FIELD; g_pref = -1; g_brilho = 15; }
 void CtUiSetBrilho(int b) { g_brilho = b < 0 ? 0 : b > 15 ? 15 : b; }
 void CtUiPreferir(int cat) { g_pref = (cat >= 0 && cat < CT_TXT_N) ? cat : -1; }
@@ -141,6 +154,12 @@ void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind) {
   r->a = (uint8_t)kind; r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->h = (int16_t)h;
   r->v1 = (uint16_t)(value < 0 ? 0 : value > 65535 ? 65535 : value); r->v2 = (uint16_t)(max < 0 ? 0 : max > 65535 ? 65535 : max);
 }
+void CtUiArte(int x, int y, int w, int h, int kind, int charId, int flags) {
+  if (w <= 0 || h <= 0 || charId < 0 || charId > 7) return;
+  Rec* r = add(6); if (!r) return;
+  r->a = (uint8_t)kind; r->b = (uint8_t)flags;
+  r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->h = (int16_t)h; r->v1 = (uint16_t)charId;
+}
 void CtUiIcon(int x, int y, int icon) { Rec* r = add(5); if (!r) return; r->x = (int16_t)x; r->y = (int16_t)y; r->v1 = (uint16_t)icon; }
 void CtUiGlyph(int x, int y, int code, int color) {
   if (!CtUiOn() || g_ngl >= UI_MAX_GLYPH) return;
@@ -191,6 +210,48 @@ int CtUiDecodeVwfCode(int v, char out[8]) {
   if (v >= 0x20 && v < 0x7F) return put(out, (unsigned)v);
   return 0;
 }
+// 1.1.0 -- a description the game types letter by letter (the menus' item, tech, equip, settings and shop texts):
+// the translation table only knows whole lines, so the whole line is looked up and the same share of the translation
+// shows. Never the English start of a line that has a translation. 2 = typing done (draw the whole line as usual),
+// 1 = `out` holds the visible part (UTF-8, trimmed), 0 = nothing to draw.
+int CtUiTypedLine(const char* full, int n, char* out, int cap) {
+  if (!out || cap < 16) return 0;
+  out[0] = 0;
+  if (!full || !*full || !n) return 0;
+  int total = (int)strlen(full);
+  if (n < 0 || n >= total) return 2;
+  char en[512]; int w = 0;
+  for (const char* q = full; *q && w < (int)sizeof en - 8; q++) {
+    char u[8]; int k = CtUiDecodeVwfCode((unsigned char)*q, u);
+    if (k) { memcpy(en + w, u, (size_t)k); w += k; }
+  }
+  while (w > 0 && en[w - 1] == ' ') w--;
+  en[w] = 0;
+  int s0 = 0; while (en[s0] == ' ') s0++;
+  const char* pt = CtTextoJogoAtivo() ? CtTextoJogoTrocarCat(en + s0, -1) : NULL;
+  w = 0;
+  if (pt) {
+    if (!*pt) return 0;                                  // (this line's translation went to the text's first line)
+    int cp = 0; for (const char* q = pt; *q; q++) if (((unsigned char)*q & 0xC0) != 0x80) cp++;
+    int show = (int)(((long)n * cp + total - 1) / total);
+    if (show < 1) show = 1;
+    for (const char* q = pt; *q && w < cap - 1; q++) {
+      if (((unsigned char)*q & 0xC0) != 0x80 && show-- <= 0) break;
+      out[w++] = *q == '\n' ? ' ' : *q;
+    }
+  } else {
+    for (int i = 0; i < n && w < cap - 8; i++) {
+      char u[8]; int k = CtUiDecodeVwfCode((unsigned char)full[i], u);
+      if (k) { memcpy(out + w, u, (size_t)k); w += k; }
+    }
+  }
+  while (w > 0 && out[w - 1] == ' ') w--;
+  out[w] = 0;
+  int s = 0; while (out[s] == ' ') s++;
+  if (s) memmove(out, out + s, (size_t)(w - s + 1));
+  return out[0] ? 1 : 0;
+}
+
 void CtUiTextMenuCodes(int x, int y, int cells, int size, int color, int align, const uint8_t* codes, int n) {
   if (!CtUiOn() || !codes || n <= 0) return;
   char buf[512]; int w = 0;                            // one character per cell: an icon or an unknown code = a blank

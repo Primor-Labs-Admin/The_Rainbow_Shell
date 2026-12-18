@@ -37,6 +37,20 @@ do próprio mod (áudio de voz, tabelas de texto) ou trazer trocas de bytes no f
 mod valer só na ROM certa. Para mover um trecho do jogo de lugar use `{"addr": "DESTINO", "copiar": "ORIGEM",
 "tamanho": N}`: o jogo copia da ROM de quem joga, e o pacote não leva o trecho.
 
+### Retratos e figuras novos (capacidade `retratos`, 1.1.0)
+
+Uma opção com `"retratos": "retratos"` (nunca a primeira; só `id`, `name`, `patches: []` e `retratos`) troca a arte
+dos personagens nos menus das interfaces Abalone e Madrepérola. O mod traz 15 PNG próprios em `retratos/`:
+
+- `retratos/rosto/<nome>.png`: retrato quadrado, RGB ou RGBA, de 256 a 1024 px, para `crono marle lucca robo frog
+  ayla magus epoch`;
+- `retratos/corpo/<nome>.png`: figura de corpo inteiro com fundo transparente (RGBA, 128 a 1024 px de altura), para
+  os sete personagens (o Epoch só tem retrato).
+
+Faltando ou sobrando regra em qualquer arquivo, o pacote é recusado; no jogo a linha *Retratos e figuras novos*
+(*Configurações > Imagem*) liga e desliga. `tools/retratos_preparar.py` corta e reduz ilustrações grandes para este
+formato (o fundo claro das figuras vira transparente).
+
 ## Regras que o jogo e a ferramenta conferem
 
 - ZIP válido, até 2.000 arquivos e 256 MiB; nenhum caminho absoluto, com `..` ou `\`;
@@ -73,6 +87,9 @@ bytes of the game: only new content made by whoever distributes it, or settings.
 - **Rules:** at most 2,000 files and 256 MiB; no absolute paths, `..` or `\`; only `json png mp3 ogg wav txt md`
   plus the project's own `ctme`, `ctix` and `rgba`;
   never `.sfc .smc .srm .state .ctmd .dat`; a change equal to the ROM's own bytes is refused.
+- **New portraits (`retratos`, 1.1.0):** an option with `"retratos": "retratos"` carries 15 PNG files of its own in
+  `retratos/` (eight square portraits in `rosto/`, seven transparent full-body figures in `corpo/`) that replace the
+  characters' art in the Abalone and Madrepérola menus; *Configurações > Imagem > Retratos e figuras novos* switches it.
 - **Before sharing:** `python3 -I tools/trsmod.py empacotar ...` then `python3 -I tools/trsmod.py conferir
   MyMod.trsmod --rom YOUR_ROM.sfc`; share only on `PACOTE OK`. Use only art, audio and text you made or may
   distribute, and state its license.

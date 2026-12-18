@@ -133,6 +133,30 @@ jobs:
         run: |
           export GODOT="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
           bash tests/ui_abalone_prova.sh
+      - name: 1.1.0 new interfaces Y menu (icons, portraits, typed descriptions), data-free
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -eu
+          # motor: the host's requests, records 5 (30-4D) and 6, the typed description (CtUiTypedLine) with its control
+          cc -std=gnu11 -O2 -Werror=format-truncation -I motor/src motor/tests/ct_ui_menu_novo_test.c motor/src/ct_ui_m.c -lm -o "$RUNNER_TEMP/menu-novo"
+          env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 TRS_UI_ICONES=1 TRS_UI_RETRATOS=1 "$RUNNER_TEMP/menu-novo" ligado
+          env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/menu-novo" pedido_nao
+          env -i TRS_EMBEDDED=1 TRS_UI_ICONES=1 TRS_UI_RETRATOS=1 "$RUNNER_TEMP/menu-novo" sem_abalone
+          # Abalone: PNG rules, the set, the module, the package, the play plan and the icons in the three styles
+          G="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          T="$(mktemp -d)"; cp -a abalone/project "$T/proj"; rm -rf "$T/proj/.godot"
+          ( cd "$T/proj" && XDG_DATA_HOME="$T/xdg" timeout 300 "$G" --headless --path . --import > /dev/null 2>&1 || true )
+          ( cd "$T/proj" && XDG_DATA_HOME="$T/xdg" TRS_DADOS="$(mktemp -u /tmp/trs-retratos-XXXXXX)" timeout 200 "$G" --headless --path . -s res://test_retratos.gd )
+          # the drawing itself (with a display): synthetic art and icons on the menu, both interfaces, negative control
+          mkdir -p "$RUNNER_TEMP/menu-novo-capturas"
+          GODOT="$G" xvfb-run -a -s "-screen 0 1920x1080x24" bash tests/ui_abalone_prova.sh "$RUNNER_TEMP/menu-novo-capturas"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: menu-novo-capturas-${{ github.sha }}
+          path: ${{ runner.temp }}/menu-novo-capturas/menu-arte-*.png
+          if-no-files-found: warn
       - name: Launcher preference and TUI1 synchronization
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'

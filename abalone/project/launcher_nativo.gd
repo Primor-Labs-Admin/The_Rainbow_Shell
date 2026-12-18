@@ -45,8 +45,13 @@ const VOZES_ANTERIORES := [
 	"c4a3ef830566b38100f4d7d261403986db4991fa21c3b9ba9fda6c4409651a8b",
 	"b4404363d2c01645408f8fc1f6c35acbe753daf3d7a57ee9f147ba8a20a736fd",
 ]
+# 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
+# portraits and figures for the new interfaces); the five old modules byte for byte the same.
+const EXTENSOES_ANTERIORES := [
+	"6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
+]
 const PLAY_BUNDLED := {
-	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
+	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
 	"Vozes.trsmod": "98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
@@ -271,7 +276,7 @@ func _play_first_run() -> void:
 		# accepted too. R14.7-ORQUESTRA (2026-12-13: R14.6 plus the orquestra module, the songs' instruments played by
 		# free CC0 recordings; everything else byte for byte the same) is the preferred version; never overwrite an
 		# installed version.
-		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES):
+		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES) and not (name_=="Extensoes.trsmod" and hash_ in EXTENSOES_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
 		var check := Mods.pacote_conferir(path)
@@ -869,6 +874,7 @@ func _menu_linhas(tab: String) -> Array:
 				_append_video_rows(rows)
 				rows.append(_line("ui_abalone","Interface Abalone no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do Abalone, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
 				rows.append(_line("menu_batalha","Menu de combate","Compacto" if converter.menu_batalha_compacto else "Clássico","escolha","Compacto: a lista de comandos abre ao lado de quem vai agir e a equipe fica em cartões pequenos no canto de cima. Clássico: a faixa larga embaixo. Requer a interface Abalone. Vale na próxima partida."))
+				_append_retratos_row(rows)
 				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta a escala do HD-2D (sem interpolação) e do voxel conforme o desempenho, sem mudar a lógica do jogo. Vale na próxima partida."))
 			if option_group==1:
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
@@ -1047,10 +1053,20 @@ func _append_audio_rows(rows: Array) -> void:
 	rows.append(_line("gain:effects","Volume dos efeitos externos","%d%%" % audio_gains["effects"],"escolha","Não altera os efeitos SPC originais."))
 	rows.append(_line("gain:voice","Volume das vozes","%d%%" % audio_gains["voice"],"escolha","Ajusta o ganho sem alterar o sincronismo."))
 
+# 1.1.0: "Retratos e figuras novos" (capacidade "retratos", no pacote Extensoes): liga e desliga a arte nova dos
+# personagens nos menus do jogo. Sem o módulo instalado a linha só informa de onde ele vem.
+func _append_retratos_row(rows: Array) -> void:
+	var desc := "Troca os rostos e as figuras dos personagens nos menus do jogo (botão Y, salvar, nome) pelas ilustrações novas, nas interfaces Abalone e Madrepérola. Desligado: a arte original do jogo. Requer a interface Abalone. Vale na próxima partida."
+	for m in mods:
+		if not _option_for(m,"retratos").is_empty():
+			rows.append(_line("mod:"+String(m["id"]),"Retratos e figuras novos",String(Mods.chosen(m,choices)["name"]),"escolha",desc))
+			return
+	rows.append(_line("retratos_info","Retratos e figuras novos","Não instalado","info","Vem no pacote Extensoes.trsmod 1.1.0 ou mais novo. Instale-o em Configurações > Recursos."))
+
 func _grouped_options() -> Array:
 	var out: Array=[]
 	for m in _advanced_mods():
-		if m["id"] == "efeitos_video" or not _option_for(m,"profundidade").is_empty():
+		if m["id"] == "efeitos_video" or not _option_for(m,"profundidade").is_empty() or not _option_for(m,"retratos").is_empty():
 			continue
 		var category:=3
 		if not _option_for(m,"audio_externo").is_empty() or not _option_for(m,"instrumentos").is_empty():
@@ -1078,7 +1094,8 @@ func _configuracao_recomendada() -> void:
 	# R65: 2.5D remains off by default. 1.0.2: the new battle hits, cursor and full time bar (golpes_novos, in Vozes)
 	# are on, like the voices; "Original" in Som brings back the chip's own sounds.
 	# 1.0.7: the orchestra (orquestra, in Vozes) is on too; "Instrumentos: Original" in Som brings back the chip's instruments.
-	var profile := {"golpes_novos": "on", "orquestra": "on"}
+	# 1.1.0: the new portraits and figures (retratos_novos, in Extensoes) are on too; the row in Imagem turns them off.
+	var profile := {"golpes_novos": "on", "orquestra": "on", "retratos_novos": "ligado"}
 	for m in mods:
 		if profile.has(m["id"]):
 			for opt in m["options"]:
@@ -1990,6 +2007,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	if original:
 		if menu_music != null: menu_music.stop()
 		if converter.jogar(recovery,boot_pick,boot_sha):
+			ui_abalone.definir_retratos(converter.retratos_imagens)
 			if converter.embedded: _embed_begin(true)
 			_msg("Motor iniciado sem mods. Seleção preservada.")
 		else:
@@ -2035,6 +2053,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	_native_visual_prepare()
 	if menu_music != null: menu_music.stop()
 	if converter.jogar_com_mods(plan["env"],recovery,boot_pick,boot_sha):
+		ui_abalone.definir_retratos(converter.retratos_imagens)
 		if converter.embedded: _embed_begin()
 		_msg("Sessão de recuperação iniciada; save normal preservado." if recovery else "Motor iniciado.")
 	else:

@@ -22,6 +22,18 @@ os painéis e a fonte lisa do Abalone. Nenhuma letra do jogo original deve resta
 4. O apresentador publica os registros do quadro (arquivo `ui` da pasta da sessão) **antes** do quadro (`frame`,
    TAF2), com o mesmo número de sequência. O Abalone casa os dois pelo número.
 5. Desligado (`TRS_UI_ABALONE` ausente, motor fora do Abalone, modo clássico) = o motor desenha exatamente como antes.
+6. 1.1.0 — arte própria das interfaces novas no menu do Y, só quando o Abalone pede (os dois pedidos só valem com
+   `TRS_UI_ABALONE=1`):
+   - `TRS_UI_ICONES=1`: os ícones-figura dos menus (fita do menu principal, ícone de troca, ícones, caixas e pontas
+     da régua da tela de ajustes) deixam de ser pintados no quadro e viram registros 5 com os códigos 30–4D. O Abalone
+     desenha cada um no estilo da interface escolhida (`abalone/project/icones_interface.gd`: Abalone, Madrepérola e
+     o estilo retrô pronto para a terceira interface). O launcher pede sempre que a interface Abalone está ligada.
+   - `TRS_UI_RETRATOS=1`: o retrato 48×48 (status, equipar, tela do nome), os bonecos (técnicas, formação, loja,
+     alvo de item) e os rostinhos 16×16 (salvar e carregar) deixam de ser pintados e viram registros 6. O launcher só
+     pede com a opção "Retratos e figuras novos" ligada e as 15 imagens do módulo carregadas (`retratos.gd`).
+   - Descrições digitadas letra a letra (item, técnica, equipar, ajustes, loja): a tabela PT só conhece linhas
+     inteiras, então o motor procura a linha inteira e mostra a mesma fração da tradução (`CtUiTypedLine`). Antes o
+     começo em inglês aparecia por um instante.
 
 As palavras vêm em UTF-8. Os nomes e textos do jogo em PT-BR vêm da tabela de texto do pacote Idioma
 (`motor/src/texto_jogo.h`, `CT_TEXTO_JOGO`), indexada pelo id do jogo (item, técnica, inimigo, descrição, capítulo,
@@ -61,7 +73,7 @@ Cada registro: 20 bytes + texto UTF-8.
 
 | byte | campo |
 |---|---|
-| 0 | u8 tipo: 1 painel, 2 texto, 3 cursor, 4 barra, 5 ícone |
+| 0 | u8 tipo: 1 painel, 2 texto, 3 cursor, 4 barra, 5 ícone, 6 arte de personagem (1.1.0) |
 | 1, 2, 3 | u8 a, b, c (ver abaixo) |
 | 4, 6, 8, 10 | i16 x, y, w, h (pixels lógicos) |
 | 12, 14 | u16 v1, v2 |
@@ -76,12 +88,22 @@ Cada registro: 20 bytes + texto UTF-8.
   compacto usa no nome de quem age). Um Abalone antigo ignora o bit e desenha o texto normal.
 - Cursor: a = 0 mão, 1 seta, 2 alvo, 3 seta de rolagem para cima, 4 seta de rolagem para baixo (caixa 8×8 em x, y).
 - Barra: a = 0 HP, 1 MP, 2 ATB; v1/v2 = valor/máximo.
-- Ícone: v1 = código do ícone do jogo (20–2F).
+- Ícone: v1 = código do ícone do jogo (20–2F, caixa 8×8) ou, com `TRS_UI_ICONES=1`, um ícone-figura das interfaces
+  novas (caixa 16×16; 4C e 4D 16×8): 30–35 a fita do menu (personagem, itens, técnicas, ajustes, troca, salvar),
+  38–3D os mesmos escolhidos, 40–49 os dez ícones da tela de ajustes, 4A caixa vazia, 4B caixa marcada, 4C e 4D as
+  pontas "veloz" e "lento" da régua. Código desconhecido: o Abalone não desenha nada.
+- Arte de personagem (tipo 6, só com `TRS_UI_RETRATOS=1`): a = 0 retrato (48×48 ou rostinho 16×16) ou 1 figura de
+  corpo inteiro; b bit 0 = apagado (fora da equipe); x, y, w, h = a caixa que a arte do jogo ocupava; v1 = personagem
+  (0 Crono, 1 Marle, 2 Lucca, 3 Robo, 4 Frog, 5 Ayla, 6 Magus, 7 Epoch). Um Abalone antigo ignora o tipo.
 
 ## Ferramentas de teste (sem Godot)
 
 - `tools/te_host.py`: faz o papel do Abalone (pasta de sessão, entrada TAI1, quadro TAF2, registros TUI1), roda um
-  roteiro (`wait`, `press`, `hold`, `shot`, `quit`) e guarda os quadros. Usa sempre uma **cópia** do save.
+  roteiro (`wait`, `press`, `hold`, `tap`, `shot`, `rec`, `quit`) e guarda os quadros. Usa sempre uma **cópia** do
+  save. `TRS_UI_ICONES=1` e `TRS_UI_RETRATOS=1` no arquivo `--env` pedem a arte nova; `rec` grava também os registros 6.
+- Provas sem dados do jogo: `motor/tests/ct_ui_menu_novo_test.c` (pedidos, registros 5/6, descrição digitada),
+  `abalone/project/test_retratos.gd` (cabeçalho PNG, conjunto, módulo, pacote, plano, ícones nos três estilos) e a
+  parte 2b de `test_ui_abalone.gd` (desenho com imagens sintéticas, opção do menu, ambiente da partida).
 - `tools/tui1_ver.py`: desenha o quadro + registros como o Abalone desenharia (referência) e `--dump` lista os
   registros.
 
