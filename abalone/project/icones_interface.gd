@@ -1,0 +1,227 @@
+extends RefCounted
+## 1.1.0 — ícones próprios das interfaces novas dentro do jogo (docs/TUI1.md, "Arte própria das interfaces").
+##
+## O motor, com TRS_UI_ICONES=1, deixa de pintar no quadro os ícones-figura da interface original (os seis comandos do
+## menu principal, os dez ajustes, as caixas de marcar e as pontas da régua de velocidade) e manda um registro de ícone
+## com um código de 30 a 4D. Este arquivo desenha cada código com a cara de cada interface:
+##   abalone      traço fino no arco turquesa → azul → magenta; o comando escolhido ganha uma pastilha com a borda no arco;
+##   madreperola  medalhão: escuro com traço pérola; o comando escolhido vira pérola com aro de ouro e traço escuro;
+##   retro        azulejo de pixels (grade de 16), para a terceira interface.
+## Desenhos próprios (caminhos escritos para este projeto): nenhum pixel do jogo. Um código desconhecido = nada
+## desenhado aqui (quem chama cai no losango de sempre).
+const ESTILOS: Array[String] = ["abalone", "madreperola", "retro"]
+const FITA := 0x30          # +0 personagem, +1 itens, +2 técnicas, +3 ajustes, +4 troca, +5 salvar
+const FITA_SEL := 0x38      # os mesmos seis, escolhidos
+const AJUSTE := 0x40        # +0..9: som, modo de batalha, cursor do menu, cursor da batalha, cursor de técnica/item,
+                            #        velocidade, cor da janela, barra de batalha, controle, ajuda das técnicas
+const CAIXA := 0x4A
+const CAIXA_ON := 0x4B
+const VELOZ := 0x4C         # pontas da régua de velocidade (caixa 16×8)
+const LENTO := 0x4D
+const LIMITE_CACHE := 256
+
+## Cada desenho: "d" = traço principal, "d2" = traço de realce (opcional), numa prancheta de 24×24 (24×12 nas pontas).
+const GLIFOS := {
+	0x30: {"d": "M8 8 A4 4 0 1 0 16 8 A4 4 0 1 0 8 8 Z M4.5 20.5 C4.5 15.5 8 14 12 14 C16 14 19.5 15.5 19.5 20.5"},
+	0x31: {"d": "M9 3.5 H15 L14 7.5 C18.5 9.5 20 13.5 19 17.5 C18.2 20.5 15 20.8 12 20.8 C9 20.8 5.8 20.5 5 17.5 C4 13.5 5.5 9.5 10 7.5 Z",
+		"d2": "M9.6 7.6 H14.4 M12 11.5 V16.5 M9.5 14 H14.5"},
+	0x32: {"d": "M11 2.5 L12.9 9.1 L19.5 11 L12.9 12.9 L11 19.5 L9.1 12.9 L2.5 11 L9.1 9.1 Z",
+		"d2": "M18.5 15 L19.4 17.6 L22 18.5 L19.4 19.4 L18.5 22 L17.6 19.4 L15 18.5 L17.6 17.6 Z"},
+	0x33: {"d": "@engrenagem", "d2": "M9.4 12 A2.6 2.6 0 1 0 14.6 12 A2.6 2.6 0 1 0 9.4 12 Z"},
+	0x34: {"d": "M4 8.5 H19 M15.5 5 L19 8.5 L15.5 12", "d2": "M20 15.5 H5 M8.5 12 L5 15.5 L8.5 19"},
+	0x35: {"d": "M20.5 3 C14 3.8 8.5 8 6.2 15.2 L5.2 18.8 L8.8 17.8 C16 15.5 20 10 20.5 3 Z M5.2 18.8 L3 21",
+		"d2": "M9.5 12.2 L13.2 13.4 M11 21 H21"},
+	0x40: {"d": "M3.5 9.5 H7.5 L12.5 5.5 V18.5 L7.5 14.5 H3.5 Z",
+		"d2": "M15.5 9 C17 10.6 17 13.4 15.5 15 M18 6.2 C21.2 9.4 21.2 14.6 18 17.8"},
+	0x41: {"d": "M6 3 H18 M6 21 H18 M7.5 3 C7.5 8 10 10 12 12 C14 14 16.5 16 16.5 21 M16.5 3 C16.5 8 14 10 12 12 C10 14 7.5 16 7.5 21",
+		"d2": "M10 18.5 H14 M12 13.5 V16"},
+	0x42: {"d": "M3 7.5 L9 12 L3 16.5 Z", "d2": "M12.5 7 H21 M12.5 12 H21 M12.5 17 H18"},
+	0x43: {"d": "M3 7.5 L9 12 L3 16.5 Z", "d2": "M12 19.5 L20.5 6 M17.5 4.5 L21.5 4.5 L21.5 8.5 M11.5 14.5 L15.5 18.5"},
+	0x44: {"d": "M3 7.5 L9 12 L3 16.5 Z", "d2": "M16.5 5 L18 10.2 L22.5 11.8 L18 13.4 L16.5 18.6 L15 13.4 L10.5 11.8 L15 10.2 Z"},
+	0x45: {"d": "M4 6 L10 12 L4 18 M12 6 L18 12 L12 18", "d2": "M20.5 5 V19"},
+	0x46: {"d": "M3 5 H21 V19 H3 Z M3 9 H21",
+		"d2": "M6.2 14 A1.3 1.3 0 1 0 8.8 14 A1.3 1.3 0 1 0 6.2 14 Z M10.7 14 A1.3 1.3 0 1 0 13.3 14 A1.3 1.3 0 1 0 10.7 14 Z M15.2 14 A1.3 1.3 0 1 0 17.8 14 A1.3 1.3 0 1 0 15.2 14 Z"},
+	0x47: {"d": "M6.5 8 H17.5 A4 4 0 0 1 17.5 16 H6.5 A4 4 0 0 1 6.5 8 Z", "d2": "M6.8 12 H13.5"},
+	0x48: {"d": "M7 7.5 H17 C20 7.5 21.5 10.5 21.5 13.5 C21.5 16 20.5 17.5 19 17.5 C17.5 17.5 16.5 15.5 15 14.5 H9 C7.5 15.5 6.5 17.5 5 17.5 C3.5 17.5 2.5 16 2.5 13.5 C2.5 10.5 4 7.5 7 7.5 Z",
+		"d2": "M7.2 9.8 V12.8 M5.7 11.3 H8.7 M15.3 10.6 A0.9 0.9 0 1 0 17.1 10.6 A0.9 0.9 0 1 0 15.3 10.6 Z M17.6 12.6 A0.9 0.9 0 1 0 19.4 12.6 A0.9 0.9 0 1 0 17.6 12.6 Z"},
+	0x49: {"d": "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 Z",
+		"d2": "M9.3 9.6 C9.3 6.6 14.7 6.6 14.7 9.9 C14.7 12 12 12 12 14.4 M11.4 17.4 A0.6 0.6 0 1 0 12.6 17.4 A0.6 0.6 0 1 0 11.4 17.4 Z"},
+	0x4A: {"d": "M8 5.5 H16 A2.5 2.5 0 0 1 18.5 8 V16 A2.5 2.5 0 0 1 16 18.5 H8 A2.5 2.5 0 0 1 5.5 16 V8 A2.5 2.5 0 0 1 8 5.5 Z"},
+	0x4B: {"d": "M8 5.5 H16 A2.5 2.5 0 0 1 18.5 8 V16 A2.5 2.5 0 0 1 16 18.5 H8 A2.5 2.5 0 0 1 5.5 16 V8 A2.5 2.5 0 0 1 8 5.5 Z",
+		"d2": "M8.3 12.3 L11 15.2 L16 8.8"},
+	0x4C: {"d": "M5 2 L9.5 6 L5 10 M11 2 L15.5 6 L11 10", "d2": "M17 2 L21.5 6 L17 10", "alto": 12},
+	0x4D: {"d": "M10.5 2 L15 6 L10.5 10", "d2": "M5.5 6 H7", "alto": 12},
+}
+
+static var _cache: Dictionary = {}
+static var _engrenagem := ""
+
+
+## O código tem desenho próprio aqui?
+static func conhece(codigo: int) -> bool:
+	return GLIFOS.has(_base(codigo))
+
+
+## A caixa do código, em pixels do jogo (16×16; as pontas da régua, 16×8).
+static func caixa(codigo: int) -> Vector2:
+	return Vector2(16, 8) if codigo == VELOZ or codigo == LENTO else Vector2(16, 16)
+
+
+static func escolhido(codigo: int) -> bool:
+	return codigo >= FITA_SEL and codigo < FITA_SEL + 6
+
+
+static func _base(codigo: int) -> int:
+	return codigo - 8 if escolhido(codigo) else codigo
+
+
+## Desenha o ícone `codigo` na caixa `r` (pixels da tela) com a cara de `estilo`. false = código desconhecido.
+static func desenhar(ci: CanvasItem, codigo: int, r: Rect2, estilo: String) -> bool:
+	var tex := textura(codigo, estilo, int(round(r.size.y)), int(round(r.size.x)))
+	if tex == null:
+		return false
+	ci.draw_texture_rect(tex, r, false)
+	return true
+
+
+## A textura do ícone na altura pedida (px), guardada por (código, estilo, tamanho).
+static func textura(codigo: int, estilo: String, alto_px: int, largo_px: int = 0) -> Texture2D:
+	if not GLIFOS.has(_base(codigo)):
+		return null
+	if estilo not in ESTILOS:
+		estilo = "abalone"
+	var g: Dictionary = GLIFOS[_base(codigo)]
+	var alto := clampi(alto_px, 8, 256)
+	var largo := clampi(largo_px, 8, 512) if largo_px > 0 else int(round(alto * 24.0 / int(g.get("alto", 24))))
+	var chave := "%d:%s:%d:%d" % [codigo, estilo, largo, alto]
+	if _cache.has(chave):
+		return _cache[chave]
+	var im := imagem(codigo, estilo, alto, largo)
+	if im == null:
+		return null
+	var tex := ImageTexture.create_from_image(im)
+	if _cache.size() >= LIMITE_CACHE:
+		_cache.clear()
+	_cache[chave] = tex
+	return tex
+
+
+## A imagem do ícone (sem cache): `alto` px de altura; `largo` 0 = proporção do desenho. null = código desconhecido.
+static func imagem(codigo: int, estilo: String, alto_px: int, largo_px: int = 0) -> Image:
+	var b := _base(codigo)
+	if not GLIFOS.has(b):
+		return null
+	if estilo not in ESTILOS:
+		estilo = "abalone"
+	var g: Dictionary = GLIFOS[b]
+	var alto := clampi(alto_px, 8, 256)
+	var largo := clampi(largo_px, 8, 512) if largo_px > 0 else int(round(alto * 24.0 / int(g.get("alto", 24))))
+	return _retro(codigo, g, largo, alto) if estilo == "retro" else _vetor(codigo, g, estilo, largo, alto)
+
+
+static func _caminho(d: String) -> String:
+	if d != "@engrenagem":
+		return d
+	if _engrenagem.is_empty():
+		# roda dentada de oito dentes, centro (12, 12): raio 9 nos dentes, 6,7 entre eles
+		var pts: Array[String] = []
+		for k in 8:
+			var a := k * TAU / 8.0
+			for par in [[-0.20, 6.7], [-0.11, 9.0], [0.11, 9.0], [0.20, 6.7]]:
+				var ang: float = a + float(par[0])
+				pts.append("%.2f %.2f" % [12.0 + cos(ang) * float(par[1]), 12.0 + sin(ang) * float(par[1])])
+		_engrenagem = "M" + " L".join(pts) + " Z"
+	return _engrenagem
+
+
+static func _svg(largo: int, alto: int, vb_alto: int, corpo: String) -> Image:
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 24 %d">%s</svg>' % [largo, alto, vb_alto, corpo]
+	var im := Image.new()
+	if im.load_svg_from_string(svg) != OK:
+		return null
+	return im
+
+
+static func _traco(d: String, cor: String, larg: float, opacidade: float = 1.0) -> String:
+	if d.is_empty():
+		return ""
+	return '<path d="%s" fill="none" stroke="%s" stroke-opacity="%.2f" stroke-width="%.2f" stroke-linecap="round" stroke-linejoin="round"/>' % [_caminho(d), cor, opacidade, larg]
+
+
+# Abalone e Madrepérola: vetor liso no tamanho da tela.
+static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto: int) -> Image:
+	var vb_alto := int(g.get("alto", 24))
+	var sel := escolhido(codigo)
+	var d := String(g["d"])
+	var d2 := String(g.get("d2", ""))
+	var corpo := ""
+	if estilo == "madreperola":
+		var pequeno := vb_alto != 24
+		if not pequeno and codigo != CAIXA and codigo != CAIXA_ON:
+			corpo += '<defs><radialGradient id="p" cx="9" cy="7.5" r="17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FBF7EE"/><stop offset="0.55" stop-color="#E6DFD1"/><stop offset="1" stop-color="#A9B3C1"/></radialGradient></defs>'
+			if sel:
+				corpo += '<circle cx="12" cy="12" r="11.3" fill="none" stroke="#60B5AB" stroke-width="0.9"/>'
+				corpo += '<circle cx="12" cy="12" r="9.9" fill="url(#p)" stroke="#D4B77C" stroke-width="1.3"/>'
+			else:
+				corpo += '<circle cx="12" cy="12" r="10.2" fill="#202F42" fill-opacity="0.92" stroke="#9C784B" stroke-width="1.1"/>'
+			corpo += '<g transform="translate(12 12) scale(0.64) translate(-12 -12)">'
+			corpo += _traco(d, "#10151E" if sel else "#E6DFD1", 2.3)
+			corpo += _traco(d2, "#5E4F8A" if sel else "#D4B77C", 2.3)
+			corpo += '</g>'
+		else:
+			corpo += _traco(d, "#A9B3C1" if not pequeno else "#E6DFD1", 1.7)
+			corpo += _traco(d2, "#D4B77C", 2.1 if codigo == CAIXA_ON else 1.7)
+	else:
+		corpo += '<defs><linearGradient id="g" x1="2" y1="3" x2="22" y2="%d" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#53d5b6"/><stop offset="0.5" stop-color="#79bfe8"/><stop offset="1" stop-color="#e595c5"/></linearGradient></defs>' % (vb_alto - 3)
+		if sel:
+			corpo += '<rect x="1" y="1" width="22" height="22" rx="6" fill="#10352f" fill-opacity="0.9" stroke="url(#g)" stroke-width="1.3"/>'
+			corpo += '<g transform="translate(12 12) scale(0.8) translate(-12 -12)">' + _traco(d, "url(#g)", 2.2) + _traco(d2, "#e4c58b", 2.2) + '</g>'
+		elif codigo >= FITA and codigo < FITA + 6:
+			corpo += '<g transform="translate(12 12) scale(0.8) translate(-12 -12)">' + _traco(d, "#b9d8d6", 1.9, 0.9) + _traco(d2, "#b9d8d6", 1.9, 0.9) + '</g>'
+		elif codigo == CAIXA or codigo == CAIXA_ON:
+			corpo += _traco(d, "#b9d8d6", 1.5, 0.85) + _traco(d2, "url(#g)", 2.4)
+		else:
+			corpo += _traco(d, "url(#g)", 1.8) + _traco(d2, "#e4c58b", 1.8)
+	return _svg(largo, alto, vb_alto, corpo)
+
+
+# Retro: o mesmo desenho numa grade de 16 (ou 16×8), sem meio-tom, num azulejo azul de borda clara.
+static func _retro(codigo: int, g: Dictionary, largo: int, alto: int) -> Image:
+	var vb_alto := int(g.get("alto", 24))
+	var gw := 16
+	var gh := 16 if vb_alto == 24 else 8
+	var sel := escolhido(codigo)
+	var azulejo := vb_alto == 24 and codigo != CAIXA and codigo != CAIXA_ON
+	var m1 := _svg(gw * 4, gh * 4, vb_alto, _traco(String(g["d"]), "#ffffff", 1.7))
+	var m2 := _svg(gw * 4, gh * 4, vb_alto, _traco(String(g.get("d2", "")), "#ffffff", 1.7)) if g.has("d2") else null
+	if m1 == null:
+		return null
+	var im := Image.create(gw, gh, false, Image.FORMAT_RGBA8)
+	var fundo := Color("2848a8") if sel else Color("182848")
+	var borda := Color("f8c030") if sel else Color("f8f8f8")
+	var tinta := Color("ffffff") if sel else Color("f8e8b0")
+	var realce := Color("f8c030") if not sel else Color("f8e8b0")
+	for y in gh:
+		for x in gw:
+			var c := Color(0, 0, 0, 0)
+			if azulejo:
+				var canto := (x == 0 or x == gw - 1) and (y == 0 or y == gh - 1)
+				var na_borda := x == 0 or y == 0 or x == gw - 1 or y == gh - 1
+				c = Color(0, 0, 0, 0) if canto else (borda if na_borda else fundo)
+			if not azulejo or (x > 0 and y > 0 and x < gw - 1 and y < gh - 1):
+				if _coberto(m2, x, y): c = realce
+				elif _coberto(m1, x, y): c = tinta
+			im.set_pixel(x, y, c)
+	im.resize(maxi(largo, gw), maxi(alto, gh), Image.INTERPOLATE_NEAREST)
+	return im
+
+
+# A célula (x, y) da grade tem tinta? (média da cobertura das 4×4 amostras da máscara)
+static func _coberto(mascara: Image, x: int, y: int) -> bool:
+	if mascara == null:
+		return false
+	var soma := 0.0
+	for j in 4:
+		for i in 4:
+			soma += mascara.get_pixel(x * 4 + i, y * 4 + j).a
+	return soma >= 4.5

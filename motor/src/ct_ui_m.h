@@ -25,10 +25,12 @@ void CtUiMBreak(void);
 void CtUiMGroup(unsigned id);                   // the next glyphs belong to group `id` (a string the caller tracks)
 void CtUiMGlyph(int x, int y, int code, int color);
 void CtUiMText(int x, int y, int cells, int size, int color, int align, const char* utf8);
+void CtUiMTextLiteral(int x, int y, int cells, int size, int color, int align, const char* utf8);   // never translated
 void CtUiMPanel(int x, int y, int w, int h, int kind);
 void CtUiMCursor(int x, int y, int kind);
 void CtUiMGauge(int x, int y, int w, int h, int value, int max, int kind);
 void CtUiMIcon(int x, int y, int code);
+void CtUiMArte(int x, int y, int w, int h, int kind, int charId, int flags);   // character art (CtUiArte)
 // A paint over [x, x+w) x [y, y+h) of the current target: the letters, icons, cursors and gauges under it go, and so
 // do the panels wholly inside it.
 void CtUiMErase(int x, int y, int w, int h);
