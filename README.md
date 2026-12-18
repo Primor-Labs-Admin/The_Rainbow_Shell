@@ -47,6 +47,9 @@ approves. What changes for the player:
   icons there), the typed item description no longer flashes in English before Portuguese, and the character
   portraits and full-body figures are new illustrations (*Settings > Image > New portraits and figures*, on in the
   recommended profile). The illustrations come in the **Extensoes** package (R65), never in this repository.
+- **Double and triple techs in English unison.** With the game in English, the characters say the original English
+  tech name together (Robo and Frog with their robot and frog effects); with the game in Portuguese, the Portuguese
+  unison stays. The recordings come in the **Vozes** package (R14.9), never in this repository.
 - **Faster 2.5D and voxel.** The 2.5D renderer went from about 21 ms to 4–6 ms per frame and the voxel diorama's
   rasteriser is faster too, both byte for byte identical to the previous output.
 - **Stability fixes.** No grey strip at the right edge of the gargoyle fight on the chained platforms in widescreen;
@@ -260,6 +263,9 @@ que muda para quem joga:
   originais ali), a descrição digitada do item não pisca mais em inglês antes do português, e os retratos e as figuras
   de corpo inteiro dos personagens são ilustrações novas (*Configurações > Imagem > Retratos e figuras novos*, ligado
   no perfil recomendado). As ilustrações vêm no pacote **Extensoes** (R65), nunca neste repositório.
+- **Técnicas em dupla e trio em uníssono em inglês.** Com o jogo em inglês, os personagens dizem juntos o nome original
+  da técnica em inglês (Robo e Frog com os efeitos de robô e de sapo); com o jogo em português, continua o uníssono em
+  português. As gravações vêm no pacote **Vozes** (R14.9), nunca neste repositório.
 - **2.5D e voxel mais rápidos.** O 2.5D passou de cerca de 21 ms para 4 a 6 ms por quadro e o desenho do diorama voxel
   também ficou mais rápido, os dois idênticos byte a byte ao resultado anterior.
 - **Correções de estabilidade.** Sem faixa cinza na borda direita da luta com as gárgulas nas plataformas com

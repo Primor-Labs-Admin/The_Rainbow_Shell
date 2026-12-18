@@ -44,6 +44,7 @@ const VOZES_ANTERIORES := [
 	"4906f9f518bc7dc9f701ed260a70ac010a2efddac0ebe695eb3da9f1b0e3f213",
 	"c4a3ef830566b38100f4d7d261403986db4991fa21c3b9ba9fda6c4409651a8b",
 	"b4404363d2c01645408f8fc1f6c35acbe753daf3d7a57ee9f147ba8a20a736fd",
+	"98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1",
 ]
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
@@ -53,7 +54,7 @@ const EXTENSOES_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
-	"Vozes.trsmod": "98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1",
+	"Vozes.trsmod": "7cfebb5415501698b0eb1cb9704fb00e3d805887153bc557c51153c6bb6f2cb8",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -277,8 +278,10 @@ func _play_first_run() -> void:
 		# one. R14.6-FALAS (2026-12-13: the last five long/old solo lines, Luz Suprema, Nevasca, Inferno, Choque and
 		# Escuridão, now say only the menu name, like every other solo line; everything else byte for byte the same) is
 		# accepted too. R14.7-ORQUESTRA (2026-12-13: R14.6 plus the orquestra module, the songs' instruments played by
-		# free CC0 recordings; everything else byte for byte the same) is the preferred version; never overwrite an
-		# installed version.
+		# free CC0 recordings; everything else byte for byte the same) and R14.8-LACOS (98dde596…, the 1.0.9 one) are
+		# accepted too. R14.9-UNISSONO-EN (1.1.0: R14.8 plus the English unison of the duo/trio techs, original English
+		# names, picked when the game is in English; everything else byte for byte the same) is the preferred version;
+		# never overwrite an installed version.
 		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES) and not (name_=="Extensoes.trsmod" and hash_ in EXTENSOES_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
@@ -400,9 +403,7 @@ func _load_choices() -> void:
 				choices[m["id"]] = want
 	# Voices on: the duo/trio module follows the "Falas das técnicas em dupla e trio" preference, so a choices file
 	# from 1.0.4 (no preference yet, duo module on "ligado") moves to the new default; voices off stay off.
-	for m in mods:
-		if choices.has(m["id"]) and not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty():
-			choices[m["id"]] = _option_voz(m)["id"]
+	_vozes_duplas_atualiza()
 	if native_voxel: _voxel_normalize()
 
 func _save_choices() -> void:
@@ -592,13 +593,30 @@ func _option_mapa(m: Dictionary, arquivo: String) -> Dictionary:
 			return opt
 	return {}
 
+# 1.1.0: com o jogo em inglês (nenhum recurso de português escolhido), o uníssono diz os nomes originais em inglês, se o
+# módulo tiver essa opção (Vozes R14.9); em português, o uníssono em português. O diálogo é um só.
+func _jogo_em_ingles() -> bool:
+	return not (_group_on("catalogo_interface") or _group_on("texto_nativo") or _group_on("textos_jogo"))
+
 func _option_voz(m: Dictionary) -> Dictionary:
 	if vozes_duplas == "unissono":
+		if _jogo_em_ingles():
+			var en := _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN)
+			if not en.is_empty():
+				return en
 		var uni := _option_mapa(m,AudioMapa.MAPA_UNISSONO)
 		if not uni.is_empty():
 			return uni
 	var dial := _option_mapa(m,"eventos_voz.txt")
 	return dial if not dial.is_empty() else _option_for(m,"mapa_voz")
+
+func _uni_ingles_ativo() -> bool:
+	if vozes_duplas != "unissono" or not _jogo_em_ingles():
+		return false
+	for m in mods:
+		if not _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN).is_empty():
+			return true
+	return false
 
 func _tem_unissono() -> bool:
 	for m in mods:
@@ -626,6 +644,13 @@ func _language_set(on: bool) -> void:
 				var opt := _option_for(m,"catalogo_interface")
 				if not opt.is_empty():
 					choices[m["id"]] = opt["id"]
+	_vozes_duplas_atualiza()
+
+# The duo/trio module follows the duo preference and, in unison, the game language (1.1.0). Voices off stay off.
+func _vozes_duplas_atualiza() -> void:
+	for m in mods:
+		if choices.has(m["id"]) and not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty() and Mods.chosen(m,choices).has("mapa_voz"):
+			choices[m["id"]] = _option_voz(m)["id"]
 
 func _wide_options() -> Dictionary:
 	var selected := {}
@@ -882,7 +907,7 @@ func _menu_linhas(tab: String) -> Array:
 			if option_group==1:
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
 				if _tem_unissono():
-					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono" if vozes_duplas == "unissono" else "Diálogo","escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo. Vale na próxima partida."))
+					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio",("Uníssono em inglês" if _uni_ingles_ativo() else "Uníssono") if vozes_duplas == "unissono" else "Diálogo","escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Vale na próxima partida."))
 				_append_audio_rows(rows)
 				return rows
 			if option_group==4:
