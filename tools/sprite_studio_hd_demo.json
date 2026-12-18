@@ -1,0 +1,10 @@
+{
+  "format": "trs-frame-layout/1",
+  "factor": 4,
+  "size": [96, 32],
+  "frames": [
+    {"id": "idle", "rect": [0, 0, 32, 32], "anchor": [16, 29], "duration_ms": 200},
+    {"id": "step_a", "rect": [32, 0, 32, 32], "anchor": [16, 29], "duration_ms": 120},
+    {"id": "step_b", "rect": [64, 0, 32, 32], "anchor": [16, 29], "duration_ms": 120}
+  ]
+}
