@@ -40,6 +40,9 @@ jobs:
       - name: Abalone English and Portuguese interface regression
         run: |
           "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project -s res://test_interface_language.gd
+      - name: Duo and trio unison follows the game language (English unison, Vozes R14.9)
+        run: |
+          timeout 120 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --audio-driver Dummy --path abalone/project --script res://test_vozes_ingles.gd
       - name: Optional update checker (offline fixtures)
         run: |
           timeout 60 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_release_updates.gd

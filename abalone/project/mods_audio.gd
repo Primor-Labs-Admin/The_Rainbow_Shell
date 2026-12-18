@@ -4,8 +4,11 @@ extends RefCounted
 # Nomes aceitos para o mapa de eventos de uma opção (mod.json "mapa_voz"). O segundo é o das técnicas duplas e triplas em
 # uníssono (2026-12-12): o mesmo módulo oferece o modo diálogo (eventos_voz.txt, sem mudança) e o uníssono, e o
 # jogador escolhe um dos dois; os dois nunca tocam juntos porque um módulo tem uma opção escolhida só.
-const MAPAS_VOZ := ["eventos_voz.txt", "eventos_voz_unissono.txt"]
+# 1.1.0: o terceiro é o uníssono em inglês, com os nomes originais das técnicas (Vozes R14.9); o lançador o escolhe
+# sozinho quando o jogo está em inglês, e o uníssono em português quando está em português.
+const MAPAS_VOZ := ["eventos_voz.txt", "eventos_voz_unissono.txt", "eventos_voz_unissono_en.txt"]
 const MAPA_UNISSONO := "eventos_voz_unissono.txt"
+const MAPA_UNISSONO_EN := "eventos_voz_unissono_en.txt"
 
 static func mapa_voz_ok(nome) -> bool:
 	return nome is String and MAPAS_VOZ.has(nome)
