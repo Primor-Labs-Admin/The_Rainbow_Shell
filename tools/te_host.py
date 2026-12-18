@@ -7,11 +7,13 @@ frames it is asked for. No ROM is read here: the motor runs from the player's pr
 
 Usage (always python3 -I):
   te_host.py --motor BIN --dados DIR --sram FILE --saida DIR [--slot N | --novo] [--ui] [--env FILE] SCRIPT
-SCRIPT lines:  wait S | press KEY [S] | hold KEY S | shot NAME | rec NAME S | tap KEY | quit
+SCRIPT lines:  wait S | press KEY [S] | hold KEY S | shot NAME | rec NAME S | gaps NAME S | tap KEY | quit
                (KEY: up down left right a b x y l r select start)
 `rec NAME S` writes NAME.rec: for S seconds, every published interface record set (one JSON line per sequence number
 seen, with its texts), read as fast as the session file changes -- what a player sees frame by frame, e.g. a word that
-flashes in one language before another. `tap KEY` presses and releases without waiting (use it right before `rec`).
+flashes in one language before another. `tap KEY` presses and releases without waiting (use it right before `rec`
+or `gaps`). `gaps NAME S` writes NAME.gaps: for S seconds, the longest wait between two published frames and every
+wait over 100 ms (a pause the player sees).
 --env FILE: KEY=VALUE lines added to the motor's environment (e.g. the CT_* the Abalone sets: mods, language, voices).
 Each `shot NAME` writes NAME.png (the frame), NAME.taf (the same frame as the motor sent it), NAME.tui (the interface
 records, with --ui) and NAME-ui.png (the frame composed with the records by tools/tui1_ver.py; the Abalone's own drawing:
@@ -67,6 +69,32 @@ def rec_ui(sess, out, seconds):
                         o.write(json.dumps({"seq": seq, "screen": screen, "texts": texts, "icons": icons, "arte": arte}, ensure_ascii=False) + "\n"); n += 1
             time.sleep(0.002)
     return n
+
+
+def frame_gaps(sess, out, seconds):
+    """For `seconds`, when each new frame was published: the longest wait between two frames and every wait over
+    100 ms (a pause the player sees), as JSON. Use `tap KEY` right before it to time what a button press does."""
+    import json
+    fr = sess / "frame"; last = None; prev = None; worst = 0.0; changes = 0; longs = []
+    start = time.time(); end = start + seconds
+    while time.time() < end:
+        try:
+            st = os.stat(fr); key = (st.st_ino, st.st_mtime_ns, st.st_size)
+        except OSError:
+            key = None
+        now = time.time()
+        if key is not None and key != last:
+            if prev is not None:
+                g = now - prev; worst = max(worst, g)
+                if g > 0.1: longs.append([round(prev - start, 3), round(g, 3)])
+            prev = now; last = key; changes += 1
+        time.sleep(0.001)
+    if prev is not None:
+        g = time.time() - prev; worst = max(worst, g)
+        if g > 0.1: longs.append([round(prev - start, 3), round(g, 3)])
+    res = {"seconds": seconds, "frames": changes, "worst_ms": round(worst * 1000, 1), "over_100ms": longs}
+    Path(out).write_text(json.dumps(res) + "\n")
+    return "%d quadros, maior espera %.1f ms, %d esperas > 100 ms" % (changes, worst * 1000, len(longs))
 
 
 def frame_png(raw, out):
@@ -139,6 +167,7 @@ def main():
                 print("shot", t[1], size, "ui" if ui.exists() else "sem ui")
             elif t[0] == "tap": host.send(host.level | BITS[t[1]]); time.sleep(0.05); host.send(host.level & ~BITS[t[1]])
             elif t[0] == "rec": print("rec", t[1], rec_ui(sess, out / (t[1] + ".rec"), float(t[2])), "sequencias")
+            elif t[0] == "gaps": print("gaps", t[1], frame_gaps(sess, out / (t[1] + ".gaps"), float(t[2])))
             elif t[0] == "quit": break
     finally:
         (sess / "quit").write_bytes(b"1")

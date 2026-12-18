@@ -690,6 +690,21 @@ func run() -> void:
 	h._native_visual_prepare()
 	ck(h.converter.native_visual_env(false,false,{}).get("CT_TE_NATIVE_VOXEL")=="1", "sessão recebe voxel ligado")
 	ck(h.converter.native_visual_env(true,false,{}).get("CT_TE_NATIVE_VOXEL")=="0" and h.converter.native_visual_env(false,true,{}).get("CT_TE_NATIVE_VOXEL")=="0", "clássico e recuperação sem voxel")
+	# R07: fim inesperado do motor com efeitos ligados -> uma sessão em modo visual seguro, escolhas intactas
+	h.visual_seguro_proxima=false; h.converter.visual_seguro=false
+	for c in [0,73,74,75]:
+		h._fim_motor(c,false)
+	ck(not h.visual_seguro_proxima, "fim normal e recusas explicadas (0, 73, 74, 75) não armam o modo seguro")
+	var fim_msg: String = h._fim_motor(139,false)
+	ck(h.visual_seguro_proxima and fim_msg.contains("modo visual seguro") and fim_msg.contains("139"), "fim inesperado (139) com voxel ligado arma uma sessão segura e avisa")
+	ck(h.native_voxel and h.converter.native_voxel, "modo seguro não muda a escolha gravada do voxel")
+	h.converter.visual_seguro=true
+	var seg: Dictionary = h.converter.native_visual_env(false,false,{})
+	ck(seg["CT_TE_NATIVE_VOXEL"]=="0" and seg["CT_TE_MMPX"]=="0" and seg["CT_TE_NATIVE_WIDE"]=="" and seg["CT_TE_NATIVE_DEPTH"]=="" and seg["CT_TE_NATIVE_EFFECT"]=="", "sessão segura sem voxel, MMPX, widescreen, 2.5D e efeito")
+	h.visual_seguro_proxima=false
+	h._fim_motor(139,false)
+	ck(not h.visual_seguro_proxima and not h.converter.visual_seguro, "sessão segura que cai não arma outra e devolve as escolhas na seguinte")
+	ck(h.converter.native_visual_env(false,false,{}).get("CT_TE_NATIVE_VOXEL")=="1", "depois da sessão segura o voxel escolhido volta")
 	h.converter.ui_abalone=false
 	ck(h.converter.native_visual_env(false,false,{}).get("CT_TE_NATIVE_VOXEL")=="0", "sem interface Abalone, fallback 2D")
 	h.converter.ui_abalone=opcoes_ui

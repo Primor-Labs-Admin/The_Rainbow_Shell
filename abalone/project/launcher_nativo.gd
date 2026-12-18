@@ -87,6 +87,9 @@ var preparing := false
 var pending_boot_pick := ""
 var pending_boot_sha := ""
 var pending_recovery := false
+# R07: o motor fechou de forma inesperada com efeitos visuais ligados: a próxima partida abre uma vez em modo visual
+# seguro (Converter.visual_seguro), sem mudar as escolhas gravadas.
+var visual_seguro_proxima := false
 var page := 0
 var packages: Array = []
 var pkg_idx := 0
@@ -2004,9 +2007,11 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	if not _aplicar_controles_motor() or not _display_native_prepare():
 		_launch_error("Não foi possível aplicar os controles ou o vídeo em ct_settings.ini. Verifique a pasta local.",[],boot_pick,boot_sha)
 		return
+	converter.visual_seguro = visual_seguro_proxima   # (R07: uma sessão segura depois de um fim inesperado)
 	if original:
 		if menu_music != null: menu_music.stop()
 		if converter.jogar(recovery,boot_pick,boot_sha):
+			visual_seguro_proxima = false
 			ui_abalone.definir_retratos(converter.retratos_imagens)
 			if converter.embedded: _embed_begin(true)
 			_msg("Motor iniciado sem mods. Seleção preservada.")
@@ -2053,9 +2058,12 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	_native_visual_prepare()
 	if menu_music != null: menu_music.stop()
 	if converter.jogar_com_mods(plan["env"],recovery,boot_pick,boot_sha):
+		var seguro := visual_seguro_proxima and not recovery
+		visual_seguro_proxima = false
 		ui_abalone.definir_retratos(converter.retratos_imagens)
 		if converter.embedded: _embed_begin()
-		_msg("Sessão de recuperação iniciada; save normal preservado." if recovery else "Motor iniciado.")
+		_msg("Sessão de recuperação iniciada; save normal preservado." if recovery else
+			"Motor iniciado em modo visual seguro (só nesta partida; suas escolhas continuam gravadas)." if seguro else "Motor iniciado.")
 	else:
 		_launch_error(converter.erro_jogo,active,boot_pick,boot_sha)
 
@@ -2923,12 +2931,28 @@ func _process(_delta: float) -> void:
 		if not load_request.is_empty():
 			_estado_carregar_apos_saida(code,load_request)
 			return
-		match code:
-			0: _msg("Jogo salvo e partida encerrada. Para voltar: Jogar › Continuar de onde parei." if saiu_salvo else "Partida encerrada. Dados locais preservados.")
-			73: _msg("Outra sessão está usando os salvamentos ou o bloqueio é inseguro. Feche a outra instância do jogo e tente novamente. Não apague o arquivo .lock.")
-			74: _msg("A partida selecionada mudou ou está inválida. Escolha um slot válido novamente.")
-			75: _msg("O motor recusou os dados preparados. Consulte o log de inicialização. Nenhum save foi substituído.")
-			_: _msg("Motor encerrado (código %d). Consulte o log de inicialização. Dados locais preservados." % code)
+		_msg(_fim_motor(code,saiu_salvo))
+
+# R07: a mensagem do fim da partida e o modo visual seguro de uma sessão. Um código fora dos conhecidos (0, 73, 74, 75:
+# fim normal ou recusa explicada) é um fim inesperado; se a sessão tinha efeitos visuais nativos, a próxima abre sem
+# eles uma vez. Uma sessão segura que termina bem devolve tudo como estava (as escolhas nunca mudaram).
+func _fim_motor(code: int, saiu_salvo: bool) -> String:
+	var tinha_efeitos: bool = _efeitos_visuais_ligados() and not converter.visual_seguro
+	converter.visual_seguro = false
+	match code:
+		0: return "Jogo salvo e partida encerrada. Para voltar: Jogar › Continuar de onde parei." if saiu_salvo else "Partida encerrada. Dados locais preservados."
+		73: return "Outra sessão está usando os salvamentos ou o bloqueio é inseguro. Feche a outra instância do jogo e tente novamente. Não apague o arquivo .lock."
+		74: return "A partida selecionada mudou ou está inválida. Escolha um slot válido novamente."
+		75: return "O motor recusou os dados preparados. Consulte o log de inicialização. Nenhum save foi substituído."
+	if tinha_efeitos:
+		visual_seguro_proxima = true
+		return "Motor encerrado (código %d). A próxima partida abre uma vez em modo visual seguro (sem voxel, 2.5D, widescreen e filtros do motor); suas escolhas continuam gravadas. Consulte o log de inicialização. Dados locais preservados." % code
+	return "Motor encerrado (código %d). Consulte o log de inicialização. Dados locais preservados." % code
+
+func _efeitos_visuais_ligados() -> bool:
+	var env: Dictionary = converter.native_visual_env(false,false,{})
+	return env["CT_TE_NATIVE_VOXEL"]=="1" or env["CT_TE_MMPX"]=="1" or not String(env["CT_TE_NATIVE_DEPTH"]) in ["","off"] \
+		or not String(env["CT_TE_NATIVE_WIDE"]) in ["","off"] or not String(env["CT_TE_NATIVE_EFFECT"]) in ["","original"]
 
 # One visible Godot window; the native SDL child has a memory-only surface.
 var captura_aviso: PanelContainer
