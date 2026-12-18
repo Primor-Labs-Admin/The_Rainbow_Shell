@@ -1,7 +1,7 @@
-THE RAINBOW SHELL 1.0.9 — MADREPÉROLA R16 / CANDIDATA DE AVALIAÇÃO
+THE RAINBOW SHELL 1.1.0 (CANDIDATA) — TEMA MADREPÉROLA R16
 
 PT-BR
-Esta é a candidata de runtime Madrepérola R16. A R17 acrescenta ferramentas de homologação isolada e não altera os binários de produção da R16. Não é uma nova versão pública nem substitui automaticamente a distribuição estável.
+O tema Madrepérola é o da R16 (a R17 só acrescentou ferramentas de homologação). Este pacote é a candidata 1.1.0: ainda não é a versão pública e não substitui automaticamente a distribuição estável (1.0.9).
 Extraia em uma pasta nova. Não sobrescreva a instalação anterior.
 Linux: abra JOGAR com dois cliques ou execute ./iniciar.sh.
 Windows: abra JOGAR.exe com dois cliques.
@@ -14,7 +14,7 @@ Confira o SHA-256 externo e VERSAO.txt. Fonte Crimson Pro: SIL OFL 1.1, em LICEN
 A homologação física H01–H13 pelo produtor continua pendente; os testes automatizados não substituem gameplay, avaliação audiovisual nem medição em hardware real.
 
 EN
-This is the Madrepérola R16 runtime candidate. R17 adds isolated acceptance tools and does not change the R16 production binaries. This is not a new public version and does not automatically replace the stable distribution.
+The Madrepérola theme is the R16 one (R17 only added acceptance tools). This package is the 1.1.0 candidate: it is not yet the public version and does not automatically replace the stable distribution (1.0.9).
 Extract into a new folder; do not overwrite the stable installation.
 Linux: open JOGAR with a double-click or run ./iniciar.sh.
 Windows: open JOGAR.exe with a double-click.

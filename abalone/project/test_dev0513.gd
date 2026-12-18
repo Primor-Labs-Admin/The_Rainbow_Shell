@@ -13,8 +13,8 @@ func run():
 	if not path.begins_with("/tmp/trs0513-") or DirAccess.dir_exists_absolute(path): quit(2);return
 	var h=load("res://launcher.tscn").instantiate();root.add_child(h);await process_frame
 	var m=h.menu
-	ck(m.na_casa and m.casa_nos.size()==3,"exact three entries")
-	ck(m.casa_nos.map(func(r):return r.rotulo.text)==["Jogar","Configurações","Sair"],"labels")
+	ck(m.na_casa and m._casa_count()==3 and not m.casa_nos[3].caixa.visible,"exact three entries")
+	ck(m.casa_nos.filter(func(r):return r.caixa.visible).map(func(r):return r.rotulo.text)==["Jogar","Configurações","Sair"],"labels")
 	ck(m.estudio_logo.is_visible_in_tree(),"brand preserved")
 	if DisplayServer.get_name()!="headless":
 		await create_timer(0.4).timeout; await RenderingServer.frame_post_draw
@@ -75,7 +75,7 @@ func run():
 	await process_frame
 	for resolution in [Vector2i(960,720),Vector2i(1280,720),Vector2i(1280,800),Vector2i(1680,720)]:
 		root.size=resolution; await process_frame
-		ck(m.casa_nos.size()==3 and m.estudio_logo.is_visible_in_tree(),"home ratio "+str(resolution))
+		ck(m._casa_count()==3 and not m.casa_nos[3].caixa.visible and m.estudio_logo.is_visible_in_tree(),"home ratio "+str(resolution))
 	m.aplicar_acessibilidade(true,1.25); await process_frame
 	for i in range(1,3):
 		ck(m.casa_nos[i].caixa.position.y>=m.casa_nos[i-1].caixa.position.y+m.casa_nos[i-1].caixa.size.y,"125 percent no overlap")

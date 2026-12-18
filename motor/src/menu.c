@@ -71,6 +71,7 @@ static int mUi(const uint8_t* fb);
 static void mUiKey(uint8_t* fb, int x, int y, int w, int hh);
 static void mUiHand(const uint8_t* fb, int x, int y);
 static void mUiVwfText(const char* s, int x, int y, int color);
+static void mUiVwfTyped(const char* full, int n, int x, int y, int color);
 static void mUiSys(const uint8_t* fb, const char* key, const char* en, int x, int y, int cells, int align);
 
 // ---- BG2 chrome (menu_chrome.h) ----
@@ -630,6 +631,17 @@ static void mUiVwfText(const char* s, int x, int y, int color) {
   int s0 = 0; while (out[s0] == ' ') s0++;
   CtUiMText(x, y, 0, CT_UI_S_DIALOGUE, color, CT_UI_A_LEFT, out + s0);
 }
+// (Interface Abalone) A line the game types one character a frame (C2/FA49's string task): `full` is the whole line,
+// `n` the characters typed so far (n < 0 or past the end = the whole line). The game-text table only knows whole
+// lines, so the typed part of an English line stayed in English until its last letter arrived and then jumped to the
+// player's language. Here the WHOLE line is looked up first and the same share of its translation is shown; a part is
+// always published as it is (CtUiMTextLiteral), so the start of a line is never mistaken for another, shorter text.
+static void mUiVwfTyped(const char* full, int n, int x, int y, int color) {
+  char out[512];
+  int k = CtUiTypedLine(full, n, out, (int)sizeof out);
+  if (k == 2) mUiVwfText(full, x, y, color);
+  else if (k == 1) CtUiMTextLiteral(x, y, 0, CT_UI_S_DIALOGUE, color, CT_UI_A_LEFT, out);
+}
 // String `id` of a bank-FF pointer table at file offset `table` (C2/F905's VWF strings: letters A0-FE, EF/FF a blank,
 // 05 a new line, 00 the end) as one text a line, from (x, y), `pitch` lines apart.
 static void mUiRomVwfLines(const CtMenuHost* h, long table, int id, int x, int y, int pitch) {
@@ -773,6 +785,11 @@ static void mNumR(const CtMenuHost* h, uint8_t* fb, int v, int xRight, int y) {
 #define RIB_PITCH 16
 #define RIB_N     6
 static void mBlitIcon(uint8_t* fb, const uint8_t* rgba, int x0, int y0) {   // 16x16 RGBA, skip alpha 0
+  if (mUi(fb) && CtUiIconesNovos())        // (the new interfaces draw their own six command icons: a record each)
+    for (int k = 0; k < RIB_N; k++) {
+      if (rgba == ctMenuIconBase[k]) { CtUiMIcon(x0, y0, CT_UI_I_FITA + k); return; }
+      if (rgba == ctMenuIconSel[k])  { CtUiMIcon(x0, y0, CT_UI_I_FITA_SEL + k); return; }
+    }
   for (int k = 1; k <= 2; k++)             // (interface Abalone: the ITEM and TEC icons are words, so a text in the
     if ((rgba == ctMenuIconSel[k] || rgba == ctMenuIconBase[k]) && mUi(fb)) {   //  icon's own 16 px box instead)
       CtUiMBreak();
@@ -1045,8 +1062,9 @@ void CtMenuRenderItem(const CtMenuHost* h, uint8_t* fb, int cell, int scroll,
   // task has typed (one a frame from the C2/F2F3 frame on; the caller runs the task).
   { char desc[48];                        // >= the ROM table's longest line (35 chars + NUL)
     if (descN > 0 && mItemDesc(descId, desc, sizeof desc)) {
+      if (mUi(fb)) { mUiVwfTyped(desc, descN, 24, 60, CT_UI_C_NORMAL); desc[0] = 0; }   // (interface Abalone)
       if (descN < (int)strlen(desc)) desc[descN] = 0;
-      if (mUi(fb)) mUiVwfText(desc, 24, 60, CT_UI_C_NORMAL);   // (interface Abalone)
+      if (!desc[0]) { }
       else if (h->vwfDraw) h->vwfDraw(fb, desc, 24, 60, ctLoaderVwfTone);   // C2/FA49 is a VWF render (the shop's too),
                                                           // lines 60-67
       else mText(h, fb, desc, 24, 60);
@@ -2296,6 +2314,14 @@ static void mBlitPartySpr(const CtMenuHost* h, uint8_t* fb, int charId, int cx, 
 // The same at an explicit assembly frame `pose` (-1 = the animator's pose on screen): for a block the ROM drives by
 // hand, like the Tech caster's block 7 while `$19D1` = 90 holds `$19E1`'s frame (C2/B4E6).
 static void mBlitPartySprPose(const CtMenuHost* h, uint8_t* fb, int charId, int pose, int cx, int feetY, int dim) {
+  // (The new interfaces draw the member's own figure: a 24x42 box standing on the sprite's feet, centred on it. A
+  // figure on a line that shows no sprites -- mSprRowsOn -- is not on screen.)
+  if (charId >= 0 && charId < 7 && mUi(fb) && CtUiRetratosNovos()) {
+    int meio = feetY - 16;
+    if (mSprRowsOn && meio >= 0 && meio < MH && !mSprRowsOn[meio]) return;
+    CtUiMArte(cx - 12, feetY - 40, 24, 42, CT_UI_ARTE_CORPO, charId, dim ? 1 : 0);
+    return;
+  }
   const uint8_t* blob = mPartyBlob(h, charId);
   int dx = 0, dy = 0;
   if (h->partySprFrame && charId >= 0 && charId < 7) {
@@ -2569,6 +2595,9 @@ static void mDetailArt(const CtMenuHost* h, uint8_t* fb, int charId) {
   int id = charId & 7;
   int tile = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE70 + id));                                      // + 0x200
   long pp = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE78 + 2 * id)) | (CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE79 + 2 * id)) << 8);
+  if (id < 7 && mUi(fb) && CtUiRetratosNovos()) {      // (the new interfaces draw the member's own portrait)
+    if (24 + 24 >= mClipTop && 24 + 24 < mClipBot) CtUiMArte(120, 24, 48, 48, CT_UI_ARTE_ROSTO, id, 0);
+  } else
   mRomTiles4(fb, h, FF + 32L * (tile - 1), 6, 6, 120, 24, FF + pp);       // tile 0x201 = FF/0000
   int x = CtRomByte(h->rom, 0x400000L, (long)(0x2A2C6 + id));
   int w = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE88 + x)) | (CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE89 + x)) << 8);
@@ -2857,8 +2886,9 @@ void CtMenuRenderEquipList(const CtMenuHost* h, uint8_t* fb, int charId, int gea
   // task one character a frame in the VWF, as on the Item screen
   { char d[40];
     if (descN > 0 && h->mem && CtMenuEquipDesc(h->mem[0x0D77], d, sizeof d) > 0) {   // 35 + NUL
+      if (mUi(fb)) { mUiVwfTyped(d, descN, 24, 188, CT_UI_C_NORMAL); d[0] = 0; }   // (interface Abalone)
       if (descN < (int)strlen(d)) d[descN] = 0;
-      if (mUi(fb)) mUiVwfText(d, 24, 188, CT_UI_C_NORMAL);   // (interface Abalone)
+      if (!d[0]) { }
       else if (h->vwfDraw) h->vwfDraw(fb, d, 24, 188, ctLoaderVwfTone);
       else mText(h, fb, d, 24, 188);
     } }
@@ -3584,30 +3614,33 @@ int CtMenuAuditCombinedMp(int (*readByte)(void*,long),void* ctx,CtMenuMpAudit* o
 
 int CtMenuTechList(const CtMenuHost* h, int charId, int tab, int* techId, int* mp, int* group,
                    int* dim, int cap) {
-  if (!h || !h->mem || cap <= 0) return 0;
+  if (!h || !h->mem || charId < 0 || charId >= 7 || cap <= 0) return 0;
   if (tab < 0) tab = 0; else if (tab > 2) tab = 2;
   uint8_t bits[37], nxt[7];
   CtMenuTechBits(h->mem, bits, nxt);
-  int acc = h->mem[0x2600 + (size_t)(charId & 7) * 0x50 + 0x2A];
+  int acc = h->mem[0x2600 + (size_t)charId * 0x50 + 0x2A];
   int first = ctTechTabWin[tab * 2], cnt = ctTechTabWin[tab * 2 + 1];
-  int mask = 0x80 >> (charId & 7), n = 0;
+  int mask = 0x80 >> charId, n = 0;
   for (int g = first; g < first + cnt && g < 37; g++) {               // C2/BCCD: only the groups this
     if (!(ctTechGroupMask[g] & mask)) continue;                       //   character belongs to
     int b = bits[g];
-    // C2/BD00's do-while: `id != BD40[g+1]` is what makes group 36 emit exactly one id (BD40[37] = 0).
-    for (int id = ctTechBound[g]; ; ) {
+    // The original iterator is byte-sized. Its last boundary is the zero
+    // sentinel, not an integer end value. The final group has one entry.
+    const int start = ctTechBound[g];
+    const int count = g == 36 ? 1 : (int)ctTechBound[g + 1] - start;
+    if (count < 1 || count > 8) continue;  // each group has one byte of learned bits
+    for (int bit = 0; bit < count; ++bit) {
+      const int id = start + bit;
       if (b & 0x80) {
         if (n < cap) {
-          techId[n] = id;
+          if (techId) techId[n] = id;
           if (group) group[n] = g;
           if (mp)    mp[n] = CtMenuTechMp(charId, id, tab, acc);
-          if (dim)   dim[n] = (nxt[charId & 7] == id) ? 1 : 0;        // the previewed, unlearned one
+          if (dim)   dim[n] = (nxt[charId] == id) ? 1 : 0;        // the previewed, unlearned one
           n++;
         }
       }
       b = (b << 1) & 0xFF;
-      id++;
-      if (id == ctTechBound[g + 1]) break;
     }
   }
   return n;
@@ -3731,7 +3764,8 @@ void CtMenuRenderTech(const CtMenuHost* h, uint8_t* fb, int charId, int tab, int
     char line[40]; int k = 0;
     for (const char* p = mDesc(1, barId); *p && k < barN && k < (int)sizeof line - 1; p++) line[k++] = *p;
     line[k] = 0;
-    if (line[0]) mBarVwf(h, fb, line, barX, 180, ctLoaderVwfTone);
+    if (mUi(fb)) mUiVwfTyped(mDesc(1, barId), barN, barX, 180, CT_UI_C_NORMAL);   // (interface Abalone)
+    else if (line[0]) mBarVwf(h, fb, line, barX, 180, ctLoaderVwfTone);
   }
 }
 
@@ -3798,7 +3832,8 @@ void CtMenuRenderTechTarget(const CtMenuHost* h, uint8_t* fb, int charId, int ta
     char line[40]; int k = 0;
     for (const char* p = mDesc(1, barId); *p && k < barN && k < (int)sizeof line - 1; p++) line[k++] = *p;
     line[k] = 0;
-    if (line[0]) mBarVwf(h, fb, line, barX, 180, ctLoaderVwfTone);
+    if (mUi(fb)) mUiVwfTyped(mDesc(1, barId), barN, barX, 180, CT_UI_C_NORMAL);   // (interface Abalone)
+    else if (line[0]) mBarVwf(h, fb, line, barX, 180, ctLoaderVwfTone);
   }
 }
 
@@ -4301,6 +4336,12 @@ int CtMenuConfigBarVal(const CtMenuHost* h, int idx) {
 // A Config grid icon. Interface Abalone: the "TEC / ITEM" icon (the Tech/Item cursor memory) is a picture of two
 // words, so it becomes two texts through the language table; the other icons are pictures and stay.
 static void mCfgIcon(uint8_t* fb, const uint8_t* ic, int x, int y) {
+  if (mUi(fb) && CtUiIconesNovos()) {      // (the new interfaces draw their own ten setting icons: a record each)
+    static const uint8_t* const todos[10] = {
+      CFG_ICON_STEREO, CFG_ICON_BATTLEMODE, CFG_ICON_SAVEMENU, CFG_ICON_SAVEBATTLE, CFG_ICON_SAVESKILL,
+      CFG_ICON_BATTLESPEED, CFG_ICON_WINDOWCOLOR, CFG_ICON_BATTLEGAUGE, CFG_ICON_CONTROLPAD, CFG_ICON_SKILLINFO };
+    for (int k = 0; k < 10; k++) if (ic == todos[k]) { CtUiMIcon(x, y, CT_UI_I_AJUSTE + k); return; }
+  }
   if (ic == CFG_ICON_SAVESKILL && mUi(fb)) {
     CtUiMBreak(); mUiSys(fb, "menu.ajustes.icone.tec", "TEC", x, y, 2, CT_UI_A_CENTER);
     CtUiMBreak(); mUiSys(fb, "menu.ajustes.icone.item", "ITEM", x, y + 8, 2, CT_UI_A_CENTER);
@@ -4342,7 +4383,8 @@ void CtMenuRenderConfig(const CtMenuHost* h, uint8_t* fb, int cell, int sub, int
     int on = cfgPol[bi] & 1;                                           // (no WRAM: the polarity alone)
     if (h->mem) { unsigned a = cfgBoxAddr(bi);                         // the block C2/C3E4 last laid
                   on = (((unsigned)h->mem[a] | ((unsigned)h->mem[a + 1] << 8)) - 0x1530u) >> 2 & 1; }
-    mBlitRGBA(fb, on ? CFG_CHECKBOX_CHECKED : CFG_CHECKBOX_EMPTY, 16, 16, bx, iy);
+    if (mUi(fb) && CtUiIconesNovos()) CtUiMIcon(bx, iy, on ? CT_UI_I_CAIXA_ON : CT_UI_I_CAIXA);
+    else mBlitRGBA(fb, on ? CFG_CHECKBOX_CHECKED : CFG_CHECKBOX_EMPTY, 16, 16, bx, iy);
   }
   // -- right value panel: category icons (x120) + value rows. Read the multi-value settings' values.
   char v5[12], v6[12], v7[12], v8[12], v10[12], v11[12], junk[24];
@@ -4352,12 +4394,15 @@ void CtMenuRenderConfig(const CtMenuHost* h, uint8_t* fb, int cell, int sub, int
   CtMenuConfigItem(h, 8, junk, sizeof junk, v8, sizeof v8);   // Control Pad
   CtMenuConfigItem(h, 10, junk, sizeof junk, v10, sizeof v10); // Battle Gauge Speed
   CtMenuConfigItem(h, 11, junk, sizeof junk, v11, sizeof v11); // Battle Mes. Speed
-  mBlitRGBA(fb, CFG_ICON_BATTLESPEED, 16, 16, 120, 28);      // cassette heads the 3 speed rows
-  mBlitRGBA(fb, CFG_ICON_WINDOWCOLOR, 16, 16, 120, 52);      // window heads the window-color row
-  mBlitRGBA(fb, CFG_ICON_BATTLEGAUGE, 16, 16, 120, 76);      // capsule heads the battle-gauge row
-  mBlitRGBA(fb, CFG_ICON_CONTROLPAD,  16, 16, 120, 100);     // gamepad heads the button map
-  mBlitRGBA(fb, CFG_FACE_LEFT,  16, 8, 136, 24);             // faces flank the Battle-Gauge-Speed strip
-  mBlitRGBA(fb, CFG_FACE_RIGHT, 16, 8, 216, 24);
+  mCfgIcon(fb, CFG_ICON_BATTLESPEED, 120, 28);               // cassette heads the 3 speed rows
+  mCfgIcon(fb, CFG_ICON_WINDOWCOLOR, 120, 52);               // window heads the window-color row
+  mCfgIcon(fb, CFG_ICON_BATTLEGAUGE, 120, 76);               // capsule heads the battle-gauge row
+  mCfgIcon(fb, CFG_ICON_CONTROLPAD,  120, 100);              // gamepad heads the button map
+  if (mUi(fb) && CtUiIconesNovos()) { CtUiMIcon(136, 24, CT_UI_I_VELOZ); CtUiMIcon(216, 24, CT_UI_I_LENTO); }
+  else {
+    mBlitRGBA(fb, CFG_FACE_LEFT,  16, 8, 136, 24);           // faces flank the Battle-Gauge-Speed strip
+    mBlitRGBA(fb, CFG_FACE_RIGHT, 16, 8, 216, 24);
+  }
   mCfgStrip(h, fb, 152, 24, atoi(v10), 8);                   // Battle Gauge Speed
   mLabel(h, fb, 0x0E, 0, "Fast", 144, 32); mLabel(h, fb, 0x0E, 1, "Slow", 192, 32);  // Battle Speed (no marker: not ported)
   mCfgStrip(h, fb, 152, 40, atoi(v11), 8);                   // Battle Mes. Speed
@@ -4398,6 +4443,11 @@ void CtMenuRenderConfig(const CtMenuHost* h, uint8_t* fb, int cell, int sub, int
   // C2/F943's task types the name one character a frame and then the value (nameN / valN typed so far; -1 = whole);
   // the value's column comes from the whole name's pen ($0DC1 from $0DD2 after the name's terminator)
   int pen = MI_HX + 40 + (h->vwfWidth ? h->vwfWidth(nm) : (int)strlen(nm) * 8);
+  if (mUi(fb)) {                                         // (interface Abalone)
+    mUiVwfTyped(nm, nameN, MI_HX + 40, 188, CT_UI_C_NORMAL);
+    mUiVwfTyped(vl, valN, (pen & ~7) + 16, 188, CT_UI_C_HIGHLIGHT);
+    return;
+  }
   if (nameN >= 0 && nameN < (int)strlen(nm)) nm[nameN] = 0;
   if (valN >= 0 && valN < (int)strlen(vl)) vl[valN] = 0;
   if (nm[0]) mBarVwf(h, fb, nm, MI_HX + 40, 188, ctLoaderVwfTone);
@@ -4747,6 +4797,11 @@ void CtMenuRenderSavePrompt(const CtMenuHost* h, uint8_t* fb, int sel) {
 // Forward declarations: both live with the boot Load screen further down, and this screen draws the same glyphs.
 static void mBlit16(uint8_t* fb, const uint32_t blob[16][16], int x0, int y0);
 static void mGlyph(const CtMenuHost* h, uint8_t* fb, int code, int x, int y);
+// A saved member's 16x16 head (the Save and Load screens). The new interfaces draw the member's own face there.
+static void mRostoPequeno(uint8_t* fb, int id, int x, int y) {
+  if (id >= 0 && id < 7 && mUi(fb) && CtUiRetratosNovos()) { CtUiMArte(x, y, 16, 16, CT_UI_ARTE_ROSTO, id, 0); return; }
+  mBlit16(fb, ctLoaderIcon[id & 7], x, y);
+}
 // The Save screen's VWF fields. `C2/D296` (slot rows) and `C2/D3AD` (the era caption) render through the ROM's
 // variable-width font: C2/F90C -> the C2/5DC4 glyph emitter, whose per-glyph advance is the byte at C2/60E6 + (code -
 // 0xA0):
@@ -4862,7 +4917,7 @@ void CtMenuRenderSave(const CtMenuHost* h, uint8_t* fb, int cursor) {
         if (id & 0x80) continue;
         const uint8_t* sheet = sr + base + 0x0200 + (size_t)(id & 7) * 0x50;
         int py = PY[j];
-        mBlit16(fb, ctLoaderIcon[id & 7], 120, py);
+        mRostoPequeno(fb, id & 7, 120, py);
         mText(h, fb, CtGetName(id & 7), 144, py);
         mLabel(h, fb, 0x17, 0, "LV", 192, py);       mStatCap(h, fb, sheet[0x12], 7, 232, py);   // string 17: cap 7
         mLabel(h, fb, 0x17, 1, "HP", 144, py + 8);   mNumR(h, fb, sheet[3] | (sheet[4] << 8), 184, py + 8);
@@ -5204,7 +5259,7 @@ void CtMenuRenderLoader(const CtMenuHost* h, uint8_t* fb, int cursor) {
       if (id & 0x80) continue;
       const uint8_t* sheet = sr + base + 0x0200 + (size_t)(id & 7) * 0x50;   // C2/D1D3
       int y = PY[j];
-      mBlit16(fb, ctLoaderIcon[id & 7], 120, y);                     // BG1 cols 15-16
+      mRostoPequeno(fb, id & 7, 120, y);                             // BG1 cols 15-16
       mText(h, fb, CtGetName(id & 7), 144, y);
       mLabel(h, fb, 0x17, 0, "LV", 192, y);       mStatCap(h, fb, sheet[0x12], 7, 232, y);   // string 17: cap 7
       mLabel(h, fb, 0x17, 1, "HP", 144, y + 8);   mNumR(h, fb, sheet[3] | (sheet[4] << 8), 184, y + 8);
@@ -6445,8 +6500,9 @@ void CtMenuRenderShop(const CtMenuHost* h, uint8_t* fb, const CtMenuShop* s) {
   if (s->descCur && s->descN > 0) {
     char desc[48];
     if (mItemDesc(s->descCur, desc, sizeof desc)) {
+      if (mUi(fb)) { mUiVwfTyped(desc, s->descN, SHOP_DESC_X, SHOP_DESC_Y, CT_UI_C_NORMAL); desc[0] = 0; }   // (interface Abalone)
       if (s->descN < (int)strlen(desc)) desc[s->descN] = 0;                     // the characters typed so far
-      if (mUi(fb)) mUiVwfText(desc, SHOP_DESC_X, SHOP_DESC_Y, CT_UI_C_NORMAL);   // (interface Abalone)
+      if (!desc[0]) { }
       else if (h->vwfDraw) h->vwfDraw(fb, desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // C2/FA49 is a VWF render
       else { mDim = 4; mText(h, fb, desc, SHOP_DESC_X, SHOP_DESC_Y); mDim = 0; }
     }

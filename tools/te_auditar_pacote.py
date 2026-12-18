@@ -6,7 +6,9 @@
 Usa o mesmo varredor de tools/ctvarre_rom.py (janela 24, bytes crus + números tirados do texto, também dentro dos
 .tar) e classifica cada achado medindo o trecho igual de verdade:
   * sequência de contagem (01 02 03 ... cada byte = anterior + 1): tabela identidade comum a qualquer programa
-    (aparece até na libSDL2 oficial); não é conteúdo do jogo -> falso positivo, listado. Nos números tirados do
+    (aparece até na libSDL2 oficial); não é conteúdo do jogo -> falso positivo, listado. Vale também a contagem de
+    16 bits (00 00 01 00 02 00 ...: cada palavra = anterior + 1, as pontas coerentes), que o compilador gera como
+    constante de laço vetorizado (achada no motor desde a 1.0.9: 0..31, 64 B). Nos números tirados do
     texto (chaves "0","1","2"... dos JSON de tradução) vale crescente com passo de 1 a 3 (chave que falta);
   * os 3 trechos curtos aceitos do motor (motor/ORIGEM.md: src/menu.c, tools/parse_ppu_state.py,
     tools/regress_checks.json), só dentro do código-fonte do kit, e as 2 tabelas funcionais de src/menu.c
@@ -33,6 +35,20 @@ ACEITOS_BIN = {0x3FB6FA: 24, 0x3FFA7B: 40}
 # primeira abertura (no Linux ele é compilado na máquina de quem joga).
 BINARIOS_DO_MOTOR = {'motor/TheRainbowShell-motor', 'motor/TheRainbowShell-motor.exe', 'kit/setup/oraculo/ct.exe'}
 W = 24
+
+
+def contagem16(t):
+    """t é uma contagem de palavras de 16 bits (little-endian) que crescem de 1 em 1, começando em qualquer byte?"""
+    for a in (0, 1):
+        w = [t[i] | t[i + 1] << 8 for i in range(a, len(t) - 1, 2)]
+        if len(w) < 8 or any((w[j + 1] - w[j]) & 0xFFFF != 1 for j in range(len(w) - 1)):
+            continue
+        if a == 1 and t[0] != ((w[0] - 1) & 0xFFFF) >> 8:          # byte alto da palavra anterior
+            continue
+        if (len(t) - a) % 2 and t[-1] != (w[-1] + 1) & 0xFF:         # byte baixo da palavra seguinte
+            continue
+        return True
+    return False
 
 
 def arquivos(pasta):
@@ -76,14 +92,14 @@ def main():
                 trecho = r[i:i + k]
                 desc = '%s (+%d, %d B iguais à ROM 0x%06X)' % (rel, i, k, o)
                 # bytes crus: contagem exata (+1); números tirados do texto: chaves/índices crescentes (passo 1 a 3)
-                if all(1 <= ((trecho[j + 1] - trecho[j]) & 255) <= passo for j in range(k - 1)):
+                if all(1 <= ((trecho[j + 1] - trecho[j]) & 255) <= passo for j in range(k - 1)) or (passo == 1 and contagem16(trecho)):
                     falsos.append(desc)
                 elif interno in ACEITOS or (rel.replace(os.sep, '/') in BINARIOS_DO_MOTOR and k <= ACEITOS_BIN.get(o, 0)):
                     aceitos.append(desc)
                 else:
                     proibidos.append(desc)
                 i += k
-    for t, lst in (('FALSO POSITIVO (contagem 01 02 03...)', falsos), ('ACEITO (motor/ORIGEM.md)', aceitos),
+    for t, lst in (('FALSO POSITIVO (contagem 01 02 03... de 8 ou 16 bits)', falsos), ('ACEITO (motor/ORIGEM.md)', aceitos),
                    ('PROIBIDO', proibidos)):
         for x in lst:
             print('%s: %s' % (t, x))

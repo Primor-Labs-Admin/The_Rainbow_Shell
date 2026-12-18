@@ -40,6 +40,7 @@ def texto(x, y, s, tam=8, cor=0, al=0, celulas=0): return dict(t=2, a=tam, b=cor
 def cursor(x, y, tipo=0): return dict(t=3, a=tipo, x=x, y=y)
 def barra(x, y, w, v, m, tipo=0, h=2): return dict(t=4, a=tipo, x=x, y=y, w=w, h=h, v1=v, v2=m)
 def icone(x, y, cod): return dict(t=5, x=x, y=y, v1=cod)
+def arte(x, y, w, h, corpo, quem, apagado=0): return dict(t=6, a=corpo, b=apagado, x=x, y=y, w=w, h=h, v1=quem)
 
 
 # ---- desenhos sintéticos (formas simples, sem nada do jogo) -----------------------------------------------------------
@@ -153,6 +154,21 @@ def ui_menu():
     return 1, recs
 
 
+def ui_menu_arte():
+    """1.1.0: menu com os ícones próprios das interfaces novas (30–4D) e a arte dos personagens (registro 6): fita de seis
+    ícones (um escolhido), dez ícones de ajustes, as duas caixas, as pontas da régua, um retrato, três figuras (uma
+    apagada) e três rostinhos. Mais um código desconhecido (4E), que o Abalone não pode desenhar."""
+    recs = [painel(8, 8, 112, 152, 0), painel(128, 8, 120, 152, 0), painel(8, 168, 240, 48, 3)]
+    recs += [icone(16 + 16 * k, 176, (0x38 if k == 2 else 0x30) + k) for k in range(6)]
+    recs += [icone(136 + 56 * (k % 2), 70 + 16 * (k // 2), 0x40 + k) for k in range(10)]
+    recs += [icone(152, 70, 0x4A), icone(208, 70, 0x4B), icone(136, 152, 0x4C), icone(216, 152, 0x4D), icone(232, 176, 0x4E)]
+    recs += [arte(144, 16, 48, 48, 0, 0)]
+    recs += [arte(12, 14 + 48 * i, 24, 42, 1, i, 1 if i == 2 else 0) for i in range(3)]
+    recs += [arte(96, 20 + 48 * i, 16, 16, 0, i + 1) for i in range(3)]
+    recs += [texto(40, 18, "Crono", 8, 0), cursor(124, 60)]
+    return 1, recs
+
+
 def ui_combate():
     recs = [painel(48, 8, 160, 20, 3), texto(48, 14, "Cura dupla!", 8, 0, 2, 20),
             painel(8, 152, 80, 64, 2),
@@ -178,7 +194,7 @@ def main():
     out = Path(a.saida); out.mkdir(parents=True, exist_ok=True)
     if not a.real:
         for nome, cena, ui, par in [("dialogo", cena_campo, ui_dialogo, 1167), ("menu", cena_menu, ui_menu, 1167),
-                                    ("combate", cena_combate, ui_combate, 1167)]:
+                                    ("combate", cena_combate, ui_combate, 1167), ("menu_arte", cena_menu, ui_menu_arte, 1167)]:
             d = out / nome; d.mkdir(exist_ok=True)
             seq = 100
             tela, recs = ui()

@@ -20,7 +20,7 @@ func run():
 	if not d.begins_with("/tmp/trs071-") or DirAccess.dir_exists_absolute(d.path_join("saves")):quit(2);return
 	var h:=TestHost.new();h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);root.add_child(h);await process_frame
 	var m=h.menu
-	ck(m.na_casa and m.casa_nos.size()==3,"three home actions")
+	ck(m.na_casa and m._casa_count()==3 and not m.casa_nos[3].caixa.visible,"three home actions")
 	m._casa_ativar(0)
 	ck(m.play_screen and m.linhas.map(func(r):return r.id)==["importar_rom"],"unprepared only open ROM")
 	h.ready_fixture=true;m.abrir_inicio();m._casa_ativar(0)

@@ -90,7 +90,15 @@ def main():
             if r["v2"]: d.rectangle([x, y, x + w * min(1, r["v1"] / r["v2"]), y + 2 * k], fill=col + (255,))
         elif t == 5:
             x, y = r["x"] * k, r["y"] * k
-            d.rectangle([x + k, y + k, x + 7 * k, y + 7 * k], outline=(232, 190, 110, 255), width=2)
+            if r["v1"] >= 0x30:   # 1.1.0: the new interfaces' own icons (16x16; the speed-strip ends 16x8), as a plain box
+                hh = 8 if r["v1"] >= 0x4C else 16
+                d.rectangle([x + k, y + k, x + 15 * k, y + (hh - 1) * k], outline=(124, 226, 223, 255), width=2)
+            else:
+                d.rectangle([x + k, y + k, x + 7 * k, y + 7 * k], outline=(232, 190, 110, 255), width=2)
+        elif t == 6:              # 1.1.0: character art (a = 0 face, 1 whole figure; v1 = character), as a labelled box
+            x, y = r["x"] * k, r["y"] * k
+            d.rectangle([x, y, x + r["w"] * k, y + r["h"] * k], outline=(229, 149, 197, 255), width=2)
+            d.text((x + 2 * k, y + 2 * k), "%s%d" % ("R" if r["a"] == 0 else "C", r["v1"]), font=font(int(6 * k)), fill=(229, 149, 197, 255))
     base.alpha_composite(over)
     base.convert("RGB").save(out)
 

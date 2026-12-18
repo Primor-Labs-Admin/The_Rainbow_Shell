@@ -35,6 +35,10 @@ mkdir -p "$R"/{runtime,abalone,motor/lib,motor/licencas,mods,LICENCAS}
 cc -O2 -s -Wall -o "$R/JOGAR" "$repo/tools/te_jogar.c"
 install -m755 "$repo/scripts/te_pacote_raiz/iniciar.sh" "$R/iniciar.sh"
 install -m644 "$repo/scripts/te_pacote_raiz/LEIA-ME.txt" "$R/LEIA-ME.txt"
+# Diagnóstico (R08): mede o motor na máquina do jogador, só números (diagnostico/MEDIR.sh; docs/HANDOVER_MATRIZ_R08.md)
+mkdir -p "$R/diagnostico"
+install -m755 "$repo/scripts/te_pacote_raiz/diagnostico/MEDIR.sh" "$R/diagnostico/MEDIR.sh"
+install -m644 "$repo/tools/te_host.py" "$repo/tools/te_matriz.py" "$R/diagnostico/"
 
 # Godot portátil: o modelo "release" oficial (sem editor, sem "(DEBUG)" no título, metade do tamanho).
 # Ele não importa recursos; por isso o Abalone vai com .godot/imported pronto (feito abaixo pelo editor).
@@ -97,7 +101,7 @@ cp "$repo/docs/MADREPEROLA_USO.md" "$R/MADREPEROLA.txt"
 
 # Versão
 {
-  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.0.9}" "$(date -u +%Y-%m-%d)"
+  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.1.0}" "$(date -u +%Y-%m-%d)"
   printf 'Commit: %s (alterações locais não commitadas: %s)\n' "$rev" "$dirty"
   printf 'Godot: %s\n' "$("$R/runtime/godot" --version)"
   printf 'Motor sha256: %s\n' "$(sha256sum "$R/motor/TheRainbowShell-motor" | cut -d' ' -f1)"

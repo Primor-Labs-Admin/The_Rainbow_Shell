@@ -266,6 +266,45 @@ func run() -> void:
 			var m := magentas(mi)
 			ck(m == 0, "menu (%s): sem borda colorida da chave: %d" % [filtro, m])
 
+	# ---- 2b. 1.1.0: ícones próprios (30–4D) e arte dos personagens (registro 6) no menu ------------------------------
+	await mostrar("menu_arte")
+	var recs_arte: Array = h.ui_abalone.atual.get("recs", [])
+	var n6 := recs_arte.filter(func(r): return int(r["t"]) == 6).size()
+	var n5 := recs_arte.filter(func(r): return int(r["t"]) == 5 and int(r["v1"]) >= 0x30).size()
+	ck(h.ui_abalone.valido() and n6 == 7 and n5 == 21, "menu com arte: 7 registros de arte e 21 ícones novos lidos (%d, %d)" % [n6, n5])
+	if tela:
+		var sinteticos := {}
+		for i in 8:
+			var cor_i := Color.from_hsv(i / 8.0, 0.9, 0.95)
+			var ri := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+			ri.fill(cor_i)
+			sinteticos["rosto:%d" % i] = ri
+			var rpq: Image = ri.duplicate()
+			rpq.resize(128, 128)
+			sinteticos["rostinho:%d" % i] = rpq
+			if i < 7:
+				var fi := Image.create(128, 256, false, Image.FORMAT_RGBA8)
+				fi.fill(cor_i)
+				sinteticos["corpo:%d" % i] = fi
+		var cor_crono := Color.from_hsv(0.0, 0.9, 0.95)
+		var ponto_retrato := func(img_a: Image) -> Color:
+			var gra: Rect2 = h.ui_abalone.get_global_rect()
+			var p := Vector2i((gra.position + Vector2(168, 40) * Vector2(gra.size.x / 256.0, gra.size.y / 224.0)).round())
+			return img_a.get_pixelv(p) if img_a != null and Rect2i(Vector2i.ZERO, img_a.get_size()).has_point(p) else Color.BLACK
+		var dist := func(a: Color, b: Color) -> float: return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
+		for tema_arte in ["abalone", "madreperola"]:
+			h.ui_abalone.aplicar_tema(tema_arte)
+			h.ui_abalone.definir_retratos(sinteticos)
+			var ia := await captura("menu-arte-" + tema_arte)
+			ck(h.ui_abalone.artes_desenhadas == 7 and h.ui_abalone.icones_novos == 20, "%s: 7 artes e 20 ícones novos desenhados, o código desconhecido 4E não (%d, %d)" % [tema_arte, h.ui_abalone.artes_desenhadas, h.ui_abalone.icones_novos])
+			var cr: Color = ponto_retrato.call(ia)
+			ck(dist.call(cr, cor_crono) < 0.12, "%s: o retrato novo ocupa a caixa do retrato (%s)" % [tema_arte, str(cr)])
+		h.ui_abalone.definir_retratos({})
+		var ib := await captura("menu-arte-sem-retratos-controle-negativo")
+		var cb: Color = ponto_retrato.call(ib)
+		ck(h.ui_abalone.artes_desenhadas == 0 and dist.call(cb, cor_crono) > 0.5, "controle negativo: sem imagens nenhuma arte é desenhada (%d, %s)" % [h.ui_abalone.artes_desenhadas, str(cb)])
+		h.ui_abalone.aplicar_tema(h.tema_visual)
+
 	# ---- 3. combate: com TUI1 válido o painel antigo (TBH1) não aparece; sem ui, aparece (controle negativo) -----
 	var dc := await mostrar("combate")
 	var tbh := PackedByteArray(); tbh.resize(104); tbh.fill(0)
@@ -651,6 +690,21 @@ func run() -> void:
 	h._native_visual_prepare()
 	ck(h.converter.native_visual_env(false,false,{}).get("CT_TE_NATIVE_VOXEL")=="1", "sessão recebe voxel ligado")
 	ck(h.converter.native_visual_env(true,false,{}).get("CT_TE_NATIVE_VOXEL")=="0" and h.converter.native_visual_env(false,true,{}).get("CT_TE_NATIVE_VOXEL")=="0", "clássico e recuperação sem voxel")
+	# R07: fim inesperado do motor com efeitos ligados -> uma sessão em modo visual seguro, escolhas intactas
+	h.visual_seguro_proxima=false; h.converter.visual_seguro=false
+	for c in [0,73,74,75]:
+		h._fim_motor(c,false)
+	ck(not h.visual_seguro_proxima, "fim normal e recusas explicadas (0, 73, 74, 75) não armam o modo seguro")
+	var fim_msg: String = h._fim_motor(139,false)
+	ck(h.visual_seguro_proxima and fim_msg.contains("modo visual seguro") and fim_msg.contains("139"), "fim inesperado (139) com voxel ligado arma uma sessão segura e avisa")
+	ck(h.native_voxel and h.converter.native_voxel, "modo seguro não muda a escolha gravada do voxel")
+	h.converter.visual_seguro=true
+	var seg: Dictionary = h.converter.native_visual_env(false,false,{})
+	ck(seg["CT_TE_NATIVE_VOXEL"]=="0" and seg["CT_TE_MMPX"]=="0" and seg["CT_TE_NATIVE_WIDE"]=="" and seg["CT_TE_NATIVE_DEPTH"]=="" and seg["CT_TE_NATIVE_EFFECT"]=="", "sessão segura sem voxel, MMPX, widescreen, 2.5D e efeito")
+	h.visual_seguro_proxima=false
+	h._fim_motor(139,false)
+	ck(not h.visual_seguro_proxima and not h.converter.visual_seguro, "sessão segura que cai não arma outra e devolve as escolhas na seguinte")
+	ck(h.converter.native_visual_env(false,false,{}).get("CT_TE_NATIVE_VOXEL")=="1", "depois da sessão segura o voxel escolhido volta")
 	h.converter.ui_abalone=false
 	ck(h.converter.native_visual_env(false,false,{}).get("CT_TE_NATIVE_VOXEL")=="0", "sem interface Abalone, fallback 2D")
 	h.converter.ui_abalone=opcoes_ui
@@ -720,6 +774,25 @@ func run() -> void:
 	h.converter.cursor_segue = cursor_anterior
 	h._save_choices()
 	h.option_group = 0
+	# 1.1.0: "Retratos e figuras novos" em Imagem (grupo 0). Sem o módulo a linha só informa; com ele liga e desliga,
+	# grava a escolha e não aparece de novo na lista genérica de ajustes.
+	var linha_ret := func() -> Dictionary:
+		for l in h._menu_linhas("opcoes"):
+			if String(l["nome"]) == "Retratos e figuras novos": return l
+		return {}
+	var sem_mod: Dictionary = linha_ret.call()
+	ck(not sem_mod.is_empty() and sem_mod["id"] == "retratos_info" and sem_mod["tipo"] == "info", "retratos: sem o módulo a linha só informa (%s)" % str(sem_mod.get("id", "")))
+	var mod_ret := {"id": "retratos_novos", "name": "Retratos", "options": [{"id": "original", "name": "Desligado", "patches": []}, {"id": "ligado", "name": "Ligado", "patches": [], "retratos": "retratos"}]}
+	h.mods.append(mod_ret)
+	var com_mod: Dictionary = linha_ret.call()
+	ck(not com_mod.is_empty() and com_mod["id"] == "mod:retratos_novos" and com_mod["tipo"] == "escolha" and com_mod["valor"] == "Desligado", "retratos: com o módulo a linha liga e desliga (%s)" % str([com_mod.get("id", ""), com_mod.get("valor", "")]))
+	h._menu_mudar("mod:retratos_novos", 1)
+	ck(h.choices.get("retratos_novos", "") == "ligado" and String(linha_ret.call().get("valor", "")) == "Ligado", "retratos: liga")
+	ck(not h._grouped_options().has(mod_ret), "retratos: fora da lista genérica de ajustes")
+	h._menu_mudar("mod:retratos_novos", 1)
+	ck(h.choices.get("retratos_novos", "original") == "original", "retratos: desliga")
+	h.choices.erase("retratos_novos")
+	h.mods.erase(mod_ret)
 	# motor falso (script de shell) que só grava o ambiente que recebeu
 	var falso := dados.path_join("dados-falsos")
 	DirAccess.make_dir_recursive_absolute(falso)
@@ -755,7 +828,39 @@ func run() -> void:
 		ck(ok and env.get("TRS_CRONO_FALANTE", "?") == c[6], "Crono falante: ambiente %s = %s" % [c[0], c[6]])
 		ck(ok and env.get("TRS_UI_BATALHA", "?") == c[8], "menu de combate: ambiente %s TRS_UI_BATALHA=%s (%s)" % [c[0], c[8], env.get("TRS_UI_BATALHA", "?")])
 		ck(ok and env.get("TRS_CURSOR_SEGUE", "?") == c[10], "cursor segue: ambiente %s = %s (%s)" % [c[0], c[10], env.get("TRS_CURSOR_SEGUE", "?")])
+		ck(ok and env.get("TRS_UI_ICONES", "?") == c[3] and env.get("TRS_UI_RETRATOS", "?") == "", "1.1.0 ícones novos: ambiente %s TRS_UI_ICONES=%s, sem retratos sem o módulo (%s)" % [c[0], c[3], str([env.get("TRS_UI_ICONES", "?"), env.get("TRS_UI_RETRATOS", "?")])])
 		ck(not sessao.is_empty() and not DirAccess.dir_exists_absolute(sessao), "sessão apagada, inclusive o arquivo ui")
+	# 1.1.0: retratos novos de um módulo sintético. Com a interface Abalone o motor recebe TRS_UI_RETRATOS=1 e o launcher
+	# fica com as 23 imagens; com ela desligada, nada; com o módulo incompleto a partida é recusada (controle negativo).
+	var raiz_ret := dados.path_join("mods-retratos")
+	var RetT = load("res://retratos.gd")
+	for f in RetT.arquivos():
+		var e_rosto: bool = String(f).contains("/rosto/")
+		var im_r := Image.create(256 if e_rosto else 128, 256, false, Image.FORMAT_RGB8 if e_rosto else Image.FORMAT_RGBA8)
+		im_r.fill(Color.CORAL)
+		var dest_r := raiz_ret.path_join("retratos_novos").path_join(f)
+		DirAccess.make_dir_recursive_absolute(dest_r.get_base_dir())
+		im_r.save_png(dest_r)
+	var fmj := FileAccess.open(raiz_ret.path_join("retratos_novos/mod.json"), FileAccess.WRITE)
+	fmj.store_string(JSON.stringify({"id": "retratos_novos", "name": "Retratos", "options": [{"id": "original", "name": "Desligado", "patches": []}, {"id": "ligado", "name": "Ligado", "patches": [], "retratos": "retratos"}]}))
+	fmj.close()
+	for c in [["ligada", true, "1", 23, true], ["desligada", false, "", 0, true], ["incompleto", true, "", 0, false]]:
+		if c[0] == "incompleto":
+			DirAccess.remove_absolute(raiz_ret.path_join("retratos_novos/retratos/corpo/ayla.png"))
+		var arq_r := dados.path_join("env-retratos-%s.txt" % c[0])
+		OS.set_environment("TRS_TESTE_ENV", arq_r)
+		conv.ui_abalone = c[1]
+		var ok_r: bool = conv.jogar_com_mods({"CT_IDIOMA": "pt", "CT_MODS_DIR": raiz_ret, "TRS_RETRATOS_MOD": "retratos_novos=ligado"})
+		var limite_r := Time.get_ticks_msec() + 5000
+		while ok_r and OS.is_process_running(conv.pid_jogo) and Time.get_ticks_msec() < limite_r:
+			await create_timer(0.05).timeout
+		conv.pid_jogo = -1
+		conv.fechar_sessao()
+		var env_r := ler_env(arq_r)
+		if c[4]:
+			ck(ok_r and env_r.get("TRS_UI_RETRATOS", "?") == c[2] and conv.retratos_imagens.size() == c[3], "retratos novos, interface %s: TRS_UI_RETRATOS=%s e %d imagens (%s, %d)" % [c[0], c[2], c[3], env_r.get("TRS_UI_RETRATOS", "?"), conv.retratos_imagens.size()])
+		else:
+			ck(not ok_r and conv.erro_jogo.contains("Retratos") and conv.retratos_imagens.is_empty(), "controle negativo: módulo sem uma figura recusa a partida (%s)" % conv.erro_jogo)
 	OS.unset_environment("TRS_MOTOR")
 	OS.unset_environment("TRS_TESTE_ENV")
 	h.converter.ui_abalone = opcoes_ui

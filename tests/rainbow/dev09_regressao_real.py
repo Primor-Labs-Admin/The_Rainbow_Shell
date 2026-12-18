@@ -313,8 +313,18 @@ class Teste:
         self.teclas("s", 1.8)
         u = self.espera(lambda: (lambda x: x if x and x["tela"] == TELA_MENU else None)(self.ui()), 10)
         faltam = [a for a in ABAS if not u or a not in u["textos"]]
-        self.confere(12, not faltam, "menu do jogo em abas PT (Equipar, Itens, Técnicas, Ajustes, Grupo, Salvar) na interface Abalone",
-                     f"abas ausentes: {faltam}", self.tela("12-menu-moderno"))
+        # 1.1.0: com o módulo retratos_novos instalado e ligado (perfil recomendado), os cartões do grupo trazem a figura
+        # nova (registro 6, tipo corpo) no lugar do boneco do jogo; sem o módulo, a arte do jogo (nada a exigir).
+        inst = self.jogo / "mods/.installed"
+        try: esc = json.loads((inst / ".choices.json").read_text())
+        except Exception: esc = {}
+        figuras = sum(1 for r in (u["recs"] if u else []) if r["t"] == 6 and r["a"] == 1)
+        retratos = (inst / "retratos_novos").is_dir() and esc.get("retratos_novos") == "ligado"
+        ok12 = not faltam and (figuras >= 1 if retratos else True)
+        extra = f"; figuras novas nos cartões: {figuras}" if retratos else "; retratos novos não instalados (arte do jogo)"
+        self.confere(12, ok12, "menu do jogo em abas PT (Equipar, Itens, Técnicas, Ajustes, Grupo, Salvar) na interface Abalone" + extra,
+                     f"abas ausentes: {faltam}" if faltam else f"retratos novos ligados mas {figuras} figuras novas no menu",
+                     self.tela("12-menu-moderno"))
         antes = self.srm(); t0 = time.time()
         self.teclas("Right", "Right", "Right", "Right", "Right", "z", 1.8)     # Salvar
         self.tela("07-tela-de-salvar")

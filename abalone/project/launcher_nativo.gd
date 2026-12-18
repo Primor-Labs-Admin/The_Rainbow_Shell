@@ -1,6 +1,8 @@
 extends Control
 # Native-only Abalone host. No legacy CtCore, ROM patcher or built-in mod catalog.
 const Menu = preload("res://menu.gd")
+const ReleaseUpdates = preload("res://release_updates.gd")
+var release_updates: ReleaseUpdates
 const TEMA_ARQUIVO := "interface-tema.json"
 var tema_visual := "abalone"
 const MenuMusic = preload("res://menu_music.gd")
@@ -43,8 +45,13 @@ const VOZES_ANTERIORES := [
 	"c4a3ef830566b38100f4d7d261403986db4991fa21c3b9ba9fda6c4409651a8b",
 	"b4404363d2c01645408f8fc1f6c35acbe753daf3d7a57ee9f147ba8a20a736fd",
 ]
+# 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
+# portraits and figures for the new interfaces); the five old modules byte for byte the same.
+const EXTENSOES_ANTERIORES := [
+	"6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
+]
 const PLAY_BUNDLED := {
-	"Extensoes.trsmod": "6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
+	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
 	"Vozes.trsmod": "98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
@@ -80,6 +87,9 @@ var preparing := false
 var pending_boot_pick := ""
 var pending_boot_sha := ""
 var pending_recovery := false
+# R07: o motor fechou de forma inesperada com efeitos visuais ligados: a próxima partida abre uma vez em modo visual
+# seguro (Converter.visual_seguro), sem mudar as escolhas gravadas.
+var visual_seguro_proxima := false
 var page := 0
 var packages: Array = []
 var pkg_idx := 0
@@ -218,6 +228,31 @@ func _ready() -> void:
 	_display_apply()
 	_play_first_run()
 	_srm_prepare()
+	_release_updates_setup()
+
+func _release_updates_setup() -> void:
+	release_updates=ReleaseUpdates.new()
+	add_child(release_updates)
+	release_updates.installed=ReleaseUpdates.read_installed_version(ProjectSettings.globalize_path("res://").path_join("../../VERSAO.txt").simplify_path())
+	release_updates.changed.connect(_release_updates_changed)
+	if not release_updates.installed.is_empty(): release_updates.call_deferred("check")
+
+func _release_updates_changed() -> void:
+	if menu!=null and menu.visible and not _busy(): menu.atualizar()
+
+func _update_available() -> bool:
+	return release_updates!=null and not release_updates.download_url.is_empty() and not _busy()
+
+func _update_description() -> String:
+	return tr("Nova versão %s disponível. Abra o download oficial no navegador; o jogo continua disponível offline.") % release_updates.latest if _update_available() else ""
+
+func _update_status() -> String:
+	if release_updates==null: return tr("Não verificado")
+	if release_updates.state=="checking": return tr("Verificando…")
+	if _update_available(): return release_updates.latest
+	if release_updates.state=="current": return tr("Atualizado")
+	if release_updates.state=="unavailable": return tr("Consulta indisponível — jogo offline liberado")
+	return tr("Não verificado")
 
 # R14-PLAY: initialize only a fresh inbox with the four verified bundled files.
 # Never change an existing installation, custom selection or game data.
@@ -244,7 +279,7 @@ func _play_first_run() -> void:
 		# accepted too. R14.7-ORQUESTRA (2026-12-13: R14.6 plus the orquestra module, the songs' instruments played by
 		# free CC0 recordings; everything else byte for byte the same) is the preferred version; never overwrite an
 		# installed version.
-		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES):
+		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES) and not (name_=="Extensoes.trsmod" and hash_ in EXTENSOES_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
 		var check := Mods.pacote_conferir(path)
@@ -331,7 +366,7 @@ func _load_choices() -> void:
 	converter.auto_checkpoint = v.get(".auto_checkpoint",false)==true
 	converter.quick_checkpoint = v.get(".quick_checkpoint",false)==true
 	converter.map_history = v.get(".map_history",false)==true
-	converter.adaptive_render = v.get(".adaptive_render",false)==true
+	converter.adaptive_render = v.get(".adaptive_render",true)==true
 	converter.mmpx = v.get(".mmpx",false)==true
 	var fa = v.get(".filtro_abalone","")
 	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
@@ -760,7 +795,9 @@ func _menu_linhas(tab: String) -> Array:
 				rows.append(_line("pacote","Pacote instalado",str(packages[pkg_idx]),"escolha","Selecione um pacote somente se precisar removê-lo."))
 				rows.append(_line("remover","Remover pacote selecionado","","acao","Solicita confirmação antes de remover o pacote; não apaga partidas."))
 		"sobre":
-			rows.append(_line("info","The Rainbow Shell","DEV09","info","Produção e direção criativa: Capivara Elétrica. Canal: @CapivaraEletricaLab. Projeto independente; Chrono Trigger pertence aos seus titulares."))
+			rows.append(_line("info","The Rainbow Shell",release_updates.installed if release_updates!=null and not release_updates.installed.is_empty() else "DEV09","info","Produção e direção criativa: Capivara Elétrica. Canal: @CapivaraEletricaLab. Projeto independente; Chrono Trigger pertence aos seus titulares."))
+			rows.append(_line("update_check","Verificar atualizações",_update_status(),"acao","Consulta opcional ao GitHub oficial. Nenhuma conexão é necessária para jogar."))
+			if _update_available(): rows.append(_line("update_download","Baixar atualização",release_updates.latest,"acao",_update_description()))
 			rows.append(_line("info","Licenças","","info","Consulte os arquivos de licença e créditos fornecidos no pacote. Nenhuma ROM é distribuída com o motor."))
 		"estados":
 			if not _game_running():
@@ -840,7 +877,8 @@ func _menu_linhas(tab: String) -> Array:
 				_append_video_rows(rows)
 				rows.append(_line("ui_abalone","Interface Abalone no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do Abalone, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
 				rows.append(_line("menu_batalha","Menu de combate","Compacto" if converter.menu_batalha_compacto else "Clássico","escolha","Compacto: a lista de comandos abre ao lado de quem vai agir e a equipe fica em cartões pequenos no canto de cima. Clássico: a faixa larga embaixo. Requer a interface Abalone. Vale na próxima partida."))
-				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta escala do HD-2D conforme custo medido, somente sem interpolação. Vale na próxima partida."))
+				_append_retratos_row(rows)
+				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta a escala do HD-2D (sem interpolação) e do voxel conforme o desempenho, sem mudar a lógica do jogo. Vale na próxima partida."))
 			if option_group==1:
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
 				if _tem_unissono():
@@ -1018,10 +1056,20 @@ func _append_audio_rows(rows: Array) -> void:
 	rows.append(_line("gain:effects","Volume dos efeitos externos","%d%%" % audio_gains["effects"],"escolha","Não altera os efeitos SPC originais."))
 	rows.append(_line("gain:voice","Volume das vozes","%d%%" % audio_gains["voice"],"escolha","Ajusta o ganho sem alterar o sincronismo."))
 
+# 1.1.0: "Retratos e figuras novos" (capacidade "retratos", no pacote Extensoes): liga e desliga a arte nova dos
+# personagens nos menus do jogo. Sem o módulo instalado a linha só informa de onde ele vem.
+func _append_retratos_row(rows: Array) -> void:
+	var desc := "Troca os rostos e as figuras dos personagens nos menus do jogo (botão Y, salvar, nome) pelas ilustrações novas, nas interfaces Abalone e Madrepérola. Desligado: a arte original do jogo. Requer a interface Abalone. Vale na próxima partida."
+	for m in mods:
+		if not _option_for(m,"retratos").is_empty():
+			rows.append(_line("mod:"+String(m["id"]),"Retratos e figuras novos",String(Mods.chosen(m,choices)["name"]),"escolha",desc))
+			return
+	rows.append(_line("retratos_info","Retratos e figuras novos","Não instalado","info","Vem no pacote Extensoes.trsmod 1.1.0 ou mais novo. Instale-o em Configurações > Recursos."))
+
 func _grouped_options() -> Array:
 	var out: Array=[]
 	for m in _advanced_mods():
-		if m["id"] == "efeitos_video" or not _option_for(m,"profundidade").is_empty():
+		if m["id"] == "efeitos_video" or not _option_for(m,"profundidade").is_empty() or not _option_for(m,"retratos").is_empty():
 			continue
 		var category:=3
 		if not _option_for(m,"audio_externo").is_empty() or not _option_for(m,"instrumentos").is_empty():
@@ -1049,7 +1097,8 @@ func _configuracao_recomendada() -> void:
 	# R65: 2.5D remains off by default. 1.0.2: the new battle hits, cursor and full time bar (golpes_novos, in Vozes)
 	# are on, like the voices; "Original" in Som brings back the chip's own sounds.
 	# 1.0.7: the orchestra (orquestra, in Vozes) is on too; "Instrumentos: Original" in Som brings back the chip's instruments.
-	var profile := {"golpes_novos": "on", "orquestra": "on"}
+	# 1.1.0: the new portraits and figures (retratos_novos, in Extensoes) are on too; the row in Imagem turns them off.
+	var profile := {"golpes_novos": "on", "orquestra": "on", "retratos_novos": "ligado"}
 	for m in mods:
 		if profile.has(m["id"]):
 			for opt in m["options"]:
@@ -1958,9 +2007,12 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	if not _aplicar_controles_motor() or not _display_native_prepare():
 		_launch_error("Não foi possível aplicar os controles ou o vídeo em ct_settings.ini. Verifique a pasta local.",[],boot_pick,boot_sha)
 		return
+	converter.visual_seguro = visual_seguro_proxima   # (R07: uma sessão segura depois de um fim inesperado)
 	if original:
 		if menu_music != null: menu_music.stop()
 		if converter.jogar(recovery,boot_pick,boot_sha):
+			visual_seguro_proxima = false
+			ui_abalone.definir_retratos(converter.retratos_imagens)
 			if converter.embedded: _embed_begin(true)
 			_msg("Motor iniciado sem mods. Seleção preservada.")
 		else:
@@ -2006,8 +2058,12 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	_native_visual_prepare()
 	if menu_music != null: menu_music.stop()
 	if converter.jogar_com_mods(plan["env"],recovery,boot_pick,boot_sha):
+		var seguro := visual_seguro_proxima and not recovery
+		visual_seguro_proxima = false
+		ui_abalone.definir_retratos(converter.retratos_imagens)
 		if converter.embedded: _embed_begin()
-		_msg("Sessão de recuperação iniciada; save normal preservado." if recovery else "Motor iniciado.")
+		_msg("Sessão de recuperação iniciada; save normal preservado." if recovery else
+			"Motor iniciado em modo visual seguro (só nesta partida; suas escolhas continuam gravadas)." if seguro else "Motor iniciado.")
 	else:
 		_launch_error(converter.erro_jogo,active,boot_pick,boot_sha)
 
@@ -2023,6 +2079,13 @@ func _menu_ativar(id: String) -> void:
 		return
 	if _busy():
 		_msg("Conclua a operação ou feche o jogo.")
+		return
+	if id=="update_check":
+		if release_updates!=null: release_updates.check()
+		return
+	if id=="update_download":
+		if _update_available() and OS.shell_open(release_updates.download_url)!=OK:
+			_msg(tr("Não foi possível abrir o navegador."))
 		return
 	if id=="play_back":
 		_play_back(); _msg("Seleção cancelada."); return
@@ -2868,12 +2931,28 @@ func _process(_delta: float) -> void:
 		if not load_request.is_empty():
 			_estado_carregar_apos_saida(code,load_request)
 			return
-		match code:
-			0: _msg("Jogo salvo e partida encerrada. Para voltar: Jogar › Continuar de onde parei." if saiu_salvo else "Partida encerrada. Dados locais preservados.")
-			73: _msg("Outra sessão está usando os salvamentos ou o bloqueio é inseguro. Feche a outra instância do jogo e tente novamente. Não apague o arquivo .lock.")
-			74: _msg("A partida selecionada mudou ou está inválida. Escolha um slot válido novamente.")
-			75: _msg("O motor recusou os dados preparados. Consulte o log de inicialização. Nenhum save foi substituído.")
-			_: _msg("Motor encerrado (código %d). Consulte o log de inicialização. Dados locais preservados." % code)
+		_msg(_fim_motor(code,saiu_salvo))
+
+# R07: a mensagem do fim da partida e o modo visual seguro de uma sessão. Um código fora dos conhecidos (0, 73, 74, 75:
+# fim normal ou recusa explicada) é um fim inesperado; se a sessão tinha efeitos visuais nativos, a próxima abre sem
+# eles uma vez. Uma sessão segura que termina bem devolve tudo como estava (as escolhas nunca mudaram).
+func _fim_motor(code: int, saiu_salvo: bool) -> String:
+	var tinha_efeitos: bool = _efeitos_visuais_ligados() and not converter.visual_seguro
+	converter.visual_seguro = false
+	match code:
+		0: return "Jogo salvo e partida encerrada. Para voltar: Jogar › Continuar de onde parei." if saiu_salvo else "Partida encerrada. Dados locais preservados."
+		73: return "Outra sessão está usando os salvamentos ou o bloqueio é inseguro. Feche a outra instância do jogo e tente novamente. Não apague o arquivo .lock."
+		74: return "A partida selecionada mudou ou está inválida. Escolha um slot válido novamente."
+		75: return "O motor recusou os dados preparados. Consulte o log de inicialização. Nenhum save foi substituído."
+	if tinha_efeitos:
+		visual_seguro_proxima = true
+		return "Motor encerrado (código %d). A próxima partida abre uma vez em modo visual seguro (sem voxel, 2.5D, widescreen e filtros do motor); suas escolhas continuam gravadas. Consulte o log de inicialização. Dados locais preservados." % code
+	return "Motor encerrado (código %d). Consulte o log de inicialização. Dados locais preservados." % code
+
+func _efeitos_visuais_ligados() -> bool:
+	var env: Dictionary = converter.native_visual_env(false,false,{})
+	return env["CT_TE_NATIVE_VOXEL"]=="1" or env["CT_TE_MMPX"]=="1" or not String(env["CT_TE_NATIVE_DEPTH"]) in ["","off"] \
+		or not String(env["CT_TE_NATIVE_WIDE"]) in ["","off"] or not String(env["CT_TE_NATIVE_EFFECT"]) in ["","original"]
 
 # One visible Godot window; the native SDL child has a memory-only surface.
 var captura_aviso: PanelContainer

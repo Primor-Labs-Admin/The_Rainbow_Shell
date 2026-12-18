@@ -22,6 +22,7 @@ extends RefCounted
 
 const ROM_SIZE := 4194304
 const AudioMapa = preload("res://mods_audio.gd")
+const Retratos = preload("res://retratos.gd")
 
 
 # Procura mods em cada pasta de `dirs` (cada subpasta com um mod.json). Devolve {"mods": [...], "errors": [...]}.
@@ -557,6 +558,33 @@ static func menus_instalados(root: String, selected: String) -> bool:
 			return true
 	return false
 
+# 1.1.0: retratos e figuras novos dos personagens (retratos.gd). Devolve a pasta do módulo instalado, pronta para
+# Retratos.carregar, ou "" se a seleção, o manifesto ou qualquer um dos 15 PNG não servir (só o cabeçalho é lido aqui).
+static func retratos_instalados(root: String, selected: String) -> String:
+	var parts := selected.split("=")
+	if parts.size() != 2 or not _id_ok(parts[0]):
+		return ""
+	var rx := RegEx.new()
+	rx.compile("^[a-zA-Z0-9_-]{1,64}$")
+	if rx.search(parts[1]) == null or not AudioMapa.arquivo_seguro(root,parts[0]+"/mod.json"):
+		return ""
+	var m = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(parts[0]+"/mod.json")))
+	if _validate(m) != "" or m["id"] != parts[0]:
+		return ""
+	for o in m["options"]:
+		if o["id"] == parts[1] and o.get("retratos") == "retratos":
+			for f in Retratos.arquivos():
+				if not AudioMapa.arquivo_seguro(root,parts[0]+"/"+f):
+					return ""
+				var cab := FileAccess.open(root.path_join(parts[0]+"/"+f),FileAccess.READ)
+				if cab == null or cab.get_length() > Retratos.BYTES_MAX:
+					return ""
+				var b := cab.get_buffer(cab.get_length())
+				if not Retratos.png_valido(b, f.contains("/rosto/")):
+					return ""
+			return root.path_join(parts[0]).simplify_path()
+	return ""
+
 static func laterais_instaladas(root: String, selected: String, token: String) -> bool:
 	var parts := selected.split("=")
 	if parts.size() != 2 or not _id_ok(parts[0]) or token != "visual":
@@ -953,6 +981,9 @@ static func _validate(m) -> String:
 		if o.has("layout_menu"):
 			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["layout_menu"] != "menus":
 				return "layout de menu inválido ou ativo por padrão"
+		if o.has("retratos"):
+			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["retratos"] != "retratos":
+				return "retratos inválidos ou ativos por padrão"
 		if o.has("laterais_objetos"):
 			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["laterais_objetos"] != "visual":
 				return "objetos laterais inválidos ou ativos por padrão"
@@ -1278,6 +1309,11 @@ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteAr
 						var key := String(p)+"/"+f
 						if not r["arquivos"].has(key) or (f.ends_with(".wav") and not audio_wav_cabecalho(r["arquivos"][key])):
 							r["erros"].append("%s: gravação ausente ou inválida: %s" % [p,f])
+			if o.has("retratos"):
+				for f in Retratos.arquivos():
+					var key := String(p)+"/"+f
+					if not r["arquivos"].has(key) or not Retratos.png_valido(r["arquivos"][key], f.contains("/rosto/")):
+						r["erros"].append("%s: retrato ausente ou inválido: %s" % [p,f])
 			if o.has("layout_menu"):
 				for f in menus_arquivos():
 					if not r["arquivos"].has(String(p)+"/"+f):

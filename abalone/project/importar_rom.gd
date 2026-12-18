@@ -371,22 +371,28 @@ var auto_checkpoint := false
 var quick_checkpoint := false
 var map_history := false
 var tema_visual := "abalone"
-var adaptive_render := false
+var adaptive_render := true
 var mmpx := false
 var interface_language := "pt"   # native launcher interface language, separate from content
 var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só registra quando integrado
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
 var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de ficar pronto (motor: TRS_CURSOR_SEGUE)
+# 1.1.0: imagens dos retratos e figuras novos da última partida aberta (Retratos.carregar); {} = arte do jogo.
+# O launcher entrega estas imagens à interface Abalone; o motor só deixa o lugar livre com TRS_UI_RETRATOS=1.
+var retratos_imagens: Dictionary = {}
 var native_effect := ""
 var native_wide := ""
 var native_depth := ""
 var native_voxel := false
+# R07: uma sessão em modo visual seguro depois de o motor fechar de forma inesperada. Só esta sessão: as escolhas
+# gravadas (native_*, mmpx) não mudam, e a próxima volta a usá-las.
+var visual_seguro := false
 
 # Native options are separate from the external mod whitelist.
 func native_visual_env(classic: bool, recovery: bool, env: Dictionary) -> Dictionary:
 	var out := {"CT_TE_NATIVE_EFFECT":"", "CT_TE_NATIVE_WIDE":"", "CT_TE_NATIVE_DEPTH":"", "CT_TE_MMPX":"0", "CT_TE_NATIVE_VOXEL":"0"}
-	if classic or recovery: return out
+	if classic or recovery or visual_seguro: return out
 	if String(env.get("CT_EFFECT_MOD", "")).is_empty() and String(env.get("CT_EFFECT_PROFILE", "")).is_empty():
 		out["CT_TE_NATIVE_EFFECT"] = native_effect
 	if String(env.get("CT_PRESENT_MOD", "")).is_empty() and String(env.get("CT_PRESENT_PROFILE", "")).is_empty():
@@ -434,7 +440,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		"CT_MODS": "", "CT_MODS_DIR": "", "CT_MODS_DADOS": _dados.path_join("mods"),
 		"CT_MODS_LOG": _dados.path_join("mods-motor.log"), "CT_MODS_REQUIRE_CTMD": "1",
 		"CT_SPRITES_MODS": "", "CT_SPRITE_MOD": "", "CT_SPRITES_DIR": "", "CT_SPRITES_EDITADOS": "", "CT_VOZES": "0", "CT_VOZ_MAPA": "", "CT_VOZ_RAIZ": "",
-		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_ORQ_MOD": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
+		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_ORQ_MOD": "", "TRS_RETRATOS_MOD": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
 	for k in mod_env:
 		if not env.has(k) or k in ["CT_DATA_DIR", "CT_SETTINGS", "CT_MODS_REQUIRE_CTMD", "CT_SPRITES", "CT_SPRITES_DIR", "CT_SPRITES_EDITADOS"]:
 			erro_jogo = "Configuração de extensão não permitida."
@@ -532,6 +538,19 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	if env["CT_ORQ_MOD"] != "" and not preload("res://mods.gd").orquestra_instalada(String(env["CT_MODS_DIR"]),String(env["CT_ORQ_MOD"])):
 		erro_jogo = "Instrumentos da orquestra inválidos ou removidos."
 		return false
+	# 1.1.0: retratos e figuras novos. Só valem com a interface Abalone no jogo; o conjunto inteiro precisa carregar,
+	# senão a partida não abre com a arte pela metade.
+	retratos_imagens = {}
+	if env["TRS_RETRATOS_MOD"] != "":
+		var pasta_retratos := String(preload("res://mods.gd").retratos_instalados(String(env["CT_MODS_DIR"]),String(env["TRS_RETRATOS_MOD"])))
+		if pasta_retratos.is_empty():
+			erro_jogo = "Retratos novos inválidos ou removidos."
+			return false
+		if embedded and ui_abalone and not classic:
+			retratos_imagens = preload("res://retratos.gd").carregar(pasta_retratos)
+			if retratos_imagens.is_empty():
+				erro_jogo = "Retratos novos inválidos ou removidos."
+				return false
 	if env["CT_MENU_MOD"] != "":
 		if (String(env["CT_PRESENT_PROFILE"]).begins_with("off,") or (env["CT_PRESENT_MOD"] == "" and env["CT_WIDE_MOD"] == "")) or not preload("res://mods.gd").menus_instalados(String(env["CT_MODS_DIR"]),String(env["CT_MENU_MOD"])):
 			erro_jogo = "Layout de menu inválido, alterado ou sem widescreen."
@@ -638,6 +657,12 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["TRS_UI_ABALONE"]="1" if embedded and ui_abalone and not classic else ""
 	env["TRS_UI_THEME"]="madreperola" if tema_visual=="madreperola" and env["TRS_UI_ABALONE"]=="1" else ""
 	env["TRS_CRONO_FALANTE"]="1" if crono_falante and env["TRS_UI_ABALONE"]=="1" else ""
+	# 1.1.0: ícones próprios das interfaces novas no menu do Y (desenhados pelo Abalone, sem arte do jogo) e, com o
+	# módulo de retratos ligado e carregado, retratos e figuras novos no lugar da arte dos personagens (docs/TUI1.md).
+	env["TRS_UI_ICONES"]="1" if env["TRS_UI_ABALONE"]=="1" else ""
+	env["TRS_UI_RETRATOS"]="1" if env["TRS_UI_ABALONE"]=="1" and not retratos_imagens.is_empty() else ""
+	if env["TRS_UI_RETRATOS"]!="1":
+		retratos_imagens = {}
 	# 1.0.7: na luta, a barra de um personagem enche e o cursor está parado no card de outro em que o jogador ainda não
 	# mexeu: o cursor passa para quem acabou de ficar pronto. Desligado (e no modo clássico): a regra do original.
 	env["TRS_CURSOR_SEGUE"]="1" if embedded and cursor_segue and not classic else ""

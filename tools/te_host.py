@@ -7,7 +7,15 @@ frames it is asked for. No ROM is read here: the motor runs from the player's pr
 
 Usage (always python3 -I):
   te_host.py --motor BIN --dados DIR --sram FILE --saida DIR [--slot N | --novo] [--ui] [--env FILE] SCRIPT
-SCRIPT lines:  wait S | press KEY [S] | hold KEY S | shot NAME | quit      (KEY: up down left right a b x y l r select start)
+SCRIPT lines:  wait S | press KEY [S] | hold KEY S | down KEY | up KEY | shot NAME | rec NAME S | gaps NAME S | mem NAME
+               | tap KEY | quit
+               (KEY: up down left right a b x y l r select start)
+`rec NAME S` writes NAME.rec: for S seconds, every published interface record set (one JSON line per sequence number
+seen, with its texts), read as fast as the session file changes -- what a player sees frame by frame, e.g. a word that
+flashes in one language before another. `tap KEY` presses and releases without waiting (use it right before `rec`
+or `gaps`). `gaps NAME S` writes NAME.gaps: for S seconds, the longest wait between two published frames and every
+wait over 100 ms (a pause the player sees). `down KEY` / `up KEY` hold a key across other lines (walk while `gaps`
+measures). `mem NAME` appends "seconds rss_kib" (the motor's resident memory, Linux /proc) to NAME.mem.
 --env FILE: KEY=VALUE lines added to the motor's environment (e.g. the CT_* the Abalone sets: mods, language, voices).
 Each `shot NAME` writes NAME.png (the frame), NAME.taf (the same frame as the motor sent it), NAME.tui (the interface
 records, with --ui) and NAME-ui.png (the frame composed with the records by tools/tui1_ver.py; the Abalone's own drawing:
@@ -19,7 +27,7 @@ from pathlib import Path
 BITS = {"up": 16, "down": 32, "left": 64, "right": 128, "a": 256, "b": 1, "x": 512, "y": 2, "l": 1024, "r": 2048,
         "select": 4, "start": 8}
 ORDER = sorted(BITS, key=lambda k: BITS[k].bit_length())          # counter i = bit i
-AJUSTES_TRS = ("TRS_UI_BATALHA", "TRS_CURSOR_SEGUE")                 # TRS_* settings --env may pass (docs/MENU_BATALHA_COMPACTO.md)
+AJUSTES_TRS = ("TRS_UI_BATALHA", "TRS_CURSOR_SEGUE", "TRS_UI_ICONES", "TRS_UI_RETRATOS")                 # TRS_* settings --env may pass (docs/MENU_BATALHA_COMPACTO.md)
 
 
 class Host:
@@ -37,6 +45,62 @@ class Host:
 
     def press(self, key, hold=0.12):
         self.send(self.level | BITS[key]); time.sleep(hold); self.send(self.level & ~BITS[key]); time.sleep(0.25)
+
+
+def rec_ui(sess, out, seconds):
+    """Every distinct TUI1 sequence published during `seconds`, as JSON lines (seq, screen, texts with place and colour)."""
+    import json
+    ui = sess / "ui"; seen = -1; n = 0; end = time.time() + seconds
+    with open(out, "w", encoding="utf-8") as o:
+        while time.time() < end:
+            try: raw = ui.read_bytes()
+            except OSError: raw = b""
+            if len(raw) >= 24 and raw[:4] == b"TUI1":
+                seq, sw, sh, screen, ver, cnt = struct.unpack_from("<IHHBBH", raw, 4)
+                if seq != seen:
+                    seen = seq; p = 24; texts = []; icons = []; arte = []; ok = True
+                    for _ in range(cnt):
+                        if p + 20 > len(raw): ok = False; break
+                        t, a, b, c, x, y, w, h, v1, v2, ln, _r = struct.unpack_from("<BBBBhhhhHHHH", raw, p)
+                        if p + 20 + ln > len(raw): ok = False; break
+                        if t == 2: texts.append([x, y, b, raw[p + 20:p + 20 + ln].decode("utf-8", "replace")])
+                        elif t == 5: icons.append([x, y, v1])
+                        elif t == 6: arte.append([x, y, w, h, a, v1, b])
+                        p += 20 + ln
+                    if ok:
+                        o.write(json.dumps({"seq": seq, "screen": screen, "texts": texts, "icons": icons, "arte": arte}, ensure_ascii=False) + "\n"); n += 1
+            time.sleep(0.002)
+    return n
+
+
+def frame_gaps(sess, out, seconds):
+    """For `seconds`, when each new frame was published: the longest wait between two frames and every wait over
+    100 ms (a pause the player sees), as JSON. Use `tap KEY` right before it to time what a button press does."""
+    import json
+    fr = sess / "frame"; last = None; prev = None; worst = 0.0; changes = 0; longs = []; all_g = []
+    start = time.time(); end = start + seconds
+    while time.time() < end:
+        try:
+            st = os.stat(fr); key = (st.st_ino, st.st_mtime_ns, st.st_size)
+        except OSError:
+            key = None
+        now = time.time()
+        if key is not None and key != last:
+            if prev is not None:
+                g = now - prev; worst = max(worst, g); all_g.append(g)
+                if g > 0.1: longs.append([round(prev - start, 3), round(g, 3)])
+            prev = now; last = key; changes += 1
+        time.sleep(0.001)
+    if prev is not None:
+        g = time.time() - prev; worst = max(worst, g)
+        if g > 0.1: longs.append([round(prev - start, 3), round(g, 3)])
+    all_g.sort()
+    pct = lambda q: round(all_g[min(len(all_g) - 1, int(q * len(all_g)))] * 1000, 1) if all_g else None
+    res = {"seconds": seconds, "frames": changes, "worst_ms": round(worst * 1000, 1), "over_100ms": longs,
+           "p50_ms": pct(0.50), "p95_ms": pct(0.95), "p99_ms": pct(0.99),
+           "over_25ms": sum(1 for g in all_g if g > 0.025)}   # (over 1.5 frames at 60 Hz: a frame the player missed)
+    Path(out).write_text(json.dumps(res) + "\n")
+    return "%d quadros, maior espera %.1f ms, %d esperas > 100 ms" % (changes, worst * 1000, len(longs))
 
 
 def frame_png(raw, out):
@@ -85,7 +149,7 @@ def main():
         env["TRS_BOOT_SLOT_SHA"] = hashlib.sha256(sram[(a.slot - 1) * 0xA00:a.slot * 0xA00]).hexdigest()
     log = open(out / "motor.log", "w")
     p = subprocess.Popen([a.motor, "--assets", str(dados / "ct_assets.dat"), "--boot"], env=env, stdout=log, stderr=subprocess.STDOUT)
-    host = Host(sess); host.send(0)
+    host = Host(sess); host.send(0); t0 = time.time()
     ver = Path(__file__).resolve().parent / "tui1_ver.py"
     try:
         for line in Path(a.script).read_text().splitlines():
@@ -107,6 +171,19 @@ def main():
                     subprocess.run([sys.executable, "-I", str(ver), str(out / (t[1] + ".png")), str(out / (t[1] + ".tui")),
                                     str(out / (t[1] + "-ui.png"))], check=False)
                 print("shot", t[1], size, "ui" if ui.exists() else "sem ui")
+            elif t[0] == "tap": host.send(host.level | BITS[t[1]]); time.sleep(0.05); host.send(host.level & ~BITS[t[1]])
+            elif t[0] == "rec": print("rec", t[1], rec_ui(sess, out / (t[1] + ".rec"), float(t[2])), "sequencias")
+            elif t[0] == "gaps": print("gaps", t[1], frame_gaps(sess, out / (t[1] + ".gaps"), float(t[2])))
+            elif t[0] == "down": host.send(host.level | BITS[t[1]])
+            elif t[0] == "up": host.send(host.level & ~BITS[t[1]])
+            elif t[0] == "mem":
+                rss = -1
+                try:
+                    for ln in Path("/proc/%d/status" % p.pid).read_text().splitlines():
+                        if ln.startswith("VmRSS:"): rss = int(ln.split()[1])
+                except OSError:
+                    pass
+                with open(out / (t[1] + ".mem"), "a") as fm: fm.write("%.1f %d\n" % (time.time() - t0, rss))
             elif t[0] == "quit": break
     finally:
         (sess / "quit").write_bytes(b"1")
