@@ -70,6 +70,17 @@ jobs:
           cc -std=c11 -O2 -I motor/src -DCt25dSelect=Baseline25dSelect -DCt25dOn=Baseline25dOn -DCt25dRender=Baseline25dRender -c "$RUNNER_TEMP/vis25d-baseline.c" -o "$RUNNER_TEMP/baseline.o"
           cc -std=c11 -O2 -I motor/src motor/tests/ct_25d_perf_equivalence_test.c motor/src/vis25d.c "$RUNNER_TEMP/baseline.o" -lm -o "$RUNNER_TEMP/25d-equivalence"
           "$RUNNER_TEMP/25d-equivalence"
+          # R06: the rows on three real threads under ThreadSanitizer (same bytes as R04), the capture round trip,
+          # the replay tool's build and the times summary. ASLR off for TSan (setarch -R) on the hosted runner.
+          cc -std=c11 -O1 -g -fsanitize=thread -pthread -I motor/src -DCt25dSelect=Baseline25dSelect -DCt25dOn=Baseline25dOn -DCt25dRender=Baseline25dRender -c "$RUNNER_TEMP/vis25d-baseline.c" -o "$RUNNER_TEMP/baseline-tsan.o"
+          cc -std=c11 -O1 -g -fsanitize=thread -pthread -DCT_25D_THREADS_TEST -I motor/src motor/tests/ct_25d_perf_equivalence_test.c motor/src/vis25d.c "$RUNNER_TEMP/baseline-tsan.o" -lm -o "$RUNNER_TEMP/25d-threads"
+          TSAN_OPTIONS=halt_on_error=1 setarch "$(uname -m)" -R "$RUNNER_TEMP/25d-threads"
+          cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -I motor/src motor/tests/ct_25d_captura_test.c motor/src/vis25d.c -lm -o "$RUNNER_TEMP/25d-captura"
+          "$RUNNER_TEMP/25d-captura"
+          "$RUNNER_TEMP/25d-captura" ligado
+          cc -std=c11 -O2 -pthread -Wall -I motor/src motor/tests/ct_25d_replay.c motor/src/vis25d.c "$RUNNER_TEMP/baseline.o" -lm -o "$RUNNER_TEMP/25d-replay"
+          set +e; "$RUNNER_TEMP/25d-replay" >/dev/null 2>&1; usage=$?; set -e; test "$usage" -eq 2
+          python3 tests/rainbow/test_25d_tempos.py
           for test in test_voxel_diorama test_voxel_diorama_v5 test_voxel_diorama_v6 test_voxel_live test_voxel_surface test_voxel_actors; do
             cc -std=c11 -O1 -g -fsanitize=undefined -fno-sanitize-recover=all -I motor/src "tests/rainbow/$test.c" -lm -o "$RUNNER_TEMP/$test"
             "$RUNNER_TEMP/$test"

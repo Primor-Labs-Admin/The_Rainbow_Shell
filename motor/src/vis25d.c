@@ -14,6 +14,8 @@ static Ct25dParams g_p;
 static int g_lightScene=-1, g_lightReady=0;
 static double g_lightLuma=0.5,g_lightWarm=0.0;
 static double lim(double v,double a,double b) { return v<a?a:v>b?b:v; }
+// floor() for the renderer's coordinates (|v| < 2^31): the same integer, without a library call.
+static inline int Ct25dFloor(double v) { int i = (int)v; return i - (v < i); }
 
 int Ct25dSelect(const char* selected,const char* profile) {
   g_on=0; memset(&g_p,0,sizeof g_p); g_lightScene=-1; g_lightReady=0;
@@ -70,6 +72,195 @@ static int haloVisible(const CtMotFrame* m,const uint8_t* kind,int w,int x,int y
     if(front && kind[i]==1 && o!=source)return 0;
   }
   return 1;
+}
+
+/* R06: haloVisible for the bloom's eight fixed rays. Bresenham's steps depend only on the offset, so each ray's
+ * pixels are a fixed list (relative to its source); the three tests are haloVisible's own, pixel for pixel. */
+typedef struct { int n, dx[4], dy[4]; } Ct25dRay;
+static void rayPath(int x,int y,int xx,int yy,Ct25dRay* r) {
+  int x0=x,y0=y,dx=abs(xx-x),dy=-abs(yy-y),sx=x<xx?1:-1,sy=y<yy?1:-1,err=dx+dy;
+  r->n=0;
+  while(x!=xx||y!=yy){
+    int e=2*err;
+    if(e>=dy){err+=dy;x+=sx;}
+    if(e<=dx){err+=dx;y+=sy;}
+    if(r->n<4){r->dx[r->n]=x-x0;r->dy[r->n]=y-y0;}
+    r->n++;
+  }
+}
+static int rayVisible(const CtMotFrame* m,const uint8_t* kind,const int* off,int n,int source) {
+  int so=m->own[source];
+  int front=so==CT_MOT_BG1F||so==CT_MOT_BG2F;
+  for(int t=0;t<n;t++){
+    int i=source+off[t],o=m->own[i];
+    if(kind[i]==0)return 0;
+    if(kind[i]==1 && (o==CT_MOT_BG1F||o==CT_MOT_BG2F) && !front)return 0;
+    if(front && kind[i]==1 && o!=so)return 0;
+  }
+  return 1;
+}
+
+/* R06: the per-row work of render() (blur, bloom, perspective), as functions of a range of rows, so that a host
+ * may run disjoint ranges at the same time (Ct25dSetParallel). Each row is computed by exactly the arithmetic R04
+ * used, so the picture is the same byte for byte however the rows are shared out. */
+typedef struct Ct25dCtx {
+  const CtMotFrame* m; const uint8_t* fb; const Ct25dParams* p; int w, k, W;
+  const uint8_t* kind; const uint8_t* km;
+  // blur
+  const float* src; float* dst; int pass; const float* sig; const int* radii; const float (*weights)[17];
+  // bloom
+  const float* D; float* T; const float* lumD; const Ct25dRay* rays; const int (*rayOff)[4];
+  // perspective
+  const float* Dm; uint8_t* out; uint8_t* frente; const int* colPx; const double* colDx; const double* colVg;
+  double cx, a, bq, hzR, hzG, hzB, vin35, sceneStrength;
+} Ct25dCtx;
+
+static Ct25dParallel g_parallel;
+void Ct25dSetParallel(Ct25dParallel run) { g_parallel = run; }
+static void forRows(Ct25dRows fn, Ct25dCtx* c, int rows) {
+  if (g_parallel && rows >= 64) g_parallel(fn, c, rows);
+  else fn(c, 0, rows);
+}
+
+static void blurRows(void* vc, int r0, int r1) {
+  const Ct25dCtx* c = (const Ct25dCtx*)vc;
+  const CtMotFrame* m = c->m; const Ct25dParams* p = c->p; const uint8_t* km = c->km;
+  const float* src = c->src; float* dst = c->dst; const int pass = c->pass, w = c->w;
+  for (int y = r0; y < r1; y++) for (int x = 0; x < w; x++) {
+    int i = y * w + x;
+    float sg = c->sig[y];
+    if (km[i] != 1 || sg < 0.2f) { dst[i * 3] = src[i * 3]; dst[i * 3 + 1] = src[i * 3 + 1]; dst[i * 3 + 2] = src[i * 3 + 2]; continue; }
+    int R = c->radii[y]; float a = 0, r = 0, g = 0, b = 0;
+    for (int d = -R; d <= R; d++) {
+      int xx = pass ? x : x + d, yy = pass ? y + d : y;
+      if (xx < 0 || yy < 0 || xx >= w || yy >= H) continue;
+      int j = yy * w + xx; if (km[j] != 1) continue;
+      // Do not smear foreground edges into the background in the HD-2D profile.
+      int oi=m->own[i],oj=m->own[j];
+      int fi=oi==CT_MOT_BG1F||oi==CT_MOT_BG2F;
+      int fj=oj==CT_MOT_BG1F||oj==CT_MOT_BG2F;
+      if(p->localLight>0 && fi!=fj)continue;
+      float wt = c->weights[y][d+8];
+      a += wt; r += wt * src[j * 3]; g += wt * src[j * 3 + 1]; b += wt * src[j * 3 + 2];
+    }
+    dst[i * 3] = r / a; dst[i * 3 + 1] = g / a; dst[i * 3 + 2] = b / a;
+  }
+}
+
+// Each map pixel's luminance once (the same float expression R04 evaluated for every neighbour that read it).
+static void lumRows(void* vc, int r0, int r1) {
+  Ct25dCtx* c = (Ct25dCtx*)vc;
+  float* lumD = (float*)c->lumD;
+  for (int j = r0 * c->w; j < r1 * c->w; j++) {
+    const float* q = c->D + j * 3;
+    lumD[j] = c->km[j] == 1 ? (q[0]*0.2126f+q[1]*0.7152f+q[2]*0.0722f) : 0.0f;
+  }
+}
+
+// Map-only highlight diffusion; never sample UI or composite over fixed pixels.
+static void bloomRows(void* vc, int r0, int r1) {
+  const Ct25dCtx* c = (const Ct25dCtx*)vc;
+  static const int ox[8]={-3,3,0,0,-2,2,-2,2}, oy[8]={0,0,-3,3,-2,-2,2,2};
+  const CtMotFrame* m = c->m; const Ct25dParams* p = c->p; const int w = c->w;
+  const float* D = c->D; float* T = c->T;
+  for (int y=r0;y<r1;y++) for (int x=0;x<w;x++) {
+    int i=y*w+x;
+    float* d=T+i*3;
+    const float* src=D+i*3;
+    d[0]=src[0];d[1]=src[1];d[2]=src[2];
+    if (c->km[i]!=1) continue;
+    float sum[3]={0,0,0};
+    for (int q=0;q<8;q++) {
+      int xx=x+ox[q], yy=y+oy[q];
+      if (xx<0||xx>=w||yy<0||yy>=H) continue;
+      int j=yy*w+xx;
+      const float l=c->lumD[j];                 // 0 for a pixel that is not map: never emits
+      const float* cj=D+j*3;
+      // A non-emitting texel contributes exactly zero, so do not trace its ray.
+      if(l<=190.0f)continue;
+      // HD-2D bloom obeys the same visibility constraint as local halos (haloVisible from the neighbour to the pixel).
+      // Legacy profiles retain their original diffusion.
+      if(p->localLight>0 && !rayVisible(m,c->kind,c->rayOff[q],c->rays[q].n,j))continue;
+      float strength=(l-190.0f)/65.0f;
+      for(int k3=0;k3<3;k3++) sum[k3]+=cj[k3]*strength;
+    }
+    for(int k3=0;k3<3;k3++) d[k3]=(float)lim(src[k3]+sum[k3]*p->bloom*0.025,0,255);
+  }
+}
+
+// 3. o mapa em perspectiva + névoa + vinheta, na escala k: output rows r0..r1-1.
+static void perspectiveRows(void* vc, int r0, int r1) {
+  const Ct25dCtx* c = (const Ct25dCtx*)vc;
+  const CtMotFrame* m = c->m; const Ct25dParams* p = c->p; const uint8_t* fb = c->fb;
+  const uint8_t* kind = c->kind; const uint8_t* km = c->km; const float* D = c->Dm;
+  const int w = c->w, k = c->k, W = c->W;
+  const double cx = c->cx, a = c->a, bq = c->bq, hzR = c->hzR, hzG = c->hzG, hzB = c->hzB, vin35 = c->vin35;
+  const double sceneStrength = c->sceneStrength;
+  for (int oy = r0; oy < r1; oy++) {
+    double y = (oy + 0.5) / k, v = y / H, fy = v + bq * v * (1 - v);
+    double sy = fy * H, s = 1 - a * fy;
+    double hz = 0; if (p->foco > 0 && fy < p->foco) { double t = 1 - fy / p->foco; hz = p->nevoa * t * t; }
+    double vy = (v - 0.5) * 2;
+    const double rowVg = vy * vy * 0.9;
+    int py = (int)y; if (py >= H) py = H - 1;
+    int ny = Ct25dFloor(sy); if (ny < 0) ny = 0; if (ny >= H) ny = H - 1;
+    const double fyy = sy - 0.5; const int by = Ct25dFloor(fyy);
+    const double ty = fyy - by, ty1 = 1 - ty;
+    int ya = by, yb = by + 1;
+    if (ya < 0) ya = 0; if (ya >= H) ya = H - 1; if (yb < 0) yb = 0; if (yb >= H) yb = H - 1;
+    const int rowA = ya * w, rowB = yb * w, rowN = ny * w, rowP = py * w;
+    // luzAmbiente: the pool of light is the row's; the two colour weights that depend only on it too.
+    const double pool = p->luzAmbiente > 0 ? lim(1.0 - fabs(v - p->foco) * 2.0, 0, 1) : 0;
+    const double poolR = 13 * pool - 3, poolB = 7 - 9 * pool;
+    uint8_t* fr = c->frente + (size_t)oy * W;
+    uint8_t* o = c->out + (size_t)oy * W * 3;
+    for (int ox = 0; ox < W; ox++, o += 3) {
+      const int io = rowP + c->colPx[ox];
+      fr[ox] = 0;
+      if (kind[io] == 0) {                                              // fixo na tela: como o jogo desenhou
+        o[0] = fb[io * 3]; o[1] = fb[io * 3 + 1]; o[2] = fb[io * 3 + 2];
+        continue;
+      }
+      double sx = cx + c->colDx[ox] * s;
+      int nx = Ct25dFloor(sx);
+      if (nx < 0) nx = 0; if (nx >= w) nx = w - 1;
+      int in = rowN + nx; double r, g, b; int mapa = 0;
+      if (km[in] == 0) { r = fb[io * 3]; g = fb[io * 3 + 1]; b = fb[io * 3 + 2]; }   // cairia na caixa: o pixel de antes
+      else {                                                            // mapa: bilinear entre vizinhos de mapa
+        int on = m->own[in]; fr[ox] = (on == CT_MOT_BG1F || on == CT_MOT_BG2F);
+        double fx = sx - 0.5; int bx = Ct25dFloor(fx);
+        double tx = fx - bx, tx1 = 1 - tx, ws = 0; r = g = b = 0;
+        int xa = bx, xb = bx + 1;
+        if (xa < 0) xa = 0; if (xa >= w) xa = w - 1; if (xb < 0) xb = 0; if (xb >= w) xb = w - 1;
+        // The four neighbours in R04's order (top left, top right, bottom left, bottom right), same weights.
+        int j;
+        j = rowA + xa; if (km[j] == 1) { double wt = tx1 * ty1; ws += wt; r += wt * D[j * 3]; g += wt * D[j * 3 + 1]; b += wt * D[j * 3 + 2]; }
+        j = rowA + xb; if (km[j] == 1) { double wt = tx * ty1;  ws += wt; r += wt * D[j * 3]; g += wt * D[j * 3 + 1]; b += wt * D[j * 3 + 2]; }
+        j = rowB + xa; if (km[j] == 1) { double wt = tx1 * ty;  ws += wt; r += wt * D[j * 3]; g += wt * D[j * 3 + 1]; b += wt * D[j * 3 + 2]; }
+        j = rowB + xb; if (km[j] == 1) { double wt = tx * ty;   ws += wt; r += wt * D[j * 3]; g += wt * D[j * 3 + 1]; b += wt * D[j * 3 + 2]; }
+        if (ws > 1e-6) { r /= ws; g /= ws; b /= ws; } else { r = D[in * 3]; g = D[in * 3 + 1]; b = D[in * 3 + 2]; }
+        mapa = 1;
+      }
+      if (mapa && hz > 0) { r += (hzR - r) * hz; g += (hzG - g) * hz; b += (hzB - b) * hz; }
+      if (mapa && p->luzAmbiente>0) {
+        // Restrained warm midtone light, cool shadows; preserve black and fades.
+        double lum=(r*0.2126+g*0.7152+b*0.0722)/255.0;
+        double glow=4*lum*(1-lum)*p->luzAmbiente;
+        r+=glow*poolR; g+=glow*5*pool; b+=glow*poolB;
+      }
+      if (mapa && sceneStrength>0) {
+        double l=lim((r*0.2126+g*0.7152+b*0.0722)/255.0,0,1);
+        double mid=4*l*(1-l)*sceneStrength;
+        double lift=(0.5-g_lightLuma)*16;
+        r+=mid*(lift+g_lightWarm*18);
+        g+=mid*lift;
+        b+=mid*(lift-g_lightWarm*18);
+      }
+      double vg = 1 - vin35 * (c->colVg[ox] + rowVg);
+      r *= vg; g *= vg; b *= vg;
+      o[0] = (uint8_t)lim(r + 0.5, 0, 255); o[1] = (uint8_t)lim(g + 0.5, 0, 255); o[2] = (uint8_t)lim(b + 0.5, 0, 255);
+    }
+  }
 }
 
 static int render(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t* out);
@@ -238,122 +429,55 @@ static int render(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t*
     for(int d=-radii[y];d<=radii[y];d++)
       weights[y][d+8]=radii[y]?expf(-(float)(d*d)/(2*sig[y]*sig[y])):1.0f;
   }
+  Ct25dCtx c;
+  memset(&c, 0, sizeof c);
+  c.m = m; c.fb = fb; c.p = p; c.w = w; c.k = k; c.W = w * k; c.kind = kind; c.km = km;
+  c.sig = sig; c.radii = radii; c.weights = (const float (*)[17])weights;
   // No blur: the old two passes only copied the same values.
   if (p->desfoque == 0) memcpy(D,S,(size_t)N*3*sizeof(float));
   else for (int pass = 0; pass < 2; pass++) {
-    const float* src = pass ? T : S; float* dst = pass ? D : T;
-    for (int y = 0; y < H; y++) for (int x = 0; x < w; x++) {
-      int i = y * w + x;
-      float sg = sig[y];
-      if (km[i] != 1 || sg < 0.2f) { dst[i * 3] = src[i * 3]; dst[i * 3 + 1] = src[i * 3 + 1]; dst[i * 3 + 2] = src[i * 3 + 2]; continue; }
-      int R = radii[y]; float a = 0, r = 0, g = 0, b = 0;
-      for (int d = -R; d <= R; d++) {
-        int xx = pass ? x : x + d, yy = pass ? y + d : y;
-        if (xx < 0 || yy < 0 || xx >= w || yy >= H) continue;
-        int j = yy * w + xx; if (km[j] != 1) continue;
-        // Do not smear foreground edges into the background in the HD-2D profile.
-        int oi=m->own[i],oj=m->own[j];
-        int fi=oi==CT_MOT_BG1F||oi==CT_MOT_BG2F;
-        int fj=oj==CT_MOT_BG1F||oj==CT_MOT_BG2F;
-        if(p->localLight>0 && fi!=fj)continue;
-        float wt = weights[y][d+8];
-        a += wt; r += wt * src[j * 3]; g += wt * src[j * 3 + 1]; b += wt * src[j * 3 + 2];
-      }
-      dst[i * 3] = r / a; dst[i * 3 + 1] = g / a; dst[i * 3 + 2] = b / a;
-    }
+    c.pass = pass; c.src = pass ? T : S; c.dst = pass ? D : T;
+    forRows(blurRows, &c, H);
   }
-  // Map-only highlight diffusion; never sample UI or composite over fixed pixels.
+  // The map the perspective reads: the blurred one, or with the bloom T (R04 copied T back into D).
+  const float* Dm = D;
   if (p->bloom>0) {
+    // The ray from neighbour q to the pixel: haloVisible(m,kind,w,x+ox[q],y+oy[q],x,y), as offsets in this width.
     static const int ox[8]={-3,3,0,0,-2,2,-2,2}, oy[8]={0,0,-3,3,-2,-2,2,2};
-    for (int y=0;y<H;y++) for (int x=0;x<w;x++) {
-      int i=y*w+x;
-      float* d=T+i*3;
-      const float* src=D+i*3;
-      d[0]=src[0];d[1]=src[1];d[2]=src[2];
-      if (km[i]!=1) continue;
-      float sum[3]={0,0,0};
-      for (int q=0;q<8;q++) {
-        int xx=x+ox[q], yy=y+oy[q];
-        if (xx<0||xx>=w||yy<0||yy>=H) continue;
-        int j=yy*w+xx;
-        if (km[j]!=1) continue;
-        const float* c=D+j*3;
-        float l=(c[0]*0.2126f+c[1]*0.7152f+c[2]*0.0722f);
-        // A non-emitting texel contributes exactly zero, so do not trace its ray.
-        if(l<=190.0f)continue;
-        // HD-2D bloom obeys the same visibility constraint as local halos.
-        // Legacy profiles retain their original diffusion.
-        if(p->localLight>0 && !haloVisible(m,kind,w,xx,yy,x,y))continue;
-        float strength=(l-190.0f)/65.0f;
-        for(int k3=0;k3<3;k3++) sum[k3]+=c[k3]*strength;
-      }
-      for(int k3=0;k3<3;k3++) d[k3]=(float)lim(src[k3]+sum[k3]*p->bloom*0.025,0,255);
+    Ct25dRay rays[8]; int rayOff[8][4];
+    for (int q=0;q<8;q++) {
+      rayPath(ox[q],oy[q],0,0,&rays[q]);
+      if (rays[q].n>4) return 0;                  // (cannot happen: the longest ray has 3 steps)
+      for (int t=0;t<rays[q].n;t++) rayOff[q][t]=rays[q].dy[t]*w+rays[q].dx[t];
     }
-    memcpy(D,T,(size_t)N*3*sizeof(float));
+    static float lumD[CT_MOT_W*H];
+    c.D = D; c.T = T; c.lumD = lumD; c.rays = rays; c.rayOff = (const int (*)[4])rayOff;
+    forRows(lumRows, &c, H);
+    forRows(bloomRows, &c, H);
+    Dm = T;
   }
   // 3. o mapa em perspectiva + névoa + vinheta, na escala k
+  // R06: the same arithmetic as R04, operation for operation, with what does not change along a row or a column
+  // computed once (ct_25d_perf_equivalence_test.c and ct_25d_replay.c compare every byte with R04).
   const double cx = w * 0.5, a = p->inclinacao, bq = p->escorco;
   const double bri = (m->bright >= 0 && m->bright <= 15) ? m->bright / 15.0 : 1.0;
-  const double hzR = p->nevoaR * bri, hzG = p->nevoaG * bri, hzB = p->nevoaB * bri;
   const int W = w * k;
   static uint8_t* frente; static size_t frenteN;      // 1 = o mapa na saída é o primeiro plano (BG1F/BG2F): tapa sprite de trás
   if (frenteN < (size_t)W * H * k) { free(frente); frente = (uint8_t*)malloc((size_t)W * H * k); frenteN = frente ? (size_t)W * H * k : 0; }
   if (!frente) return 0;
-  for (int oy = 0; oy < H * k; oy++) {
-    double y = (oy + 0.5) / k, v = y / H, fy = v + bq * v * (1 - v);
-    double sy = fy * H, s = 1 - a * fy;
-    double hz = 0; if (p->foco > 0 && fy < p->foco) { double t = 1 - fy / p->foco; hz = p->nevoa * t * t; }
-    double vy = (v - 0.5) * 2;
-    for (int ox = 0; ox < W; ox++) {
-      double x = (ox + 0.5) / k;
-      int px = (int)x, py = (int)y; if (px >= w) px = w - 1; if (py >= H) py = H - 1;
-      uint8_t* o = out + ((size_t)oy * W + ox) * 3;
-      const int io = py * w + px;
-      frente[(size_t)oy * W + ox] = 0;
-      if (kind[io] == 0) {                                              // fixo na tela: como o jogo desenhou
-        memcpy(o, fb + io * 3, 3);
-        continue;
-      }
-      double sx = cx + (x - cx) * s;
-      int nx = (int)floor(sx), ny = (int)floor(sy);
-      if (nx < 0) nx = 0; if (nx >= w) nx = w - 1; if (ny < 0) ny = 0; if (ny >= H) ny = H - 1;
-      int in = ny * w + nx; double r, g, b; int mapa = 0;
-      if (km[in] == 0) { r = fb[io * 3]; g = fb[io * 3 + 1]; b = fb[io * 3 + 2]; }   // cairia na caixa: o pixel de antes
-      else {                                                            // mapa: bilinear entre vizinhos de mapa
-        int on = m->own[in]; frente[(size_t)oy * W + ox] = (on == CT_MOT_BG1F || on == CT_MOT_BG2F);
-        double fx = sx - 0.5, fyy = sy - 0.5; int bx = (int)floor(fx), by = (int)floor(fyy);
-        double tx = fx - bx, ty = fyy - by, ws = 0; r = g = b = 0;
-        for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {
-          int xx = bx + dx, yy = by + dy;
-          if (xx < 0) xx = 0; if (xx >= w) xx = w - 1; if (yy < 0) yy = 0; if (yy >= H) yy = H - 1;
-          int j = yy * w + xx; if (km[j] != 1) continue;
-          double wt = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty);
-          ws += wt; r += wt * D[j * 3]; g += wt * D[j * 3 + 1]; b += wt * D[j * 3 + 2];
-        }
-        if (ws > 1e-6) { r /= ws; g /= ws; b /= ws; } else { r = D[in * 3]; g = D[in * 3 + 1]; b = D[in * 3 + 2]; }
-        mapa = 1;
-      }
-      if (mapa && hz > 0) { r += (hzR - r) * hz; g += (hzG - g) * hz; b += (hzB - b) * hz; }
-      if (mapa && p->luzAmbiente>0) {
-        // Restrained warm midtone light, cool shadows; preserve black and fades.
-        double lum=(r*0.2126+g*0.7152+b*0.0722)/255.0;
-        double glow=4*lum*(1-lum)*p->luzAmbiente;
-        double pool=lim(1.0-fabs(v-p->foco)*2.0,0,1);
-        r+=glow*(13*pool-3); g+=glow*5*pool; b+=glow*(7-9*pool);
-      }
-      if (mapa && sceneStrength>0) {
-        double l=lim((r*0.2126+g*0.7152+b*0.0722)/255.0,0,1);
-        double mid=4*l*(1-l)*sceneStrength;
-        double lift=(0.5-g_lightLuma)*16;
-        r+=mid*(lift+g_lightWarm*18);
-        g+=mid*lift;
-        b+=mid*(lift-g_lightWarm*18);
-      }
-      double vx = (x / w - 0.5) * 2, vg = 1 - p->vinheta * 0.35 * (vx * vx * 0.6 + vy * vy * 0.9);
-      r *= vg; g *= vg; b *= vg;
-      o[0] = (uint8_t)lim(r + 0.5, 0, 255); o[1] = (uint8_t)lim(g + 0.5, 0, 255); o[2] = (uint8_t)lim(b + 0.5, 0, 255);
-    }
+  // Per output column: its source column, its offset from the centre and its share of the vignette.
+  static int colPx[CT_MOT_W * 4];
+  static double colDx[CT_MOT_W * 4], colVg[CT_MOT_W * 4];
+  for (int ox = 0; ox < W; ox++) {
+    double x = (ox + 0.5) / k;
+    int px = (int)x; if (px >= w) px = w - 1;
+    double vx = (x / w - 0.5) * 2;
+    colPx[ox] = px; colDx[ox] = x - cx; colVg[ox] = vx * vx * 0.6;
   }
+  c.Dm = Dm; c.out = out; c.frente = frente; c.colPx = colPx; c.colDx = colDx; c.colVg = colVg;
+  c.cx = cx; c.a = a; c.bq = bq; c.hzR = p->nevoaR * bri; c.hzG = p->nevoaG * bri; c.hzB = p->nevoaB * bri;
+  c.vin35 = p->vinheta * 0.35; c.sceneStrength = sceneStrength;
+  forRows(perspectiveRows, &c, H * k);
   // 4. os sprites em pé: cada um vai inteiro para onde o pé dele caiu no chão inclinado, na escala do pé (perto = maior),
   //    sem entortar; de trás para a frente (pé mais alto primeiro); o primeiro plano do mapa continua tapando quem está atrás.
   int ord[NS], no = 0;

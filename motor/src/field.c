@@ -59,6 +59,8 @@
 #include "launcher.h"    // data folder and ROM screen (Windows, Linux)
 #include "present.h"     // window and render backend
 #include "vis25d.h"
+#include "vis25d_captura.h"
+#include "vis25d_paralelo.h"
 #include "ct_te_native_visual.h"
 #include "motion.h"      // internal scale and frames between (mods)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
@@ -2959,6 +2961,26 @@ static const uint8_t* hostFitWidth(const uint8_t* img, int* w) {
 // The picture at the internal scale (settings.h renderScale): the frame redrawn by CtMotRaster at k x 256 by k x 224 from
 // its owners. At 1x (the default, and always headless) it is the composed frame itself.
 static uint8_t* g_hostPic; static size_t g_hostPicN;
+static char g_depthProfileText[65];   // the accepted depth profile, for the opt-in replay capture (vis25d_captura.h)
+// CT_25D_TEMPOS=FILE (opt-in, R06/R08): one line per 2.5D frame, "scene width scale milliseconds", to measure the
+// renderer on the player's own machine (tools/te_25d_tempos.py summarises it). No picture is written.
+static FILE* g_depthTimes;
+// CT_25D_CONFERE=1 (opt-in, R06): renders every 2.5D frame a second time with all rows on this thread and compares
+// the two pictures byte for byte; the count goes to the log every 300 frames. Proof that the helper threads change
+// nothing in the real game (it costs a second render per frame: diagnostics only).
+static void hostDepthCheck(const CtMotFrame* m, const uint8_t* fb, int w, int k, const uint8_t* pic) {
+  static int on = -1; static unsigned frames, differ; static uint8_t* again; static size_t againN;
+  if (on < 0) { const char* e = getenv("CT_25D_CONFERE"); on = e && !strcmp(e, "1"); }
+  if (!on) return;
+  size_t n = (size_t)w * k * CAMH * k * 3;
+  if (againN < n) { free(again); again = (uint8_t*)malloc(n); againN = again ? n : 0; }
+  if (!again) return;
+  Ct25dSetParallel(NULL);
+  int ok = Ct25dRender(m, fb, w, k, again);
+  if (g_ct25dPool.workers > 0) Ct25dSetParallel(Ct25dPoolRun);
+  frames++; if (!ok || memcmp(again, pic, n)) differ++;
+  if (frames % 300 == 0) fprintf(stderr, "[depth] check: %u frames, %u differ (helpers %d)\n", frames, differ, g_ct25dPool.workers);
+}
 static const uint8_t* g_hostLastUp; static int g_hostLastUpW, g_hostLastUpH;   // what went to the screen last (F5's picture)
 static int g_capturePngRequested=0;
 static int g_mapMode=1,g_mapVisible=0;
@@ -3076,7 +3098,11 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
       size_t n=(size_t)w*chosen*CAMH*chosen*3;
       if (g_hostPicN<n) {free(g_hostPic);g_hostPic=(uint8_t*)malloc(n);g_hostPicN=g_hostPic?n:0;}
       double start=useAdaptive?hostNowMs():0;
+      Ct25dCaptura(m,fb,w,chosen,g_depthProfileText);
+      if (!useAdaptive && g_depthTimes) start=hostNowMs();
       if (g_hostPic && Ct25dRender(m,fb,w,chosen,g_hostPic)) {
+        if (g_depthTimes) { fprintf(g_depthTimes,"%d %d %d %.3f\n",m->scene,w,chosen,hostNowMs()-start); fflush(g_depthTimes); }
+        hostDepthCheck(m,fb,w,chosen,g_hostPic);
         if(useAdaptive){
           double ms=hostNowMs()-start;
           unsigned us=ms<0?0:ms>1000?1000000:(unsigned)(ms*1000);
@@ -14076,7 +14102,14 @@ int main(int argc, char** argv) {
       (Ct25dOn(NULL) && CtSettingsGet()->interpolate)) {
     Ct25dSelect(NULL,NULL);
     fprintf(stderr,"[depth] invalid or incompatible selection; original rendering\n");
-  } else if (Ct25dOn(NULL)) fprintf(stderr,"[depth] external profile accepted (rendering not confirmed)\n");
+  } else if (Ct25dOn(NULL)) {
+    fprintf(stderr,"[depth] external profile accepted (rendering not confirmed)\n");
+    snprintf(g_depthProfileText,sizeof g_depthProfileText,"%s",depthProfile?depthProfile:"");
+    if (g_hostInteractive) fprintf(stderr,"[depth] %d helper threads for the rows\n",Ct25dPoolStart());
+    { const char* tf=getenv("CT_25D_TEMPOS");
+      if (g_hostInteractive && tf && *tf && !(g_depthTimes=fopen(tf,"w"))) fprintf(stderr,"[depth] cannot write the times file\n");
+    }
+  }
   // Presentation changes are session-only, selected by the external manager.
   { const char* selected = getenv("CT_WIDE_MOD");
     const char* presentation = getenv("CT_PRESENT_MOD");
