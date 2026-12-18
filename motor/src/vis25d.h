@@ -30,6 +30,12 @@ int Ct25dOn(Ct25dParams* p);
 // Redesenha o quadro `fb` (RGB w x 224, já com o brilho) com o efeito, na escala k (1..8), em `out` (RGB wk x 224k).
 // `m` é o quadro de donos (m->valid e m->w == w). Devolve 0 sem fazer nada se o quadro não serve (sem donos).
 int Ct25dRender(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t* out);
+// Optional row-parallel execution (R06). The renderer hands out work as fn(ctx, row0, row1); a host that sets `run`
+// must call fn over disjoint ranges that cover [0, rows) exactly once and return only when all have finished.
+// NULL (the default, and the tests'): every range on the calling thread. The picture is the same either way.
+typedef void (*Ct25dRows)(void* ctx, int row0, int row1);
+typedef void (*Ct25dParallel)(Ct25dRows fn, void* ctx, int rows);
+void Ct25dSetParallel(Ct25dParallel run);
 
 #ifdef __cplusplus
 }
