@@ -195,7 +195,7 @@ func _ready() -> void:
 	add_child(battle_hud)
 	battle_hud.aplicar_tema(tema_visual)
 	embed_loading=Label.new()
-	embed_loading.text="Iniciando o jogo…"
+	embed_loading.text=InterfaceLanguage.compose("Iniciando o jogo…")
 	embed_loading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	embed_loading.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	embed_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -546,12 +546,12 @@ func _busy() -> bool:
 	return converting or preparing or (converter.pid_jogo > 0 and OS.is_process_running(converter.pid_jogo))
 
 func _msg(s: String) -> void:
-	status = s
+	status = InterfaceLanguage.compose(s)
 	if menu != null:
 		menu.atualizar()
 
 func _line(id: String, name_: String, value: String, type_: String, desc: String = "") -> Dictionary:
-	return {"id":id, "nome":tr(name_), "valor":tr(value), "tipo":type_, "desc":tr(desc)}
+	return {"id":id, "nome":InterfaceLanguage.compose(name_), "valor":InterfaceLanguage.compose(value), "tipo":type_, "desc":InterfaceLanguage.compose(desc)}
 
 # Group existing installed capabilities; no game content is bundled.
 func _option_for(m: Dictionary, key: String) -> Dictionary:
@@ -1543,7 +1543,7 @@ func _remove_confirm() -> void:
 	var dialog := _modal_novo()
 	if dialog == null: return
 	dialog.title = "Remover pacote"
-	dialog.dialog_text = "Remover somente o pacote de mods '"+name_+"'? Os dados originais não serão removidos."
+	dialog.dialog_text = InterfaceLanguage.compose("Remover somente o pacote de mods '"+name_+"'? Os dados originais não serão removidos.")
 	dialog.ok_button_text = "Remover"
 	dialog.cancel_button_text = "Cancelar"
 	dialog.confirmed.connect(func():
@@ -1586,7 +1586,7 @@ func _launch_error(reason: String, selected: Array = [], boot_pick: String = "",
 	var dialog := _modal_novo()
 	if dialog == null: return
 	dialog.title = "Não foi possível iniciar"
-	dialog.dialog_text = details
+	dialog.dialog_text = InterfaceLanguage.compose(details)
 	dialog.ok_button_text = "Fechar"
 	dialog.sem_voltar = true                       # B/Esc também fecham
 	dialog.adicionar_botao("Jogar no modo original", "original")
@@ -1772,7 +1772,7 @@ func _estado_previa_publicar(path: String, bytes: PackedByteArray) -> bool:
 
 func _estado_aviso(texto: String) -> void:
 	if start_pause_note != null and start_pause_panel != null and start_pause_panel.visible:
-		start_pause_note.text = texto
+		start_pause_note.text = InterfaceLanguage.compose(texto)
 		if start_pause_buttons.size()>6:
 			start_pause_buttons[6].disabled=pending_recovery or estado_pedido_incerto or embed_exit_pending or not estado_pedido.is_empty() or _estados_disponiveis().is_empty()
 	_msg(texto)
@@ -1797,7 +1797,7 @@ func _estado_escolher(sair: bool) -> void:
 		var info:=_estado_info(slot)
 		var label: String="Indisponível (arquivo protegido)" if not _estado_target_safe(slot) else ("Vazio" if info.is_empty() else info["quando"])
 		rows.append("Estado %d — %s" % [slot,label])
-	dialog.dialog_text="Escolha um dos 3 estados, separados dos 9 jogos nativos.\n\n"+"\n".join(rows)
+	dialog.dialog_text=InterfaceLanguage.compose("Escolha um dos 3 estados, separados dos 9 jogos nativos.\n\n"+"\n".join(rows))
 	dialog.ok_button_text="Estado 1"
 	dialog.adicionar_botao("Estado 2","2")
 	dialog.adicionar_botao("Estado 3","3")
@@ -1830,7 +1830,7 @@ func _estado_carregar_escolher() -> void:
 	for slot in range(1,4):
 		var info:=_estado_info(slot)
 		rows.append("Estado %d — %s" % [slot,"Vazio ou inválido" if info.is_empty() else info["quando"]])
-	dialog.dialog_text="Escolha um estado salvo.\n\n"+"\n".join(rows)
+	dialog.dialog_text=InterfaceLanguage.compose("Escolha um estado salvo.\n\n"+"\n".join(rows))
 	dialog.ok_button_text="Estado %d" % states[0]["slot"]
 	for i in range(1,states.size()):
 		dialog.adicionar_botao("Estado %d" % states[i]["slot"],str(states[i]["slot"]))
@@ -1855,7 +1855,7 @@ func _estado_carregar_confirmar(info: Dictionary) -> void:
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
 	dialog.title="Carregar estado %d?" % info["slot"]
-	dialog.dialog_text="Salvo em: %s\n%s\n\nO progresso não salvo da partida atual será perdido. Os arquivos salvos serão preservados." % [info["quando"],info["desc"]]
+	dialog.dialog_text=InterfaceLanguage.compose("Salvo em: %s\n%s\n\nO progresso não salvo da partida atual será perdido. Os arquivos salvos serão preservados." % [info["quando"],info["desc"]])
 	dialog.ok_button_text="Carregar"
 	dialog.cancel_button_text="Voltar"
 	add_child(dialog)
@@ -1901,7 +1901,7 @@ func _estado_confirmar(sair: bool, slot: int) -> void:
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
 	dialog.title="Substituir estado %d?" % slot
-	dialog.dialog_text="Último salvamento: %s\n%s\nA versão anterior ficará no backup." % [info["quando"],info["desc"]]
+	dialog.dialog_text=InterfaceLanguage.compose("Último salvamento: %s\n%s\nA versão anterior ficará no backup." % [info["quando"],info["desc"]])
 	dialog.ok_button_text="Substituir"
 	dialog.cancel_button_text="Voltar"
 	add_child(dialog)
@@ -2590,9 +2590,9 @@ func _confirm_restore_battery(legacy: bool = false, suffix: String = ".bak") -> 
 		_modal_fechar(save_confirm)
 		_restore_battery())
 	save_confirm.canceled.connect(func(): _modal_fechar(save_confirm))
-	save_confirm.dialog_text="Copiar o save compartilhado antigo para os saves do jogo? O original não será alterado. Feche todas as instâncias do jogo." if legacy else "Restaurar a cópia anterior? Feche todas as instâncias do jogo. O arquivo atual será preservado em uma cópia separada."
+	save_confirm.dialog_text=InterfaceLanguage.compose("Copiar o save compartilhado antigo para os saves do jogo? O original não será alterado. Feche todas as instâncias do jogo." if legacy else "Restaurar a cópia anterior? Feche todas as instâncias do jogo. O arquivo atual será preservado em uma cópia separada.")
 	if suffix in [".auto",".quick",".auto.bak",".quick.bak"] and not legacy:
-		save_confirm.dialog_text="Criar sessão de recuperação separada? O checkpoint e os saves manuais não serão alterados. Feche todas as instâncias do jogo."
+		save_confirm.dialog_text=InterfaceLanguage.compose("Criar sessão de recuperação separada? O checkpoint e os saves manuais não serão alterados. Feche todas as instâncias do jogo.")
 	save_confirm.popup_centered()
 
 func _restore_battery() -> void:
@@ -3009,7 +3009,7 @@ func _captura_avisar(texto: String) -> void:
 		captura_aviso.add_child(Menu._rotulo("", 18, Menu.TEXTO))
 		add_child(captura_aviso)
 	PainelAbalone.aplicar_start(captura_aviso,tema_visual,acess_escala)
-	(captura_aviso.get_child(0) as Label).text = texto
+	(captura_aviso.get_child(0) as Label).text = InterfaceLanguage.compose(texto)
 	captura_aviso.reset_size()
 	captura_aviso.position = Vector2(24, size.y - captura_aviso.size.y - 24)
 	captura_aviso.modulate.a = 1.0
@@ -3056,7 +3056,7 @@ func _embed_begin(original: bool=false) -> void:
 	menu.definir_cena_visivel(false)
 	menu.hide()
 	view.show()
-	embed_loading.text="Iniciando o jogo…  |  Home: voltar ao Abalone"
+	embed_loading.text=InterfaceLanguage.compose("Iniciando o jogo…  |  Home: voltar ao Abalone")
 	embed_loading.show()
 
 func _embed_end() -> void:
@@ -3211,7 +3211,7 @@ func _embed_tick() -> void:
 	var paused := converter.sessao_pausada()
 	var speed := FileAccess.get_file_as_string(converter.session_dir.path_join("fast-status")) if FileAccess.file_exists(converter.session_dir.path_join("fast-status")) else "1"
 	fast_status.visible=not paused and speed in ["2","R"] and not live_original
-	fast_status.text="2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9"
+	fast_status.text=InterfaceLanguage.compose("2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9")
 	journal_button.visible=not paused and FileAccess.file_exists(converter.session_dir.path_join("journal-ready"))
 	if paused:
 		battle_hud.hide()
@@ -3254,7 +3254,7 @@ func _embed_tick() -> void:
 	battle_hud.set_packet(hud_file.get_buffer(104) if hud_file!=null and hud_file.get_length()==104 else PackedByteArray())
 	_embed_poll_input()
 	if embed_seq<0 and Time.get_ticks_msec()-embed_last_frame_ms>15000:
-		embed_loading.text="O motor ainda não enviou vídeo. Home: pausar | Fechar: encerrar com segurança."
+		embed_loading.text=InterfaceLanguage.compose("O motor ainda não enviou vídeo. Home: pausar | Fechar: encerrar com segurança.")
 
 func _embed_confirm_exit(close_app: bool) -> void:
 	if embed_dialog!=null or embed_exit_pending or embed_confirm_pending: return
@@ -3275,7 +3275,7 @@ func _embed_confirm_exit(close_app: bool) -> void:
 	var dialog := _novo_dialogo_tema()
 	embed_dialog=dialog
 	dialog.title="Encerrar partida"
-	dialog.dialog_text="Encerrar sem criar um estado rápido? O progresso desde o último salvamento pode ser perdido." if start_pause_panel.visible else "Salve no jogo antes de encerrar. O progresso desde o último salvamento pode ser perdido."
+	dialog.dialog_text=InterfaceLanguage.compose("Encerrar sem criar um estado rápido? O progresso desde o último salvamento pode ser perdido." if start_pause_panel.visible else "Salve no jogo antes de encerrar. O progresso desde o último salvamento pode ser perdido.")
 	dialog.ok_button_text="Encerrar"
 	dialog.cancel_button_text="Voltar"
 	add_child(dialog)
@@ -3348,7 +3348,7 @@ func _dialogo_controles(d: AcceptDialog, cancelar: String = "Cancelar") -> void:
 # are deliberately unavailable until the native full-state backend is validated.
 func _journal_build() -> void:
 	journal_button=Button.new()
-	journal_button.text="↓  Missões"
+	journal_button.text=InterfaceLanguage.compose("↓  Missões")
 	journal_button.focus_mode=Control.FOCUS_NONE
 	journal_button.custom_minimum_size=Vector2(118,24)
 	journal_button.add_theme_font_size_override("font_size",14)
@@ -3433,7 +3433,7 @@ func _start_pause_show() -> void:
 	start_pause_buttons[1].disabled=pending_recovery
 	start_pause_buttons[3].disabled=pending_recovery
 	start_pause_buttons[6].disabled=pending_recovery or estado_pedido_incerto or _estados_disponiveis().is_empty()
-	start_pause_note.text=ESTADO_NOTA if not pending_recovery else "Sessão de recuperação: Salvar fica para a partida normal."
+	start_pause_note.text=InterfaceLanguage.compose(ESTADO_NOTA if not pending_recovery else "Sessão de recuperação: Salvar fica para a partida normal.")
 	start_pause_buttons[0].grab_focus()
 
 # Com a partida pausada (painel PAUSA ou diário abertos), abre o menu do Abalone por cima dela: o mesmo caminho do Home.
