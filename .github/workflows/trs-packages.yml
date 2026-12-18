@@ -1,7 +1,7 @@
-# Distribution build: producer-authorized 1.0.9 global Madrepérola maintenance and OpenCode roadmap are consolidated on main (PR #18).
-# Package documentation identifies the R16 runtime candidate; R17 is tooling-only.
-# The packaged Madrepérola notice is aligned with distribution version 1.0.9.
-name: TRS 1.0.9 validation and packages
+# Distribution build. 1.0.9 (v1.09) is published; the handover R05-R09 work (fix/1.0.9-video-regressions-r01) is the
+# 1.1.0 candidate, number chosen by the producer (2026-12-18). Package documentation identifies the R16 runtime
+# candidate; R17 is tooling-only. publish-consolidated-109.yml stays the one-time 1.0.9 publication.
+name: TRS 1.1.0 validation and packages
 on:
   workflow_dispatch:
   push:
@@ -19,7 +19,7 @@ concurrency:
   group: trs-packages-${{ github.ref == 'refs/heads/fix/madreperola-global-ui' && 'global-ui-final' || github.ref }}
   cancel-in-progress: ${{ github.ref == 'refs/heads/fix/madreperola-global-ui' || github.ref == 'refs/heads/fix/1.0.9-video-regressions-r01' || github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' || github.ref == 'refs/heads/claude/project-thread-h8i5pa' }}
 env:
-  TRS_VERSAO: '1.0.9'
+  TRS_VERSAO: '1.1.0'
   GH_TOKEN: ${{ github.token }}
 jobs:
   test:
@@ -398,7 +398,7 @@ jobs:
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: TheRainbowShell-1.0.9-Linux-${{ github.sha }}
+          name: TheRainbowShell-1.1.0-Linux-${{ github.sha }}
           path: |
             ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz
             ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz.sha256
@@ -435,7 +435,7 @@ jobs:
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: TheRainbowShell-1.0.9-Windows-${{ github.sha }}
+          name: TheRainbowShell-1.1.0-Windows-${{ github.sha }}
           path: |
             ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip
             ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip.sha256

@@ -37,6 +37,28 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
+## Next version — 1.1.0 (candidate, not published)
+
+The producer chose the number 1.1.0 for the next publication (2026-12-18). It is the 1.0.9 handover work R05–R09 on
+the branch `fix/1.0.9-video-regressions-r01`; `main` and the published v1.09 are unchanged until the producer
+approves. What changes for the player:
+
+- **New Y menu in the new interfaces.** Abalone and Madrepérola draw their own icons in the Y menu (no more original
+  icons there), the typed item description no longer flashes in English before Portuguese, and the character
+  portraits and full-body figures are new illustrations (*Settings > Image > New portraits and figures*, on in the
+  recommended profile). The illustrations come in the **Extensoes** package (R65), never in this repository.
+- **Faster 2.5D and voxel.** The 2.5D renderer went from about 21 ms to 4–6 ms per frame and the voxel diorama's
+  rasteriser is faster too, both byte for byte identical to the previous output.
+- **Stability fixes.** No grey strip at the right edge of the gargoyle fight on the chained platforms in widescreen;
+  the voxel diorama no longer flickers back to 2D in forests where characters walk under the tree shade; after an
+  unexpected engine exit the next match opens once in a safe visual mode (your choices stay saved).
+- **Measuring your own machine.** The Linux package brings `diagnostico/MEDIR.sh`, which measures the engine in every
+  width and look and writes numbers only.
+
+Records: [R05](docs/HANDOVER_VOXEL_RASTER_R05.md), [R06](docs/HANDOVER_25D_PERF_R06.md),
+[R07](docs/HANDOVER_ESTABILIDADE_R07.md), [R08](docs/HANDOVER_MATRIZ_R08.md), [1.1.0](docs/RELEASE_1.1.0.md).
+Physical acceptance H01–H13 on the producer's machines is still pending.
+
 ## Current release — 1.0.9
 
 **Current source (main, 2026-12-16):** includes the global Madrepérola theme fix (exit confirmations, host panels, live native minimap palette and bilingual messages), validated at functional commit `70ab48f9` by [CI 49769531587](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49769531587). The OpenCode roadmap and test infrastructure were consolidated via [PR #18](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/pull/18); new gameplay features remain pending. The previously published v1.09 binaries are separate from this newer source; do not assume they include these maintenance fixes. The version remains 1.0.9.
@@ -227,6 +249,29 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 **Nada do jogo é distribuído.** Na primeira vez você indica a **sua** ROM. O programa confere o arquivo e monta os dados
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
+
+### Próxima versão — 1.1.0 (candidata, não publicada)
+
+O produtor escolheu o número 1.1.0 para a próxima publicação (18/12/2026). É o trabalho do handover 1.0.9, R05 a
+R09, no ramo `fix/1.0.9-video-regressions-r01`; a `main` e a v1.09 publicada não mudam até a aprovação do produtor. O
+que muda para quem joga:
+
+- **Menu do Y novo nas interfaces novas.** Abalone e Madrepérola desenham ícones próprios no menu do Y (sem os ícones
+  originais ali), a descrição digitada do item não pisca mais em inglês antes do português, e os retratos e as figuras
+  de corpo inteiro dos personagens são ilustrações novas (*Configurações > Imagem > Retratos e figuras novos*, ligado
+  no perfil recomendado). As ilustrações vêm no pacote **Extensoes** (R65), nunca neste repositório.
+- **2.5D e voxel mais rápidos.** O 2.5D passou de cerca de 21 ms para 4 a 6 ms por quadro e o desenho do diorama voxel
+  também ficou mais rápido, os dois idênticos byte a byte ao resultado anterior.
+- **Correções de estabilidade.** Sem faixa cinza na borda direita da luta com as gárgulas nas plataformas com
+  correntes em widescreen; o diorama voxel não volta mais para 2D piscando nas florestas onde os personagens andam na
+  sombra das árvores; depois de um fechamento inesperado do motor, a próxima partida abre uma vez em modo visual
+  seguro (suas escolhas continuam gravadas).
+- **Medir a sua máquina.** O pacote Linux traz `diagnostico/MEDIR.sh`, que mede o motor em todas as larguras e
+  visuais e grava só números.
+
+Registros: [R05](docs/HANDOVER_VOXEL_RASTER_R05.md), [R06](docs/HANDOVER_25D_PERF_R06.md),
+[R07](docs/HANDOVER_ESTABILIDADE_R07.md), [R08](docs/HANDOVER_MATRIZ_R08.md), [1.1.0](docs/RELEASE_1.1.0.md).
+A homologação física H01 a H13 nas máquinas do produtor continua pendente.
 
 ### Release atual — 1.0.9
 
