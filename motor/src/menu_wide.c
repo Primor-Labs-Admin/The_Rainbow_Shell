@@ -405,6 +405,11 @@ static void sprite(const CtMenuHost* h, uint8_t* fb, int charId, int cx, int fee
       int dx = i - 8, edge = (j == 0 || j == 29 || i == 0 || i == 15), head = j < 12 && dx * dx + (j - 6) * (j - 6) <= 25;
       if (head || (j >= 13 && (edge || (j == 13 && i > 2 && i < 13)))) px(fb, cx - 8 + i, feet - 30 + j, L.cor[C_FRACO]); }
     return; }
+  // 1.1.0: with the new portraits asked for (TRS_UI_RETRATOS=1, interface Abalone) the member's own figure goes as a
+  // character-art record in the same 24x42 box on the feet that menu.c's party sprites use; no sprite pixel is drawn.
+  if (gUi && charId >= 0 && charId < 7 && CtUiRetratosNovos()) {
+    CtUiMArte(cx - 12, feet - 40, 24, 42, CT_UI_ARTE_CORPO, charId, 0);
+    return; }
   const uint8_t* s = (charId >= 0 && charId < 7) ? h->partySpr[charId] : NULL;
   if (!s) return;
   int w = s[0], hh = s[1]; const uint8_t* p = s + 2;
