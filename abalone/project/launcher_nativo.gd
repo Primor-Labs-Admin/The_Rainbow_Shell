@@ -61,7 +61,7 @@ const IDIOMA_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "3889e1727e2728c447e1ad90ac7ef7f0dc7882b40ee7eb14bfe83fa819409c1f",
-	"Vozes.trsmod": "d54a6078f6218bdf399e23051b26bd3d4cbe82e3979fbb2b6a57d4a2af6c9bb2",
+	"Vozes.trsmod": "d9ee8b0d6fff33d68776929c70059e6a0260fc19e39511f7736b3d791600f37b",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
