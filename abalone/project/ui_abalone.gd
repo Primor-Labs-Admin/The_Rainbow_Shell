@@ -585,11 +585,10 @@ func _texto_arco(ci: CanvasItem, fonte: Font, pos: Vector2, linha: String, tam: 
 func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var o := Vector2(r["x"], r["y"]) * s
 	var tipo := int(r["a"])
-	if madre_combate() and tipo == 2:
-		# Keep the native target anchor; no inferred target, extra command list or input.
-		var target := Rect2(o, Vector2(7.0, 8.0) * s)
-		Madre.draw_target(ci, target, Madre.GOLD)
-		ci.draw_circle(o + Vector2(3.5, 4.0) * s, maxf(1.0, minf(s.x,s.y)*0.6), Madre.PEARL)
+	if tipo == 2:
+		# Alvo da luta: seta grande (cerca de 3x a mão do menu) com contorno escuro grosso e pulso, para ler sobre
+		# qualquer fundo, em todas as interfaces (Abalone, Madrepérola, menu compacto ou clássico).
+		_seta_alvo(ci, o, s)
 		return
 	if tipo == 3 or tipo == 4:
 		_seta_rolagem(ci, o, s, tipo == 3)
@@ -615,6 +614,34 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if tipo == 2:   # alvo: anel em volta da ponta
 		ci.draw_arc(o + Vector2(3.4, 4.0) * s, 5.2 * s.y, 0.0, TAU, 32, Color(OURO, 0.75), maxf(s.y * 0.25, 1.0), true)
 
+
+
+## Seta do alvo da luta (cursor 2): a ponta fica onde estava a da mão do motor, (x+6,y+4); o corpo cresce para a esquerda.
+func _seta_alvo(ci: CanvasItem, o: Vector2, s: Vector2) -> void:
+	var pulso := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 140.0)
+	var tip := o + Vector2(6.4 + 3.0 * pulso, 4.0) * s
+	var k := 2.6
+	var pts := PackedVector2Array([
+		tip + Vector2(0.0, 0.0) * s,
+		tip + Vector2(-5.0, -4.6) * k * s * 0.8,
+		tip + Vector2(-5.0, -1.7) * k * s * 0.8,
+		tip + Vector2(-11.0, -1.7) * k * s * 0.8,
+		tip + Vector2(-11.0, 1.7) * k * s * 0.8,
+		tip + Vector2(-5.0, 1.7) * k * s * 0.8,
+		tip + Vector2(-5.0, 4.6) * k * s * 0.8])
+	var madre := madre_ativa()
+	var cor: Color = Madre.GOLD if madre else Color("fff1c9")
+	var miolo: Color = Madre.PEARL if madre else Color.WHITE
+	var borda: Color = Color(0.03, 0.02, 0.08, 0.95)
+	var luz := maxf(s.y * 0.9, 2.0)
+	var sombra := PackedVector2Array()
+	for p in pts: sombra.append(p + Vector2(1.5, 1.5) * maxf(s.y * 0.6, 1.0))
+	ci.draw_colored_polygon(sombra, Color(0, 0, 0, 0.6))
+	ci.draw_colored_polygon(pts, cor.lerp(miolo, pulso * 0.7))
+	var contorno := pts.duplicate()
+	contorno.append(pts[0])
+	ci.draw_polyline(contorno, borda, luz * 2.0, true)
+	ci.draw_polyline(contorno, cor, luz * 0.8, true)
 
 
 ## Setas de rolagem das listas (cursor 3 = sobe, 4 = desce): triângulo pequeno no arco do Abalone, caixa 8x8 a partir de o.
