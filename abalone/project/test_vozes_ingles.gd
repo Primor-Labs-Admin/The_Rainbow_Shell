@@ -14,7 +14,7 @@ func ck(ok: bool, label: String) -> void:
 		failures += 1
 		printerr("FAIL: " + label)
 
-func duplas(com_ingles: bool) -> Dictionary:
+func duplas(com_ingles: bool, com_dialogo_en := false) -> Dictionary:
 	var opts: Array = [
 		{"id":"desligado","name":"Desligado (original)","patches":[]},
 		{"id":"ligado","name":"Ligado","patches":[],"mapa_voz":"eventos_voz.txt"},
@@ -22,12 +22,14 @@ func duplas(com_ingles: bool) -> Dictionary:
 	]
 	if com_ingles:
 		opts.append({"id":"unissono_en","name":"Uníssono em inglês","patches":[],"mapa_voz":"eventos_voz_unissono_en.txt"})
+	if com_dialogo_en:
+		opts.append({"id":"dialogo_en","name":"Diálogo em inglês","patches":[],"mapa_voz":"eventos_voz_dialogo_en.txt"})
 	return {"id":"voz_duplas","name":"Vozes das técnicas duplas e triplas","options":opts}
 
-func modulos(com_ingles: bool) -> Array:
+func modulos(com_ingles: bool, com_dialogo_en := false) -> Array:
 	return [
 		{"id":"voz_crono","options":[{"id":"desligado","patches":[]},{"id":"ligado","patches":[],"mapa_voz":"eventos_voz.txt"}] + ([{"id":"en","patches":[],"mapa_voz":"eventos_voz_en.txt"}] if com_ingles else [])},
-		duplas(com_ingles),
+		duplas(com_ingles, com_dialogo_en),
 		{"id":"idioma_interface","options":[{"id":"off","patches":[]},{"id":"pt","patches":[],"catalogo_interface":"catalogo.txt"}]},
 		{"id":"idioma_ptbr_nativo","options":[{"id":"off","patches":[]},{"id":"pt","patches":[],"texto_nativo":"texto.ctxt"}]},
 		{"id":"textos_jogo_ptbr","options":[{"id":"off","patches":[]},{"id":"pt","patches":[],"textos_jogo":"textos_jogo.txt"}]},
@@ -72,6 +74,19 @@ func planejamento() -> void:
 	var pu := Ponte.planejar([dup], {"voz_duplas":"unissono"}, root, data)
 	var mu := FileAccess.get_file_as_string(String(pu["env"].get("CT_VOZ_MAPA",""))) if pu["ok"] else ""
 	ck(mu == "*\tt60\t0\tvoz_duplas/unissono/t60.mp3\n", "PT unison unchanged")
+	# English dialogue: A at the start, B after A (delays kept), files under dialogo_en/.
+	var dup2 := duplas(true, true)
+	dup2["_dir"] = dd
+	write(dd.path_join("mod.json"), JSON.stringify(dup2))
+	for f2 in ["dialogo_en/t60_a_lucca.mp3","dialogo_en/t60_b_crono.mp3"]:
+		write(dd.path_join(f2), "audio sintetico " + f2)
+	write(dd.path_join("eventos_voz_dialogo_en.txt"), "*\tt60\t0\tdialogo_en/t60_a_lucca.mp3\n*\tt60\t98\tdialogo_en/t60_b_crono.mp3\n")
+	var pd := Ponte.planejar([dup2], {"voz_duplas":"dialogo_en"}, root, data)
+	var md := FileAccess.get_file_as_string(String(pd["env"].get("CT_VOZ_MAPA",""))) if pd["ok"] else ""
+	ck(pd["ok"] and md == "*\tt60\t0\tvoz_duplas/dialogo_en/t60_a_lucca.mp3\n*\tt60\t98\tvoz_duplas/dialogo_en/t60_b_crono.mp3\n", "EN dialogue: two lines with the call-and-response delay")
+	DirAccess.remove_absolute(dd.path_join("dialogo_en/t60_b_crono.mp3"))
+	ck(not Ponte.planejar([dup2], {"voz_duplas":"dialogo_en"}, root, data)["ok"], "control: EN dialogue with a missing file is refused")
+	write(dd.path_join("mod.json"), JSON.stringify(dup))
 	DirAccess.remove_absolute(dd.path_join("unissono_en/t60.mp3"))
 	ck(not Ponte.planejar([dup], {"voz_duplas":"unissono_en"}, root, data)["ok"], "control: EN unison with a missing file is refused")
 	ck(Ponte.planejar([dup], {"voz_duplas":"unissono"}, root, data)["ok"], "PT unison still works without the English files")
@@ -87,6 +102,7 @@ func run() -> void:
 	ck(AudioMapa.mapa_voz_ok("eventos_voz_unissono.txt"), "PT unison map accepted")
 	ck(AudioMapa.mapa_voz_ok("eventos_voz_unissono_en.txt"), "EN unison map accepted")
 	ck(AudioMapa.mapa_voz_ok("eventos_voz_en.txt"), "EN solo map accepted")
+	ck(AudioMapa.mapa_voz_ok("eventos_voz_dialogo_en.txt"), "EN dialogue map accepted")
 	ck(not AudioMapa.mapa_voz_ok("eventos_voz_unissono_es.txt"), "unknown map refused")
 	ck(not AudioMapa.mapa_voz_ok("../eventos_voz_unissono_en.txt"), "path in map name refused")
 
@@ -145,6 +161,24 @@ func run() -> void:
 	h._language_set(true)
 	h._group_set("mapa_voz", true)
 	ck(h.choices.get("voz_duplas", "") == "unissono", "control: Portuguese game never picks English")
+	# 1.1.2: Vozes R14.12 has the English dialogue too: the English game offers the same two options as Portuguese.
+	var d = load("res://launcher_nativo.gd").new()
+	d.mods = modulos(true, true)
+	d.choices = {}
+	d.vozes_duplas = "unissono"
+	d._group_set("mapa_voz", true)
+	ck(d.choices.get("voz_duplas", "") == "unissono_en", "R14.12 English game, unison preference: English unison")
+	ck(not d._uni_ingles_ativo() and d._dialogo_ingles_tem(), "R14.12: the row is a real choice in English")
+	d.vozes_duplas = "dialogo"
+	d._vozes_duplas_atualiza()
+	ck(d.choices.get("voz_duplas", "") == "dialogo_en", "R14.12 English game, dialogue preference: English dialogue")
+	ck(d.choices.get("voz_crono", "") == "en", "R14.12: solo lines stay English with the English dialogue")
+	d._language_set(true)
+	ck(d.choices.get("voz_duplas", "") == "ligado", "R14.12 Portuguese game, dialogue preference: Portuguese dialogue (never English)")
+	d.vozes_duplas = "unissono"
+	d._vozes_duplas_atualiza()
+	ck(d.choices.get("voz_duplas", "") == "unissono", "R14.12 Portuguese game, unison: Portuguese unison")
+	d.free()
 	h.free()
 	planejamento()
 	print("test_vozes_ingles: %d checks, %d failures" % [checks, failures])

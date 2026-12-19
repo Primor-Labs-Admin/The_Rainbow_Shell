@@ -46,16 +46,21 @@ const VOZES_ANTERIORES := [
 	"b4404363d2c01645408f8fc1f6c35acbe753daf3d7a57ee9f147ba8a20a736fd",
 	"98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1",
 	"7cfebb5415501698b0eb1cb9704fb00e3d805887153bc557c51153c6bb6f2cb8",
+	"4575149b3ecf144d8291ebdfcd51ffd654e40c3ab5c136412122f3fee3565a17",
 ]
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
 const EXTENSOES_ANTERIORES := [
 	"6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
 ]
+# 1.1.2: Idioma = the 1.1.0 one (8728800…) plus idioma_textos_jogo/crono_en.txt (Crono falante in English).
+const IDIOMA_ANTERIORES := [
+	"8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
+]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
-	"Vozes.trsmod": "4575149b3ecf144d8291ebdfcd51ffd654e40c3ab5c136412122f3fee3565a17",
+	"Idioma.trsmod": "3889e1727e2728c447e1ad90ac7ef7f0dc7882b40ee7eb14bfe83fa819409c1f",
+	"Vozes.trsmod": "b1c691ac5575232c9f0ea13e05dab26649607751f022780522f4bad1b423727c",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -285,7 +290,7 @@ func _play_first_run() -> void:
 		# accepted too. R14.9-UNISSONO-EN (1.1.0: R14.8 plus the English unison of the duo/trio techs, original English
 		# names, picked when the game is in English; everything else byte for byte the same) is the preferred version;
 		# never overwrite an installed version.
-		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES) and not (name_=="Extensoes.trsmod" and hash_ in EXTENSOES_ANTERIORES):
+		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES) and not (name_=="Extensoes.trsmod" and hash_ in EXTENSOES_ANTERIORES) and not (name_=="Idioma.trsmod" and hash_ in IDIOMA_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
 			return
 		var check := Mods.pacote_conferir(path)
@@ -608,8 +613,13 @@ func _option_voz(m: Dictionary) -> Dictionary:
 		var solo_en := _option_mapa(m,AudioMapa.MAPA_SOLO_EN)
 		if not solo_en.is_empty():
 			return solo_en
-		# 1.1.1: the dialogue version of the duo/trio techs is in Portuguese, so an English game always uses the English
-		# unison (the preference is kept for when the game goes back to Portuguese).
+		# 1.1.2: with Vozes R14.12 the English game also has the call-and-response version (same two options as Portuguese).
+		if vozes_duplas == "dialogo":
+			var dial_en := _option_mapa(m,AudioMapa.MAPA_DIALOGO_EN)
+			if not dial_en.is_empty():
+				return dial_en
+		# 1.1.1: with an older Vozes (no English dialogue) an English game always uses the English unison (the preference
+		# is kept for when the game goes back to Portuguese or the pack is updated).
 		var duplas_en := _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN)
 		if not duplas_en.is_empty():
 			return duplas_en
@@ -624,11 +634,21 @@ func _option_voz(m: Dictionary) -> Dictionary:
 	var dial := _option_mapa(m,"eventos_voz.txt")
 	return dial if not dial.is_empty() else _option_for(m,"mapa_voz")
 
+# True only when English unison is the one possible choice (older Vozes without the English dialogue).
 func _uni_ingles_ativo() -> bool:
 	if not _jogo_em_ingles():
 		return false
+	var tem_uni_en := false
 	for m in mods:
+		if not _option_mapa(m,AudioMapa.MAPA_DIALOGO_EN).is_empty():
+			return false
 		if not _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN).is_empty():
+			tem_uni_en = true
+	return tem_uni_en
+
+func _dialogo_ingles_tem() -> bool:
+	for m in mods:
+		if not _option_mapa(m,AudioMapa.MAPA_DIALOGO_EN).is_empty():
 			return true
 	return false
 
@@ -922,7 +942,7 @@ func _menu_linhas(tab: String) -> Array:
 			if option_group==1:
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
 				if _tem_unissono():
-					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono em inglês" if _uni_ingles_ativo() else ("Uníssono" if vozes_duplas == "unissono" else "Diálogo"),"info" if _uni_ingles_ativo() else "escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Vale na próxima partida."))
+					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono em inglês" if _uni_ingles_ativo() else (("Uníssono em inglês" if vozes_duplas == "unissono" else "Diálogo em inglês") if (_jogo_em_ingles() and _dialogo_ingles_tem()) else ("Uníssono" if vozes_duplas == "unissono" else "Diálogo")),"info" if _uni_ingles_ativo() else "escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Vale na próxima partida."))
 				_append_audio_rows(rows)
 				return rows
 			if option_group==4:

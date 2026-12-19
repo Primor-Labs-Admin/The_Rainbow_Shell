@@ -60,6 +60,19 @@ int main(void){
       CK(!CtCronoReviewedFind(&real,&real.lines[i].key,"0000000000000000000000000000000000000000000000000000000000000000"));
     }
   }
+  /* English catalog (same events and ids, approved English texts): every line reviewed by the English proofs. */
+  { const char *ce=getenv("CRONO_CATALOGO_EN");CtCronoCatalog en={0};
+    if(ce){
+      CK(CtCronoLoadCatalog(&en,ce));
+      CK(en.count==sizeof ct_crono_proofs_en/sizeof *ct_crono_proofs_en-1);
+      for(size_t i=0;i<en.count;i++){
+        CK(CtCronoLineReviewed(&en.lines[i]));
+        CK(CtCronoReviewedFind(&en,&en.lines[i].key,en.lines[i].sha256)==en.lines[i].text);
+        CtCronoLine x=en.lines[i];x.text[0]^=1;CK(!CtCronoLineReviewed(&x));
+        x=en.lines[i];x.id[3]^=1;CK(!CtCronoLineReviewed(&x));
+        x=en.lines[i];x.key.story++;CK(!CtCronoLineReviewed(&x));
+      }
+    } }
   char dir[]="/tmp/trs-crono-test-XXXXXX";CK(mkdtemp(dir)!=NULL);
   char f[256],link[256],fifo[256];snprintf(f,sizeof f,"%s/crono.txt",dir);snprintf(link,sizeof link,"%s/link",dir);snprintf(fifo,sizeof fifo,"%s/fifo",dir);
   FILE *fp=fopen(f,"wb");CK(fp!=NULL);CK(fwrite(text,1,sizeof text-1,fp)==sizeof text-1);CK(!fclose(fp));

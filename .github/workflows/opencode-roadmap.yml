@@ -30,7 +30,7 @@ jobs:
       - name: Preserve Crono runtime and historical approved catalog
         run: |
           cc -std=gnu11 -O2 -I motor/src tests/rainbow/test_crono_runtime.c -o "$RUNNER_TEMP/crono"
-          CRONO_CATALOGO="$PWD/docs/opencode/referencia/mods/idioma_textos/crono.txt" "$RUNNER_TEMP/crono"
+          CRONO_CATALOGO="$PWD/docs/opencode/referencia/mods/idioma_textos/crono.txt" CRONO_CATALOGO_EN="$PWD/docs/opencode/referencia/mods/idioma_textos/crono_en.txt" "$RUNNER_TEMP/crono"
       - name: Preserve live minimap and 2.5D
         run: |
           mkdir -p "$RUNNER_TEMP/map"
