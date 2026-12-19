@@ -43,6 +43,11 @@ jobs:
       - name: Duo and trio unison follows the game language (English unison, Vozes R14.9)
         run: |
           timeout 120 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --audio-driver Dummy --path abalone/project --script res://test_vozes_ingles.gd
+      - name: Adventure diary chapter and era names follow the game language (UTF-8 packet, TJR2)
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I motor/src motor/tests/ct_te_journal_test.c -o "$RUNNER_TEMP/ct_te_journal_test"
+          "$RUNNER_TEMP/ct_te_journal_test"
+          timeout 90 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_diario_idioma.gd
       - name: Optional update checker (offline fixtures)
         run: |
           timeout 60 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_release_updates.gd

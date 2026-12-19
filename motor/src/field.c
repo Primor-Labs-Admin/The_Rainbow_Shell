@@ -14882,7 +14882,14 @@ int main(int argc, char** argv) {
           unsigned loc=inWorld&&haveWorld?(unsigned)(0x1F0+wd.world):(unsigned)f.loc;
           if(w&&flags&&loc<512){
             uint8_t packet[CT_JOURNAL_SIZE];
-            CtTeJournalPacket(packet,loc,flags,CtMenuLoaderChapter(flags[0],1),CtMenuLoaderEra(loc));
+            /* The names in the player's language, as the Load screen shows them (the Idioma tables; the game's own
+             * English only when there is none): the raw loader strings were English in a Portuguese game. */
+            const char *chapter=CtMenuLoaderChapter(flags[0],1),*era=CtMenuLoaderEra(loc);
+            { int ci=CtUiDCapituloDe(chapter),ei=CtUiDEraDe(era);
+              const char *ct=ci>=0?CtUiDCapitulo(ci):NULL,*et=ei>=0?CtUiDEra(ei):NULL;
+              if(ct&&*ct)chapter=ct;
+              if(et&&*et&&strcmp(et,"=")!=0)era=et; else if(et)era=NULL; }
+            CtTeJournalPacket(packet,loc,flags,chapter,era);
             CtEmbedTake("pause-kind");
             if(CtEmbedWrite("journal-view","journal-view.tmp",packet,sizeof packet,NULL,0)&&
                CtEmbedWrite("pause-kind","pause-kind.tmp","M",1,NULL,0)){

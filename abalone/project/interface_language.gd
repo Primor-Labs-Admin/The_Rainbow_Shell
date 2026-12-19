@@ -677,7 +677,7 @@ const EN := {
   "DIÁRIO DE AVENTURA": "ADVENTURE LOG",
   "Objetivo ainda não verificado para esta etapa.": "Objective not yet verified for this stage.",
   "Não há orientação validada para o ponto atual. Nenhuma etapa futura será revelada.": "There is no verified guidance for the current point. No future stage will be revealed.",
-  "Época (nome original): %s\n\n%s": "Era (original name): %s\n\n%s",
+  "Época: %s\n\n%s": "Era: %s\n\n%s",
   "Técnica": "Tech",
   "Ataque com a arma equipada.": "Attack with the equipped weapon.",
   "Escolha uma técnica disponível.": "Choose an available tech.",
