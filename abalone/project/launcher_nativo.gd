@@ -237,6 +237,7 @@ func _ready() -> void:
 	resized.connect(_display_aperture)
 	_display_apply()
 	_play_first_run()
+	_play_update()
 	_srm_prepare()
 	_release_updates_setup()
 
@@ -313,6 +314,72 @@ func _play_first_run() -> void:
 	converter.map_history=true
 	_save_choices()
 	_msg("Recursos iniciais instalados: português, vozes, sons novos de batalha, tela ampla e perfil visual. Ajuste-os nas configurações.")
+
+# 1.1.2: unzipping a newer package over an older install used to leave the old modules (receipt of the old .trsmod) and
+# the new package as "Conflito", so voices, orchestra and alternate tracks stayed off with no way to enable them.
+# Here the verified bundled packages replace the modules of an EARLIER verified bundled version, and nothing else:
+# a module whose receipt is not a known bundled hash (a player's own, or edited) is never touched.
+func _play_prev_hashes(name_: String) -> Array:
+	var prev: Array = []
+	if name_ == "Vozes.trsmod": prev = VOZES_ANTERIORES
+	elif name_ == "Extensoes.trsmod": prev = EXTENSOES_ANTERIORES
+	elif name_ == "Idioma.trsmod": prev = IDIOMA_ANTERIORES
+	return prev
+
+func _play_update() -> void:
+	if not Mods.native_root_safe(root) or not Mods.native_root_safe(inbox):
+		return
+	var d := DirAccess.open(root)
+	if d == null:
+		return
+	# A refresh forgets the choices of modules whose old package left the folder: the file on disk still has them.
+	var kept := choices.duplicate()
+	if d.file_exists(".choices.json") and not d.is_link(".choices.json"):
+		var v = JSON.parse_string(FileAccess.get_file_as_string(_choice_path()))
+		if v is Dictionary:
+			for k in v:
+				if not String(k).begins_with(".") and v[k] is String and not kept.has(k):
+					kept[k] = v[k]
+	for path in _source_files():
+		var name_ := String(path).get_file()
+		if not PLAY_BUNDLED.has(name_):
+			continue
+		var hash_ := FileAccess.get_sha256(path)
+		if hash_ != PLAY_BUNDLED[name_]:
+			continue
+		var check: Dictionary = Mods.pacote_conferir(path)
+		if not check["ok"]:
+			continue
+		var old_ids: Array = []
+		var safe := true
+		var current := 0
+		for id in check["mods"]:
+			if not (d.dir_exists(id) or d.file_exists(id) or d.is_link(id)):
+				continue
+			if d.is_link(id) or not Mods._id_ok(id):
+				safe = false
+				break
+			var rec := _source_receipt(id)
+			if rec == hash_:
+				current += 1
+			elif rec in _play_prev_hashes(name_) or (rec != "" and rec in PLAY_BUNDLED.values()):
+				old_ids.append(id)
+			else:
+				safe = false
+				break
+		if not safe or old_ids.is_empty():
+			continue
+		_invalidate_hd()
+		for id in old_ids:
+			Mods._apagar(root.path_join(id))
+		_refresh_mods()
+		_import_mod(path)
+		if status_raw.begins_with("Pacote instalado"):
+			for id in old_ids:
+				if kept.has(id) and d.dir_exists(id):
+					choices[id] = kept[id]
+			_save_choices()
+			_msg("Pacote atualizado: "+name_+". Suas escolhas foram mantidas; recursos novos começam desligados.")
 
 func _prepare_inbox() -> bool:
 	if not Mods.native_root_safe(inbox.get_base_dir()):
