@@ -119,10 +119,11 @@ func run() -> void:
 	# Dialogue does not depend on the language.
 	h.vozes_duplas = "dialogo"
 	h._vozes_duplas_atualiza()
-	ck(h.choices.get("voz_duplas", "") == "ligado", "dialogue in English game")
+	ck(h.choices.get("voz_duplas", "") == "unissono_en", "dialogue preference in English game: still the English unison")
+	ck(h._uni_ingles_ativo(), "dialogue preference in English game: row shows English unison")
 	h._language_set(true)
 	ck(h.choices.get("voz_duplas", "") == "ligado", "dialogue in Portuguese game")
-	ck(not h._uni_ingles_ativo(), "dialogue: no English unison label")
+	ck(not h._uni_ingles_ativo(), "dialogue in Portuguese game: no English unison label")
 	# Voices off stay off when the language changes.
 	h.vozes_duplas = "unissono"
 	h._group_set("mapa_voz", false)
