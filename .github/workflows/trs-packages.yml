@@ -48,6 +48,7 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -I motor/src motor/tests/ct_te_journal_test.c -o "$RUNNER_TEMP/ct_te_journal_test"
           "$RUNNER_TEMP/ct_te_journal_test"
           timeout 90 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_diario_idioma.gd
+          timeout 90 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_diario_capitulos.gd
       - name: Optional update checker (offline fixtures)
         run: |
           timeout 60 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_release_updates.gd

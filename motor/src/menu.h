@@ -529,6 +529,8 @@ int  CtMenuLoaderNeighbour(int row, int dir);
 void CtMenuLoaderHandOam(int row, int* x, int* y);                    // node +0 / +1
 int  CtMenuLoaderDefaultRow(const CtMenuHost* h);                      // C2/E7CF ($30:7FE0, else 3)
 const char* CtMenuLoaderChapter(int storyline, int used);              // C2/D266 -> $FF:D024/$FF:D03E
+int CtMenuLoaderChapterIndex(int storyline);                                 // the same walk: 0..25 (the chapters passed, 1.1.1)
+const char* CtMenuLoaderChapterAt(int idx);                                      // the ROM's name of chapter idx (NULL out of range)
 const char* CtMenuLoaderEra(int locId);                                // C2/D3AD -> $FF:D296/$FF:D396
 void CtMenuChromeLoaderAt(uint8_t* fb, int cursor);   // cursor row = the one not halved (-1 = none)
 void CtMenuSavePageDisplay(int page);
