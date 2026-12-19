@@ -45,6 +45,7 @@ static int pedido(const char* nome, int* cache) {
 }
 int CtUiIconesNovos(void) { static int c = -1; return pedido("TRS_UI_ICONES", &c); }
 int CtUiRetratosNovos(void) { static int c = -1; return pedido("TRS_UI_RETRATOS", &c); }
+int CtUiMissoesAba(void) { static int c = -1; return pedido("TRS_UI_MISSOES", &c); }
 void CtUiFrameBegin(void) { g_nrec = 0; g_ngl = 0; g_npool = 0; g_screen = CT_UI_FIELD; g_pref = -1; g_brilho = 15; }
 void CtUiSetBrilho(int b) { g_brilho = b < 0 ? 0 : b > 15 ? 15 : b; }
 void CtUiPreferir(int cat) { g_pref = (cat >= 0 && cat < CT_TXT_N) ? cat : -1; }

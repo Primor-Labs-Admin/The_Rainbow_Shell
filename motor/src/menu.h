@@ -111,6 +111,13 @@ int  CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out);
 // slot), the TIME/G box, the lead portrait, and the six-icon ribbon with option menuOpt (0..5) highlighted (+0x20
 // tile) between its two arrows (menu_phase2.md sec. 3).
 void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt);
+// 1.1.1 (ct_ui_missoes.h): the ribbon's Missões tab for the next CtMenuRender, interface Abalone only: 0 = none (the six
+// icons), 1 = seven icons, 2 = the cursor on Missões (its own hover behind the box; menuOpt stays the ROM's option).
+void CtMenuSetRibbonMissoes(int aba);
+// 1.1.1: the chapter and era names the Missões hover shows (NULL = none): set around the ribbon's render, in the player's language.
+void CtMenuSetMissoesInfo(const char* chapter, const char* era);
+const char* CtMenuMissoesCapitulo(void);
+const char* CtMenuMissoesEra(void);
 
 // Sub-screens: A commits screen = menuOpt+1 (C2/9A77-9A81 $0067 := opt+1); B returns to the ribbon (C2/9A98 STZ
 // $0067).
