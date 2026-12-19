@@ -24436,7 +24436,7 @@ int main(int argc, char** argv) {
           Ct25dOn(NULL)||(nativeMmpx&&!strcmp(nativeMmpx,"1"))?"filter":
           g_bgWinOn?"window":g_bg3RowOn?"bg3row":
           fieldColPassOn()?"colour":bg3Plane?"bg3plane":!f.sd?"scene":
-          CtFieldSceneRingCells(f.sd,NULL)?"ring":(battlePhase&&!g_voxBatOk)?"battle-camera":NULL;
+          (!battlePhase&&CtFieldSceneRingCells(f.sd,NULL))?"ring":(battlePhase&&!g_voxBatOk)?"battle-camera":NULL;
         if (!voxBlock) for(int y=0;y<CAMH;y++) if(g_wipeOn[y]) { voxBlock="wipe"; break; }
       }
       if (voxRequested && voxTrace) {
@@ -24490,6 +24490,12 @@ int main(int argc, char** argv) {
       if (battlePhase && vox && !strcmp(vox,"1") && getenv("CT_TE_VOXEL_WHY")) {   /* test only: fight frames on the model */
         static unsigned bt, bd; bt++; bd += diorama != NULL;
         if (bt % 300 == 0) fprintf(stderr,"[voxel-battle] f%d frames=%u diorama=%u\n",frameNo,bt,bd);
+      }
+      if (voxTrace && voxRequested && getenv("CT_TE_VOXEL_WHY")[0]=='2') {   /* test only: one line a frame, field and fight */
+        static int lastBp=-1;
+        if (battlePhase||lastBp>0||battleCompose) fprintf(stderr,"[voxel-frame] f%d bp=%d bc=%d %s\n",frameNo,battlePhase,battleCompose,
+          diorama?"active":voxBlock?voxBlock:g_voxNo?g_voxNo:"frame");
+        lastBp=battlePhase;
       }
       if (voxTrace) {
         static int prevLoc=-1, prevW=-1; static const char *prevState=NULL;
