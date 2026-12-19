@@ -33,6 +33,7 @@ static void fill(int cx, int cy, uint8_t r, uint8_t g, uint8_t b) {
       p[0] = (uint8_t)(r + ((x ^ y) & 3)); p[1] = g; p[2] = b;   /* a little grain */
     }
 }
+static uint8_t figMask[W * H * 9], sharpBuf[W * H * 9 * 3];   /* the miniature blur's figure mask and copy (scale <= 3) */
 static CtDioWork work(int scale) {
   CtDioWork wk; memset(&wk, 0, sizeof wk);
   wk.scale = scale; wk.rgb = big; wk.depth = depth; wk.over = over; wk.tmp = tmp; wk.pixels = sizeof over;
@@ -94,7 +95,7 @@ static void room0(int indoor) {
 static int sideColours(const CtDioStyle *st) {
   static uint8_t o[W * H * 3]; static float d[W * H];
   CtDioRoom room = { tex, prio, shape, NULL, C, R };
-  CtDioView v = { o, d, sizeof o, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, NULL, 0, 1, NULL, 0, 0 };
+  CtDioView v = { o, d, sizeof o, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, NULL, 0, 1, NULL, 0, 0, NULL };
   CK(CtDioBuildScene(&room, st, &scene) && scene.kind[8 * C + 7] == CT_DIO_BOX);
   CK(CtDioViewSetup(&v, st, 230, 120) && CtDioRender(&v, &room, &scene, st));
   float h = scene.h[8 * C + 7];
@@ -166,7 +167,7 @@ int main(void) {
 
   /* 4. the sky: a few flat bands, blue at the top and the haze at the bottom */
   { static uint8_t o[W * 2 * H * 2 * 3]; static float d[W * 2 * H * 2];
-    CtDioView v = { o, d, sizeof o, W * 2 * H * 2, W * 2, H * 2, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, NULL, 0, 2, NULL, 0, 0 };
+    CtDioView v = { o, d, sizeof o, W * 2 * H * 2, W * 2, H * 2, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, NULL, 0, 2, NULL, 0, 0, NULL };
     CtDioSky(&v);
     uint8_t fog[3]; CtDioHazeColour(fog);
     CK(o[2] > o[0] + 60 && !memcmp(o + ((size_t)(H * 2 - 1) * W * 2) * 3, fog, 3));
@@ -198,7 +199,7 @@ int main(void) {
     int cnt[2];
     for (int k = 0; k < 2; k++) {
       CtDioStyle st = s0; if (!k) st.canopy = 0;
-      CtDioView v = { o, d, sizeof o, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, ov, sizeof ov, 1, NULL, 0, 0 };
+      CtDioView v = { o, d, sizeof o, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, ov, sizeof ov, 1, NULL, 0, 0, NULL };
       CK(CtDioBuildScene(&room, &st, &scene) && scene.kind[11 * C + 3] == CT_DIO_OVER);
       CK(CtDioViewSetup(&v, &st, 128, 150) && CtDioRender(&v, &room, &scene, &st));
       cnt[k] = 0; for (int i = 0; i < W * H; i++) cnt[k] += ov[i];
@@ -277,6 +278,26 @@ int main(void) {
   /* without the ring buffers there is no ring, and still a picture */
   wk = work(2); wk.xrgb = NULL;
   CK(CtDioDrawFrame(&in, &s0, &wk, &why) != NULL && wk.scene->ring == 0);
+  /* the miniature blur (tilt) spares the figures: with the mask the person's pixels are the sharp render's, without it
+   * (the control) the blur reaches them; the world outside them is blurred the same either way */
+  {
+    CtDioStyle tl = s0; tl.tilt = 1; CtDioFrameIn pin = input(0); pin.leadY = 10;   /* the focus far from the person */
+    CtDioWork wa = work(2), wb = work(2); wb.fig = figMask; wb.sharp = sharpBuf;
+    static uint8_t ra[W * 2 * H * 2 * 3], rb[W * 2 * H * 2 * 3], rs[W * 2 * H * 2 * 3];
+    CK(CtDioDrawFrame(&pin, &tl, &wa, &why) != NULL); memcpy(ra, wa.rgb, sizeof ra);
+    CK(CtDioDrawFrame(&pin, &tl, &wb, &why) != NULL); memcpy(rb, wb.rgb, sizeof rb);
+    CtDioStyle sh = s0; sh.tilt = 0; wa = work(2);
+    CK(CtDioDrawFrame(&pin, &sh, &wa, &why) != NULL); memcpy(rs, wa.rgb, sizeof rs);
+    size_t masked = 0, fixed = 0, blurredDiff = 0;
+    for (size_t i = 0; i < (size_t)W * 2 * H * 2; i++) {
+      if (figMask[i]) { masked++; if (!memcmp(rb + i * 3, rs + i * 3, 3)) fixed++; }
+      else if (memcmp(ra + i * 3, rb + i * 3, 3)) blurredDiff++;
+    }
+    CK(masked > 0);                       /* the person is in the mask (count > 0) */
+    CK(fixed == masked);                  /* ... and every masked pixel is the sharp picture's */
+    CK(blurredDiff == 0);                 /* nothing outside the mask changed */
+    CK(memcmp(ra, rb, sizeof ra) != 0);   /* control: without the mask the blur did reach the figure */
+  }
   printf("VOXEL DIORAMA V6: %d checks, 0 failures (synthetic room)\n", checks);
   return 0;
 }

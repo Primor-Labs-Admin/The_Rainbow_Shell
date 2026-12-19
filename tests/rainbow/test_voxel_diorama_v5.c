@@ -105,7 +105,7 @@ int main(void) {
    *    (drawn, darker than the floor); without the base, the backdrop */
   {
     static uint8_t o1[W * H * 3], o2[W * H * 3]; static float d1[W * H], d2[W * H];
-    CtDioView v1 = { o1, d1, sizeof o1, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, NULL, 0, 1, NULL, 0, 0 };
+    CtDioView v1 = { o1, d1, sizeof o1, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, NULL, 0, 1, NULL, 0, 0, NULL };
     CtDioView v2 = v1; v2.rgb = o2; v2.depth = d2;
     CK(CtDioViewSetup(&v1, &st, 128, 190) && CtDioViewSetup(&v2, &flat, 128, 190));
     CK(CtDioBuildScene(&room, &st, &scene) && CtDioRender(&v1, &room, &scene, &st));

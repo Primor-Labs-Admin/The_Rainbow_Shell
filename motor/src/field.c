@@ -5831,7 +5831,8 @@ static void fieldVoxelProbe(const CtDioFrameIn *in, const CtDioWork *wk, int fra
   }
 }
 static CtDioWork *fieldVoxelWork(void) {
-  static uint8_t rgb[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX * 3], tmp[sizeof rgb];
+  static uint8_t rgb[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX * 3], tmp[sizeof rgb], sharp[sizeof rgb];
+  static uint8_t figMask[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX];
   static float depth[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX];
   static uint8_t over[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX], small[CT_DIO_W * CT_DIO_H * 3];
   static CtDioScene scene; static CtDioSun sun; static uint8_t keep[CT_DIO_CELLS * CT_DIO_CELLS];
@@ -5841,7 +5842,7 @@ static CtDioWork *fieldVoxelWork(void) {
   static CtDioWork wk;
   static CtDioSceneCache cache;
   wk.sceneCache = getenv("CT_TE_VOXEL_CACHE_OFF") ? NULL : &cache;
-  wk.scale = fieldVoxelScale(); wk.rgb = rgb; wk.depth = depth; wk.over = over; wk.tmp = tmp;
+  wk.scale = fieldVoxelScale(); wk.rgb = rgb; wk.depth = depth; wk.over = over; wk.tmp = tmp; wk.fig = figMask; wk.sharp = sharp;
   wk.pixels = sizeof over; wk.small = small; wk.scene = &scene; wk.sun = &sun; wk.keep = keep;
   wk.figRgb = figRgb; wk.figA = figA; wk.figN = sizeof figA; wk.arenaOver = arenaOver;
   wk.xrgb = xrgb; wk.xprio = xprio; wk.xshape = xshape; wk.xTexels = sizeof xprio;
@@ -24484,7 +24485,7 @@ int main(int argc, char** argv) {
           Ct25dOn(NULL)||(nativeMmpx&&!strcmp(nativeMmpx,"1"))?"filter":
           g_bgWinOn?"window":g_bg3RowOn?"bg3row":
           fieldColPassOn()?"colour":bg3Plane?"bg3plane":!f.sd?"scene":
-          CtFieldSceneRingCells(f.sd,NULL)?"ring":(battlePhase&&!g_voxBatOk)?"battle-camera":NULL;
+          (!battlePhase&&CtFieldSceneRingCells(f.sd,NULL))?"ring":(battlePhase&&!g_voxBatOk)?"battle-camera":NULL;
         if (!voxBlock) for(int y=0;y<CAMH;y++) if(g_wipeOn[y]) { voxBlock="wipe"; break; }
       }
       if (voxRequested && voxTrace) {
@@ -24538,6 +24539,12 @@ int main(int argc, char** argv) {
       if (battlePhase && vox && !strcmp(vox,"1") && getenv("CT_TE_VOXEL_WHY")) {   /* test only: fight frames on the model */
         static unsigned bt, bd; bt++; bd += diorama != NULL;
         if (bt % 300 == 0) fprintf(stderr,"[voxel-battle] f%d frames=%u diorama=%u\n",frameNo,bt,bd);
+      }
+      if (voxTrace && voxRequested && getenv("CT_TE_VOXEL_WHY")[0]=='2') {   /* test only: one line a frame, field and fight */
+        static int lastBp=-1;
+        if (battlePhase||lastBp>0||battleCompose) fprintf(stderr,"[voxel-frame] f%d bp=%d bc=%d %s\n",frameNo,battlePhase,battleCompose,
+          diorama?"active":voxBlock?voxBlock:g_voxNo?g_voxNo:"frame");
+        lastBp=battlePhase;
       }
       if (voxTrace) {
         static int prevLoc=-1, prevW=-1; static const char *prevState=NULL;

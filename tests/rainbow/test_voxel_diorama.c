@@ -53,7 +53,7 @@ int main(void) {
   CtDioStyle bad = st; bad.pitch = 90; CK(!CtDioStyleValid(&bad) && !CtDioBuildScene(&room, &bad, &scene2));
   CtDioRoom big = room; big.cols = CT_DIO_CELLS + 1; CK(!CtDioBuildScene(&big, &st, &scene2));
   shape[5 * C + 5] = 32; CK(!CtDioBuildScene(&room, &st, &scene2)); shape[5 * C + 5] = 0;
-  CtDioView v = { out, depth, sizeof out, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, over, sizeof over, 1, NULL, 0, 0 };
+  CtDioView v = { out, depth, sizeof out, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, over, sizeof over, 1, NULL, 0, 0, NULL };
   CtDioView small = v; small.depth_count = 10; CK(!CtDioViewSetup(&small, &st, 128, 112));
   CtDioView alias = v; alias.depth = (float *)(void *)out; CK(!CtDioViewSetup(&alias, &st, 128, 112));
   CK(!CtDioViewSetup(&v, &st, NAN, 112));
