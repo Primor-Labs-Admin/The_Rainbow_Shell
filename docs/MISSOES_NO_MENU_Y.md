@@ -35,6 +35,21 @@ aparecia por baixo do diário e o quadro preto depois dele.
 - O quadro preto depois do diário **não** vem do diário: é o escurecimento próprio do jogo ao fechar o menu (B na fita),
   medido no motor com e sem passar pelo diário (mesmos 0,4 s de quadros escuros nos dois casos).
 
+## 4. A lista de capítulos (fatia da história principal)
+- Antes a coluna "Missões principais" só mostrava o capítulo atual; "Secundárias" e "Concluídas" eram texto fixo. Agora o motor
+  publica, junto com o diário, o arquivo `journal-chapters` (`TJC1 <atual>` e os nomes dos capítulos 0..atual, um por linha,
+  na língua do jogador, pelas tabelas do Idioma): `fieldDiaryChapters` em field.c, com o índice do capítulo calculado pela mesma
+  tabela de limiares que a tela de Carregar usa (`CtMenuLoaderChapterIndex`). O diário mostra o capítulo atual como "Em andamento"
+  e os anteriores em "Concluídas", o mais recente primeiro.
+- **Nunca um capítulo adiante**: o arquivo só leva até o atual, e o Godot recusa a lista inteira se tiver nome a mais, a menos,
+  cabeçalho diferente ou nome vazio (`parse_chapters`); recusada = o texto fixo de antes. "Secundárias: Nenhuma cadastrada"
+  continua verdadeiro: missões novas (NPC, item, gatilho) dependem da camada de missão do plano de side quests.
+- O objetivo atual segue vindo das 32 regras do catálogo (27 passos da história, 35 lugares); onde não há regra o diário diz
+  "Objetivo ainda não verificado para esta etapa". Cobrir mais lugares é trabalho à parte.
+- Prova: `test_diario_capitulos.gd` (12 verificações; trocando uma condição do analisador o teste falha); no motor real, cinco saves de
+  momentos diferentes da história (capítulos 1, 12, 16, 18 e 24) e português e inglês: a lista cresce com a história, termina no
+  capítulo do diário e nunca passa dele.
+
 ## Provas (sem dados do jogo na CI)
 - `motor/tests/ct_ui_missoes_test.c`: 14 verificações da lógica (uma volta completa pelas sete abas nos dois sentidos, opção da
   ROM intocada, passo 4 ↔ 5 só ao atravessar, mapas inversos) e dois controles do pedido; mutando uma linha de

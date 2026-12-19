@@ -3251,6 +3251,8 @@ func _embed_tick() -> void:
 				view.hide()
 				var jf := FileAccess.open(converter.session_dir.path_join("journal-view"),FileAccess.READ)
 				journal_panel.show_packet(jf.get_buffer(624) if jf!=null and jf.get_length()==624 else PackedByteArray())
+				var cp: String = converter.session_dir.path_join("journal-chapters")
+				journal_panel.set_chapters(FileAccess.get_file_as_bytes(cp) if FileAccess.file_exists(cp) else PackedByteArray())
 			elif FileAccess.file_exists(kind_path) and FileAccess.get_file_as_string(kind_path)=="S":
 				_start_pause_show()
 			else:

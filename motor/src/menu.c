@@ -5096,6 +5096,14 @@ const char* CtMenuLoaderChapter(int storyline, int used) {
   do { x--; } while (x > 0 && storyline < ctLoaderChapThr[x]);  // C2/D27F CMP / D283 BCC
   return ctLoaderChapter[x];
 }
+// The chapter index (0..25) the same walk lands on, and the ROM's name of any index (NULL out of range): the diary's list of
+// chapters passed (1.1.1). Index 26 is "No data", never a chapter.
+int CtMenuLoaderChapterIndex(int storyline) {
+  int x = 26;
+  do { x--; } while (x > 0 && storyline < ctLoaderChapThr[x]);
+  return x;
+}
+const char* CtMenuLoaderChapterAt(int idx) { return idx >= 0 && idx < CT_LOADER_CHAPTERS - 1 ? ctLoaderChapter[idx] : NULL; }
 // The era name for a location id (C2/D3AD's nibble table + C2/D3D4's pointer table).
 const char* CtMenuLoaderEra(int locId) {
   return ctLoaderEra[ctLoaderEraOf[locId & 0x1FF] & 7];

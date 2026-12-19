@@ -12252,7 +12252,7 @@ static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
     quit=CtEmbedWaitResumeHook(&g_embedInput,SDL_Delay,fieldEstadoPedido);
     g_estadoPronto='C';
     CtEmbedTake("pause-kind");
-    CtEmbedTake("journal-view"); CtEmbedTake("journal-open");
+    CtEmbedTake("journal-view"); CtEmbedTake("journal-open"); CtEmbedTake("journal-chapters");
     CtTouchPadReset();g_hostT0=-1.0;g_hostFrames=0;
     if(dev&&wasPlaying){SDL_ClearQueuedAudio(dev);if(!quit)SDL_PauseAudioDevice(dev,0);}
     return quit;
@@ -12620,6 +12620,27 @@ static void fieldDiaryNames(unsigned loc, const uint8_t* flags, const char** cha
   if (ct && *ct) c = ct;
   if (et && *et && strcmp(et, "=") != 0) e = et; else if (et) e = NULL;
   *chapter = c; *era = e;
+}
+// The chapters passed, for the adventure diary's list (1.1.1): "TJC1 <current>" then the names of chapters 0..current, one a
+// line, in the player's language (never a later chapter: the diary reveals no future step). Returns the length, 0 = none.
+static size_t fieldDiaryChapters(const uint8_t* flags, char* out, size_t cap) {
+  if (!flags || cap < 64) return 0;
+  int cur = CtMenuLoaderChapterIndex(flags[0]);
+  size_t n = (size_t)snprintf(out, cap, "TJC1 %d\n", cur);
+  for (int i = 0; i <= cur; i++) {
+    const char* nm = CtMenuLoaderChapterAt(i);
+    if (!nm) return 0;
+    int ci = CtUiDCapituloDe(nm);
+    const char* tr = ci >= 0 ? CtUiDCapitulo(ci) : NULL;
+    if (tr && *tr) nm = tr;
+    while (*nm == ' ') nm++;
+    size_t len = strlen(nm);
+    while (len && nm[len - 1] == ' ') len--;
+    if (!len || len > 63 || n + len + 2 > cap) return 0;
+    for (size_t k = 0; k < len; k++) out[n++] = (unsigned char)nm[k] < 32 ? ' ' : nm[k];
+    out[n++] = '\n';
+  }
+  return n;
 }
 int main(int argc, char** argv) {
 #ifdef _WIN32
@@ -14911,6 +14932,9 @@ int main(int argc, char** argv) {
             const char *chapter,*era;
             fieldDiaryNames(loc,flags,&chapter,&era);
             CtTeJournalPacket(packet,loc,flags,chapter,era);
+            { char chapters[2048]; size_t cn=fieldDiaryChapters(flags,chapters,sizeof chapters);
+              CtEmbedTake("journal-chapters");
+              if(cn)CtEmbedWrite("journal-chapters","journal-chapters.tmp",chapters,cn,NULL,0); }
             CtEmbedTake("pause-kind");
             if(CtEmbedWrite("journal-view","journal-view.tmp",packet,sizeof packet,NULL,0)&&
                CtEmbedWrite("pause-kind","pause-kind.tmp","M",1,NULL,0)){

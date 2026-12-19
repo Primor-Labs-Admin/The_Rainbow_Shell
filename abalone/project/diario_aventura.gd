@@ -7,6 +7,8 @@ var summary: Label
 var tip: Label
 var tip_button: Button
 var back: Button
+var done_none: Label        # "Sem etapas verificadas": only while no chapter has been passed
+var done_list: VBoxContainer
 var hint := ""
 const Rules=preload("res://te15_regras.gd")
 const Lang=preload("res://interface_language.gd")
@@ -66,7 +68,8 @@ func _ready() -> void:
 	left.add_child(_label("Nenhuma cadastrada",15,Color("b1c1ce")))
 	left.add_child(HSeparator.new())
 	left.add_child(_label("CONCLUÍDAS",18,Color("96dbd8")))
-	left.add_child(_label("Sem etapas verificadas",15,Color("b1c1ce")))
+	done_none=_label("Sem etapas verificadas",15,Color("b1c1ce"));left.add_child(done_none)
+	done_list=VBoxContainer.new();done_list.add_theme_constant_override("separation",4);left.add_child(done_list)
 	var center := _column(cols,"OBJETIVO ATUAL")
 	objective=_label("",20,Color("f4e6b7"));center.add_child(objective)
 	tip_button=Button.new();tip_button.text="Ver dica adicional";center.add_child(tip_button)
@@ -77,6 +80,31 @@ func _ready() -> void:
 	back=Button.new();back.text="Voltar ao menu Y";back.pressed.connect(func(): voltar.emit());root.add_child(back)
 	root.add_child(_label("A  Dica  ·  B  Voltar  ·  Mouse / teclado / controle",14,Color("b1c1ce")))
 	hide()
+
+## 1.1.1: the chapters of the story, as the engine publishes them with the diary (journal-chapters): "TJC1 <current>" and
+## the names of chapters 0..current, one a line, in the player's language. Only what the game's own storyline counter has
+## passed: no later chapter ever arrives, and a list that is not exactly that is no list (the placeholder stays).
+static func parse_chapters(raw: PackedByteArray) -> Array:
+	var lines := raw.get_string_from_utf8().split("\n",false)
+	if lines.size()<2 or not lines[0].begins_with("TJC1 ") or not lines[0].substr(5).is_valid_int(): return []
+	var cur := lines[0].substr(5).to_int()
+	if cur<0 or cur>25 or lines.size()!=cur+2: return []
+	var names := []
+	for i in range(1,lines.size()):
+		var n := lines[i].strip_edges()
+		if n.is_empty() or n.length()>64: return []
+		names.append(n)
+	return names
+
+func set_chapters(raw: PackedByteArray) -> void:
+	for c in done_list.get_children():
+		done_list.remove_child(c);c.queue_free()
+	var names := parse_chapters(raw) if raw.size()>0 else []
+	# the last name is the chapter in progress (the left column already shows it); the ones before are done, latest first
+	for i in range(names.size()-2,-1,-1):
+		var l := _label("✓  "+String(names[i]),15,Color("b1c1ce"))
+		done_list.add_child(l)
+	done_none.visible=done_list.get_child_count()==0
 
 func toggle_hint() -> void:
 	if hint.is_empty(): return
