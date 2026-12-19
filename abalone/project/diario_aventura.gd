@@ -9,6 +9,7 @@ var tip_button: Button
 var back: Button
 var hint := ""
 const Rules=preload("res://te15_regras.gd")
+const Lang=preload("res://interface_language.gd")
 var catalog: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://te15_catalogo.json"))
 
 func _label(t: String, size_: int, color: Color) -> Label:
@@ -91,12 +92,12 @@ func show_packet(p: PackedByteArray) -> void:
 		var title_ := p.slice(16,80).get_string_from_ascii().strip_edges()
 		if not title_.is_empty(): chapter.text=title_
 		var era := p.slice(80,112).get_string_from_ascii().strip_edges()
-		if not era.is_empty(): summary.text="Época (nome original): %s\n\n%s" % [era,summary.text]
+		if not era.is_empty(): summary.text=Lang.compose("Época (nome original): %s\n\n%s" % [era,summary.text])
 		var rule := Rules.resolve(p,catalog)
 		if not rule.is_empty():
-			chapter.text=rule["title"]
-			objective.text=rule["objective"]
-			summary.text=rule["summary"]
-			hint=rule["hint"]
+			chapter.text=Lang.compose(rule["title"])
+			objective.text=Lang.compose(rule["objective"])
+			summary.text=Lang.compose(rule["summary"])
+			hint=Lang.compose(rule["hint"])
 	tip.text=hint;tip.hide();tip_button.disabled=hint.is_empty();tip_button.text="Ver dica adicional"
 	show();back.grab_focus()

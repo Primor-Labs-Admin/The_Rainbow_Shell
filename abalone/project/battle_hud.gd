@@ -100,6 +100,6 @@ func _draw() -> void:
 		for i in range(3):
 			var y:=560+i*40
 			if i==row: draw_rect(Rect2(40,y,248,37),Color(Madre.ABYSS,0.95) if tema_visual=="madreperola" else Color(0.13,0.43,0.55,0.8))
-			label_at(("›  " if i==row else "    ")+CMDS[i],53,y+26,23)
+			label_at(("›  " if i==row else "    ")+tr(CMDS[i]),53,y+26,23)
 		panel_at(Rect2(314,630,592,58),PURPLE)
-		label_at(HELP[row],332,665,19)
+		label_at(tr(HELP[row]),332,665,19)
