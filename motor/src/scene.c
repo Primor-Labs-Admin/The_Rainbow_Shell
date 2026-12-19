@@ -262,6 +262,10 @@ static void mapRingCell(int lw, int lh, int mx, int my, int* mr, int* mc) {
                        if (*mr >= lh) *mr %= lh; }       // (a map under 32 rows: C0/79CF reads past it; bounds only)
   else               { *mr = ((my % 16) + 16) % 16; *mc = ((mx % 16) + 16) % 16; }
 }
+// A still backdrop (CtFieldSceneSetStill) reads only the 256 columns from gDrawClipX0 (wrapping at the canvas): a
+// metatile that has none of them is not drawn (-1 = no clip). Drawing the whole canvas for it was a third of a widescreen
+// bake's cost where a still layer is in the picture (Mt. Woe's mist).
+static int gDrawClipX0 = -1, gDrawClipN = 256;
 static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* tiles, int lw, int lh,
                        const Meta* metas, int nmeta, const uint8_t* chips, const uint8_t* present,
                        int nchips, uint8_t pal[128][3], int prio, uint8_t bit, uint8_t* priomask,
@@ -284,6 +288,10 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
   for (int cy = 0; cy <= chm; cy++)
     for (int cx = rowDx ? -1 : 0; cx <= cwm + (rowDx ? 1 : 0); cx++) {
       if (cy * 16 - fy0 >= H || (!rowDx && cx * 16 - fx0 >= W)) continue;
+      if (gDrawClipX0 >= 0 && !rowDx) {                  // (a still backdrop: only its 256 columns are read)
+        int d = (((cx * 16 - fx0) - gDrawClipX0) % W + W) % W;
+        if (d >= gDrawClipN && d <= W - 16) continue;
+      }
       int mr, mc;                                        // the map cell this metatile shows
       if (!mapRing) { mr = (cy + my0) % lh; mc = ((cx + mx0) % lw + lw) % lw; }
       else mapRingCell(lw, lh, cx + mx0, cy + my0, &mr, &mc);
@@ -417,9 +425,13 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
     // a still backdrop (a mod): drawn apart, then every canvas column takes the one stillCol gives it
     uint8_t* tp = NULL; uint8_t* tc = NULL; uint8_t* tm = NULL;
     if ((still & order_bit[i]) && W > 256) {
-      tp = (uint8_t*)malloc((size_t)W * H * 3); tc = (uint8_t*)calloc((size_t)W * H, 1);
-      tm = priomask ? (uint8_t*)calloc((size_t)W * H, 1) : NULL;
-      if (!tp || !tc || (priomask && !tm)) { free(tp); free(tc); free(tm); tp = tc = tm = NULL; }
+      // (the three canvases are kept between bakes: a fresh 4 MB a bake was page faults and a clear of memory the clip
+      //  below leaves mostly untouched)
+      static uint8_t *sp, *sc, *sm; static size_t cap;
+      size_t need = (size_t)W * H;
+      if (need > cap) { free(sp); free(sc); free(sm); sp = (uint8_t*)malloc(need * 3); sc = (uint8_t*)malloc(need);
+                        sm = (uint8_t*)malloc(need); cap = (sp && sc && sm) ? need : 0; if (!cap) { free(sp); free(sc); free(sm); sp = sc = sm = NULL; } }
+      if (cap) { tp = sp; tc = sc; tm = priomask ? sm : NULL; memset(tc, 0, need); if (tm) memset(tm, 0, need); }
     }
     uint8_t* lvl = gDrawLvl;
     if (tp) gDrawLvl = NULL;                           // (the still canvas is not the screen: the copy below marks)
@@ -427,26 +439,31 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
     if (order_bit[i] != BL3 || tp) gDrawRowDx = NULL;  // (the rows are BG3's; a still backdrop keeps one offset)
     const uint8_t* skip = (!tp && L->ov && L->ov->n) ? L->ovMask : NULL;   // (a still backdrop, a mod: the map's)
     gDrawSkip = skip;
+    if (tp) { gDrawClipX0 = ((stillVx % W) + W) % W; gDrawClipN = 256; }
     draw_layer(tp ? tp : px, tp ? tc : cov, W, H, L->tiles, L->lw, L->lh, L->metas, L->nmeta,
                L->chips, L->present, L->nchips, pal, order_prio[i], (uint8_t)order_bit[i], tp ? tm : priomask,
                L->tprio, L->tpw, L->tph, L->sox, L->soy, L->mapRing, L->held);
+    gDrawClipX0 = -1;
     gDrawSkip = NULL;
     if (skip) draw_ring(px, cov, W, H, L->ov, L->ovCx, L->ovCy, L->chips, L->present, L->nchips, pal, order_prio[i],
                         (uint8_t)order_bit[i], priomask);
     gDrawLvl = lvl;
     gDrawRowDx = rows;
     if (!tp) continue;
-    for (int x = 0; x < W; x++) {
-      int sx = stillCol(x, stillVx, stillVw, W);
-      for (int y = 0; y < H; y++) {
-        size_t s = (size_t)y * W + sx, d = (size_t)y * W + x;
+    static int* sxs; static int sxCap;
+    if (sxCap < W) { free(sxs); sxs = (int*)malloc((size_t)W * sizeof(int)); sxCap = sxs ? W : 0; }
+    if (!sxs) continue;
+    for (int x = 0; x < W; x++) sxs[x] = stillCol(x, stillVx, stillVw, W);
+    for (int y = 0; y < H; y++) {                       // (row by row: the columns' loop strode a whole row a pixel)
+      const size_t row = (size_t)y * W;
+      for (int x = 0; x < W; x++) {
+        size_t s = row + (size_t)sxs[x], d = row + (size_t)x;
         if (!tc[s]) continue;
         memcpy(px + d * 3, tp + s * 3, 3); cov[d] = tc[s];
         if (lvl) lvl[d] = BG_OBJ_LVL(order_bit[i], order_prio[i]);
         if (tm && tm[s]) priomask[d] = 1;
       }
     }
-    free(tp); free(tc); free(tm);
   }
 }
 
