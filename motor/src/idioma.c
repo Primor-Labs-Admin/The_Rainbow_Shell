@@ -103,7 +103,11 @@ int CtIdioma(void) {
   if (g_env == -2) g_env = nomeIdioma(getenv("CT_IDIOMA"));
   if (g_env >= 0) return g_env;
   if (g_ini >= 0) return g_ini;
+#ifdef CT_SEM_SETTINGS                       // o oráculo headless (ct) não liga settings.c (SDL): sem arquivo, inglês
+  return CT_IDIOMA_EN;
+#else
   return CtSettingsGet()->idioma == CT_IDIOMA_PT ? CT_IDIOMA_PT : CT_IDIOMA_EN;
+#endif
 }
 
 void CtIdiomaSemAcento(int on) { g_semAcento = on != 0; }
