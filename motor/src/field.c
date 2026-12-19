@@ -22518,6 +22518,12 @@ int main(int argc, char** argv) {
     static uint8_t fillArena[CAMH];                    // (...and the lines a lowered box of the fight's leaves: the arena's)
     fillBoxArenaRows(f.vm && battlePhase ? CtSceneMem7E(f.vm) : NULL, fillArena);
     memcpy(gBattleFxArenaRows, fillArena, CAMH);
+    // The interface (the Abalone's TUI1 panels over the picture, so see-through or, in the compact menu, not there at all), the
+    // glass window or the window opacity mod draws the fight's HUD: its band is then not the HUD's own picture, and a spell
+    // that fills the screen shows under it like everywhere else (btFxCompose, hudOpen). The classic strip painted into the
+    // picture: unchanged. TRS_FAIXA_EFEITO=0 turns this off (the old cut, for comparing).
+    { static int off = -1; if (off < 0) { const char* e = getenv("TRS_FAIXA_EFEITO"); off = (e && !strcmp(e, "0")) ? 1 : 0; }
+      gBattleFxHudOpen = (!off && battlePhase && f.vm && !selftest && (CtUiOn() || g_uiAbalone || g_uiOpacity < 100)) ? 1 : 0; }
     // Only while the battle module runs (the interactive battlePhase): the scroll records and the channels are the battle
     // NMI's. The headless --battletest shot is composed after the synchronous run has ended, when they are not.
     int arenaShift = f.vm && battlePhase;

@@ -944,6 +944,11 @@ void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const
 // The bottom lines drawn (a mod): rows a lowered HUD or message window leaves to the arena (field.c fillBoxArenaRows); the
 // view's compose gives them the nearest arena row's effect. All zero otherwise.
 extern uint8_t gBattleFxArenaRows[256];
+// The interface draws the HUD itself (TUI1 records over the picture -- see-through, or no strip at all in the compact menu, or a
+// strip the window opacity blends): the view's compose gives the HUD band's rows the nearest arena row's effect too, so a
+// spell that fills the screen is not cut by a hole where the strip used to be. Set by field.c each frame; 0 = the band stays the
+// HUD's own picture (nothing changes).
+extern int gBattleFxHudOpen;
 // The widescreen's arena (a mod): the same compose over a wider picture whose view starts at column x0 -- see battle.c.
 void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h, int x0);
 // ...and after the sprites: BG3's front pixels come back from `atCompose` (the fb as the compositor left it), and those

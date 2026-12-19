@@ -19275,6 +19275,7 @@ static int battleFxWinState(int en1, int inv1, int en2, int inv2, int logic, int
 }
 uint8_t gBattleFxRowModelled[256];                                 // per row: 1 = this compositor's model covers it
 uint8_t gBattleFxArenaRows[256];                                   // (a mod's: the band rows the view shows as arena, battle.h)
+int gBattleFxHudOpen = 0;                                          // (the interface draws the HUD itself: its band shows the arena effect, battle.h)
 // The line cuts (see docs/DECISIONS.md, 2026-09-30): every raster wait of the NMI's service (CD/3B82: the line-64 wait
 // CD/09AA and the background program's op C1, CD/1D93) ends at a line, and the service's writes after it land on that
 // line. Cut k keeps WRAM as it stood at its wait's exit: the HDMA runs above cut 0 and those between cut k-1 and cut k
@@ -19633,6 +19634,12 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
   static uint8_t widePre[256 * 1024 * 3];                       // (the wide rows before their math: a band's edge line's undone)
   int arenaRows = 0;                                               // (the view's band rows shown as arena: the same rule)
   if (!wide) for (int l = 0; l < 256 && l < H; l++) arenaRows |= gBattleFxArenaRows[l];
+  // The interface draws the HUD itself (its panels over the picture, see-through or, with the compact menu, not there at
+  // all): the band's rows are not the HUD's own picture any more, so they show the arena and its effect -- the nearest
+  // arena row's registers, as the widescreen's sides of the band have them -- instead of a hole in a spell that fills the
+  // screen. Off (the classic strip painted into the picture), nothing here runs.
+  const int hudOpen = !wide && gBattleFxHudOpen && W <= 256 && H <= 256;
+  if (hudOpen) arenaRows = 1;
   if (wide || arenaRows) { memset(wideOk, 0, sizeof wideOk); memset(wideHud, 0, sizeof wideHud); }
   if (!wide && W > 0 && H > 0 && W <= 256 && H <= 256) memset(gBattleFxFront, 0, (size_t)W * H);
   if (!wide) memset(gBattleFxArenaOff, 0, sizeof gBattleFxArenaOff);
@@ -19733,7 +19740,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
     {
       BtFxRegs R; R.TM = TM; R.TS = TS; R.TMW = TMW; R.TSW = TSW; R.cgwsel = cgwsel; R.cgadsub = cgadsub;
       R.fixR = fixR; R.fixG = fixG; R.fixB = fixB; R.hs3 = hs3; R.vs3 = vs3; memcpy(R.reg, reg, sizeof R.reg);
-      if (wide && line < 256 && W <= 1024) memcpy(widePre + (size_t)line * W * 3, fb + (size_t)line * W * 3, (size_t)W * 3);
+      if ((wide || hudOpen) && line < 256 && W <= 1024) memcpy(widePre + (size_t)line * W * 3, fb + (size_t)line * W * 3, (size_t)W * 3);
       btFxRowPixels(fb, W, cov, h, x0, wide, line, &R);
     }
   }
@@ -19774,9 +19781,18 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
   // The band rows the view shows as arena (a mod: a lowered HUD or message window leaves the top of its band to the
   // arena, field.c fillBoxArenaRows): the same rule as the widescreen's sides of the band, and the sprites there take
   // that row's math too.
+  // With the interface drawing the HUD (hudOpen) the band's own rows are among them (the HUD's lines are not modelled, wideHud),
+  // and so are the edge lines of the band that the pass above drew with their own math (the HUD's border): those are taken
+  // back to the arena as the widescreen's sides do, the pixels from before the math, the sprites' row and the front marks
+  // with them.
   if (!wide && arenaRows)
     for (int line = 0; line < H && line < 256; line++) {
-      if (!gBattleFxArenaRows[line] || wideOk[line]) continue;
+      int edge = 0;
+      if (hudOpen && wideOk[line] && BT_FX_SIG(wideRegs[line]) != sigBulk)
+        for (int e = -1; e <= 1; e += 2) { int n = line + e;
+          if (n >= 0 && n < H && n < 256 && !wideOk[n] && wideHud[n]) edge = 1; }
+      const int band = (gBattleFxArenaRows[line] || (hudOpen && wideHud[line])) && !wideOk[line];
+      if (!band && !edge) continue;
       int best = -1, dir = line < H / 2 ? 1 : -1;
       for (int d = 1; d < 256 && best < 0; d++) {
         int a = line + dir * d, b = line - dir * d;
@@ -19784,6 +19800,11 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
         else if (b >= 0 && b < H && b < 256 && wideOk[b] && BT_FX_SIG(wideRegs[b]) == sigBulk && d > 64) best = b;
       }
       if (best < 0) continue;
+      if (edge) {                                                   // (drawn once with its own math: undone first)
+        memcpy(fb + (size_t)line * W * 3, widePre + (size_t)line * W * 3, (size_t)W * 3);
+        memset(gBattleFxFront + (size_t)line * W, 0, (size_t)W);
+        memset(gBattleFxArenaOff + (size_t)line * 256, 0, 256);
+      }
       gBattleFxRow[line] = gBattleFxRow[best];
       btFxRowPixels(fb, W, cov, h, x0, wide, line, &wideRegs[best]);
     }
