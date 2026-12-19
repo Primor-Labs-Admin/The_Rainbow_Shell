@@ -35,6 +35,8 @@
 #include "ct_ui.h"     // DEV09 interface Abalone: TUI1 colours / kinds
 #include "ct_ui_m.h"   // ... and the menus' records (frente M)
 #include "texto_jogo.h" // CtTextoSistema: the motor's own menu literals, by key
+#include "idioma.h"     // CtIdioma: the Missões tab's words without a catalogue entry (1.1.1)
+#include "ct_ui_missoes.h" // 1.1.1: Missões as the ribbon's seventh tab (interface Abalone)
 
 // Local descriptions from the validated container override baseline strings.
 static const char* mDesc(int kind,int id) {
@@ -819,11 +821,43 @@ static void mBlitTri(uint8_t* fb, const uint8_t* spr, int x0, int y0, int vflip)
         memcpy(fb + ((size_t)dy * MW + dx) * 3, p, 3);
     }
 }
+// ---------------------------------------------------------------- Missões (1.1.1, ct_ui_missoes.h)
+// The ribbon's seventh tab, the adventure diary, between Grupo and Salvar -- interface Abalone only (records): 0 = the
+// six icons as ever, 1 = seven, 2 = the cursor on Missões. Set by the caller around CtMenuRender.
+static int mMissoesAba;
+void CtMenuSetRibbonMissoes(int aba) { mMissoesAba = aba < 0 ? 0 : aba > 2 ? 2 : aba; }
+static const char *mMissoesCap, *mMissoesEra;      // the hover's chapter and era (static tables of the caller; one frame)
+void CtMenuSetMissoesInfo(const char* chapter, const char* era) { mMissoesCap = chapter; mMissoesEra = era; }
+const char* CtMenuMissoesCapitulo(void) { return mMissoesCap && *mMissoesCap ? mMissoesCap : NULL; }
+const char* CtMenuMissoesEra(void) { return mMissoesEra && *mMissoesEra ? mMissoesEra : NULL; }
+// Its words: the Idioma catalogue's, else these in the player's language.
+static const char* mMissoesTexto(const char* key, const char* pt, const char* en) {
+  return CtTextoSistema(key, CtIdioma() == CT_IDIOMA_PT ? pt : en);
+}
+// The seven icons in the box (x 64..191): the same 16-px pitch, centred (x 72..183), and the arrow over the chosen one.
+static void mDrawRibbonMissoes(uint8_t* fb, int menuOpt) {
+  const int x0 = RIB_X0 - RIB_PITCH / 2, sel = CtMissoesIndice(menuOpt, mMissoesAba == 2);
+  for (int k = 0; k < CT_MISSOES_N; k++) {
+    int i = CtMissoesOpcao(k), x = x0 + k * RIB_PITCH, on = k == sel;
+    if (i >= 0) { mBlitIcon(fb, on ? ctMenuIconSel[i] : ctMenuIconBase[i], x, RIB_Y); continue; }
+    if (CtUiIconesNovos()) { CtUiMIcon(x, RIB_Y, on ? CT_UI_I_MISSOES_SEL : CT_UI_I_MISSOES); continue; }
+    CtUiMBreak();                                    // (no icons of its own asked for: a word, as ITEM / TEC)
+    CtUiMText(x, RIB_Y + 4, 2, CT_UI_S_MENU, on ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL, CT_UI_A_CENTER,
+              mMissoesTexto("menu.icone.missoes", "Miss", "Quest"));
+    CtUiMBreak();
+  }
+  CtUiMCursor(x0 + sel * RIB_PITCH + 4, RIB_Y - 10, CT_UI_K_ARROW);
+}
+// The hover behind the box when the cursor is on Missões: the Equip/Status layout's windows, the party and TIME/G as on
+// the ribbon, and in the right window the tab's name and what A does (the diary itself is the host's panel).
+static void mMissoesPreview(const CtMenuHost* h, uint8_t* fb);
+
 // Draw the ribbon over the chrome: the box is the BG2 tiles $3A4-$3AC (CtMenuChrome mode 1, redrawn over the
 // preview content); this lays the six command icons (the selected one the +0x20 variant) and the two arrows.
 static void mDrawRibbon(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   if (menuOpt < 0) menuOpt = 0; else if (menuOpt >= RIB_N) menuOpt = RIB_N - 1;
   CtMenuChrome(fb, 0, menuOpt, 1);                   // the ribbon box, on top of content
+  if (mMissoesAba && mUi(fb)) { mDrawRibbonMissoes(fb, menuOpt); (void)h; return; }   // (1.1.1: seven tabs)
   // (A) the six command icons (selected = highlight tile base+0x20 = ctMenuIconSel[i]).
   for (int i = 0; i < RIB_N; i++)
     mBlitIcon(fb, (i == menuOpt ? ctMenuIconSel[i] : ctMenuIconBase[i]), RIB_X0 + i * RIB_PITCH, RIB_Y);
@@ -2454,6 +2488,11 @@ static void mPanelAtkDef(const CtMenuHost* h, uint8_t* fb, int textInset, int fo
 void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   if (!h || !fb) return;
   if (menuOpt < 0) menuOpt = 0; else if (menuOpt > 5) menuOpt = 5;
+  if (mMissoesAba == 2 && mUi(fb)) {                 // 1.1.1: the cursor on Missões (the ROM's option stays menuOpt)
+    mMissoesPreview(h, fb);
+    mDrawRibbon(h, fb, menuOpt);
+    return;
+  }
   int lead = h->mem ? (h->mem[0x2980] & 7) : 0;      // (2) the selected option's screen, live:
   CtMenuChrome(fb, 0, menuOpt, 0);                   // (1) marble + this option's panels (ribbon box later)
                                                      //   (the caller sets the char-select context, so the opt-0
@@ -2481,6 +2520,24 @@ void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   }
   (void)lead;
   mDrawRibbon(h, fb, menuOpt);                       // (3) ribbon box + icons + arrows
+}
+
+static void mMissoesPreview(const CtMenuHost* h, uint8_t* fb) {
+  CtMenuChrome(fb, 0, 0, 0);                         // the Equip/Status hover's windows (ribbon box later)
+  if (h->mem) { mPartyPanels(h, fb, 8, -1); mPanelAtkDef(h, fb, 8, -1); mTimeGold(h, fb); }
+  CtUiMBreak();
+  CtUiMText(128, 24, 14, CT_UI_S_MENU, CT_UI_C_TITLE, CT_UI_A_LEFT, mMissoesTexto("menu.missoes", "Missões", "Quests"));
+  CtUiMBreak();
+  // what the diary opens on: the chapter, and the era when there is one (else the diary's own name)
+  CtUiMText(128, 48, 15, CT_UI_S_MENU, CT_UI_C_NORMAL, CT_UI_A_LEFT,
+            CtMenuMissoesCapitulo() ? CtMenuMissoesCapitulo() : mMissoesTexto("menu.missoes.diario", "Diário de aventura", "Adventure journal"));
+  CtUiMBreak();
+  if (CtMenuMissoesEra()) {
+    CtUiMText(128, 64, 15, CT_UI_S_MENU, CT_UI_C_DIM, CT_UI_A_LEFT, CtMenuMissoesEra());
+    CtUiMBreak();
+  }
+  CtUiMText(128, 168, 14, CT_UI_S_MENU, CT_UI_C_DIM, CT_UI_A_LEFT, mMissoesTexto("menu.missoes.abrir", "A: abrir", "A: open"));
+  CtUiMBreak();
 }
 
 // ------------------------------------------------------- Screen 1 = Equip/Status

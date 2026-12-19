@@ -23,6 +23,8 @@ typedef struct CtMenuWideState {
   int pickBlink; // Item: the lifted slot's marker phase (1 = shown)
   int target;    // Item: the target select is up
   int descId, descN;   // Item: the description line (item, characters typed so far)
+  int missoesAba;      // 1.1.1 (ct_ui_missoes.h): 0 = six tabs; 1 = seven, Missões between Grupo and Salvar; 2 = the
+                       //   cursor on Missões (`opt` stays the ROM's option)
 } CtMenuWideState;
 
 void CtMenuWideSetDir(const char* dir);   // the mod bridge: the layout folder of an applied mod

@@ -117,6 +117,7 @@ static int teHudPublish(const uint8_t *p) {
 }
 #endif
 #include "ct_te_journal.h"
+#include "ct_ui_missoes.h"
 #include "ct_te_control_policy.h"
 #include "ct_te_stage.h"
 #include "ct_te_field_clock.h"
@@ -12609,6 +12610,17 @@ static int uiOpacitySelftest(void) {
   return 0;
 #undef UI_CHECK
 }
+// The chapter and era names of the adventure diary and of the Missões tab's hover, in the player's language (the
+// Idioma tables, as the Load screen shows them; the game's own English only when there is none). era NULL = "no era".
+static void fieldDiaryNames(unsigned loc, const uint8_t* flags, const char** chapter, const char** era) {
+  const char* c = flags ? CtMenuLoaderChapter(flags[0], 1) : NULL;
+  const char* e = CtMenuLoaderEra(loc);
+  int ci = c ? CtUiDCapituloDe(c) : -1, ei = e ? CtUiDEraDe(e) : -1;
+  const char* ct = ci >= 0 ? CtUiDCapitulo(ci) : NULL, *et = ei >= 0 ? CtUiDEra(ei) : NULL;
+  if (ct && *ct) c = ct;
+  if (et && *et && strcmp(et, "=") != 0) e = et; else if (et) e = NULL;
+  *chapter = c; *era = e;
+}
 int main(int argc, char** argv) {
 #ifdef _WIN32
   // Windows: sem console; o JOGAR.exe dá TRS_MOTOR_LOG para as mensagens (saída e erros) que no Linux vão para inicializacao.log.
@@ -14450,6 +14462,9 @@ int main(int argc, char** argv) {
   int menuOpt = 0, prevLBtn = 0, prevRBtn = 0, prevABtn = 0;   // the ribbon: selected option 0..5
   int menuEnterPending = 0, menuEnterFirst = 0;              // C2/9A77's screen (built next frame) / its first E984 call
   int menuOptShown = 0, menuRibbonWait = 0;                  // the hover on screen while C2/9B54 builds the new tab
+  // 1.1.1 (TRS_UI_MISSOES, ct_ui_missoes.h): the cursor on the ribbon's Missões tab (the ROM's option stays menuOpt),
+  // the same shown while a builder yields, and A on it (the diary opens at the next pass's host block, as its Down).
+  int menuMissoes = 0, menuMissoesShown = 0, menuMissoesAbrir = 0;
   int menuScreen = 0;                                         // $7E0067 screen id (0 ribbon; 1..6 sub)
   static CtMenuShop menuShop;                                 // the shop (screen $0C), menu.c
   int menuShopOn = 0;                                         // 1 = this menu open came from a parked op 0xC8 $80-$BF
@@ -14884,13 +14899,18 @@ int main(int argc, char** argv) {
           menuShopOn||menuSavePtOn||menuExchOn||menuNameOn||menuLoaderOn||gameOver||fade||pendKind);
         if(ready&&!journalAdvertised)journalAdvertised=CtEmbedWrite("journal-ready","journal-ready.tmp","1",1,NULL,0);
         if(!ready&&journalAdvertised){CtEmbedTake("journal-ready");journalAdvertised=0;}
-        int requested=CtEmbedTake("journal-open");
+        int requested=CtEmbedTake("journal-open") || menuMissoesAbrir;
+        menuMissoesAbrir=0;                          /* A on the ribbon's Missões tab (1.1.1), the last pass */
         if(ready&&!abaloneReq&&(requested || ((g_embedInput.level|edge)==PAD_DOWN && (edge&PAD_DOWN)))){
           uint8_t *w=CtWramSys(fieldWram()); const uint8_t *flags=CtWramGlb(fieldWram());
           unsigned loc=inWorld&&haveWorld?(unsigned)(0x1F0+wd.world):(unsigned)f.loc;
           if(w&&flags&&loc<512){
             uint8_t packet[CT_JOURNAL_SIZE];
-            CtTeJournalPacket(packet,loc,flags,CtMenuLoaderChapter(flags[0],1),CtMenuLoaderEra(loc));
+            /* The names in the player's language, as the Load screen shows them (the Idioma tables; the game's own
+             * English only when there is none): the raw loader strings were English in a Portuguese game. */
+            const char *chapter,*era;
+            fieldDiaryNames(loc,flags,&chapter,&era);
+            CtTeJournalPacket(packet,loc,flags,chapter,era);
             CtEmbedTake("pause-kind");
             if(CtEmbedWrite("journal-view","journal-view.tmp",packet,sizeof packet,NULL,0)&&
                CtEmbedWrite("pause-kind","pause-kind.tmp","M",1,NULL,0)){
@@ -16067,6 +16087,7 @@ int main(int argc, char** argv) {
         int curMem = (s7[0x2990] >> 5) & 1;
         if (!curMem) { s7[0x0411] = s7[0x0412] = s7[0x0413] = s7[0x041A] = 0; }
         menuOpt = s7[0x0411] < 6 ? s7[0x0411] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)
+        menuMissoes = menuMissoesShown = menuMissoesAbrir = 0;   // (the Missões tab is the cursor's, never remembered)
         { const char* mo = getenv("CT_MENUOPT"); if (mo) menuOpt = atoi(mo); }   // test only: force the initial option
         menuScreen = 0;                                      // ...on the ribbon (C2/8076: mode-1 $0067=0)
         menuStatSlot = 0;                                    // char-select cursor defaults to the lead (slot 0);
@@ -17908,9 +17929,20 @@ int main(int argc, char** argv) {
             }
           } else
           if (menuScreen == 0) {                             // ---- Ribbon (screen 0): L/R nav, A opens, B closes
-            if ((rHeld && !prevRBtn) || (lHeld && !prevLBtn)) {    // L/R tab nav (C2/E9E5 -> $0411, wrap 0<->5)
+            int ribDir = (rHeld && !prevRBtn) ? +1 : (lHeld && !prevLBtn) ? -1 : 0;
+            if (ribDir && CtUiMissoesAba()) {               // 1.1.1: the Missões tab between Grupo (4) and Salvar (5)
+              int naAba = 0, romDir = CtMissoesPasso(menuOpt, menuMissoes, ribDir, &naAba);
+              menuMissoesShown = menuMissoes;                //   (a ROM step below shows the old hover while it builds)
+              menuMissoes = naAba;
+              if (!romDir) {                                 //   onto / off the tab, the ROM's option already shown:
+                menuMissoesShown = naAba;                    //   no builder, the blip at once (as a tab's, C2/EAC2)
+                menuSfx(s7, 0x00, "ribbon-tab-missoes");
+              }
+              ribDir = romDir;
+            }
+            if (ribDir) {                                    // L/R tab nav (C2/E9E5 -> $0411, wrap 0<->5)
               int optWas = menuOpt;                          // C2/9A2C LDA $54 / CMP $0411 -- the pre-move tab
-              menuOpt = CtMenuRibbonStep(menuOpt, (rHeld && !prevRBtn) ? +1 : -1);
+              menuOpt = CtMenuRibbonStep(menuOpt, ribDir);
               if (menuOpt != optWas) menuSaveHoverPanel = -1;  // a moved ribbon builds its preview afresh
               if (menuOpt != optWas) s7[0x0411] = (uint8_t)menuOpt;   // C2/9A45 STA $0411
               if (!s7[0x0D88]) {                             // changing tab resets the char-select cursor to the
@@ -17934,6 +17966,9 @@ int main(int argc, char** argv) {
                                        if (menuOpt == 1) s7[0x0D77] = s7[0x0D78] = 0xFF; }   // C2/AD5B STA $0D77 (16-bit)
               else menuSfxSilent("ribbon-tab-nomove");
             }
+            if (aHeld && !prevABtn && menuMissoes) {         // 1.1.1: A on Missões opens the diary (the host's panel,
+              menuMissoesAbrir = 1;                          //   journal-view + pause-kind M at the next pass); no game
+            } else                                           //   screen is entered and the ROM's option stays
             if (aHeld && !prevABtn) {                        // A / confirm (C2/9A77-9A81): $0067 := opt+1, $68 := 0,
               menuEnterPending = menuOpt + 1;                //   $0D17 poisoned. C2/9A77 queues no upload: this frame's
             }                                                //   picture is the ribbon's; the screen builds next frame
@@ -19198,10 +19233,22 @@ int main(int argc, char** argv) {
         }
         else if (menuScreen == 0) { CtMenuSetCharSel(s7, s7[0x0D5F + ((s7[0x0413] + menuStat0412) % 9)] & 7);  // opt0: $0412 + $0413's member
                                CtMenuSetSaveHoverPanel(menuSaveHoverPanel);
+                               // 1.1.1: the Missões tab (0 none, 1 shown, 2 the cursor on it; the old hover's while a
+                               // builder yields, as the option's)
+                               const int missoesAba = !CtUiMissoesAba() ? 0
+                                 : 1 + (menuRibbonWait > 0 ? menuMissoesShown : menuMissoes);
+                               CtMenuSetRibbonMissoes(missoesAba);
+                               { const char *mc = NULL, *me = NULL;       // (the hover names the chapter and the era)
+                                 const uint8_t* gf = CtWramGlb(fieldWram());
+                                 unsigned ml = inWorld && haveWorld ? (unsigned)(0x1F0 + wd.world) : (unsigned)f.loc;
+                                 if (missoesAba == 2 && gf && ml < 512) fieldDiaryNames(ml, gf, &mc, &me);
+                                 CtMenuSetMissoesInfo(mc, me); }
                                CtMenuRender(&mh, fb, menuRibbonWait > 0 ? menuOptShown : menuOpt);
+                               CtMenuSetRibbonMissoes(0);
                                { int mw = mwWidth();
                                  if (mw) { CtMenuWideState ws = {0};
                                    ws.screen = 0; ws.opt = menuRibbonWait > 0 ? menuOptShown : menuOpt;
+                                   ws.missoesAba = missoesAba;
                                    ws.cell = -1; ws.picked = -1;
                                    ws.selChar = s7[0x0D5F + ((s7[0x0413] + menuStat0412) % 9)] & 7;
                                    ws.scroll = s7[0x0416] <= 232 ? s7[0x0416] : 0;
@@ -19278,6 +19325,7 @@ int main(int argc, char** argv) {
           { int mw = (menuItemInfo < 0 && !menuItemSlideO && menuItemTgt < 0) ? mwWidth() : 0;
             if (mw) { CtMenuWideState ws = {0};
               ws.screen = 2; ws.opt = 1; ws.selChar = -1; ws.cell = itCell;
+              ws.missoesAba = CtUiMissoesAba() ? 1 : 0;   // (1.1.1: the bar keeps its seven tabs)
               ws.scroll = menuItemScroll; ws.picked = menuItemPinTask ? menuItemPicked : -1; ws.pickBlink = itBlink;
               ws.descId = s7[0x0D77]; ws.descN = g_strKind == 0 ? g_strN : 0;
               int uimMk = CtUiMMark();

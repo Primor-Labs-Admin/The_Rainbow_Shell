@@ -164,7 +164,7 @@ func _initialize() -> void:
 
 	# ---- 5. ícones próprios ----------------------------------------------------------------------------------------
 	var codigos: Array[int] = []
-	for k in 6:
+	for k in Icones.FITA_N:
 		codigos.append(Icones.FITA + k)
 		codigos.append(Icones.FITA_SEL + k)
 	for k in 10:
@@ -187,12 +187,13 @@ func _initialize() -> void:
 			if vistos.has(dado):
 				diferentes = false
 			vistos.append(dado)
-	ck(todos and codigos.size() == 26, "26 ícones desenhados nos três estilos (Abalone, Madrepérola, retrô)")
+	ck(todos and codigos.size() == 28, "28 ícones desenhados nos três estilos (Abalone, Madrepérola, retrô), com o pergaminho de Missões (36 e 3E)")
 	ck(diferentes, "cada estilo tem a sua cara (nenhum ícone igual entre os estilos)")
 	var sel := Icones.imagem(Icones.FITA + 1, "abalone", 48, 48).get_data() != Icones.imagem(Icones.FITA_SEL + 1, "abalone", 48, 48).get_data()
 	ck(sel, "ícone escolhido diferente do normal")
+	ck(Icones.conhece(0x36) and Icones.conhece(0x3E) and Icones.escolhido(0x3E) and not Icones.escolhido(0x36) and Icones.FITA_N == 7, "1.1.1: Missões é o 7º da fita (36 normal, 3E escolhido)")
 	var nenhum := true
-	for c in [0x2F, 0x36, 0x37, 0x3E, 0x3F, 0x4E, 0xFF]:
+	for c in [0x2F, 0x37, 0x3F, 0x4E, 0xFF]:
 		if Icones.conhece(c) or Icones.imagem(c, "abalone", 48) != null:
 			nenhum = false
 	ck(nenhum, "controle negativo: códigos fora da tabela não têm desenho")

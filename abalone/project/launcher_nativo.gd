@@ -2887,7 +2887,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if journal_panel.visible:
 			if _start_pause_action(event,"start"):
-				journal_panel.hide();_start_pause_show();get_viewport().set_input_as_handled()
+				journal_panel.hide();view.visible=embed_texture!=null;_start_pause_show();get_viewport().set_input_as_handled()
 			elif _start_pause_action(event,"b") or (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE):
 				_resume_game();get_viewport().set_input_as_handled()
 			elif _start_pause_action(event,"a"):
@@ -3230,7 +3230,8 @@ func _embed_tick() -> void:
 	var speed := FileAccess.get_file_as_string(converter.session_dir.path_join("fast-status")) if FileAccess.file_exists(converter.session_dir.path_join("fast-status")) else "1"
 	fast_status.visible=not paused and speed in ["2","R"] and not live_original
 	fast_status.text=InterfaceLanguage.compose("2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9")
-	journal_button.visible=not paused and FileAccess.file_exists(converter.session_dir.path_join("journal-ready"))
+	# 1.1.1: com a aba Missões no menu do Y (interfaces Abalone e Madrepérola) o atalho do canto não aparece.
+	journal_button.visible=not paused and not converter.missoes_na_fita and FileAccess.file_exists(converter.session_dir.path_join("journal-ready"))
 	if paused:
 		battle_hud.hide()
 		if embed_active:
@@ -3245,6 +3246,9 @@ func _embed_tick() -> void:
 			var kind_path: String = converter.session_dir.path_join("pause-kind")
 			if FileAccess.file_exists(kind_path) and FileAccess.get_file_as_string(kind_path)=="M":
 				menu.hide()
+				# 1.1.1: o diário (painel translúcido) aberto a partir do menu do Y cobre o menu: o quadro parado e os
+				# registros do Abalone ficam escondidos, senão o menu aparecia por baixo, texto sobre texto.
+				view.hide()
 				var jf := FileAccess.open(converter.session_dir.path_join("journal-view"),FileAccess.READ)
 				journal_panel.show_packet(jf.get_buffer(624) if jf!=null and jf.get_length()==624 else PackedByteArray())
 			elif FileAccess.file_exists(kind_path) and FileAccess.get_file_as_string(kind_path)=="S":
@@ -3460,6 +3464,7 @@ func _start_pause_abrir_menu() -> void:
 		return
 	journal_panel.hide()
 	start_pause_panel.hide()
+	view.visible=embed_texture!=null
 	menu.definir_cena_visivel(view.visible)
 	menu.abrir_inicio()
 

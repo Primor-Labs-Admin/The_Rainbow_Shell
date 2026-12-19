@@ -89,10 +89,10 @@ func show_packet(p: PackedByteArray) -> void:
 	summary.text="Não há orientação validada para o ponto atual. Nenhuma etapa futura será revelada."
 	hint=""
 	if p.size()==624 and p.slice(0,4).get_string_from_ascii()=="TJR2" and p.decode_u32(4)<512 and p.decode_u32(8)<256 and p.decode_u32(12)==512 and p[112]==p.decode_u32(8):
-		var title_ := p.slice(16,80).get_string_from_ascii().strip_edges()
+		var title_ := p.slice(16,80).get_string_from_utf8().strip_edges()
 		if not title_.is_empty(): chapter.text=title_
-		var era := p.slice(80,112).get_string_from_ascii().strip_edges()
-		if not era.is_empty(): summary.text=Lang.compose("Época (nome original): %s\n\n%s" % [era,summary.text])
+		var era := p.slice(80,112).get_string_from_utf8().strip_edges()
+		if not era.is_empty() and era!="=": summary.text=Lang.compose("Época: %s\n\n%s" % [era,summary.text])
 		var rule := Rules.resolve(p,catalog)
 		if not rule.is_empty():
 			chapter.text=Lang.compose(rule["title"])

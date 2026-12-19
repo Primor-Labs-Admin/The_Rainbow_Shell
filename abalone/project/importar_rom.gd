@@ -381,6 +381,8 @@ var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de fi
 # 1.1.0: imagens dos retratos e figuras novos da última partida aberta (Retratos.carregar); {} = arte do jogo.
 # O launcher entrega estas imagens à interface Abalone; o motor só deixa o lugar livre com TRS_UI_RETRATOS=1.
 var retratos_imagens: Dictionary = {}
+# 1.1.1: a última partida aberta tem a aba Missões no menu do Y (TRS_UI_MISSOES=1): o botão "↓ Missões" do canto sai.
+var missoes_na_fita := false
 var native_effect := ""
 var native_wide := ""
 var native_depth := ""
@@ -661,6 +663,10 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# módulo de retratos ligado e carregado, retratos e figuras novos no lugar da arte dos personagens (docs/TUI1.md).
 	env["TRS_UI_ICONES"]="1" if env["TRS_UI_ABALONE"]=="1" else ""
 	env["TRS_UI_RETRATOS"]="1" if env["TRS_UI_ABALONE"]=="1" and not retratos_imagens.is_empty() else ""
+	# 1.1.1: Missões (o diário de aventura) como aba do menu do Y, entre Grupo e Salvar, nas interfaces Abalone e
+	# Madrepérola (motor/src/ct_ui_missoes.h). Interface original ou modo clássico: a fita de seis, como antes.
+	env["TRS_UI_MISSOES"]="1" if env["TRS_UI_ABALONE"]=="1" else ""
+	missoes_na_fita = env["TRS_UI_MISSOES"]=="1"
 	if env["TRS_UI_RETRATOS"]!="1":
 		retratos_imagens = {}
 	# 1.0.7: na luta, a barra de um personagem enche e o cursor está parado no card de outro em que o jogador ainda não

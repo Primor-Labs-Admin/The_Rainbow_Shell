@@ -1,6 +1,7 @@
 #include "texto_jogo.h"
 #include "idioma.h"
 #include "ct_abalone_window.h"
+#include "ct_ui_missoes.h"
 // menu_wide.c -- see menu_wide.h. The Rainbow Shell, "menus_amplos": the X menu across the whole widescreen picture.
 // Everything drawn here is the layout's own (panels, bars, the font, the icons) except what the game itself shows in
 // its menu at run time: the party's field sprites, the item names, categories and descriptions, the menu's own labels
@@ -429,26 +430,70 @@ static void marker(uint8_t* fb, int x, int y, const uint8_t* c) {   // the curso
   for (int j = -3; j <= 3; j++) px(fb, x - 1, y + j, c);
 }
 
+// ---------------------------------------------------------------- Missões (1.1.1)
+// The seventh tab (ct_ui_missoes.h): its name and hint in the player's language (the Idioma catalogue's, else these),
+// and its icon, a scroll -- own art written for this project, in the layout's own colours (k = sombra, w = texto,
+// g = ouro, m = the rainbow's third colour, as the six icons of the published layout are drawn), so a layout with
+// other colours recolours it too. The layout format is unchanged (six labels, six icons).
+static const char* const kMissoesIcone[16] = {
+  "................",
+  ".kkkkkkkkkkkkkk.",
+  "kwwwwwwwwwwwwwwk",
+  "kwkkkkkkkkkkkkwk",
+  ".kkggggggggggkk.",
+  "..kggkkkkkkggk..",
+  "..kggggggggggk..",
+  "..kggkkkkkgggk..",
+  "..kggggggggggk..",
+  "..kggkkkkggmmk..",
+  "..kggggggggmmk..",
+  ".kkggggggggggkk.",
+  "kwkkkkkkkkkkkkwk",
+  "kwwwwwwwwwwwwwwk",
+  ".kkkkkkkkkkkkkk.",
+  "................" };
+static const char* missoesRotulo(void) {
+  return CtTextoSistema("menu.missoes", CtIdioma() == CT_IDIOMA_PT ? "Missões" : "Quests");
+}
+static const char* missoesDica(void) {
+  return CtTextoSistema("menu.missoes.dica", CtIdioma() == CT_IDIOMA_PT ? "A: missões e diário de aventura"
+                                                                         : "A: quests and adventure journal");
+}
+static void missoesIcone(uint8_t* fb, int x, int y) {
+  const uint8_t* m = L.nArco > 2 ? L.arco[2] : L.cor[C_USAVEL];
+  for (int yy = 0; yy < 16; yy++) for (int xx = 0; xx < 16; xx++) {
+    char c = kMissoesIcone[yy][xx];
+    const uint8_t* col = c == 'k' ? L.cor[C_SOMBRA] : c == 'w' ? L.cor[C_TEXTO] : c == 'g' ? L.cor[C_OURO] : c == 'm' ? m : NULL;
+    if (col) px(fb, x + xx, y + yy, col);
+  }
+}
+
 // ---------------------------------------------------------------- the screens
-static void optionsBar(uint8_t* fb, int W, int sel) {
+// The ribbon's bar: the six options, or seven with Missões (missoesAba 1, or 2 = the cursor on it) between Grupo and
+// Salvar. sel = the ROM's option.
+static void optionsBar(uint8_t* fb, int W, int sel, int missoesAba) {
   Box b = boxOf(&L.opcoes, W);
-  int n = 6, gap = 4, tw = (b.x1 - b.x0 - gap * (n - 1)) / n;
-  for (int i = 0; i < n; i++) {
-    Box t = { b.x0 + i * (tw + gap), b.y0, b.x0 + i * (tw + gap) + tw, b.y1 };
-    panel(fb, t, i == sel, i == sel);
+  int n = missoesAba ? CT_MISSOES_N : 6, gap = 4, tw = (b.x1 - b.x0 - gap * (n - 1)) / n;
+  for (int k = 0; k < n; k++) {
+    int i = missoesAba ? CtMissoesOpcao(k) : k;      // the option this tab stands for (-1 = Missões)
+    int on = i < 0 ? missoesAba == 2 : (i == sel && missoesAba != 2);
+    Box t = { b.x0 + k * (tw + gap), b.y0, b.x0 + k * (tw + gap) + tw, b.y1 };
+    panel(fb, t, on, on);
     // the icon above, the name below (a tall bar), or side by side when the bar is short
-    int lw = txtWidth(L.rotulo[i], 0), ih = L.icon[i] ? L.iconH[i] : 0, cx = (t.x0 + t.x1) / 2;
-    const uint8_t* col = i == sel ? L.cor[C_OURO] : L.cor[C_TEXTO];
+    const char* rot = i < 0 ? missoesRotulo() : L.rotulo[i];
+    int temIcone = i < 0 || L.icon[i], iw0 = i < 0 ? 16 : temIcone ? L.iconW[i] : 0, ih0 = i < 0 ? 16 : temIcone ? L.iconH[i] : 0;
+    int lw = txtWidth(rot, 0), ih = ih0, cx = (t.x0 + t.x1) / 2;
+    const uint8_t* col = on ? L.cor[C_OURO] : L.cor[C_TEXTO];
     if (t.y1 - t.y0 >= ih + 16) {
       int y = t.y0 + (t.y1 - t.y0 - ih - 11) / 2;
-      if (L.icon[i]) icon(fb, i, cx - L.iconW[i] / 2, y);
+      if (i < 0) missoesIcone(fb, cx - 8, y); else if (L.icon[i]) icon(fb, i, cx - L.iconW[i] / 2, y);
       int x = cx - lw / 2; if (x < t.x0 + 3) x = t.x0 + 3;
-      txt(fb, L.rotulo[i], 0, x, y + ih + 3, col, t.x1 - 2);
+      txt(fb, rot, 0, x, y + ih + 3, col, t.x1 - 2);
     } else {
-      int iw = L.icon[i] ? L.iconW[i] + 3 : 0, x = (t.x0 + t.x1 - lw - iw) / 2, cy = (t.y0 + t.y1) / 2;
+      int iw = temIcone ? iw0 + 3 : 0, x = (t.x0 + t.x1 - lw - iw) / 2, cy = (t.y0 + t.y1) / 2;
       if (x < t.x0 + 3) x = t.x0 + 3;
-      if (L.icon[i]) icon(fb, i, x, cy - ih / 2);
-      txt(fb, L.rotulo[i], 0, x + iw, cy - 4, col, t.x1 - 2);
+      if (i < 0) missoesIcone(fb, x, cy - ih / 2); else if (L.icon[i]) icon(fb, i, x, cy - ih / 2);
+      txt(fb, rot, 0, x + iw, cy - 4, col, t.x1 - 2);
     }
   }
 }
@@ -528,9 +573,17 @@ static void previewStats(const CtMenuHost* h, uint8_t* fb, Box b, int charId) {
 
 static void renderMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   int lead = h->mem ? (h->mem[0x2980] & 7) : 0, sel = s->selChar >= 0 ? s->selChar : lead;
-  optionsBar(fb, W, s->opt);
-  partyCards(h, fb, boxOf(&L.grupo, W), s->opt == 0 ? sel : -1, -1);
+  optionsBar(fb, W, s->opt, s->missoesAba);
+  partyCards(h, fb, boxOf(&L.grupo, W), s->opt == 0 && s->missoesAba != 2 ? sel : -1, -1);
   Box pv = boxOf(&L.previa, W); panel(fb, pv, 0, 0);
+  if (s->missoesAba == 2) {                            // Missões: its name and what A does (the diary is the host's)
+    txt(fb, missoesRotulo(), 0, pv.x0 + 10, pv.y0 + 7, L.cor[C_OURO], pv.x1 - 8);
+    if (CtMenuMissoesCapitulo()) txt(fb, CtMenuMissoesCapitulo(), 0, pv.x0 + 10, pv.y0 + 27, L.cor[C_TEXTO], pv.x1 - 8);
+    if (CtMenuMissoesEra()) txt(fb, CtMenuMissoesEra(), 0, pv.x0 + 10, pv.y0 + 39, L.cor[C_FRACO], pv.x1 - 8);
+    txt(fb, missoesDica(), 0, pv.x0 + 10, pv.y1 - 14, L.cor[C_FRACO], pv.x1 - 8);
+    timeGold(h, fb, boxOf(&L.tempo, W));
+    return;
+  }
   txt(fb, L.rotulo[s->opt], 0, pv.x0 + 10, pv.y0 + 7, L.cor[C_OURO], pv.x1 - 8);
   if (s->opt == 1) previewItems(h, fb, pv, s->scroll);
   else if (s->opt == 0) previewStats(h, fb, pv, sel);
@@ -539,7 +592,7 @@ static void renderMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWide
 }
 
 static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
-  optionsBar(fb, W, 1);
+  optionsBar(fb, W, 1, s->missoesAba ? 1 : 0);
   int tgt = s->target && s->cell >= 0x0C && s->cell < 0x0F ? s->cell - 0x0C : -1;
   partyCards(h, fb, boxOf(&L.iGrupo, W), -1, tgt);
   Box b = boxOf(&L.iLista, W); panel(fb, b, 0, 0);
@@ -581,7 +634,8 @@ static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWide
 }
 
 int CtMenuWideRender(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
-  if (!h || !h->mem || !fb || !s || !CtMenuWideWidth(W) || s->opt < 0 || s->opt > 5 || s->scroll < 0 || s->scroll > 232 || s->descId < 0 || s->descId > 255) return 0;
+  if (!h || !h->mem || !fb || !s || !CtMenuWideWidth(W) || s->opt < 0 || s->opt > 5 || s->scroll < 0 || s->scroll > 232 || s->descId < 0 || s->descId > 255
+      || s->missoesAba < 0 || s->missoesAba > 2) return 0;
   if (s->screen != 0 && s->screen != 2) return 0;
   gW = W; gUi = CtUiMOn();
   if (gUi) CtUiMTarget(fb);

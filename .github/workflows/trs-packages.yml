@@ -43,6 +43,11 @@ jobs:
       - name: Duo and trio unison follows the game language (English unison, Vozes R14.9)
         run: |
           timeout 120 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --audio-driver Dummy --path abalone/project --script res://test_vozes_ingles.gd
+      - name: Adventure diary chapter and era names follow the game language (UTF-8 packet, TJR2)
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I motor/src motor/tests/ct_te_journal_test.c -o "$RUNNER_TEMP/ct_te_journal_test"
+          "$RUNNER_TEMP/ct_te_journal_test"
+          timeout 90 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_diario_idioma.gd
       - name: Optional update checker (offline fixtures)
         run: |
           timeout 60 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_release_updates.gd
@@ -159,6 +164,11 @@ jobs:
           env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 TRS_UI_ICONES=1 TRS_UI_RETRATOS=1 "$RUNNER_TEMP/menu-novo" ligado
           env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/menu-novo" pedido_nao
           env -i TRS_EMBEDDED=1 TRS_UI_ICONES=1 TRS_UI_RETRATOS=1 "$RUNNER_TEMP/menu-novo" sem_abalone
+          # 1.1.1 Missões, the Y menu's seventh tab (between Grupo and Salvar): the cursor over seven tabs, the ROM's option untouched
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -I motor/src motor/tests/ct_ui_missoes_test.c -lm -o "$RUNNER_TEMP/missoes-aba"
+          env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 TRS_UI_MISSOES=1 "$RUNNER_TEMP/missoes-aba" ligado
+          env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/missoes-aba" pedido_nao
+          env -i TRS_EMBEDDED=1 TRS_UI_MISSOES=1 "$RUNNER_TEMP/missoes-aba" sem_abalone
           # Abalone: PNG rules, the set, the module, the package, the play plan and the icons in the three styles
           G="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
           T="$(mktemp -d)"; cp -a abalone/project "$T/proj"; rm -rf "$T/proj/.godot"
