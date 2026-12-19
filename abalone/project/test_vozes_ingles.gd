@@ -26,7 +26,7 @@ func duplas(com_ingles: bool) -> Dictionary:
 
 func modulos(com_ingles: bool) -> Array:
 	return [
-		{"id":"voz_crono","options":[{"id":"desligado","patches":[]},{"id":"ligado","patches":[],"mapa_voz":"eventos_voz.txt"}]},
+		{"id":"voz_crono","options":[{"id":"desligado","patches":[]},{"id":"ligado","patches":[],"mapa_voz":"eventos_voz.txt"}] + ([{"id":"en","patches":[],"mapa_voz":"eventos_voz_en.txt"}] if com_ingles else [])},
 		duplas(com_ingles),
 		{"id":"idioma_interface","options":[{"id":"off","patches":[]},{"id":"pt","patches":[],"catalogo_interface":"catalogo.txt"}]},
 		{"id":"idioma_ptbr_nativo","options":[{"id":"off","patches":[]},{"id":"pt","patches":[],"texto_nativo":"texto.ctxt"}]},
@@ -86,6 +86,7 @@ func run() -> void:
 	ck(AudioMapa.mapa_voz_ok("eventos_voz.txt"), "dialogue map accepted")
 	ck(AudioMapa.mapa_voz_ok("eventos_voz_unissono.txt"), "PT unison map accepted")
 	ck(AudioMapa.mapa_voz_ok("eventos_voz_unissono_en.txt"), "EN unison map accepted")
+	ck(AudioMapa.mapa_voz_ok("eventos_voz_en.txt"), "EN solo map accepted")
 	ck(not AudioMapa.mapa_voz_ok("eventos_voz_unissono_es.txt"), "unknown map refused")
 	ck(not AudioMapa.mapa_voz_ok("../eventos_voz_unissono_en.txt"), "path in map name refused")
 
@@ -97,17 +98,24 @@ func run() -> void:
 	ck(h._jogo_em_ingles(), "no PT resource = English game")
 	h._group_set("mapa_voz", true)
 	ck(h.choices.get("voz_duplas", "") == "unissono_en", "English game: English unison")
-	ck(h.choices.get("voz_crono", "") == "ligado", "solo voices on")
+	ck(h.choices.get("voz_crono", "") == "en", "English game: English solo lines")
 	ck(h._uni_ingles_ativo(), "row shows English unison")
 	# Portuguese game: the duo module moves to the Portuguese unison.
 	h._language_set(true)
 	ck(not h._jogo_em_ingles(), "PT resources = Portuguese game")
 	ck(h.choices.get("voz_duplas", "") == "unissono", "Portuguese game: Portuguese unison")
 	ck(not h._uni_ingles_ativo(), "row shows plain unison")
-	ck(h.choices.get("voz_crono", "") == "ligado", "solo voices untouched by language")
+	ck(h.choices.get("voz_crono", "") == "ligado", "Portuguese game: Portuguese solo lines")
 	# Back to English.
 	h._language_set(false)
 	ck(h.choices.get("voz_duplas", "") == "unissono_en", "back to English: English unison")
+	ck(h.choices.get("voz_crono", "") == "en", "back to English: English solo lines")
+	# An older Vozes without the English solo option keeps the Portuguese solo lines.
+	var antigo = load("res://launcher_nativo.gd").new()
+	antigo.mods = modulos(false)
+	antigo.choices = {}
+	antigo._group_set("mapa_voz", true)
+	ck(antigo.choices.get("voz_crono", "") == "ligado", "older Vozes: Portuguese solo lines kept")
 	# Dialogue does not depend on the language.
 	h.vozes_duplas = "dialogo"
 	h._vozes_duplas_atualiza()
