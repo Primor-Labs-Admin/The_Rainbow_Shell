@@ -163,8 +163,10 @@ add_executable(ct
   src/scene_art.c src/widext.c # --racepiccmp RACEPICCMP_ART / _STEAM: the stage's art past its edge (mods), previewed
   ${SNES_SRC}
   src/voz.c      # The Rainbow Shell: battle.c chama o gancho das vozes (por último: não move o resto da imagem)
-  src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c   # DEV09: menu.c/battle.c publicam a interface Abalone (TUI1); sem eles o ct.exe da preparação não liga
+  src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c src/idioma.c   # DEV09: menu.c/battle.c publicam a interface Abalone (TUI1); sem eles o ct.exe da preparação não liga
 )
+target_compile_definitions(ct PRIVATE CT_SEM_SETTINGS)   # idioma.c no oráculo: sem settings.c
+
 target_include_directories(ct PRIVATE snes src)
 target_compile_definitions(ct PRIVATE CT_XLAT_HDMA_REF)   # seq_xlat.c's CtXlatHdmaBuild: the translated FD/C2C1, ct.exe's reference only
 target_compile_definitions(ct PRIVATE CT_XLAT_SEQ_C3)   # src/xlat/seq_c3.c: --xlatcmp's lockstep (the play path is native)
