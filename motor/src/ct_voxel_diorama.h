@@ -147,6 +147,8 @@ typedef struct {
   const struct CtDioSun *sun;
   /* V5, optional: this view is the band of rows y0.. of a picture fullH rows high (0 = the whole picture) */
   int y0, fullH;
+  /* optional (NULL = none), as many bytes as pixels: 1 where a figure was drawn, so the miniature blur can leave it sharp */
+  uint8_t *fig;
 } CtDioView;
 /* Coordinates stay those of the whole picture: a band only clips rows to
  * [y0, y0 + h) and keeps its row y at buffer row y - y0, so the bands of a
@@ -1010,6 +1012,7 @@ static inline void CtDioBlock(CtDioView *v, float x0f, float y0f, float k, float
       }
       if (z > v->depth[at]) v->depth[at] = z;
       if (v->over) v->over[at] = 0;
+      if (v->fig) v->fig[at] = 1;
       memcpy(v->rgb + at * 3, c, 3);
     }
 }
@@ -1146,6 +1149,7 @@ typedef struct {
 #define CT_DIO_FIGMAX 64         /* figures a frame */
 typedef struct {
   int scale;                     /* 1..CT_DIO_SCALE_MAX */
+  uint8_t *fig, *sharp;          /* optional: the figures' mask (pixels bytes) and a copy of the picture (pixels * 3): with both, the miniature blur spares the figures */
   uint8_t *rgb; float *depth; uint8_t *over, *tmp; size_t pixels;   /* the big buffers: pixels each (w*scale x 224*scale) */
   uint8_t *small;                /* w x 224 x 3: the diorama at the game's size */
   CtDioScene *scene; CtDioSun *sun;
@@ -1368,7 +1372,7 @@ static inline int CtDioFramePrep(const CtDioFrameIn *in, const CtDioStyle *st0, 
   }
   const int bw = w * S, bh = H * S;
   CtDioView view = { wk->rgb, wk->depth, (size_t)bw * bh * 3, (size_t)bw * bh, bw, bh, 0, 0, 0, 0, 0, 0, { 1, 1, 1 },
-                     wk->over, (size_t)bw * bh, S, NULL, 0, 0 };
+                     wk->over, (size_t)bw * bh, S, NULL, 0, 0, NULL };
   float tx = cxx + w * 0.5f, ty = cyx + H * 0.5f;
   /* V6: the near ground is big and the far ground small, so the picture's lower rows and its sides near the
    * bottom show less than the 2D picture did. Where the game's own camera stops at a room's edge and the lead
@@ -1468,6 +1472,8 @@ static inline int CtDioFrameBand(CtDioWork *wk, int y0, int y1) {
   v.rgb = wk->rgb + off * 3; v.depth = wk->depth + off; v.over = wk->over + off;
   v.rgb_bytes = (size_t)(y1 - y0) * v.w * 3; v.depth_count = v.over_count = (size_t)(y1 - y0) * v.w;
   v.fullH = v.h; v.y0 = y0; v.h = y1 - y0;
+  v.fig = NULL;
+  if (wk->fig && wk->sharp && wk->fr.st.tilt) { v.fig = wk->fig + off; memset(v.fig, 0, (size_t)v.w * v.h); }
   if (!CtDioRender(&v, &wk->fr.room, wk->scene, &wk->fr.st)) return 0;
   for (int q = 0; q < wk->fr.nf; q++)
     if (wk->fr.fig[q].contact) CtDioShadow(&v, wk->fr.fig[q].fx, wk->fr.fig[q].fy, wk->fr.fig[q].fz);
@@ -1521,7 +1527,11 @@ static inline const uint8_t *CtDioFrameFinish(CtDioWork *wk) {
   if (wk->fr.st.tilt && wk->tmp) {
     float sx, sy, iz, fy = bh * 0.5f;
     if (CtDioProject(&view, in->leadX - in->ox, in->leadY - in->oy, 0, &sx, &sy, &iz)) fy = sy - 12 * S;
+    const int spare = wk->fig && wk->sharp && wk->pixels >= (size_t)bw * bh;
+    if (spare) memcpy(wk->sharp, wk->rgb, (size_t)bw * bh * 3);
     CtDioTiltShift(&view, fy, wk->tmp, wk->pixels * 3);
+    if (spare)       /* the world goes soft, the figures on it stay sharp (the mod's lens leaves its subjects alone too) */
+      for (size_t i = 0; i < (size_t)bw * bh; i++) if (wk->fig[i]) memcpy(wk->rgb + i * 3, wk->sharp + i * 3, 3);
     if (in->bright < 15) {
       size_t n3 = (size_t)bw * bh * 3;
       for (size_t i = 0; i < n3; i++) wk->rgb[i] = in->bright <= 0 ? 0 : (uint8_t)(wk->rgb[i] * in->bright / 15);

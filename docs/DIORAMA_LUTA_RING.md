@@ -15,3 +15,10 @@ Correção: `ring` só bloqueia fora da luta (motor/src/field.c). Novo diagnóst
 
 Ideias do Dramatic Shape Voxel Mod (ChristianSilvermoon; só ideias, nenhum código copiado): decidir 2D/3D da luta
 na entrada e não alternar por quadro; desenhar efeitos por cima do 3D em vez de recuar para 2D.
+
+## Estilo Miniatura: o desfoque poupa os bonecos
+Ideia do mod original (a lente desfoca o mundo e não os sujeitos). `CtDioView.fig` marca os pixels dos bonecos; no
+`CtDioFrameFinish` o desfoque (tilt) guarda uma cópia nítida e devolve os pixels dos bonecos. Só vale com tilt (estilo 1);
+os estilos padrão não mudam (sem tilt a máscara nem é escrita). Prova: `test_voxel_diorama_v6` 247/0 (ASan+UBSan) com
+controle negativo (sem a máscara o desfoque alcança o boneco), contagem > 0 de pixels mascarados e nada fora da máscara muda;
+v5 145/0 e v4 51/0.

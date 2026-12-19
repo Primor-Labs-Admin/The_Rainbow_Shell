@@ -5830,7 +5830,8 @@ static void fieldVoxelProbe(const CtDioFrameIn *in, const CtDioWork *wk, int fra
   }
 }
 static CtDioWork *fieldVoxelWork(void) {
-  static uint8_t rgb[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX * 3], tmp[sizeof rgb];
+  static uint8_t rgb[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX * 3], tmp[sizeof rgb], sharp[sizeof rgb];
+  static uint8_t figMask[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX];
   static float depth[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX];
   static uint8_t over[CT_DIO_W * CT_DIO_SCALE_MAX * CT_DIO_H * CT_DIO_SCALE_MAX], small[CT_DIO_W * CT_DIO_H * 3];
   static CtDioScene scene; static CtDioSun sun; static uint8_t keep[CT_DIO_CELLS * CT_DIO_CELLS];
@@ -5840,7 +5841,7 @@ static CtDioWork *fieldVoxelWork(void) {
   static CtDioWork wk;
   static CtDioSceneCache cache;
   wk.sceneCache = getenv("CT_TE_VOXEL_CACHE_OFF") ? NULL : &cache;
-  wk.scale = fieldVoxelScale(); wk.rgb = rgb; wk.depth = depth; wk.over = over; wk.tmp = tmp;
+  wk.scale = fieldVoxelScale(); wk.rgb = rgb; wk.depth = depth; wk.over = over; wk.tmp = tmp; wk.fig = figMask; wk.sharp = sharp;
   wk.pixels = sizeof over; wk.small = small; wk.scene = &scene; wk.sun = &sun; wk.keep = keep;
   wk.figRgb = figRgb; wk.figA = figA; wk.figN = sizeof figA; wk.arenaOver = arenaOver;
   wk.xrgb = xrgb; wk.xprio = xprio; wk.xshape = xshape; wk.xTexels = sizeof xprio;
