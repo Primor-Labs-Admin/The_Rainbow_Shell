@@ -83,6 +83,8 @@ var hd_epoch: int = 0
 var hd_selection := {}
 var errors: Array = []
 var status := "Pronto."
+# The message as written (Portuguese), for logic that tests its prefix; `status` is the translated text shown.
+var status_raw := "Pronto."
 var converting := false
 var session_was_paused := false
 var preparing := false
@@ -296,7 +298,7 @@ func _play_first_run() -> void:
 			ids[id] = true
 	for path in sources:
 		_import_mod(path)
-		if not status.begins_with("Pacote instalado"):
+		if not status_raw.begins_with("Pacote instalado"):
 			return
 	_configuracao_recomendada()
 	# 2x crisp pixels and optional interpolation, not MMPX or xBRZ.
@@ -547,6 +549,7 @@ func _busy() -> bool:
 	return converting or preparing or (converter.pid_jogo > 0 and OS.is_process_running(converter.pid_jogo))
 
 func _msg(s: String) -> void:
+	status_raw = s
 	status = InterfaceLanguage.compose(s)
 	if menu != null:
 		menu.atualizar()
@@ -605,6 +608,11 @@ func _option_voz(m: Dictionary) -> Dictionary:
 		var solo_en := _option_mapa(m,AudioMapa.MAPA_SOLO_EN)
 		if not solo_en.is_empty():
 			return solo_en
+		# 1.1.1: the dialogue version of the duo/trio techs is in Portuguese, so an English game always uses the English
+		# unison (the preference is kept for when the game goes back to Portuguese).
+		var duplas_en := _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN)
+		if not duplas_en.is_empty():
+			return duplas_en
 	if vozes_duplas == "unissono":
 		if _jogo_em_ingles():
 			var en := _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN)
@@ -617,7 +625,7 @@ func _option_voz(m: Dictionary) -> Dictionary:
 	return dial if not dial.is_empty() else _option_for(m,"mapa_voz")
 
 func _uni_ingles_ativo() -> bool:
-	if vozes_duplas != "unissono" or not _jogo_em_ingles():
+	if not _jogo_em_ingles():
 		return false
 	for m in mods:
 		if not _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN).is_empty():
@@ -914,7 +922,7 @@ func _menu_linhas(tab: String) -> Array:
 			if option_group==1:
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
 				if _tem_unissono():
-					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio",("Uníssono em inglês" if _uni_ingles_ativo() else "Uníssono") if vozes_duplas == "unissono" else "Diálogo","escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Vale na próxima partida."))
+					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono em inglês" if _uni_ingles_ativo() else ("Uníssono" if vozes_duplas == "unissono" else "Diálogo"),"info" if _uni_ingles_ativo() else "escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Vale na próxima partida."))
 				_append_audio_rows(rows)
 				return rows
 			if option_group==4:
@@ -1224,6 +1232,9 @@ func _menu_mudar(id: String, delta: int) -> void:
 		_msg("Página de arquivos atualizada.")
 		return
 	if id=="vozes_duplas":
+		if _uni_ingles_ativo():
+			_msg("Com o jogo em inglês, as técnicas em dupla e trio usam sempre o uníssono em inglês (o diálogo é em português).")
+			return
 		vozes_duplas = "dialogo" if vozes_duplas == "unissono" else "unissono"
 		if _group_on("mapa_voz"):
 			for m in mods:
@@ -1404,7 +1415,7 @@ func _browser_action(id: String) -> void:
 		var installed := 0
 		for path in paths:
 			_import_mod(String(path))
-			if status.begins_with("Pacote instalado"):
+			if status_raw.begins_with("Pacote instalado"):
 				installed += 1
 			else:
 				failures.append(String(path).get_file()+": "+status)
@@ -2247,7 +2258,7 @@ func _menu_ativar(id: String) -> void:
 			for e in inbox_entries.duplicate():
 				if e["state"] == "Disponível":
 					_import_mod(String(e["path"]))
-					if status.begins_with("Pacote instalado"):
+					if status_raw.begins_with("Pacote instalado"):
 						count += 1
 					else:
 						failures.append(String(e["name"])+": "+status)
@@ -2423,7 +2434,7 @@ func _play_rows() -> Array:
 		return [_line("preparing","Preparando recursos","","info","Os recursos selecionados estão sendo preparados. A partida será iniciada se a verificação passar.")]
 	if converting:
 		var progress: Array=[]
-		for step in converter.etapas(): progress.append("%s — %s" % [step["nome"],step["estado"]])
+		for step in converter.etapas(): progress.append("%s — %s" % [InterfaceLanguage.compose(String(step["nome"])),InterfaceLanguage.compose(String(step["estado"]))])
 		return [_line("preparing","Preparando o jogo","","info","\n".join(progress))]
 	if play_mode=="main" and not play_ready:
 		return [_line("importar_rom","Abrir ROM","","acao",_rom_guidance())]
