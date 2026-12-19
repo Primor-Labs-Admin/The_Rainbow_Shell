@@ -47,6 +47,7 @@ const VOZES_ANTERIORES := [
 	"98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1",
 	"7cfebb5415501698b0eb1cb9704fb00e3d805887153bc557c51153c6bb6f2cb8",
 	"4575149b3ecf144d8291ebdfcd51ffd654e40c3ab5c136412122f3fee3565a17",
+	"ff8f2cbdbeb455d7df8cf0703469888e798cc44188fb3129362c0e98f109a75e",
 ]
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
@@ -60,7 +61,7 @@ const IDIOMA_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "3889e1727e2728c447e1ad90ac7ef7f0dc7882b40ee7eb14bfe83fa819409c1f",
-	"Vozes.trsmod": "b1c691ac5575232c9f0ea13e05dab26649607751f022780522f4bad1b423727c",
+	"Vozes.trsmod": "d54a6078f6218bdf399e23051b26bd3d4cbe82e3979fbb2b6a57d4a2af6c9bb2",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
