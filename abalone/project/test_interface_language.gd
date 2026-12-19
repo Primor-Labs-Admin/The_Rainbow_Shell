@@ -22,6 +22,14 @@ func _initialize() -> void:
 		"Motor encerrado (código 7). Consulte o log de inicialização. Dados locais preservados.": "Engine exited (code 7). See the startup log. Local data preserved.",
 	}
 	composed["Jogo 3 importado. Prepare a ROM para jogar."] = "Game 3 imported. Prepare the ROM to play."
+	# Remaining Portuguese found by the full audit (mod names, checkpoint names, import errors, preparation steps).
+	composed["Checkpoint Rápido"] = "Quick checkpoint"
+	composed["Cópia anterior — Automático"] = "Previous backup — Automatic"
+	composed["Operação recusada: Slot inválido."] = "Operation refused: Invalid slot."
+	composed["1x / Pixels nítidos / Interpolação / Escala normal"] = "1x / Crisp pixels / Interpolation / Normal scale"
+	composed["Original (opaco)"] = "Original (opaque)"
+	composed["Extrair os dados (35%)"] = "Extract the data (35%)"
+	composed["Voz da Lucca"] = "Lucca's voice"
 	for src in composed:
 		if Language.compose(src) != composed[src]:
 			printerr("FAIL compose: ", src, " -> ", Language.compose(src))

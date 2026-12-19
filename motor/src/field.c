@@ -201,6 +201,7 @@ static int g_sndPaced = 0;          // a paced real-time host (not --selftest, n
 // caught up, so an oversleep (a minimised window's 15.6 ms timer) is paid back. A stall over HOST_STALL_MS (a window
 // drag, a breakpoint) is dropped for both at once. disasm/notes/audio_output_pacing.md.
 #define HOST_FRAME_MS (1000.0 / 60.0)   // the frame the SPC's 17088 cycles are defined at (32040*32/60)
+#define HOST_MAX_SKIPS 1                // presents skipped in a row at most (a slow machine: 30 pictures a second, not 2)
 #define HOST_STALL_MS 250.0             // behind by more than this = a stall: drop it instead of fast-forwarding
 static double g_hostT0 = -1.0;          // ms (performance counter), the anchor frame k is counted from
 static long   g_hostFrames = 0;         // engine frames paced since the anchor
@@ -262,6 +263,13 @@ static void hostPaceDo(void) {
     return;
   }
   g_hostSkipPresent = late >= period;
+  // A machine that cannot hold 60 frames a second stays "a whole frame behind" for as long as it runs: skipping every
+  // present until caught up never ends, so the picture froze for up to HOST_STALL_MS (about 0.45 s) and then jumped
+  // (Mt. Woe loc 393 in the widescreen: the picture costs ~30 ms there). The game's own time is unchanged; only the
+  // picture's rate: at most HOST_MAX_SKIPS presents in a row are skipped, so the slowest machine shows 60 / (skips + 1).
+  static int skipRun = 0;
+  if (g_hostSkipPresent) { if (++skipRun > HOST_MAX_SKIPS) { g_hostSkipPresent = 0; skipRun = 0; } }
+  else skipRun = 0;
   if (tr && g_hostSkipPresent) fprintf(stderr, "host: frame %ld late %.1f ms -- next present skipped\n", g_hostFrames, late);
 }
 // Picture placement (settings.h): fit (letterboxed), integer (the largest whole multiple of the lines) or stretched,
