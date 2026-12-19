@@ -681,6 +681,9 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		var crono_rel := "idioma_textos_jogo/crono.txt"
 		if String(env["CT_TEXTO_JOGO"]) == crono_root.path_join("idioma_textos_jogo/textos_jogo.txt") and preload("res://mods_audio.gd").arquivo_seguro(crono_root, crono_rel):
 			env["TRS_CRONO_CATALOGO"] = crono_root.path_join(crono_rel)
+		# 1.1.2: jogo em inglês (nenhum texto do Idioma ativo): o catálogo com as mesmas falas em inglês, do mesmo módulo.
+		elif String(env["CT_TEXTO_JOGO"]).is_empty() and preload("res://mods_audio.gd").arquivo_seguro(crono_root, "idioma_textos_jogo/crono_en.txt"):
+			env["TRS_CRONO_CATALOGO"] = crono_root.path_join("idioma_textos_jogo/crono_en.txt")
 	env["TRS_MODERN_BHUD"]="1" if embedded and not mod_env.is_empty() and env["TRS_UI_ABALONE"]!="1" else ""
 	env["TRS_HOST_FILTERS"]="1" if embedded else ""
 	env["TRS_FRAME_NATIVO"]="1" if embedded else ""  # DEV09: quadro nativo (TAF2), ampliado pelo Abalone
