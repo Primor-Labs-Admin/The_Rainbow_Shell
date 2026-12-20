@@ -143,6 +143,29 @@ static void loadIcons(void) {
   }
 }
 
+// The layout file (menus.txt of menus_amplos) is written in Portuguese. With the game in another language its words would
+// show in Portuguese inside an otherwise English menu, so the known Portuguese words of the shipped layout are said in
+// English there (exact match; a layout of anyone else's, or already in English, is left untouched).
+static const char* const kPtEn[][2] = {
+  {"Equipar","Equip"},{"Itens","Items"},{"Técnicas","Techs"},{"Ajustes","Config"},{"Grupo","Party"},{"Salvar","Save"},
+  {"A: ver e trocar o equipamento","A: view and change equipment"},{"A: usar, mover e organizar","A: use, move and organize"},
+  {"A: técnicas fora da batalha","A: techs outside battle"},{"A: som, velocidade e botões","A: sound, speed and buttons"},
+  {"A: trocar quem está no grupo","A: change who is in the party"},{"A: salvar (só em ponto de salvar)","A: save (only at a save point)"},
+  {"Nv","Lv"},{"PV","HP"},{"PM","MP"},
+  {"Força","Power"},{"Vigor","Stamina"},{"Velocidade","Speed"},{"Magia","Magic"},{"Precisão","Hit"},{"Esquiva","Evade"},{"Def. mág.","M.Def."},
+  {"Organizar","Organize"},{"Usar/Mover","Use/Move"},{"Tempo","Time"},{"Descrição do item (texto do jogo)","Item description (game text)"}
+};
+static void ptToEn(char* label, size_t cap) {
+  if (CtIdioma() == CT_IDIOMA_PT) return;
+  for (size_t i = 0; i < sizeof kPtEn / sizeof kPtEn[0]; i++)
+    if (!strcmp(label, kPtEn[i][0])) { snprintf(label, cap, "%s", kPtEn[i][1]); return; }
+}
+static const char* ptEn(const char* pt) {
+  if (CtIdioma() == CT_IDIOMA_PT) return pt;
+  for (size_t i = 0; i < sizeof kPtEn / sizeof kPtEn[0]; i++) if (!strcmp(pt, kPtEn[i][0])) return kPtEn[i][1];
+  return pt;
+}
+
 static int loadLayout(void) {
   char p[1200]; snprintf(p, sizeof p, "%s/menus.txt", L.dir);
   long n = 0; uint8_t* txt = readFile(p, &n);
@@ -194,6 +217,9 @@ static int loadLayout(void) {
   if (colors != ((1u << C_N) - 1) || L.painelAlfa < 0 || !L.nv[0] || !L.pv[0] || !L.pm[0]) return 0;
   for (int i = 0; i < 6; i++) if (!L.rotulo[i][0]) return 0;
   for (int i = 0; i < 7; i++) if (!L.atrib[i][0]) return 0;
+  for (int i = 0; i < 6; i++) { ptToEn(L.rotulo[i], sizeof L.rotulo[i]); ptToEn(L.dica[i], sizeof L.dica[i]); }
+  for (int i = 0; i < 7; i++) ptToEn(L.atrib[i], sizeof L.atrib[i]);
+  ptToEn(L.nv, sizeof L.nv); ptToEn(L.pv, sizeof L.pv); ptToEn(L.pm, sizeof L.pm);
   if (versao != 1) { fprintf(stderr, "menus_amplos: versao %d (este motor entende 1)\n", versao); return 0; }
   if (!L.opcoes.ok || !L.grupo.ok || !L.previa.ok || !L.tempo.ok || !L.iGrupo.ok || !L.iLista.ok || !L.iDesc.ok) {
     fprintf(stderr, "menus_amplos: menus.txt sem algum retangulo\n"); return 0; }
@@ -374,7 +400,7 @@ static void txtR(uint8_t* fb, const char* s, int game, int xRight, int y, const 
 // A label of the game's menu strings (menu.c CtMenuLabelRun: the codes A0-FE letters, 80-9F the PT-BR tiles), with the
 // layout's text as the fallback.
 static int gameLabel(const CtMenuHost* h, int id, int run, const char* fb_, char* out, int cap) {
-  if (vitrine()) { snprintf(out, (size_t)cap, "%s", id == 0x0C ? (run ? "Organizar" : "Usar/Mover") : (run ? "G" : "Tempo")); return 0; }
+  if (vitrine()) { snprintf(out, (size_t)cap, "%s", id == 0x0C ? ptEn(run ? "Organizar" : "Usar/Mover") : ptEn(run ? "G" : "Tempo")); return 0; }
   uint8_t b[48]; int n = CtMenuLabelRun(h, id, run, b, (int)sizeof b), w = 0;
   if (n <= 0) { snprintf(out, (size_t)cap, "%s", fb_); return 0; }
   for (int i = 0; i < n && w < cap - 1; i++) { int c = b[i];
@@ -626,7 +652,7 @@ static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWide
   // the description: what the game has typed of it so far
   Box d = boxOf(&L.iDesc, W); panel(fb, d, 0, 0);
   char desc[64];
-  if (vitrine() && s->descN > 0) txt(fb, "Descrição do item (texto do jogo)", 0, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_TEXTO], d.x1 - 8);
+  if (vitrine() && s->descN > 0) txt(fb, ptEn("Descrição do item (texto do jogo)"), 0, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_TEXTO], d.x1 - 8);
   else if (s->descN > 0 && CtMenuItemDescText(s->descId, desc, sizeof desc)) {
     if (s->descN < (int)strlen(desc)) desc[s->descN] = 0;
     txt(fb, desc, 1, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_TEXTO], d.x1 - 8);
