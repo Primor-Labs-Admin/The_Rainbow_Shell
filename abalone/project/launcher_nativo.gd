@@ -330,11 +330,26 @@ func _play_prev_hashes(name_: String) -> Array:
 	elif name_ == "Idioma.trsmod": prev = IDIOMA_ANTERIORES
 	return prev
 
+func _play_update_precisa(d: DirAccess) -> bool:
+	var atuais := PLAY_BUNDLED.values()
+	for id in d.get_directories():
+		if d.is_link(id) or not Mods._id_ok(id):
+			continue
+		var rec := _source_receipt(id)
+		if rec != "" and not (rec in atuais):
+			return true
+	return false
+
 func _play_update() -> void:
 	if not Mods.native_root_safe(root) or not Mods.native_root_safe(inbox):
 		return
 	var d := DirAccess.open(root)
 	if d == null:
+		return
+	# Abertura rápida: a atualização só age sobre módulos de uma versão anterior. Se todos os recibos instalados já são
+	# os dos pacotes atuais, não há o que trocar, e calcular o SHA-256 dos pacotes (centenas de MB) e conferi-los a cada
+	# abertura só atrasava a janela.
+	if not _play_update_precisa(d):
 		return
 	# A refresh forgets the choices of modules whose old package left the folder: the file on disk still has them.
 	var kept := choices.duplicate()
