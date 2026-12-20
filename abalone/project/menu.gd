@@ -571,7 +571,10 @@ func _dicas(lista_dicas: Array) -> HBoxContainer:
 		tecla.add_theme_stylebox_override("panel", st)
 		tecla.add_child(_rotulo(d[0], 14, TEXTO))
 		dicas.add_child(tecla)
-		dicas.add_child(_rotulo(d[1] + "  ", 13, AZUL))
+		dicas.add_child(_rotulo(d[1], 13, AZUL))   # no trailing spaces: the text is the translation key
+		var folga := Control.new()
+		folga.custom_minimum_size = Vector2(10, 0)
+		dicas.add_child(folga)
 	return dicas
 
 
