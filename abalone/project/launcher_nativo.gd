@@ -48,20 +48,23 @@ const VOZES_ANTERIORES := [
 	"7cfebb5415501698b0eb1cb9704fb00e3d805887153bc557c51153c6bb6f2cb8",
 	"4575149b3ecf144d8291ebdfcd51ffd654e40c3ab5c136412122f3fee3565a17",
 	"ff8f2cbdbeb455d7df8cf0703469888e798cc44188fb3129362c0e98f109a75e",
+	"d9ee8b0d6fff33d68776929c70059e6a0260fc19e39511f7736b3d791600f37b",
 ]
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
 const EXTENSOES_ANTERIORES := [
 	"6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
 ]
+# Ayla tech 44 renamed Pedrada -> Joga Bicho (Idioma 3889e172 and Vozes d9ee8b0d are the 1.1.2 ones, still accepted).
 # 1.1.2: Idioma = the 1.1.0 one (8728800…) plus idioma_textos_jogo/crono_en.txt (Crono falante in English).
 const IDIOMA_ANTERIORES := [
 	"8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
+	"3889e1727e2728c447e1ad90ac7ef7f0dc7882b40ee7eb14bfe83fa819409c1f",
 ]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "3889e1727e2728c447e1ad90ac7ef7f0dc7882b40ee7eb14bfe83fa819409c1f",
-	"Vozes.trsmod": "d9ee8b0d6fff33d68776929c70059e6a0260fc19e39511f7736b3d791600f37b",
+	"Idioma.trsmod": "963813f5a68dfc98bf75dfd20910e0de0cc250d6e61712600a6694b9e004e5ea",
+	"Vozes.trsmod": "77fea71f35ad387290a93636e15f06e818a03bf22c4802ec4f54800587bf6d89",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
