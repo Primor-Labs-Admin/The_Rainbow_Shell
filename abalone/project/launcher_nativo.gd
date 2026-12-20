@@ -1916,12 +1916,12 @@ func _estado_escolher(sair: bool) -> void:
 		return
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
-	dialog.title="Salvar e sair" if sair else "Salvar estado"
+	dialog.title=InterfaceLanguage.compose("Salvar e sair" if sair else "Salvar estado")
 	var rows: PackedStringArray=[]
 	for slot in range(1,4):
 		var info:=_estado_info(slot)
 		var label: String="Indisponível (arquivo protegido)" if not _estado_target_safe(slot) else ("Vazio" if info.is_empty() else info["quando"])
-		rows.append("Estado %d — %s" % [slot,label])
+		rows.append(InterfaceLanguage.compose("Estado %d — %s" % [slot,label]))
 	dialog.dialog_text=InterfaceLanguage.compose("Escolha um dos 3 estados, separados dos 9 jogos nativos.\n\n"+"\n".join(rows))
 	dialog.ok_button_text="Estado 1"
 	dialog.adicionar_botao("Estado 2","2")
@@ -1950,13 +1950,13 @@ func _estado_carregar_escolher() -> void:
 		return
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
-	dialog.title="Carregar estado"
+	dialog.title=InterfaceLanguage.compose("Carregar estado")
 	var rows: PackedStringArray=[]
 	for slot in range(1,4):
 		var info:=_estado_info(slot)
 		rows.append("Estado %d — %s" % [slot,"Vazio ou inválido" if info.is_empty() else info["quando"]])
 	dialog.dialog_text=InterfaceLanguage.compose("Escolha um estado salvo.\n\n"+"\n".join(rows))
-	dialog.ok_button_text="Estado %d" % states[0]["slot"]
+	dialog.ok_button_text=InterfaceLanguage.compose("Estado %d" % states[0]["slot"])
 	for i in range(1,states.size()):
 		dialog.adicionar_botao("Estado %d" % states[i]["slot"],str(states[i]["slot"]))
 	dialog.cancel_button_text="Voltar"
@@ -1979,9 +1979,9 @@ func _estado_carregar_confirmar(info: Dictionary) -> void:
 		return
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
-	dialog.title="Carregar estado %d?" % info["slot"]
+	dialog.title=InterfaceLanguage.compose("Carregar estado %d?" % info["slot"])
 	dialog.dialog_text=InterfaceLanguage.compose("Salvo em: %s\n%s\n\nO progresso não salvo da partida atual será perdido. Os arquivos salvos serão preservados." % [info["quando"],info["desc"]])
-	dialog.ok_button_text="Carregar"
+	dialog.ok_button_text=InterfaceLanguage.compose("Carregar")
 	dialog.cancel_button_text="Voltar"
 	add_child(dialog)
 	dialog.confirmed.connect(func():
@@ -2025,7 +2025,7 @@ func _estado_confirmar(sair: bool, slot: int) -> void:
 		return
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
-	dialog.title="Substituir estado %d?" % slot
+	dialog.title=InterfaceLanguage.compose("Substituir estado %d?" % slot)
 	dialog.dialog_text=InterfaceLanguage.compose("Último salvamento: %s\n%s\nA versão anterior ficará no backup." % [info["quando"],info["desc"]])
 	dialog.ok_button_text="Substituir"
 	dialog.cancel_button_text="Voltar"
