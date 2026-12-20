@@ -450,6 +450,11 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		env[k] = String(mod_env[k])
 	if interface_language == "en":
 		env["CT_IDIOMA"] = "en"
+		# Interface em inglês vale também para os menus dentro do jogo (menu do Y no Abalone e na Madrepérola): sem a
+		# tabela de textos em português (nomes, menus, combate) nem o catálogo do motor, o motor manda o texto original
+		# em inglês. Os diálogos (texto_nativo) não são afetados.
+		env["CT_TEXTO_JOGO"] = ""
+		env["CT_IDIOMA_CATALOGO"] = ""
 	if env["CT_MODS_DADOS"] != _dados.path_join("mods") or env["CT_MODS_LOG"] != _dados.path_join("mods-motor.log"):
 		erro_jogo = "Caminho de montagem ou relatório não permitido."
 		return false
