@@ -326,7 +326,7 @@ class Teste:
                      f"abas ausentes: {faltam}" if faltam else f"retratos novos ligados mas {figuras} figuras novas no menu",
                      self.tela("12-menu-moderno"))
         antes = self.srm(); t0 = time.time()
-        self.teclas("Right", "Right", "Right", "Right", "Right", "z", 1.8)     # Salvar
+        self.teclas("Right", "Right", "Right", "Right", "Right", "Right", "z", 1.8)     # Salvar
         self.tela("07-tela-de-salvar")
         atual = self.espaco_do_cursor()                                       # o cursor do jogo (a seta) na TUI1
         self.teclas(*(["Down"] * ((2 - atual) % 3 if atual is not None else 2)), "z", 3)   # espaço 3 (livre)

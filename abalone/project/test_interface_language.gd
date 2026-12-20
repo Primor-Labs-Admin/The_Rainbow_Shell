@@ -15,6 +15,11 @@ func _initialize() -> void:
 	Language.apply("en")
 	var composed := {
 		"Pasta local indisponível.": "Local folder unavailable.",
+		"Substituir estado 2?": "Replace state 2?",
+		"Estado 3 — Vazio": "State 3 — Empty",
+		"Carregar estado 1?": "Load state 1?",
+		"Selecionados: 4": "Selected: 4",
+		"Captura salva: /tmp/a.png": "Screenshot saved: /tmp/a.png",
 		"Dados do jogo ausentes em /tmp/x": "Game data missing in /tmp/x",
 		"Pressione a nova tecla para Atacar. Esc cancela.": "Press the new key for Atacar. Esc cancels.",
 		"Jogo 3 importado. Prepare a ROM para jogar.": "Game 3 imported. Prepare the ROM to play.",
