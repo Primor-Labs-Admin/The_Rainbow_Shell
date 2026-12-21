@@ -5965,6 +5965,8 @@ static const uint8_t *fieldVoxelDraw(CtDioFrameIn *in, int frameNo) {
     if(ve&&ve[0]>='0'&&ve[0]<='6'&&!ve[1])st.voxel=ve[0]-'0'; }
   { const char *se=getenv("CT_TE_VOXEL_SUN");       /* test only: 0 = no cast shadows, no base (V4's light) */
     if(se&&se[0]=='0'&&!se[1]){st.sun=0;st.plinth=0;} }
+  { const char *ee=getenv("CT_TE_VOXEL_EMPE");      /* V7: 1 = tree crowns and small floating things stand up */
+    if(ee&&ee[0]=='1'&&!ee[1]&&st.overhang)st.stand=1; }
   /* Keep the user's requested scale as the ceiling, not a per-frame cost
    * commitment. Explicit benchmark/capture/scale probes stay deterministic. */
   static CtTePerf perf={0};

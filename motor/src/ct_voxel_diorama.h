@@ -57,7 +57,17 @@ typedef struct {
   int sunSE;       /* 1 = the sun in the south-east, shadows fall north-west (0 = V5's south-west) */
   int follow;      /* 1 = the camera keeps the lead inside the part of the picture the perspective does not cut */
   int ghost;       /* 1 = a character behind something shows through it as a faint silhouette */
+  /* V7 (21/12/2026, "em pé ou deitado"): what floats and belongs to a thing -- a tree's crown, a flag, the top of a
+   * lamp, a tent's dome -- stands up from its foot as the thing it is drawn as, instead of lying as a flat sheet; a
+   * floating area deeper than CT_DIO_STAND_ROWS cells (a ceiling one walks under) keeps lying */
+  int stand;
 } CtDioStyle;
+/* V7: a column of floating cells this many cells deep, at most, stands up (a tree's crown is 2 to 8) */
+#define CT_DIO_STAND_ROWS 8
+/* V7: a floating thing of at most this many cells is one thing (it stands whole or lies whole) */
+#define CT_DIO_STAND_SMALL 32
+/* V7: how deep a standing thing is where its side shows, texels */
+#define CT_DIO_STAND_DEPTH 10
 
 /* The looks. V6 (the default since 13/12/2026): a camera nearer and wider
  * than V5's (a 36-degree lens), so the near ground is big and the far
@@ -87,6 +97,7 @@ static inline CtDioStyle CtDioStylePreset(int k) {
   s.cap = 32; s.overhang = 32; s.light = 0; s.tilt = 0; s.shadow = 1;
   s.sun = 1; s.plinth = 0; s.voxel = 0;
   s.ring = 6; s.haze = 1; s.canopy = 6; s.sky = 1; s.sunSE = 1; s.follow = 0; s.ghost = 1;
+  s.stand = 0;   /* V7: off until the producer chooses it (the host turns it on: CT_TE_VOXEL_EMPE=1) */
   return s;
 }
 /* V6's look (any of its parts on): V5's model rules stay for the V5 style */
@@ -98,7 +109,8 @@ static inline int CtDioStyleValid(const CtDioStyle *s) {
          (s->sun == 0 || s->sun == 1) && (s->plinth == 0 || s->plinth == 1) && s->voxel >= 0 && s->voxel <= 6 &&
          s->ring >= 0 && s->ring <= CT_DIO_RING_MAX && (s->haze == 0 || s->haze == 1) && s->canopy >= 0 &&
          s->canopy <= 16 && (s->canopy == 0 || s->canopy < s->overhang) && (s->sky == 0 || s->sky == 1) &&
-         (s->sunSE == 0 || s->sunSE == 1) && (s->follow == 0 || s->follow == 1) && (s->ghost == 0 || s->ghost == 1);
+         (s->sunSE == 0 || s->sunSE == 1) && (s->follow == 0 || s->follow == 1) && (s->ghost == 0 || s->ghost == 1) &&
+         (s->stand == 0 || (s->stand == 1 && s->overhang));
 }
 
 struct CtDioSun;                 /* V5: the sun's shadow line over the room (below) */
@@ -111,6 +123,9 @@ typedef struct {
   const uint8_t *shape;     /* collision shape a cell (1 = full solid) */
   const uint8_t *keep;      /* optional: nonzero = keep this cell flat (an object stands in it) */
   int cols, rows;
+  /* V7, optional (ix1 = 0: all of it): the room's own cells [ix0, ix1) x [iy0, iy1) inside a ring of continued
+   * world; nothing in the ring stands (its pieces of things cut at the room's edge would float alone) */
+  int ix0, iy0, ix1, iy1;
 } CtDioRoom;
 
 /* The scene the room is read as, a cell each. */
@@ -121,7 +136,10 @@ typedef struct {
   uint8_t top[CT_DIO_CELLS * CT_DIO_CELLS];       /* the first row of the box's run (cells) */
   uint8_t bot[CT_DIO_CELLS * CT_DIO_CELLS];       /* the last row of the box's run (cells) */
   uint8_t wall[CT_DIO_CELLS * CT_DIO_CELLS];      /* V5: 1 = the room's back wall (a run against the backdrop) */
-  int boxes, voids, overs, floors;
+  /* V7: 1 = this floating cell stands up (CtDioStyle.stand); top / bot then hold its column's run of floating
+   * cells, whose foot is CtDioStandFoot */
+  uint8_t stand[CT_DIO_CELLS * CT_DIO_CELLS];
+  int boxes, voids, overs, floors, stands;
   uint8_t back[3];                                 /* the backdrop's colour (black when the room shows none) */
   /* V6, set by the frame (CtDioFramePrep): the room inside the ring of continued world (texels), the ring's span
    * and fog, the haze; ring = 0: no ring (indoors, a fight, or the style has none) */
@@ -184,6 +202,17 @@ static inline int CtDioCellDark(const CtDioRoom *r, int cx, int cy, uint32_t *co
    * outline): mostly dark is backdrop too */
   return (dark >= 240 && same >= 200) || dark >= 224;
 }
+/* V7: a cell half of it near black (the frame the game lays round a room, partly over its edge art) */
+static inline int CtDioCellDim(const CtDioRoom *r, int cx, int cy) {
+  int rw = r->cols * 16; unsigned dark = 0;
+  for (int y = 0; y < 16; y++)
+    for (int x = 0; x < 16; x++) {
+      const uint8_t *p = r->rgb + ((size_t)(cy * 16 + y) * rw + cx * 16 + x) * 3;
+      unsigned m = p[0] > p[1] ? p[0] : p[1]; if (p[2] > m) m = p[2];
+      dark += m <= 40;
+    }
+  return dark >= 128;
+}
 static inline int CtDioCellPrio(const CtDioRoom *r, int cx, int cy) {
   int rw = r->cols * 16; unsigned n = 0;
   for (int y = 0; y < 16; y++)
@@ -210,7 +239,7 @@ static inline int CtDioBuildScene(const CtDioRoom *r, const CtDioStyle *st, CtDi
   if (!CtDioRoomValid(r) || !CtDioStyleValid(st) || !s) return 0;
   int C = r->cols, R = r->rows;
   memset(s, 0, sizeof *s);
-  int walk = 0, over = 0;
+  int walk = 0, over = 0, walk0 = 0, over0 = 0;   /* (walk0 / over0: V6's count, V7 keeps its flat ground) */
   uint32_t backCol = 0; int backN = 0;
   for (int y = 0; y < R; y++)
     for (int x = 0; x < C; x++) {
@@ -223,19 +252,27 @@ static inline int CtDioBuildScene(const CtDioRoom *r, const CtDioStyle *st, CtDi
         if (!backN || col == backCol) { backCol = col; backN++; }
       } else if (solid) s->kind[i] = CT_DIO_BOX;
       else {
-        walk++;
+        walk++; walk0++;
         if (st->overhang && CtDioCellPrio(r, x, y) >= 96) {
+          over0++;
           /* (V5: a dark foreground frame round the room -- the black border the
            *  game lays over a room's edge -- is backdrop, not a roof) */
           if (st->plinth && CtDioCellDark(r, x, y, NULL)) s->kind[i] = CT_DIO_VOID;
+          /* (V7: and that dark frame is not a thing floating either: it stays on the ground, out of the count
+           *  below, so a forest's many crowns are not taken for a floor drawn on the foreground layer) */
+          else if (st->stand && CtDioCellDim(r, x, y)) walk--;
           else { s->kind[i] = CT_DIO_OVER; over++; }
         }
       }
     }
   /* A room whose whole foreground is priority 1 (the layer used as the floor)
-   * is not overhangs: keep it on the ground. */
-  if (over * 5 > walk * 2)
-    for (int i = 0; i < C * R; i++) if (s->kind[i] == CT_DIO_OVER) s->kind[i] = CT_DIO_FLOOR;
+   * is not overhangs: keep it on the ground. (V7: a room this rule took for one but whose foreground is not all
+   * priority 1 -- a forest, its crowns grown into each other -- keeps on the ground only what does not stand,
+   * below; the crowns that stand still do) */
+  int flatten = 0;
+  if (st->stand ? over * 4 > walk * 3 : over * 5 > walk * 2)
+    for (int i = 0; i < C * R; i++) { if (s->kind[i] == CT_DIO_OVER) s->kind[i] = CT_DIO_FLOOR; }
+  else if (st->stand && over0 * 5 > walk0 * 2) flatten = 1;
   for (int x = 0; x < C; x++)
     for (int y = 0; y < R;) {
       if (s->kind[y * C + x] != CT_DIO_BOX) { y++; continue; }
@@ -251,6 +288,79 @@ static inline int CtDioBuildScene(const CtDioRoom *r, const CtDioStyle *st, CtDi
         CtDioRunSet(s, C, x, y0 + wall, y, h);
       }
     }
+  /* V7: a column's run of floating cells that is short enough is a thing standing (a crown, a flag, a dome): it
+   * stands up at its foot; a deeper run is a ceiling and keeps lying */
+  if (st->stand)
+    for (int x = 0; x < C; x++)
+      for (int y = 0; y < R;) {
+        if (s->kind[y * C + x] != CT_DIO_OVER) { y++; continue; }
+        int y0 = y; while (y < R && s->kind[y * C + x] == CT_DIO_OVER) y++;
+        /* (what hangs from a wall, a hedge or the room's edge -- the cell north of it blocks, or is not in the
+         *  room -- is that wall's lip, not a thing of its own: it keeps lying) */
+        if (r->ix1 && (x < r->ix0 || x >= r->ix1 || y0 < r->iy0 || y > r->iy1)) continue;
+        if (y - y0 > CT_DIO_STAND_ROWS || y0 == 0 || s->kind[(y0 - 1) * C + x] == CT_DIO_BOX ||
+            s->kind[(y0 - 1) * C + x] == CT_DIO_VOID) continue;
+        /* (and a thing stands on open ground: the lip of a terrace, over the cliff's face, is the terrace's) */
+        if (y < R && s->kind[y * C + x] != CT_DIO_FLOOR) continue;
+        for (int k = y0; k < y; k++) {
+          s->stand[k * C + x] = 1; s->top[k * C + x] = (uint8_t)y0; s->bot[k * C + x] = (uint8_t)(y - 1); s->stands++;
+        }
+      }
+  /* V7: a small floating thing (CT_DIO_STAND_SMALL cells at most: a lamp, a flag, a gate, an arch) stands whole
+   * or lies whole. Its columns end at about the same row; where two side by side end two cells or more apart, or
+   * a part of it cannot stand (it hangs from a wall, it is too deep, it lies over a cliff), it is an arch, a
+   * gate or a ledge over a way through, not a thing standing on the ground: all of it keeps lying. A large one
+   * (a forest's crowns grown into each other) is decided a column at a time. */
+  if (s->stands) {
+    static const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
+    uint16_t q[CT_DIO_CELLS * CT_DIO_CELLS];
+    uint8_t seen[CT_DIO_CELLS * CT_DIO_CELLS];
+    memset(seen, 0, (size_t)C * R);
+    for (int i0 = 0; i0 < C * R; i0++) {
+      if (!s->stand[i0] || seen[i0]) continue;
+      int n = 0, bad = 0; q[n++] = (uint16_t)i0; seen[i0] = 1;
+      for (int h = 0; h < n; h++) {
+        int i = q[h], x = i % C, y = i / C;
+        if (!s->stand[i]) bad = 1;
+        for (int d = 0; d < 4; d++) {
+          int nx = x + dx[d], ny = y + dy[d];
+          if (nx < 0 || ny < 0 || nx >= C || ny >= R) continue;
+          int j = ny * C + nx;
+          if (s->kind[j] != CT_DIO_OVER) continue;
+          if (dy[d] == 0 && s->stand[i] && s->stand[j] && abs((int)s->bot[j] - (int)s->bot[i]) >= 2) bad = 1;
+          if (!seen[j]) { seen[j] = 1; q[n++] = (uint16_t)j; }
+        }
+      }
+      if (bad && n <= CT_DIO_STAND_SMALL)
+        for (int h = 0; h < n; h++) if (s->stand[q[h]]) { s->stand[q[h]] = 0; s->stands--; }
+    }
+  }
+  if (flatten)
+    for (int i = 0; i < C * R; i++) if (s->kind[i] == CT_DIO_OVER && !s->stand[i]) s->kind[i] = CT_DIO_FLOOR;
+  /* V7: a standing crown's edge. The art of a crown runs past its cells into the cells round it (fewer than 96
+   * texels of it there: they stayed ground), and on the ground that edge would be cut square: a crown's top and
+   * sides drawn flat behind it. A ground cell with some of that art just north of a standing column's top, or
+   * beside a standing cell, stands with it (stand = 2: one cell's card at that column's foot; its ground then shows
+   * the ground beside the art, as under what floats) */
+  if (s->stands)
+    for (int y = 0; y < R; y++)
+      for (int x = 0; x < C; x++) {
+        const int i = y * C + x;
+        if (s->kind[i] != CT_DIO_FLOOR || s->stand[i]) continue;
+        if (r->ix1 && (x < r->ix0 || x >= r->ix1 || y < r->iy0 || y >= r->iy1)) continue;
+        int src = -1;
+        if (y + 1 < R && s->kind[i + C] == CT_DIO_OVER && s->stand[i + C] == 1 && s->top[i + C] == y + 1) src = i + C;
+        else
+          for (int d = -1; d <= 1; d += 2) {
+            const int nx = x + d, j = i + d;
+            if (nx < 0 || nx >= C || s->kind[j] != CT_DIO_OVER || s->stand[j] != 1) continue;
+            if (src < 0 || s->bot[j] > s->bot[src]) src = j;
+          }
+        if (src < 0) continue;
+        const int n = CtDioCellPrio(r, x, y);
+        if (n == 0 || n >= 96) continue;
+        s->stand[i] = 2; s->top[i] = (uint8_t)y; s->bot[i] = s->bot[src];
+      }
   s->back[0] = (uint8_t)(backCol >> 16); s->back[1] = (uint8_t)(backCol >> 8); s->back[2] = (uint8_t)backCol;
   for (int i = 0; i < C * R; i++)
     switch (s->kind[i]) {
@@ -258,6 +368,13 @@ static inline int CtDioBuildScene(const CtDioRoom *r, const CtDioStyle *st, CtDi
       case CT_DIO_OVER: s->overs++; break; default: s->floors++; break;
     }
   return 1;
+}
+
+/* V7: the ground row (texels) a standing floating cell's column stands on: the row its flat sheet's front edge
+ * met (the sheet lay `overhang` south of the art, the 3/4 view it was drawn in), so a crown hinges up about that
+ * edge -- its lowest texel row stays where it was and the rows above rise instead of reaching back */
+static inline float CtDioStandFoot(const CtDioScene *s, int i, const CtDioStyle *st) {
+  return (s->bot[i] + 1) * 16.0f + (float)st->overhang;
 }
 
 /* ---- the camera ---- */
@@ -624,6 +741,11 @@ static inline void CtDioVisibility(const CtDioView *v, const CtDioRoom *r, const
           if (top < ymin) ymin = top;
           if (bot > ymax) ymax = bot;
           if (s->h[i] > zmax) zmax = s->h[i];
+        } else if (s->stand[i]) {
+          /* V7: the cell's piece of its standing column (or of a crown's edge), at the column's foot */
+          float foot = CtDioStandFoot(s, i, st), tall = foot - y * 16.f;
+          if (foot > ymax) ymax = foot;
+          if (tall > zmax) zmax = tall;
         } else if (s->kind[i] == CT_DIO_OVER) {
           float end = (y + 1) * 16.f + st->overhang;
           if (end > ymax) ymax = end;
@@ -656,6 +778,64 @@ static inline int CtDioRenderInternal(CtDioView *v, const CtDioRoom *r, const Ct
   /* face light: V4's, or with the sun in the south-west the west and south faces lit, the east one in shade */
   const int v6 = CtDioStyleV6(st), se = sun && st->sunSE;
   const float fFront = sun ? 0.84f : 0.80f, fWest = se ? 0.54f : sun ? 0.76f : 0.64f, fEast = se ? 0.76f : sun ? 0.54f : 0.64f;
+  /* V7: what stands is drawn first: the floor and the boxes behind it then fail the depth test at once instead
+   * of being painted and covered (the picture is the same: every face is depth-tested) */
+  if (st->stand && st->overhang && s->stands) {
+    paint.mode = 1; paint.sunq = 0; paint.aoV = -1.0f;
+    /* one card a standing column run (a run stands whole), and one side a stretch of rows with the same back */
+    for (int x = 0; x < C; x++)
+      for (int y0 = 0; y0 < R; y0++) {
+        const int i = y0 * C + x;
+        if (s->kind[i] != CT_DIO_OVER || !s->stand[i] || s->top[i] != y0) continue;
+        const int y1 = s->bot[i];
+        int seen = 0;
+        for (int y = y0; y <= y1 && !seen; y++) seen = CT_DIO_VISIBLE;
+        if (!seen) continue;
+        /* V7: the run's rows stand on the plane of its foot, row v at height foot - v (the art's own 3/4
+         * reading: a texel n rows above the foot is n high), facing the camera; a side shows where the next
+         * column does not stand as far south (its own thing, or the step to a column standing behind) */
+        const float X0 = x * 16.f, X1 = X0 + 16, T = y0 * 16.f, B = (y1 + 1) * 16.f;
+        const float F = CtDioStandFoot(s, i, st), D = CT_DIO_STAND_DEPTH;
+        paint.shade = 0.96f;
+        CtDioQuad(v, &paint, X0, F, F - B, X0, B, X1, F, F - B, X1, B, X1, F, F - T, X1, T, X0, F, F - T, X0, T);
+        for (int side = 0; side < 2; side++) {
+          /* (a side facing away from the camera lies behind the card: not drawn) */
+          if (side ? v->px <= X1 : v->px >= X0) continue;
+          const int nx = side ? x + 1 : x - 1;
+          const float ex = side ? X1 : X0, eu = side ? X1 - 0.5f : X0 + 0.5f;
+          paint.shade = (side ? fEast : fWest) * 0.92f;
+          int ya = y0; float backA = 0; int drawA = 0;
+          for (int y = y0; y <= y1 + 1; y++) {
+            int draw = 0; float back = F - D;
+            if (y <= y1) {
+              draw = 1;
+              if (nx >= 0 && nx < C && s->kind[y * C + nx] == CT_DIO_OVER && s->stand[y * C + nx]) {
+                const float Fn = CtDioStandFoot(s, y * C + nx, st);
+                if (Fn >= F) draw = 0;
+                else if (Fn > back) back = Fn;
+              }
+            }
+            if (y > y0 && (y > y1 || draw != drawA || (draw && back != backA))) {
+              if (drawA) {
+                const float Ya = ya * 16.f, Yb = y * 16.f;
+                CtDioQuad(v, &paint, ex, backA, F - Yb, eu, Yb, ex, F, F - Yb, eu, Yb, ex, F, F - Ya, eu, Ya, ex, backA, F - Ya, eu, Ya);
+              }
+              ya = y;
+            }
+            if (y == y0 || ya == y) { drawA = draw; backA = back; }
+          }
+        }
+      }
+    /* a crown's edge: one cell's card at its column's foot, no sides */
+    paint.shade = 0.96f;
+    for (int y = 0; y < R; y++)
+      for (int x = 0; x < C; x++) {
+        const int i = y * C + x;
+        if (s->stand[i] != 2 || !CT_DIO_VISIBLE) continue;
+        const float X0 = x * 16.f, X1 = X0 + 16, T = y * 16.f, B = T + 16, F = CtDioStandFoot(s, i, st);
+        CtDioQuad(v, &paint, X0, F, F - B, X0, B, X1, F, F - B, X1, B, X1, F, F - T, X1, T, X0, F, F - T, X0, T);
+      }
+  }
   /* floors (and the floor under an overhang) */
   paint.sunq = sun; paint.wa = 1; paint.wb = 0; paint.wc = 0; paint.wd = 0;
   for (int y = 0; y < R; y++)
@@ -663,7 +843,7 @@ static inline int CtDioRenderInternal(CtDioView *v, const CtDioRoom *r, const Ct
       int i = y * C + x, k = s->kind[i];
       if (k != CT_DIO_FLOOR && k != CT_DIO_OVER) continue;
       float X0 = x * 16.f, X1 = X0 + 16, Y0 = y * 16.f, Y1 = Y0 + 16;
-      paint.mode = k == CT_DIO_OVER ? 2 : 0; paint.shade = 1.0f;
+      paint.mode = (k == CT_DIO_OVER || s->stand[i]) ? 2 : 0; paint.shade = 1.0f;
       paint.aoV = (y > 0 && s->kind[i - C] == CT_DIO_BOX) ? Y0 : -1.0f;
       if (CT_DIO_VISIBLE) CtDioQuad(v, &paint, X0, Y0, 0, X0, Y0, X1, Y0, 0, X1, Y0, X1, Y1, 0, X1, Y1, X0, Y1, 0, X0, Y1);
     }
@@ -760,6 +940,7 @@ static inline int CtDioRenderInternal(CtDioView *v, const CtDioRoom *r, const Ct
       for (int x = 0; x < C; x++) {
         if (s->kind[y * C + x] != CT_DIO_OVER || !CT_DIO_VISIBLE) continue;
         float X0 = x * 16.f, X1 = X0 + 16, Y0 = y * 16.f, Y1 = Y0 + 16;
+        if (s->stand[y * C + x]) continue;   /* (V7: drawn first, above) */
         CtDioQuad(v, &paint, X0, Y0 + H, H, X0, Y0, X1, Y0 + H, H, X1, Y0, X1, Y1 + H, H, X1, Y1, X0, Y1 + H, H, X0, Y1);
       }
     /* V6: what floats is a slab (a tree's crown, a roof one walks under): its rim, the edge texels hanging
@@ -769,7 +950,7 @@ static inline int CtDioRenderInternal(CtDioView *v, const CtDioRoom *r, const Ct
       for (int y = 0; y < R; y++)
         for (int x = 0; x < C; x++) {
           int i = y * C + x;
-          if (s->kind[i] != CT_DIO_OVER || !CT_DIO_VISIBLE) continue;
+          if (s->kind[i] != CT_DIO_OVER || s->stand[i] || !CT_DIO_VISIBLE) continue;
           float X0 = x * 16.f, X1 = X0 + 16, Y0 = y * 16.f, Y1 = Y0 + 16;
           /* (the rim shows the edge's own last rows going inward, so it keeps the leaves' grain) */
           const float cn = (float)st->canopy;
@@ -880,9 +1061,23 @@ static inline int CtDioSunBegin(CtDioSun *sun, const CtDioScene *s, int cols, in
     for (int gx = 0; gx < sun->gw; gx++) {
       int i = (gy / per) * cols + gx / per; float o = 0;
       if (s->kind[i] == CT_DIO_BOX) o = s->h[i];
-      else if (s->kind[i] == CT_DIO_OVER && st && st->overhang) o = (float)st->overhang;
+      else if (s->kind[i] == CT_DIO_OVER && st && st->overhang && !s->stand[i]) o = (float)st->overhang;
       sun->occ[(size_t)gy * sun->gw + gx] = o;
     }
+  /* V7: a standing thing is as tall as its run of cells over its foot, along the strip it stands on */
+  if (st && st->stand && s->stands)
+    for (int x = 0; x < cols; x++)
+      for (int y = 0; y < rows; y++) {
+        int i = y * cols + x;
+        if (s->stand[i] != 1 || y != s->top[i]) continue;
+        float foot = CtDioStandFoot(s, i, st), tall = foot - y * 16.0f;
+        int g0 = (int)floorf((foot - CT_DIO_STAND_DEPTH) / CT_DIO_SG), g1 = (int)floorf((foot - 0.5f) / CT_DIO_SG);
+        for (int gy = g0 < 0 ? 0 : g0; gy <= g1 && gy < sun->gh; gy++)
+          for (int gx = x * per; gx < (x + 1) * per; gx++) {
+            float *q = &sun->occ[(size_t)gy * sun->gw + gx];
+            if (tall > *q) *q = tall;
+          }
+      }
   return 1;
 }
 /* something standing at room point (x, y) up to height top (a figure's column) */
@@ -910,7 +1105,7 @@ static inline void CtDioSunSweep(CtDioSun *sun) {
  * exact geometry that casts it, then overlay moving figures only on the
  * independent diagonals they affect. Never accumulate last frame's figures. */
 typedef struct {
-  int valid, cols, rows, se, overhang;
+  int valid, cols, rows, se, overhang, stand;
   unsigned hits, misses;
   uint8_t kind[CT_DIO_CELLS * CT_DIO_CELLS], h[CT_DIO_CELLS * CT_DIO_CELLS];
   CtDioSun base;
@@ -923,15 +1118,15 @@ static inline int CtDioSunCachedBegin(CtDioSun *sun, const CtDioScene *s, int co
                                      const CtDioStyle *st, CtDioSunCache *c, CtDioSunDirty *dirty) {
   if (!sun || !s || !c || !dirty || cols < 1 || cols > CT_DIO_CELLS || rows < 1 || rows > CT_DIO_CELLS) return 0;
   const size_t cells = (size_t)cols * rows;
-  const int se = st && st->sunSE, overhang = st ? st->overhang : 0;
-  if (c->valid && c->cols == cols && c->rows == rows && c->se == se && c->overhang == overhang &&
+  const int se = st && st->sunSE, overhang = st ? st->overhang : 0, stand = st ? st->stand : 0;
+  if (c->valid && c->cols == cols && c->rows == rows && c->se == se && c->overhang == overhang && c->stand == stand &&
       !memcmp(c->kind,s->kind,cells) && !memcmp(c->h,s->h,cells)) {
     c->hits++;
   } else {
     c->valid = 0;
     if (!CtDioSunBegin(&c->base,s,cols,rows,st)) return 0;
     CtDioSunSweep(&c->base);
-    c->cols = cols; c->rows = rows; c->se = se; c->overhang = overhang;
+    c->cols = cols; c->rows = rows; c->se = se; c->overhang = overhang; c->stand = stand;
     memcpy(c->kind,s->kind,cells); memcpy(c->h,s->h,cells);
     c->valid = 1; c->misses++;
   }
@@ -1137,7 +1332,7 @@ typedef struct {
  * Static storage in the live host; tests may leave sceneCache NULL. */
 #define CT_DIO_CACHE_TEXELS (CT_DIO_CELLS*16*CT_DIO_CELLS*16)
 typedef struct {
-  int valid, cols, rows, cap, overhang, plinth, ringStyle, battle, hasKeep;
+  int valid, cols, rows, cap, overhang, plinth, ringStyle, battle, hasKeep, stand;
   unsigned hits, misses;
   const uint8_t *xrgb, *xprio, *xshape;
   size_t xTexels;
@@ -1178,7 +1373,7 @@ static inline int CtDioWrap(int t, int n, int P) {
 }
 static inline int CtDioSceneForUncached(const CtDioFrameIn *in, const CtDioStyle *st, CtDioWork *wk, const uint8_t *keep,
                                 CtDioRoom *room, int *ring) {
-  CtDioRoom r0 = { in->rgb, in->prio, in->shape, keep, in->cols, in->rows };
+  CtDioRoom r0 = { in->rgb, in->prio, in->shape, keep, in->cols, in->rows, 0, 0, 0, 0 };
   *ring = 0; *room = r0;
   if (!CtDioBuildScene(&r0, st, wk->scene)) return 0;
   int g = st->ring, C = in->cols, R = in->rows;
@@ -1207,7 +1402,7 @@ static inline int CtDioSceneForUncached(const CtDioFrameIn *in, const CtDioStyle
   for (int y = 0; y < R2; y++)
     for (int x = 0; x < C2; x++)
       wk->xshape[y * C2 + x] = in->shape[(CtDioWrap(y * 16 - g * 16, rh, PY) / 16) * C + CtDioWrap(x * 16 - g * 16, rw, PX) / 16];
-  CtDioRoom r1 = { wk->xrgb, wk->xprio, wk->xshape, NULL, C2, R2 };
+  CtDioRoom r1 = { wk->xrgb, wk->xprio, wk->xshape, NULL, C2, R2, g, g, g + C, g + R };
   if (!CtDioBuildScene(&r1, st, wk->scene)) { CtDioBuildScene(&r0, st, wk->scene); return 1; }
   CtDioScene *s = wk->scene;
   for (int i = 0; i < C2 * R2; i++)     /* (outdoors a dark cell is the ground's own shade, not a hole to the sky) */
@@ -1222,13 +1417,13 @@ static inline int CtDioSceneForUncached(const CtDioFrameIn *in, const CtDioStyle
  * V5 keep cells, battles and style changes all invalidate as needed. */
 static inline int CtDioSceneFor(const CtDioFrameIn *in, const CtDioStyle *st, CtDioWork *wk, const uint8_t *keep,
                                 CtDioRoom *room, int *ring) {
-  CtDioRoom r0 = { in->rgb, in->prio, in->shape, keep, in->cols, in->rows };
+  CtDioRoom r0 = { in->rgb, in->prio, in->shape, keep, in->cols, in->rows, 0, 0, 0, 0 };
   CtDioSceneCache *c=wk->sceneCache;
   if (!c) return CtDioSceneForUncached(in,st,wk,keep,room,ring);
   if (!CtDioRoomValid(&r0) || !CtDioStyleValid(st) || !wk->scene) { c->valid=0; return 0; }
   size_t cells=(size_t)in->cols*in->rows, pixels=cells*256;
   if (c->valid && c->cols==in->cols && c->rows==in->rows && c->cap==st->cap &&
-      c->overhang==st->overhang && c->plinth==st->plinth && c->ringStyle==st->ring &&
+      c->overhang==st->overhang && c->plinth==st->plinth && c->ringStyle==st->ring && c->stand==st->stand &&
       c->battle==in->battle && c->hasKeep==!!keep && c->xrgb==wk->xrgb &&
       c->xprio==wk->xprio && c->xshape==wk->xshape && c->xTexels==wk->xTexels &&
       !memcmp(c->shape,in->shape,cells) && (!keep || !memcmp(c->keep,keep,cells)) &&
@@ -1237,14 +1432,15 @@ static inline int CtDioSceneFor(const CtDioFrameIn *in, const CtDioStyle *st, Ct
     *ring=c->scene.ring;
     *room=r0;
     if (*ring) *room=(CtDioRoom){wk->xrgb,wk->xprio,wk->xshape,NULL,
-                               in->cols+2*(*ring),in->rows+2*(*ring)};
+                               in->cols+2*(*ring),in->rows+2*(*ring),
+                               *ring,*ring,*ring+in->cols,*ring+in->rows};
     c->hits++;
     return 1;
   }
   c->valid=0; c->misses++;
   if (!CtDioSceneForUncached(in,st,wk,keep,room,ring)) return 0;
   c->cols=in->cols; c->rows=in->rows; c->cap=st->cap; c->overhang=st->overhang;
-  c->plinth=st->plinth; c->ringStyle=st->ring; c->battle=in->battle; c->hasKeep=!!keep;
+  c->plinth=st->plinth; c->ringStyle=st->ring; c->stand=st->stand; c->battle=in->battle; c->hasKeep=!!keep;
   c->xrgb=wk->xrgb; c->xprio=wk->xprio; c->xshape=wk->xshape; c->xTexels=wk->xTexels;
   memcpy(c->shape,in->shape,cells);
   if (keep) memcpy(c->keep,keep,cells);

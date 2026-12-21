@@ -23,10 +23,12 @@ int main(void) {
     if (!shape[y*N+x] && (x+3*y)%9==0)
       for(int j=0;j<16;j++) memset(prio+(size_t)(16*y+j)*16*N+16*x,1,16);
   }
-  CtDioRoom room={tex,prio,shape,NULL,N,N};
-  for(int style=0;style<4;style++) {
-    CtDioStyle st=CtDioStylePreset(style);
+  CtDioRoom room={tex,prio,shape,NULL,N,N,0,0,0,0};
+  for(int style=0;style<5;style++) {
+    CtDioStyle st=CtDioStylePreset(style==4?0:style);
+    if(style==4) st.stand=1;   /* V7: what stands, culled by its card's own bounds */
     if (!CtDioBuildScene(&room,&st,&scene)) return 1;
+    if (style==4 && !scene.stands) return 8;
     if (!CtDioSunBegin(&sun,&scene,N,N,&st)) return 2;
     CtDioSunSweep(&sun);
     for(int wi=0;wi<(int)(sizeof widths/sizeof widths[0]);wi++) for(int sc=1;sc<=2;sc++) for(int cam=0;cam<6;cam++) {
