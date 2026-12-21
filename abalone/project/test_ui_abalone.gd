@@ -195,6 +195,16 @@ func run() -> void:
 	grava.call(104)
 	ua.atualizar(dseq, 105)
 	ck(ua.valido() and ua.atual["seq"] == 104, "mais recente <= quadro (104 para o quadro 105)")
+	# o motor publica o mesmo conteúdo a cada quadro com o número novo: não relê nem redesenha (desempenho)
+	var c0: int = ua._conteudo
+	var recs0: Array = ua.atual["recs"]
+	grava.call(105)
+	ua.atualizar(dseq, 105)
+	ck(ua.atual["seq"] == 105 and ua._conteudo == c0 and is_same(ua.atual["recs"], recs0), "mesmo conteúdo, número novo: não relê (conteúdo %d)" % ua._conteudo)
+	var bd := b_menu.duplicate(); bd.encode_u32(4, 106); bd[16] = 8
+	var fd := FileAccess.open(dseq.path_join("ui"), FileAccess.WRITE); fd.store_buffer(bd); fd.close()
+	ua.atualizar(dseq, 106)
+	ck(ua.atual["seq"] == 106 and ua._conteudo == c0 + 1 and int(ua.atual["brilho"]) == 7, "conteúdo diferente (brilho): lê de novo (controle)")
 	DirAccess.copy_absolute(sess.path_join("invalido/ui"), dseq.path_join("ui"))
 	ua.atualizar(dseq, 106)
 	ck(not ua.valido(), "ui inválido = nada")

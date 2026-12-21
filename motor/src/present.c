@@ -235,8 +235,11 @@ void CtPresentUpload(CtPresenter* p, const uint8_t* rgb) {
   if (rgb && p->picW > 0 && p->picH > 0 && p->picW <= 4096 && p->picH <= 4096 && presentNative()) {
     size_t n = (size_t)p->picW * p->picH * 3;
     if (n > p->natCap) { uint8_t* next = realloc(p->natPixels, n); if (next) { p->natPixels = next; p->natCap = n; } }
-    if (p->natCap >= n) { memcpy(p->natPixels, rgb, n); p->natW = p->picW; p->natH = p->picH; p->natReady = 1; }
+    if (p->natCap >= n) { memcpy(p->natPixels, rgb, n); p->natW = p->picW; p->natH = p->picH; p->natReady = 1; return; }
   }
+  // (The integrated window's native frame: the Abalone shows natPixels and the SDL window is the dummy driver's, never
+  //  seen. Uploading, drawing and presenting it cost ~10% of a widescreen frame for nothing; CtPresentDraw / Swap skip
+  //  it too. A frame that could not be kept above falls through to the old path.)
 #endif
 #ifdef CT_HAVE_VULKAN
   if (p->backend == CT_BACKEND_VULKAN) { CtVkUpload(p->vk, rgb); return; }
@@ -279,6 +282,9 @@ void CtPresentOutputSize(CtPresenter* p, int* w, int* h) {
 
 void CtPresentDraw(CtPresenter* p, const SDL_Rect* dst, int linear) {
   if (!p) return;
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+  if (p->natReady && presentNative()) return;      // (the native frame: the Abalone draws it, CtPresentUpload)
+#endif
 #ifdef CT_HAVE_VULKAN
   if (p->backend == CT_BACKEND_VULKAN) { CtVkDraw(p->vk, dst, linear); return; }
 #endif
@@ -315,6 +321,7 @@ void CtPresentSwap(CtPresenter* p) {
     // The frame's windows and letters (TUI1), same sequence number, published before the frame that shows them.
     if (CtUiOn()) { CtUiSetSpace(lw, lh); CtUiWrite(p->embedSeq); }
     CtEmbedWrite("frame","frame.tmp",header,sizeof header,p->natPixels,(size_t)p->natW*p->natH*3);
+    return;                                        // (no SDL present: the dummy window is never seen)
   } else if (CtEmbedEnabled() && p->ren) {
     int w=0,h=0; SDL_GetRendererOutputSize(p->ren,&w,&h);
     if(w>0&&h>0&&w<=1920&&h<=1080){

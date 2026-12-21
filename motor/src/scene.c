@@ -242,6 +242,15 @@ static const int16_t* gDrawRowDx; static int gDrawRowN, gDrawRowY0;
 // The canvas pixels a layer's VRAM tilemap draws instead of its map (CtFieldSceneSetRing): draw_layer leaves them out
 // and draw_ring puts the tilemap's cells there. NULL = none.
 static const uint8_t* gDrawSkip;
+// The window a bake composes (CtFieldSceneBakeWindow): per canvas column / row 1 where it is drawn, and their running
+// counts (gClipColN[x] = columns on before x) for a metatile's test. NULL = the whole canvas. Outside it the canvas keeps
+// what the last bake left there, which the field does not read (it bakes again when the screen leaves the window).
+static const uint8_t* gClipCol; static const uint8_t* gClipRow;
+static const int* gClipColN; static const int* gClipRowN;
+static int clipSpanOn(const int* n, int lo, int len, int max) {   // any clipped-in line in [lo, lo + len), cut to the canvas
+  int a = lo < 0 ? 0 : lo, b = lo + len > max ? max : lo + len;
+  return a < b && n[b] - n[a] > 0;
+}
 // A map-built layer is the tilemap C0/794E (BG2) / C0/7CB5 (BG3) fill, not the map: its first 32x32 half is the map's
 // metatiles (0..15, 0..15) and its second half (+$400 words) is, when the map is wider than 16, its columns 16..31 of rows
 // 0..15 (C0/7991 / 7D28, the half to the right: 64x32); else when it is taller, its rows 16..31 of columns 0..15 (C0/79AE /
@@ -288,6 +297,8 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
   for (int cy = 0; cy <= chm; cy++)
     for (int cx = rowDx ? -1 : 0; cx <= cwm + (rowDx ? 1 : 0); cx++) {
       if (cy * 16 - fy0 >= H || (!rowDx && cx * 16 - fx0 >= W)) continue;
+      if (gClipRow && !clipSpanOn(gClipRowN, cy * 16 - fy0, 16, H)) continue;
+      if (gClipCol && !rowDx && !clipSpanOn(gClipColN, cx * 16 - fx0, 16, W)) continue;
       if (gDrawClipX0 >= 0 && !rowDx) {                  // (a still backdrop: only its 256 columns are read)
         int d = (((cx * 16 - fx0) - gDrawClipX0) % W + W) % W;
         if (d >= gDrawClipN && d <= W - 16) continue;
@@ -310,13 +321,13 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
         int kox = (k % 2) * 8, koy = (k / 2) * 8;
         for (int y = 0; y < 8; y++) {
           int py = cy * 16 - fy0 + koy + y; if (py >= H) break;
-          if (py < 0) continue;
+          if (py < 0 || (gClipRow && !gClipRow[py])) continue;
           int rdx = (rowDx && py >= gDrawRowY0 && py - gDrawRowY0 < gDrawRowN) ? rowDx[py - gDrawRowY0] : 0;
           for (int x = 0; x < 8; x++) {
             uint8_t v = tile[(c->fy ? 7 - y : y) * 8 + (c->fx ? 7 - x : x)];
             if (v == 0) continue;
             int pxx = cx * 16 - fx0 + kox + x - rdx; if (pxx >= W) break;
-            if (pxx < 0) continue;
+            if (pxx < 0 || (gClipCol && !gClipCol[pxx])) continue;
             int idx = py * W + pxx;
             if (gDrawSkip && gDrawSkip[idx]) continue;   // (the tilemap's cell, not the map's: draw_ring)
             memcpy(px + (size_t)idx * 3, pal[c->base + v], 3);
@@ -388,7 +399,9 @@ static void draw_ring(uint8_t* px, uint8_t* cov, int W, int H, const RingOv* o, 
         int qx = sx + x; if (qx < -o->mx || qx >= 256 + o->mx) continue;
         uint8_t v = tile[(c.fy ? 7 - y : y) * 8 + (c.fx ? 7 - x : x)];
         if (v == 0) continue;
-        int idx = py * W + ((ocx + qx) % W + W) % W;
+        int pxx = ((ocx + qx) % W + W) % W;
+        if ((gClipRow && !gClipRow[py]) || (gClipCol && !gClipCol[pxx])) continue;
+        int idx = py * W + pxx;
         memcpy(px + (size_t)idx * 3, pal[c.base + v], 3);
         cov[idx] = bit;
         if (gDrawLvl) gDrawLvl[idx] = BG_OBJ_LVL(bit, prio);
@@ -431,7 +444,10 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
       size_t need = (size_t)W * H;
       if (need > cap) { free(sp); free(sc); free(sm); sp = (uint8_t*)malloc(need * 3); sc = (uint8_t*)malloc(need);
                         sm = (uint8_t*)malloc(need); cap = (sp && sc && sm) ? need : 0; if (!cap) { free(sp); free(sc); free(sm); sp = sc = sm = NULL; } }
-      if (cap) { tp = sp; tc = sc; tm = priomask ? sm : NULL; memset(tc, 0, need); if (tm) memset(tm, 0, need); }
+      if (cap) { tp = sp; tc = sc; tm = priomask ? sm : NULL;
+                 if (!gClipRow) { memset(tc, 0, need); if (tm) memset(tm, 0, need); }
+                 else for (int y = 0; y < H; y++) if (gClipRow[y]) {   // (a window: the rows it draws and copies)
+                   memset(tc + (size_t)y * W, 0, (size_t)W); if (tm) memset(tm + (size_t)y * W, 0, (size_t)W); } }
     }
     uint8_t* lvl = gDrawLvl;
     if (tp) gDrawLvl = NULL;                           // (the still canvas is not the screen: the copy below marks)
@@ -440,10 +456,13 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
     const uint8_t* skip = (!tp && L->ov && L->ov->n) ? L->ovMask : NULL;   // (a still backdrop, a mod: the map's)
     gDrawSkip = skip;
     if (tp) { gDrawClipX0 = ((stillVx % W) + W) % W; gDrawClipN = 256; }
+    const uint8_t* clipCol = gClipCol;
+    if (tp) gClipCol = NULL;                           // (the still canvas's columns are the ones stillCol reads, not the window's)
     draw_layer(tp ? tp : px, tp ? tc : cov, W, H, L->tiles, L->lw, L->lh, L->metas, L->nmeta,
                L->chips, L->present, L->nchips, pal, order_prio[i], (uint8_t)order_bit[i], tp ? tm : priomask,
                L->tprio, L->tpw, L->tph, L->sox, L->soy, L->mapRing, L->held);
     gDrawClipX0 = -1;
+    gClipCol = clipCol;
     gDrawSkip = NULL;
     if (skip) draw_ring(px, cov, W, H, L->ov, L->ovCx, L->ovCy, L->chips, L->present, L->nchips, pal, order_prio[i],
                         (uint8_t)order_bit[i], priomask);
@@ -455,8 +474,10 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
     if (!sxs) continue;
     for (int x = 0; x < W; x++) sxs[x] = stillCol(x, stillVx, stillVw, W);
     for (int y = 0; y < H; y++) {                       // (row by row: the columns' loop strode a whole row a pixel)
+      if (gClipRow && !gClipRow[y]) continue;
       const size_t row = (size_t)y * W;
       for (int x = 0; x < W; x++) {
+        if (gClipCol && !gClipCol[x]) continue;
         size_t s = row + (size_t)sxs[x], d = row + (size_t)x;
         if (!tc[s]) continue;
         memcpy(px + d * 3, tp + s * 3, 3); cov[d] = tc[s];
@@ -511,6 +532,8 @@ typedef struct {
                                            //   (L1 1, L2 2, L3 4) of the pixel on top, 0 = backdrop
   uint8_t* layRgb[6]; uint8_t* layCov[6]; int layW[6], layH[6], layDirty;   // CtFieldSceneLayers, built on demand
   int bakedO[4];                           // the layer offsets the last bake drew at (l2ox l2oy l3ox l3oy then)
+  unsigned bakeGen;                        // bakes so far, whole or a window's (CtFieldSceneBakeGen)
+  uint64_t layKey;                         // what CtFieldSceneLayers' pictures were drawn from (layersKey)
   uint8_t* bakeMotCov;                     // ...and the layer the pixel's picture comes from: the main screen's, else the
                                            //   sub screen's where only it shows (motion.h: what the pixel moves with)
   // The chips the VRAM still holds from an earlier upload (CtFieldScenePicHold): per layer, (2 w) x (2 h) chips, the
@@ -652,6 +675,7 @@ static uint8_t* gSceneSubLvl;
 static uint8_t* gSceneSubPx;      // ...and its sub screen, pixels and layer bits (NULL with none), and the math it took
 static uint8_t* gSceneSubCov;
 static int gSceneBlend, gSceneSubOp, gSceneHalf;
+static uint8_t* gWinBase; static uint8_t* gWinPrio;   // CtFieldSceneBakeWindow: the canvas and mask composed in place
 static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* outW, int* outH, uint8_t** outPrio,
                                uint8_t** outCov) {
   int main_t = sceneScreen(sd) & 0x07, sub_t = (sceneScreen(sd) >> 4) & 0x07;
@@ -688,11 +712,43 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   int CW = sd->w1 > sd->w2 ? sd->w1 : sd->w2; if (sd->has_l3 && sd->w3 > CW) CW = sd->w3;
   int CH = sd->h1 > sd->h2 ? sd->h1 : sd->h2; if (sd->has_l3 && sd->h3 > CH) CH = sd->h3;
   int W = CW * 16, H = CH * 16;
-  uint8_t* main_px = calloc((size_t)W * H, 3);
-  uint8_t* main_cov = calloc((size_t)W * H, 1);
-  uint8_t* sub_px = calloc((size_t)W * H, 3);
-  uint8_t* sub_cov = calloc((size_t)W * H, 1);
-  uint8_t* priomask = outPrio ? calloc((size_t)W * H, 1) : NULL;
+  // A window (CtFieldSceneBakeWindow): the last bake's buffers, composed again inside the window only -- the same pixels
+  // a whole bake gives there. It needs every buffer that bake kept, of this size, and the same sub screen setup.
+  const int win = gWinBase != NULL;
+  if (win && (!full || !outPrio || !outCov || sd->bakeCovW != W || sd->bakeCovH != H || !sd->bakeCov || !sd->bakeMotCov ||
+              !sd->bakeMain || !sd->bakeMainLvl || !sd->bakeSubLvl || !gWinPrio || (sub_t != 0) != (sd->bakeSub != NULL) ||
+              (sub_t && !sd->bakeSubCov)))
+    return NULL;
+  // The rows and the column runs composed: the whole canvas, or the window's (at most two of each: the canvas wraps).
+  int rowSp[2][2], colSp[2][2], nRowSp = 0, nColSp = 0;
+  if (!win) { rowSp[0][0] = 0; rowSp[0][1] = H; colSp[0][0] = 0; colSp[0][1] = W; nRowSp = nColSp = 1; }
+  else {
+    for (int y = 0; y < H && nRowSp < 2; y++)
+      if (gClipRow[y] && (y == 0 || !gClipRow[y - 1])) { int e = y; while (e < H && gClipRow[e]) e++; rowSp[nRowSp][0] = y; rowSp[nRowSp][1] = e; nRowSp++; }
+    for (int x = 0; x < W && nColSp < 2; x++)
+      if (gClipCol[x] && (x == 0 || !gClipCol[x - 1])) { int e = x; while (e < W && gClipCol[e]) e++; colSp[nColSp][0] = x; colSp[nColSp][1] = e; nColSp++; }
+  }
+#define FOR_CLIP(i) for (int sr_ = 0; sr_ < nRowSp; sr_++) for (int y_ = rowSp[sr_][0]; y_ < rowSp[sr_][1]; y_++) \
+                      for (int sc_ = 0; sc_ < nColSp; sc_++) \
+                        for (int i = y_ * W + colSp[sc_][0], e_ = y_ * W + colSp[sc_][1]; i < e_; i++)
+  uint8_t *main_px, *main_cov, *sub_px, *sub_cov, *priomask;
+  if (!win) {
+    main_px = calloc((size_t)W * H, 3);
+    main_cov = calloc((size_t)W * H, 1);
+    sub_px = calloc((size_t)W * H, 3);
+    sub_cov = calloc((size_t)W * H, 1);
+    priomask = outPrio ? calloc((size_t)W * H, 1) : NULL;
+  } else {                                           // (cleared inside the window, as the calloc'd canvas is)
+    main_px = gWinBase; main_cov = sd->bakeCov; priomask = gWinPrio;
+    sub_px = sub_t ? sd->bakeSub : NULL; sub_cov = sub_t ? sd->bakeSubCov : NULL;
+    for (int sr = 0; sr < nRowSp; sr++) for (int y = rowSp[sr][0]; y < rowSp[sr][1]; y++)
+      for (int sc = 0; sc < nColSp; sc++) {
+        size_t a = (size_t)y * W + colSp[sc][0], n = (size_t)(colSp[sc][1] - colSp[sc][0]);
+        memset(main_px + a * 3, 0, n * 3); memset(main_cov + a, 0, n); memset(priomask + a, 0, n);
+        memset(sd->bakeMainLvl + a, 0, n); memset(sd->bakeSubLvl + a, 0, n);
+        if (sub_px) { memset(sub_px + a * 3, 0, n * 3); memset(sub_cov + a, 0, n); }
+      }
+  }
   uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof(palc));
 
   LInfo li1 = { sd->l1t, sd->w1, sd->h1, sd->meta12, 512, sd->chips12, sd->pres12, 768, NULL, 1, 1, 0, 0, 0, sd->held[0] };
@@ -706,8 +762,8 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   // The priority mask follows layer order, not the main screen: the SNES priority ladder (OBJ prio 3 > BG1.1 >
   // BG2.1 > OBJ prio 2 > ...) does not depend on TM/TS, so both passes feed it (a scene may put BG1/BG2 on the sub
   // screen alone; disasm/notes/field_sprite_prio_and_player_gate.md).
-  uint8_t* mlvl = outCov ? calloc((size_t)W * H, 1) : NULL;   // each screen's top BG pixel against the sprites
-  uint8_t* slvl = outCov ? calloc((size_t)W * H, 1) : NULL;
+  uint8_t* mlvl = win ? sd->bakeMainLvl : outCov ? calloc((size_t)W * H, 1) : NULL;   // each screen's top BG pixel
+  uint8_t* slvl = win ? sd->bakeSubLvl : outCov ? calloc((size_t)W * H, 1) : NULL;    //   against the sprites
   gDrawLvl = mlvl;
   gDrawRowDx = sd->l3RowN ? sd->l3RowDx : NULL; gDrawRowN = sd->l3RowN; gDrawRowY0 = sd->l3RowY0;
   draw_pass(main_px, main_cov, W, H, main_t, palc, &li1, &li2, &li3, priomask, sd->stillBits, sd->stillVx, sd->stillVw);
@@ -718,13 +774,19 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
 
   // The colour math is the PPU's, in 5 bits (snes/ppu.c ppu_handlePixel): add or subtract the sub-screen colour,
   // halve, then clamp to 0..31. The palette holds conv5 values, so >> 3 recovers each channel's 5 bits exactly.
-  uint8_t* pre = outCov ? malloc((size_t)W * H * 3) : NULL;   // the main screen as it stands before the math
+  uint8_t* pre = win ? sd->bakeMain : outCov ? malloc((size_t)W * H * 3) : NULL;   // the main screen before the math
   int keepSub = outCov && sub_t;                               // (and the sub screen, for a window that limits the math)
   gSceneBlend = blend_en; gSceneSubOp = sub_op; gSceneHalf = half;
-  if (pre) memcpy(pre, main_px, (size_t)W * H * 3);
+  if (pre && !win) memcpy(pre, main_px, (size_t)W * H * 3);
+  else if (pre)
+    for (int sr = 0; sr < nRowSp; sr++) for (int y = rowSp[sr][0]; y < rowSp[sr][1]; y++)
+      for (int sc = 0; sc < nColSp; sc++) {
+        size_t a = ((size_t)y * W + colSp[sc][0]) * 3;
+        memcpy(pre + a, main_px + a, (size_t)(colSp[sc][1] - colSp[sc][0]) * 3);
+      }
   if (sub_t) {
     static const uint8_t BLACK[3] = { 0, 0, 0 };
-    for (int i = 0; i < W * H; i++) {
+    FOR_CLIP(i) {
       int o = i * 3, mc = main_cov[i], sc = sub_cov[i];
       const uint8_t* inp = sc ? (sub_px + o) : BLACK;
       if ((mc & blend_en) && sc) {
@@ -753,11 +815,13 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   // cartridge, loc 1A7 (playthrough leg 130 f2531: TM 13, TS 04, CGWSEL 02, CGADSUB 02, W12SEL 22, TMW 17): inside
   // window 1 BG1 and BG2 are off the main screen and the disc is solid black -- BG3, on the sub screen alone, does not
   // show through a backdrop that is not in the math.
-  for (int i = 0; i < W * H; i++)
+  FOR_CLIP(i)
     if (!main_cov[i] && !(sub_t && sub_cov[i] && back_en)) memcpy(main_px + (size_t)i * 3, palc[0], 3);
   uint8_t* mot = NULL;
-  if (outCov && (mot = malloc((size_t)W * H)))
-    for (int i = 0; i < W * H; i++) mot[i] = main_cov[i] ? main_cov[i] : (sub_t && sub_cov[i] && back_en) ? sub_cov[i] : 0;
+  if (outCov && (mot = win ? sd->bakeMotCov : malloc((size_t)W * H)))
+    FOR_CLIP(i) mot[i] = main_cov[i] ? main_cov[i] : (sub_t && sub_cov[i] && back_en) ? sub_cov[i] : 0;
+#undef FOR_CLIP
+  if (win) { *outW = W; *outH = H; *outPrio = priomask; *outCov = main_cov; return main_px; }   // (the bake's own buffers)
 
   // crop to the scroll mask (metatiles; sm_full => whole layer 1)
   int cx0, cy0, cx1, cy1;
@@ -976,10 +1040,48 @@ uint8_t* CtFieldSceneBake(void* h, int* outW, int* outH, uint8_t** outPrioMask) 
              free(sd->bakeSub); free(sd->bakeSubCov); sd->bakeSub = gSceneSubPx; sd->bakeSubCov = gSceneSubCov;
              gSceneSubPx = gSceneSubCov = NULL;
              sd->bakeBlend = gSceneBlend; sd->bakeSubOp = gSceneSubOp; sd->bakeHalf = gSceneHalf;
-             sd->bakedO[0] = sd->l2ox; sd->bakedO[1] = sd->l2oy; sd->bakedO[2] = sd->l3ox; sd->bakedO[3] = sd->l3oy; }
+             sd->bakedO[0] = sd->l2ox; sd->bakedO[1] = sd->l2oy; sd->bakedO[2] = sd->l3ox; sd->bakedO[3] = sd->l3oy;
+             sd->bakeGen++; }
   else free(cov);
   return out;
 }
+// The bake again inside a window of the canvas only: the canvas pixels (x0 + i, y0 + j), i < w, j < hgt (wrapping at the
+// canvas), composed in place in `base` / `prio` -- the buffers the last CtFieldSceneBake returned -- and in the coverage,
+// levels, screens and motion layers it kept, exactly as a whole bake composes them there. The rest keeps the last bake's
+// pixels: the caller reads only inside the window (field.c, the screen and a margin), and bakes again when that moves out.
+// A whole bake costs the whole map, up to 1024 x 1024 px for the screen's 398 x 224 at 16:9: twelve times the picture, at
+// every tile animation, palette cycle or layer scroll (Death Peak: 20 frames a second on 2 cores). Returns 0 (and changes
+// nothing) when the last bake cannot be reused (another size, a sub screen there or not): bake whole then.
+int CtFieldSceneBakeWindow(void* h, uint8_t* base, uint8_t* prio, int x0, int y0, int w, int hgt) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd || !base || !prio || w <= 0 || hgt <= 0) return 0;
+  const int W = sd->bakeCovW, H = sd->bakeCovH;
+  if (W <= 0 || H <= 0) return 0;
+  static uint8_t* col; static uint8_t* row; static int* colN; static int* rowN; static int capW, capH;
+  if (capW < W) { free(col); free(colN); col = (uint8_t*)malloc((size_t)W); colN = (int*)malloc(((size_t)W + 1) * sizeof(int));
+                  capW = (col && colN) ? W : 0; }
+  if (capH < H) { free(row); free(rowN); row = (uint8_t*)malloc((size_t)H); rowN = (int*)malloc(((size_t)H + 1) * sizeof(int));
+                  capH = (row && rowN) ? H : 0; }
+  if (capW < W || capH < H) return 0;
+  memset(col, w >= W, (size_t)W); memset(row, hgt >= H, (size_t)H);
+  if (w < W) for (int i = 0; i < w; i++) col[((x0 + i) % W + W) % W] = 1;
+  if (hgt < H) for (int j = 0; j < hgt; j++) row[((y0 + j) % H + H) % H] = 1;
+  colN[0] = 0; for (int x = 0; x < W; x++) colN[x + 1] = colN[x] + col[x];
+  rowN[0] = 0; for (int y = 0; y < H; y++) rowN[y + 1] = rowN[y] + row[y];
+  gClipCol = col; gClipRow = row; gClipColN = colN; gClipRowN = rowN; gWinBase = base; gWinPrio = prio;
+  int ow = 0, oh = 0; uint8_t* op = NULL; uint8_t* oc = NULL;
+  uint8_t* out = CtComposeScene(sd, 1, 1, &ow, &oh, &op, &oc);
+  gClipCol = gClipRow = NULL; gClipColN = gClipRowN = NULL; gWinBase = gWinPrio = NULL;
+  if (!out) return 0;
+  sd->layDirty = 1;
+  sd->bakeBlend = gSceneBlend; sd->bakeSubOp = gSceneSubOp; sd->bakeHalf = gSceneHalf;
+  sd->bakedO[0] = sd->l2ox; sd->bakedO[1] = sd->l2oy; sd->bakedO[2] = sd->l3ox; sd->bakedO[3] = sd->l3oy;
+  sd->bakeGen++;
+  return 1;
+}
+uint64_t CtFieldSceneLayersKey(void* h) { SceneData* sd = (SceneData*)h; return sd ? sd->layKey : 0; }
+void CtFieldSceneLayersDirty(void* h) { SceneData* sd = (SceneData*)h; if (sd) sd->layDirty = 1; }
+unsigned CtFieldSceneBakeGen(void* h) { SceneData* sd = (SceneData*)h; return sd ? sd->bakeGen : 0; }
 // The same compose with `layersOff` (BL1 1 / BL2 2 / BL3 4) taken off both screens -- what a pixel shows where a window
 // masks those layers on the main and the sub screen (TMW/TSW): the field's iris hands window 1 to BG1 and BG2 (W12SEL $22,
 // TMW = TSW = $17), and inside it the pixel is whatever the other layers make of it. Leaves the bake's coverage alone.
@@ -1196,6 +1298,36 @@ int CtFieldSceneLayerOffsetsBaked(void* h, int* o2x, int* o2y, int* o3x, int* o3
   *o2x = sd->bakedO[0]; *o2y = sd->bakedO[1]; *o3x = sd->bakedO[2]; *o3y = sd->bakedO[3];
   return 1;
 }
+// What the layers' own pictures are drawn from (CtFieldSceneLayers): the tiles, the chips, the palette, the held chips and
+// the map-built bits -- not the offsets, the screens or the math, which a bake changes at every layer scroll. A 64-bit
+// mix of those bytes (some 100 KB: tens of microseconds, where drawing the six pictures of a 64 x 64 map is milliseconds).
+static uint64_t keyMix(uint64_t k, const void* p, size_t n) {
+  const uint8_t* b = (const uint8_t*)p;
+  if (!b) { n = 0; }
+  k ^= (uint64_t)n * 0x9E3779B97F4A7C15ULL;
+  size_t i = 0;
+  for (; i + 8 <= n; i += 8) { uint64_t v; memcpy(&v, b + i, 8); k = (k ^ v) * 0x100000001B3ULL; k ^= k >> 29; }
+  for (; i < n; i++) k = (k ^ b[i]) * 0x100000001B3ULL;
+  return k;
+}
+static uint64_t layersKey(const SceneData* sd) {
+  uint64_t k = 0xCBF29CE484222325ULL;
+  int dims[8] = { sd->w1, sd->h1, sd->w2, sd->h2, sd->w3, sd->h3, sd->has_l3, sd->mapBuilt };
+  k = keyMix(k, dims, sizeof dims);
+  k = keyMix(k, sd->pal, sizeof sd->pal);
+  k = keyMix(k, sd->chips12, sd->chips12 ? (size_t)768 * 64 : 0);
+  k = keyMix(k, sd->pres12, sd->pres12 ? 768 : 0);
+  k = keyMix(k, sd->meta12, sd->meta12 ? 512 * sizeof(Meta) : 0);
+  k = keyMix(k, sd->chips3, sd->chips3 ? (size_t)sd->nchips3 * 64 : 0);
+  k = keyMix(k, sd->pres3, sd->pres3 ? (size_t)sd->nchips3 : 0);
+  k = keyMix(k, sd->meta3, sd->meta3 ? 256 * sizeof(Meta) : 0);
+  k = keyMix(k, sd->l1t, sd->l1t ? (size_t)sd->w1 * sd->h1 * 2 : 0);
+  k = keyMix(k, sd->l2t, sd->l2t ? (size_t)sd->w2 * sd->h2 * 2 : 0);
+  k = keyMix(k, sd->l3t, (sd->l3t && sd->has_l3) ? (size_t)sd->w3 * sd->h3 * 2 : 0);
+  const int hw[3] = { sd->w1 * sd->h1, sd->w2 * sd->h2, sd->w3 * sd->h3 };
+  for (int L = 0; L < 3; L++) k = keyMix(k, sd->held[L], sd->held[L] ? (size_t)hw[L] * 4 * sizeof(uint16_t) : 0);
+  return k;
+}
 int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
   SceneData* sd = (SceneData*)h;
   if (!sd || !o) return 0;
@@ -1210,7 +1342,12 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
     back_en = (sd->scrCGADSUB & 0x20) != 0;
   }
   main_t &= ~sd->vramOff; sub_t &= ~sd->vramOff;
+  if (sd->layDirty && sd->layRgb[0]) {             // (a bake: the pictures stand while what they are drawn from does)
+    uint64_t k = layersKey(sd);
+    if (k == sd->layKey) sd->layDirty = 0; else sd->layKey = k;
+  }
   if (sd->layDirty || !sd->layRgb[0]) {
+    if (!sd->layRgb[0]) sd->layKey = layersKey(sd);
     uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof palc);
     LInfo li[3] = {
       { sd->l1t, sd->w1, sd->h1, sd->meta12, 512, sd->chips12, sd->pres12, 768, NULL, 1, 1, 0, 0, 0, sd->held[0] },
