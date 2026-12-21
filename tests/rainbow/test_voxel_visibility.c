@@ -26,7 +26,7 @@ int main(void) {
   CtDioRoom room={tex,prio,shape,NULL,N,N,0,0,0,0};
   for(int style=0;style<5;style++) {
     CtDioStyle st=CtDioStylePreset(style==4?0:style);
-    if(style==4) st.stand=1;   /* V7: what stands, culled by its card's own bounds */
+    if(style==4) st.stand=1;   /* V7 (on in the presets now; kept explicit): what stands, culled by its card's own bounds */
     if (!CtDioBuildScene(&room,&st,&scene)) return 1;
     if (style==4 && !scene.stands) return 8;
     if (!CtDioSunBegin(&sun,&scene,N,N,&st)) return 2;

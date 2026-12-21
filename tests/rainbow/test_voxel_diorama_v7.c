@@ -41,14 +41,14 @@ static int build(const CtDioStyle *st) {
 #define AT(x, y) ((y) * C + (x))
 
 int main(void) {
-  const CtDioStyle off = CtDioStylePreset(0);
-  CtDioStyle s0 = off; s0.stand = 1;
+  const CtDioStyle s0 = CtDioStylePreset(0);
+  CtDioStyle off = s0; off.stand = 0;
 
-  /* 0. the presets leave it off (the host turns it on, CT_TE_VOXEL_EMPE=1); it is valid on V6's three cameras;
-   *    standing needs the overhangs (it is how they are drawn) */
+  /* 0. V6's three cameras stand things up (the host turns it off, CT_TE_VOXEL_EMPE=0), V5's "Maquete" and
+   *    "Miniatura" do not; standing needs the overhangs (it is how they are drawn) */
   for (int k = 0; k < 3; k++) {
-    CtDioStyle s = CtDioStylePreset(k); CK(s.stand == 0 && CtDioStyleValid(&s));
-    s.stand = 1; CK(CtDioStyleValid(&s));
+    CtDioStyle s = CtDioStylePreset(k); CK(s.stand == 1 && CtDioStyleValid(&s));
+    s.stand = 0; CK(CtDioStyleValid(&s));
   }
   { CtDioStyle s = CtDioStylePreset(3); CK(s.stand == 0); s = CtDioStyleV5(1); CK(s.stand == 0); }
   { CtDioStyle s = s0; s.overhang = 0; s.canopy = 0; CK(!CtDioStyleValid(&s)); s.stand = 0; CK(CtDioStyleValid(&s)); }
