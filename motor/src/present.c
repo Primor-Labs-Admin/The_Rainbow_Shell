@@ -234,8 +234,10 @@ void CtPresentEmbedFlush(void) {
   const size_t bytes = (size_t)p->natW*p->natH*3; char rn[16], rt[16], a[4096], b[4096], t[4096]; int linked = 0;
   snprintf(rn,sizeof rn,"fq%u",(unsigned)(seq%4u)); snprintf(rt,sizeof rt,"fq%u.tmp",(unsigned)(seq%4u));
   if (CtEmbedWrite(rn,rt,header,32,p->natPixels,bytes) && CtEmbedPath(rn,a) && CtEmbedPath("frame",b) && CtEmbedPath("frame.lnk",t)) {
+#if !defined(_WIN32)
     unlink(t);
     if (link(a,t)==0 && rename(t,b)==0) linked = 1; else unlink(t);
+#endif
   }
   if (!linked) CtEmbedWrite("frame","frame.tmp",header,32,p->natPixels,bytes);
 }
