@@ -3391,7 +3391,9 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
     if (nc) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
   CtUiSeal();                                        // (TUI1: this game frame's records, for each of its presents)
-  if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); g_motIdx ^= 1; return; }
+  // A skipped present is never seen: its picture (the 2.5D, the scaling) is not drawn either -- drawing it anyway kept a
+  // slow machine behind (the cost the skip was meant to save). CT_UPLOAD_SHOTS keeps the old upload for its probes.
+  if (g_hostSkipPresent) { g_hostPresentSkips++; if (getenv("CT_UPLOAD_SHOTS")) hostUploadPictureAt(pr, fb, w, 256, 0); g_motIdx ^= 1; return; }
   int interp = hostInterp(pr), presents = 0;
   if (getenv("CT_INTERP_TRACE") && atoi(getenv("CT_INTERP_TRACE")) > 1)
     fprintf(stderr, "interp: f%d valid %d t0 %.0f slot+%.1f ms\n", frameNo, cur->valid, g_hostT0,
@@ -5779,6 +5781,7 @@ static Field fieldVisualBounds(const Field *f, const uint8_t *live) {
  * frame's own motion record. Any input the renderer cannot place returns NULL,
  * and the caller presents the original 2D frame. CT_TE_VOXEL_STYLE = 0/1/2
  * picks V6's camera height (45, 55, 35 degrees); 3 is V5's "Maquete". */
+static int g_tileBakePending;    /* the map's copies wait for the frame's one bake (the main loop) */
 static const char *g_voxNo;      /* test only (CT_TE_VOXEL_WHY): why the last frame stayed 2D */
 static const uint8_t *fieldVoxelNo(const char *why) { g_voxNo = why; return NULL; }
 static int fieldVoxelStyle(void) {
@@ -6025,9 +6028,10 @@ static const uint8_t *fieldVoxelBattle(const Field *f,const CtMotFrame *m,const 
 }
 // The canvas pixel the screen shows at map pixel (x, y): the BG tilemap repeats the map (C0/7612 `AND $1E` / `AND $1F`
 // over the metatile column and row), so a camera whose screen runs past the canvas reads the map again from its start.
+// (Per pixel of every pass over the screen: the division only where the camera runs past the canvas, the same index.)
 static inline size_t fieldBaseAt(const Field* f, int x, int y) {
-  x %= f->W; if (x < 0) x += f->W;
-  y %= f->H; if (y < 0) y += f->H;
+  if ((unsigned)x >= (unsigned)f->W) { x %= f->W; if (x < 0) x += f->W; }
+  if ((unsigned)y >= (unsigned)f->H) { y %= f->H; if (y < 0) y += f->H; }
   return (size_t)y * (size_t)f->W + (size_t)x;
 }
 // The widescreen's sides (a mod) end at the room's horizontal scroll mask: past it are tiles the camera never shows
@@ -6090,13 +6094,17 @@ static int fieldWideBg2Dy(void) {
 // the bits (2 BG2, 4 BG3) of `bits` the front layers cover over the whole scroll mask, sampled every 4 pixels; kept per
 // location and bake.
 static int fieldHiddenBg(const Field* f, int bits) {
-  static const void* lastSd; static const void* lastBase; static int lastLoc = -1, lastBits = -1, lastHid;
-  static int lastX0,lastY0,lastX1,lastY1;
+  static const void* lastSd; static uint64_t lastKey; static int lastLoc = -1, lastBits = -1, lastHid, lastMainT = -1;
+  static int lastX0,lastY0,lastX1,lastY1, lastO[4];
   if (!f->sd || !(bits & 6)) return 0;
-  if (f->sd == lastSd && f->base == lastBase && f->loc == lastLoc && bits == lastBits &&
-      f->mx0==lastX0 && f->my0==lastY0 && f->mx1==lastX1 && f->my1==lastY1) return lastHid;   // (a re-bake: again)
   CtSceneLayers L; int o2x, o2y, o3x, o3y;
   if (!CtFieldSceneLayers(f->sd, &L) || !CtFieldSceneLayerOffsetsBaked(f->sd, &o2x, &o2y, &o3x, &o3y)) return 0;
+  // (what the answer is made of: the layers' pictures, the offsets they stand at, the main screen, the mask. A bake at
+  //  every layer scroll or tile animation asked it again over the whole mask -- a sixth of Death Peak's frame)
+  const uint64_t key = CtFieldSceneLayersKey(f->sd);
+  if (f->sd == lastSd && key == lastKey && f->loc == lastLoc && bits == lastBits && L.mainT == lastMainT &&
+      o2x == lastO[0] && o2y == lastO[1] && o3x == lastO[2] && o3y == lastO[3] &&
+      f->mx0==lastX0 && f->my0==lastY0 && f->mx1==lastX1 && f->my1==lastY1) return lastHid;
   static const int bitOf[6] = { 4, 2, 1, 2, 1, 4 };
   int x0 = f->mx0, x1 = f->mx1, y0 = f->my0, y1 = f->my1;
   if (x1 - x0 > 2048) x1 = x0 + 2048;
@@ -6119,7 +6127,8 @@ static int fieldHiddenBg(const Field* f, int bits) {
       }
     if (covered) hid |= b;
   }
-  lastSd = f->sd; lastBase = f->base; lastLoc = f->loc; lastBits = bits; lastHid = hid;
+  lastSd = f->sd; lastKey = key; lastLoc = f->loc; lastBits = bits; lastHid = hid; lastMainT = L.mainT;
+  lastO[0] = o2x; lastO[1] = o2y; lastO[2] = o3x; lastO[3] = o3y;
   lastX0=f->mx0;lastY0=f->my0;lastX1=f->mx1;lastY1=f->my1;
   return hid;
 }
@@ -22212,7 +22221,11 @@ int main(int argc, char** argv) {
       if (battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
       if (fieldPicStream(f.sd, pg)) dirty = 1;       // the camera tick's edges, then the VM pass's copies
       if (fieldTileCopyDrain(&f, pg, frameNo, 1)) dirty = 1;
-      if (dirty) {
+      // (in the field, the bake below this frame's other changes takes the copies too -- a window of it, one bake a frame;
+      //  nothing between reads the canvas. The layers' pictures are marked now: the widescreen's sky test reads them.)
+      if (dirty && (g_hostInteractive || getenv("CT_WINBAKE")) && !battlePhase && !battleTest && !dbg.dumpMapAt && !getenv("CT_NO_WINBAKE")) {
+        g_tileBakePending = 1; CtFieldSceneLayersDirty(f.sd);
+      } else if (dirty) {
         int nw = 0, nh = 0; uint8_t* nprio = NULL;
         uint8_t* nb = CtFieldSceneBake(f.sd, &nw, &nh, &nprio);
         if (nb) { free(f.base); free(f.prio); f.base = nb; f.prio = nprio; f.W = nw; f.H = nh; }
@@ -22557,11 +22570,56 @@ int main(int argc, char** argv) {
       }
     }
     if (g_irqMapDirty) { bgDirty = 1; g_irqMapDirty = 0; }       // (a door's block or a lid the IRQ wrote this frame)
-    if (f.sd && bgDirty) {
-      int nw = 0, nh = 0; uint8_t* nprio = NULL;
-      uint8_t* nb = CtFieldSceneBake(f.sd, &nw, &nh, &nprio);
-      if (nb) { free(f.base); free(f.prio); f.base = nb; f.prio = nprio; f.W = nw; f.H = nh; }
-      else free(nprio);
+    if (g_tileBakePending) { bgDirty = 1; g_tileBakePending = 0; }   // (the scripted copies and the stream, above)
+    // A re-bake composes only the screen's part of the canvas and a margin (scene.c CtFieldSceneBakeWindow), in the field
+    // and when nothing this frame reads the canvas past the screen: the diorama takes the whole room (fieldVoxelRoom), a
+    // fight its arena's shake, the probes and dumps the whole canvas. The window is baked again before the screen leaves it.
+    // CT_NO_WINBAKE=1: whole bakes only (the old path: the proof compares the two).
+    { static int noWin = -1; if (noWin < 0) noWin = getenv("CT_NO_WINBAKE") != NULL || getenv("CT_UPLOAD_SHOTS") != NULL ||
+                                                     getenv("CT_DUMPMAP") != NULL || getenv("CT_DUMPMAP_AT") != NULL ||
+                                                     getenv("CT_DUMPALL") != NULL;
+      static const void* winSd; static unsigned winGen; static int winX, winY, winW, winH;   // the window the canvas holds
+      const char* vxe = nativeVisual ? getenv("CT_TE_NATIVE_VOXEL") : NULL;
+      static int winForce = -1; if (winForce < 0) winForce = getenv("CT_WINBAKE") != NULL;   // (a headless proof: on too)
+      // (the diorama: the room it builds -- the scroll mask, fieldVoxelRoom -- with the screen's window around it)
+      const int voxWant = vxe && !strcmp(vxe, "1");
+      const int rx0 = visualField.mx0, ry0 = visualField.my0, rx1 = visualField.mx1, ry1 = visualField.my1;
+      const int roomOk = rx0 >= 0 && ry0 >= 0 && rx1 > rx0 && ry1 > ry0 && rx1 <= f.W && ry1 <= f.H;
+      const int winOk = f.sd && f.base && f.prio && !noWin && (g_hostInteractive || winForce) && !battlePhase && !battleTest &&
+                        (!voxWant || roomOk);
+      const int vx0 = camx - (wideW > CAMW ? wideX : 0), vw = wideW;   // (the screen's canvas columns, as drawn below)
+      enum { WIN_MX = 64, WIN_MY = 48 };
+      int partial = f.sd && winSd == f.sd && winGen == CtFieldSceneBakeGen(f.sd);
+      int inside = partial && vx0 - 8 >= winX && vx0 + vw + 8 <= winX + winW && camy - 8 >= winY && camy + CAMH + 8 <= winY + winH &&
+                   (!voxWant || (rx0 >= winX && rx1 <= winX + winW && ry0 >= winY && ry1 <= winY + winH));
+      if (partial && !inside && !bgDirty) bgDirty = 1;               // (the screen leaves the window: the next one)
+      if (partial && !winOk) bgDirty = 1;                            // (a reader of the whole canvas: bake it whole)
+      if (f.sd && bgDirty) {
+        int done = 0;
+        if (winOk) {
+          int x = vx0 - WIN_MX, y = camy - WIN_MY, w = vw + 2 * WIN_MX, h = CAMH + 2 * WIN_MY;
+          if (voxWant) {                                             // (one rectangle holding both)
+            const int x1 = (x + w > rx1) ? x + w : rx1, y1 = (y + h > ry1) ? y + h : ry1;
+            if (rx0 < x) x = rx0;
+            if (ry0 < y) y = ry0;
+            w = x1 - x; h = y1 - y;
+          }
+          if (CtFieldSceneBakeWindow(f.sd, f.base, f.prio, x, y, w, h)) {
+            done = 1; winSd = f.sd; winGen = CtFieldSceneBakeGen(f.sd); winX = x; winY = y; winW = w; winH = h;
+          }
+        }
+        static unsigned nWin, nWhole; static int stats = -1; if (stats < 0) stats = getenv("CT_WINBAKE_STATS") != NULL;
+        if (done) nWin++; else nWhole++;
+        if (stats && (nWin + nWhole) % 120 == 0)
+          fprintf(stderr, "[winbake] f%d loc=%d window %u whole %u (%s)\n", frameNo, f.loc, nWin, nWhole, winOk ? "ok" : "off");
+        if (!done) {
+          int nw = 0, nh = 0; uint8_t* nprio = NULL;
+          uint8_t* nb = CtFieldSceneBake(f.sd, &nw, &nh, &nprio);
+          if (nb) { free(f.base); free(f.prio); f.base = nb; f.prio = nprio; f.W = nw; f.H = nh; }
+          else free(nprio);
+          winSd = NULL;
+        }
+      }
     }
     /* Re-bake may replace the buffers; keep the presentation mask but refresh
      * all pointers and dimensions from the live field before using it. */
@@ -24505,6 +24563,7 @@ int main(int argc, char** argv) {
           fade==3?"fade":gwPhase||gwN?"gate":seqOpen?"sequence":coldResetHold?"reset":
           ldrCur>=0?"loader":nameId>=0?"name":(!battlePhase&&atbGate)?"atb":
           gameOver||defeatHold?"defeat":g_hostTi?"title":motBright<0||motBright>15?"bright":
+          (g_hostSkipPresent&&!getenv("CT_UPLOAD_SHOTS"))?"late":
           CtSettingsGet()->interpolate||CtSettingsGet()->linearFilter?"smooth":
           Ct25dOn(NULL)||(nativeMmpx&&!strcmp(nativeMmpx,"1"))?"filter":
           g_bgWinOn?"window":g_bg3RowOn?"bg3row":

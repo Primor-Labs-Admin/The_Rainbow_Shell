@@ -23,6 +23,10 @@ uint8_t* CtRenderSceneFromAssets(const CtAssets* a, int index, int frame,
 void* CtFieldSceneOpen(const CtAssets* a, int index, int frame);
 void  CtFieldSceneClose(void* h);
 uint8_t* CtFieldSceneBake(void* h, int* outW, int* outH, uint8_t** outPrioMask);
+int CtFieldSceneBakeWindow(void* h, uint8_t* base, uint8_t* prio, int x0, int y0, int w, int hgt);   // the bake inside a window, in place
+unsigned CtFieldSceneBakeGen(void* h);
+void CtFieldSceneLayersDirty(void* h);
+uint64_t CtFieldSceneLayersKey(void* h);   // what CtFieldSceneLayers' pictures were drawn from, after a call   // the tiles changed: CtFieldSceneLayers looks again   // bakes so far (whole or a window's)
 uint8_t* CtFieldSceneBakeLayersOff(void* h, int layersOff, int* outW, int* outH);
 uint8_t* CtFieldSceneBakeLayersOffCov(void* h, int layersOff, int* outW, int* outH, uint8_t** outCov);   // the bake without BL1/BL2/BL3 bits (a window's)
 uint8_t* CtFieldSceneBakeLayerAlone(void* h, int layer, int* outW, int* outH, uint8_t** outPrio, uint8_t** outCov);   // one layer, no math
