@@ -39,11 +39,11 @@ func run():
 	var smc:=LocalRom.folder(path).path_join("invalida.smc");b.resize(4194816);put(smc,b);ck(LocalRom.verified_bytes(smc).is_empty(),"invalid headered ROM refused")
 	m.acao("cancel");ck(m.na_casa,"back to home")
 	m.casa_cursor=1;m.acao("accept")
-	ck(not m.na_casa and not m.play_screen and m.ABAS[m.aba].id=="opcoes","settings independent")
+	ck(not m.na_casa and not m.play_screen and m.ABAS[m.aba].id=="geral","settings independent")
 	var visible_ids:Array=[]
 	for i in m.ABAS.size():
 		if m.abas_nos[i].caixa.visible: visible_ids.append(m.ABAS[i].id)
-	ck(visible_ids==["combate","audio","opcoes","gamepad","teclado","idioma","acessibilidade","estados","rom","sobre"],"all preferences, no Play tab")
+	ck(visible_ids==["geral","opcoes","visual","interface","combate","audio","controles","acessibilidade","estados","rom","sobre"],"all preferences, no Play tab")
 	for i in m.ABAS.size()-1:
 		m.acao("down");ck(m.aba!=0,"category rotation excludes Play")
 	m.ir_aba("audio");ck(m.linhas.any(func(r):return r.id=="vozes"),"audio preserved")
