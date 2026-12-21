@@ -817,6 +817,26 @@ func run() -> void:
 	h.converter.cursor_segue = cursor_anterior
 	h._save_choices()
 	h.option_group = 0
+	# 1.1.4: "Ataque automático" em Combate (grupo 2), padrão desligado, gravado em .ataque_auto
+	var auto_anterior: bool = h.converter.ataque_auto
+	h.option_group = 2
+	var auto_linha := {}
+	for l in h._menu_linhas("combate"):
+		if l["id"] == "ataque_auto": auto_linha = l
+	ck(not auto_linha.is_empty() and auto_linha["tipo"] == "escolha" and auto_linha["valor"] == ("Ligado" if auto_anterior else "Desligado"), "ataque automático: linha em Combate")
+	h.converter.ataque_auto = false
+	h._save_choices()
+	h._menu_mudar("ataque_auto", 1)
+	var auto_salvo = JSON.parse_string(FileAccess.get_file_as_string(h._choice_path()))
+	ck(h.converter.ataque_auto and auto_salvo is Dictionary and auto_salvo.get(".ataque_auto", false) == true, "ataque automático: ligar grava .ataque_auto=true")
+	h.converter.ataque_auto = false
+	h._load_choices()
+	ck(h.converter.ataque_auto, "ataque automático: relê preferência")
+	h._menu_mudar("ataque_auto", 1)
+	ck(not h.converter.ataque_auto, "ataque automático: desliga")
+	h.converter.ataque_auto = auto_anterior
+	h._save_choices()
+	h.option_group = 0
 	# 1.1.0: "Retratos e figuras novos" em Imagem (grupo 0). Sem o módulo a linha só informa; com ele liga e desliga,
 	# grava a escolha e não aparece de novo na lista genérica de ajustes.
 	var linha_ret := func() -> Dictionary:
@@ -857,6 +877,7 @@ func run() -> void:
 		conv.crono_falante = c[5]
 		conv.menu_batalha_compacto = c[7]
 		conv.cursor_segue = c[9]
+		conv.ataque_auto = (c[0] != "desligada (controle negativo)")
 		var ok: bool = conv.jogar() if c[2] else conv.jogar_com_mods({"CT_IDIOMA": "pt"})
 		var limite := Time.get_ticks_msec() + 5000
 		while ok and OS.is_process_running(conv.pid_jogo) and Time.get_ticks_msec() < limite:
@@ -870,6 +891,7 @@ func run() -> void:
 		ck(ok and env.get("TRS_UI_ABALONE", "?") == c[3] and env.get("TRS_MODERN_BHUD", "?") == c[4] and env.get("TRS_FRAME_NATIVO", "") == "1", "interface %s: TRS_UI_ABALONE=%s TRS_MODERN_BHUD=%s (%s)" % [c[0], c[3], c[4], str([env.get("TRS_UI_ABALONE", "?"), env.get("TRS_MODERN_BHUD", "?")])])
 		ck(ok and env.get("TRS_CRONO_FALANTE", "?") == c[6], "Crono falante: ambiente %s = %s" % [c[0], c[6]])
 		ck(ok and env.get("TRS_UI_BATALHA", "?") == c[8], "menu de combate: ambiente %s TRS_UI_BATALHA=%s (%s)" % [c[0], c[8], env.get("TRS_UI_BATALHA", "?")])
+		ck(ok and env.get("TRS_ATAQUE_AUTO", "?") == ("" if c[0] == "desligada (controle negativo)" else "1"), "ataque automático: ambiente %s TRS_ATAQUE_AUTO=%s" % [c[0], env.get("TRS_ATAQUE_AUTO", "?")])
 		ck(ok and env.get("TRS_CURSOR_SEGUE", "?") == c[10], "cursor segue: ambiente %s = %s (%s)" % [c[0], c[10], env.get("TRS_CURSOR_SEGUE", "?")])
 		ck(ok and env.get("TRS_UI_ICONES", "?") == c[3] and env.get("TRS_UI_RETRATOS", "?") == "", "1.1.0 ícones novos: ambiente %s TRS_UI_ICONES=%s, sem retratos sem o módulo (%s)" % [c[0], c[3], str([env.get("TRS_UI_ICONES", "?"), env.get("TRS_UI_RETRATOS", "?")])])
 		ck(ok and env.get("TRS_UI_MISSOES", "?") == c[3] and conv.missoes_na_fita == (c[3] == "1"), "1.1.1 Missões na fita do Y: ambiente %s TRS_UI_MISSOES=%s, missoes_na_fita=%s (%s)" % [c[0], c[3], str(c[3] == "1"), str([env.get("TRS_UI_MISSOES", "?"), conv.missoes_na_fita])])

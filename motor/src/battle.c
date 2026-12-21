@@ -6720,6 +6720,37 @@ static void battleCursorFollow(CtBattleHost* h, int x) {
   else s[0x95DC + old] = s[0x9916 + old];                        //   ...else the old seat's row back to its memory
   battleTrace(h, "cursor-follow");
 }
+// ---- The Rainbow Shell: automatic attack (TRS_ATAQUE_AUTO=1; unset = the cartridge's rule) ----
+// Like the console re-release's auto-battle: a PC whose card has the hand and who the player leaves alone for
+// BATTLE_AUTO_WAIT passes attacks by itself -- the X path of C1/118F (the row := Att, A) and then A on the target select
+// (the default target). Any key the player presses on that card (a row move, a list, Left/Right, a target change,
+// Cancel) hands the card back for good: the option never touches a card the player started. Mid-way keys (a list,
+// an item, a target the player opened) are never answered either. The next card, or the same PC's next turn, is
+// watched anew.
+#define BATTLE_AUTO_WAIT 20
+static int battleAutoAttackOn(void) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("TRS_ATAQUE_AUTO"); on = (e && !strcmp(e, "1")) ? 1 : 0; }
+  return on;
+}
+// Before the key is read: arm or disarm, and inject. Returns nothing; sets $EE (A) and the row on the pad the pass reads.
+static void battleAutoAttack(CtBattleHost* h, int cur) {
+  uint8_t* s = h->mem;
+  if (!battleAutoAttackOn()) return;
+  if (cur < 0 || (s[0x2989] & 0x20)) { h->autoSeat = -1; return; }   // no chooser, or the attract's demo fight
+  if (s[0x00EE] | s[0x00EF]) { h->autoManual = 1; return; }          // a key of the player on this card: it is theirs
+  if (h->autoSeat != cur) { h->autoSeat = cur; h->autoManual = 0; h->autoWait = BATTLE_AUTO_WAIT; }
+  if (h->autoManual) return;
+  if (s[0x9609]) {                                                    // the target select (only ours gets here)
+    if (h->autoWait == 0) { s[0x00EE] |= 0x80; h->autoSeat = -1; }   //   the confirm, C1/15E8; the next card is watched anew
+    return;
+  }
+  if (s[0x95DB] || h->techOpen || h->itemOpen) { h->autoManual = 1; return; }   // a list is up: the player's
+  if (h->autoWait > 0) { h->autoWait--; return; }
+  s[0x95DC + cur] = 0;                                                // the row := Att (C1/118F-11A5's X path)
+  s[0x00EE] |= 0x80;                                                  // A on it
+  h->autoWait = 0;
+}
 static void battleMenuPass(CtBattleHost* h, int masha, const char* pass) {
   uint8_t* s = h->mem;
   int boxed = battleQueueBoxMove(s);                             // C1/10CE / 10ED / 1104 JSR C1/1B67
@@ -6728,6 +6759,7 @@ static void battleMenuPass(CtBattleHost* h, int masha, const char* pass) {
   if (s[0x95D5] != (uint8_t)h->followSeat) { h->followSeat = s[0x95D5]; h->followTouched = h->followKeep; }
   h->followKeep = 0;
   int cur = battleQueueHead(s);
+  battleAutoAttack(h, cur);                                      // (the Rainbow Shell's option; off: nothing)
   if (masha && cur >= 0) s[0x00EE] |= 0x80;
   CtBattleOamEntry b[4];                                         // C1/1157-1167: a chooser and no target select -> C1/1115,
   int w1115 = !(s[0x95D5] & 0x80) && !s[0x9609] && battleBracketPlace(h, s, b);   //   before the key
@@ -16675,6 +16707,7 @@ void CtBattleBegin(CtBattleHost* h) {
   h->fxTeardownT = 0; h->fxTeardownLong = 0; h->fxTeardownRuns = 0;
   for (int k = 0; k < 16; k++) { h->palK[k] = -1; h->palKind[k] = 0; }   // the live CGRAM page = the base page
   h->iterPh = -1; h->iterHead = 0; h->pendEdges = 0; h->navDir = 0; h->navRepeat = 0;   // no iteration yet; nav state
+  h->autoSeat = -1; h->autoManual = 0; h->autoWait = 0;                // the automatic attack's watch (battleAutoAttack)
   h->mashaRelease = 0;                                                 // MASHA alternate press/release toggle
   h->holdBtnPrev = 0; h->menuPassHold = 0; h->pcThinkDelay = 0; h->dispOpenPend = 0;         // the pad latch's CT_HOLDBTN history; no action tail
   h->fxStageAct = -1; h->fxStageNext = 0;                                                    // no action's staging under way
