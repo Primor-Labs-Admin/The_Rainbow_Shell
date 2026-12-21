@@ -61,6 +61,9 @@ static int load(const char *path) {
   return ok;
 }
 
+/* V7 (21/12/2026): the standing pass is a new picture, so it is off for the byte-for-byte comparison with R04. */
+static void CtDioStandOff(CtDioStyle *s) { s->stand = 0; }
+static void R4DioStandOff(R4DioStyle *s) { (void)s; }
 #define PIPE(P, NAME, SCENE, SUN, CACHE)                                                                              \
 static void NAME(int scale, int style, Out *o, int bands) {                                                          \
   P##Work wk; memset(&wk, 0, sizeof wk);                                                                             \
@@ -68,7 +71,7 @@ static void NAME(int scale, int style, Out *o, int bands) {                     
   wk.small = o->small; wk.scene = &SCENE; wk.sun = &SUN; wk.keep = keep; wk.figRgb = figRgb; wk.figA = figA;         \
   wk.figN = sizeof figA; wk.arenaOver = arenaOver; wk.xrgb = xrgb; wk.xprio = xprio; wk.xshape = xshape;             \
   wk.xTexels = sizeof xprio; wk.sceneCache = CACHE;                                                                  \
-  P##Style st = P##StylePreset(style);                                                                               \
+  P##Style st = P##StylePreset(style); P##StandOff(&st);                                                            \
   P##FrameIn in; memset(&in, 0, sizeof in);                                                                          \
   in.rgb = roomRgb; in.prio = roomPrio; in.shape = roomShape; in.cols = F.cols; in.rows = F.rows; in.ox = F.ox;      \
   in.oy = F.oy; in.w = F.w; in.camX = F.camX; in.camY = F.camY; in.sprDX = F.sprDX; in.sprDY = F.sprDY;              \

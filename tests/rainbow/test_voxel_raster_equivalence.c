@@ -146,6 +146,10 @@ static void camera(const Case *c, int *camX, int *camY) {
   if (c->battle) { *camX = c->w > 256 ? -(c->w - 256) / 2 : 0; *camY = 0; return; }
   *camX = mx * px[c->cam % 6] / 100 + (c->cam / 6) * 5; *camY = my * py[c->cam % 6] / 100 + (c->cam / 6) * 3;
 }
+/* V7 (21/12/2026) stands some floating cells up: a picture R04 never drew. The rasteriser is compared with that
+ * pass off; tests/rainbow/test_voxel_diorama_v7.c covers what stands and checks stand=0 is V6's picture. */
+static void CtDioStandOff(CtDioStyle *s) { s->stand = 0; }
+static void R4DioStandOff(R4DioStyle *s) { (void)s; }
 #define PIPE(P, NAME, SCENE, SUN, CACHE)                                                                              \
 static void NAME(const Case *c, Out *o, int bands) {                                                                 \
   P##Work wk; memset(&wk, 0, sizeof wk);                                                                             \
@@ -153,7 +157,7 @@ static void NAME(const Case *c, Out *o, int bands) {                            
   wk.small = o->small; wk.scene = &SCENE; wk.sun = &SUN; wk.keep = keep; wk.figRgb = figRgb; wk.figA = figA;         \
   wk.figN = sizeof figA; wk.arenaOver = arenaOver; wk.xrgb = xrgb; wk.xprio = xprio; wk.xshape = xshape;             \
   wk.xTexels = sizeof xprio; wk.sceneCache = CACHE;                                                                  \
-  P##Style st = c->style == 4 ? P##StyleV5(1) : P##StylePreset(c->style);                                            \
+  P##Style st = c->style == 4 ? P##StyleV5(1) : P##StylePreset(c->style); P##StandOff(&st);                       \
   int camX, camY; camera(c, &camX, &camY);                                                                           \
   P##FrameIn in; memset(&in, 0, sizeof in);                                                                          \
   in.rgb = tex; in.prio = prio; in.shape = shape; in.cols = RC; in.rows = RR; in.w = c->w; in.camX = (float)camX;    \

@@ -191,14 +191,15 @@ int main(void) {
     CK(CtDioBuildScene(&room, &v5, &scene) && CtDioSunBegin(&sun, &scene, C, R, &v5)); CtDioSunSweep(&sun);
     CK(CtDioSunShade(&sun, 6 * 16 - 3, 7 * 16 - 3, 0) == 1.0f && CtDioSunShade(&sun, 8 * 16 + 3, 7 * 16 - 3, 0) < 0.9f); }
 
-  /* 6. what floats has a rim: more of it drawn with the rim than without */
+  /* 6. what floats has a rim: more of it drawn with the rim than without (V7 stands a lone floating cell up,
+   *    so this V6 check runs with the standing pass off; the V7 test covers what stands) */
   room0(1);
   for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) prio[(size_t)(11 * 16 + y) * C * 16 + 3 * 16 + x] = 1;
   { static uint8_t o[W * H * 3]; static float d[W * H]; static uint8_t ov[W * H];
     CtDioRoom room = { tex, prio, shape, NULL, C, R };
     int cnt[2];
     for (int k = 0; k < 2; k++) {
-      CtDioStyle st = s0; if (!k) st.canopy = 0;
+      CtDioStyle st = s0; st.stand = 0; if (!k) st.canopy = 0;
       CtDioView v = { o, d, sizeof o, W * H, W, H, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, ov, sizeof ov, 1, NULL, 0, 0, NULL };
       CK(CtDioBuildScene(&room, &st, &scene) && scene.kind[11 * C + 3] == CT_DIO_OVER);
       CK(CtDioViewSetup(&v, &st, 128, 150) && CtDioRender(&v, &room, &scene, &st));
