@@ -28,8 +28,9 @@ profundidade.
 
 ## Liga e desliga
 
-- Padrão: **desligado** nos estilos (`CtDioStylePreset`), até o produtor escolher.
-- Motor: `CT_TE_VOXEL_EMPE=1` liga (só nos estilos com placas, V6).
+- Padrão: **ligado** nos três estilos V6 (`CtDioStylePreset` 0/1/2), escolha do produtor em 21/12/2026. O V5
+  (estilo 3, "Maquete") não usa.
+- Motor: `CT_TE_VOXEL_EMPE=0` desliga.
 - Desligado, a imagem é byte a byte a do R04/V6 (`tests/rainbow/voxel_raster_controls.sh`).
 
 ## Provas (nuvem, 21/12)

@@ -97,7 +97,7 @@ static inline CtDioStyle CtDioStylePreset(int k) {
   s.cap = 32; s.overhang = 32; s.light = 0; s.tilt = 0; s.shadow = 1;
   s.sun = 1; s.plinth = 0; s.voxel = 0;
   s.ring = 6; s.haze = 1; s.canopy = 6; s.sky = 1; s.sunSE = 1; s.follow = 0; s.ghost = 1;
-  s.stand = 0;   /* V7: off until the producer chooses it (the host turns it on: CT_TE_VOXEL_EMPE=1) */
+  s.stand = 1;   /* V7: on (the producer's choice, 21/12/2026); the host turns it off with CT_TE_VOXEL_EMPE=0 */
   return s;
 }
 /* V6's look (any of its parts on): V5's model rules stay for the V5 style */
