@@ -45,7 +45,7 @@ approves. What changes for the player:
 
 - **New Y menu in the new interfaces.** Abalone and Madrepérola draw their own icons in the Y menu (no more original
   icons there), the typed item description no longer flashes in English before Portuguese, and the character
-  portraits and full-body figures are new illustrations (*Settings > Image > New portraits and figures*, on in the
+  portraits and full-body figures are new illustrations (*Settings > Interface > New portraits and figures*, on in the
   recommended profile). The illustrations come in the **Extensoes** package (R65), never in this repository.
 - **Double and triple techs in English unison.** With the game in English, the characters say the original English
   tech name together (Robo and Frog with their robot and frog effects); with the game in Portuguese, the Portuguese
@@ -87,15 +87,15 @@ Automated evidence: Madrepérola R16 CI 49670066129 (10/10), R17 acceptance CI 4
   - **Compact battle menu.** When a character's gauge fills, a small menu opens right beside that character, in the
     look of the Abalone main menu (the character's name in spaced capitals, *Ataque*, *Técnica*, *Item*, the chosen
     row highlighted), with a one-line hint under it; the party sits in small cards in the top-right corner. The old
-    wide strip is kept: *Settings > Image > Menu de combate > Clássico* (takes effect on the next match). Buttons,
+    wide strip is kept: *Settings > Interface > Battle menu > Classic* (takes effect on the next match). Buttons,
     rules and timing are the game's own; only where and how the menu is drawn changes.
   - The hand in the battle menu no longer disappears while someone is choosing (in both the compact and the classic
     menu).
   - **The cursor goes to whoever just became ready** when it is resting on another character you have not touched
-    yet: *Settings > Combat > Cursor vai para quem ficou pronto* (on by default).
+    yet: *Settings > Battle > Cursor follows whoever is ready* (on by default).
   - Five solo techniques had kept old, long voice lines; they now say only the menu name, like all the others
     (*Luz Suprema*, *Nevasca*, *Inferno*, *Choque*, *Escuridão*), in the **Vozes** package (R14.6).
-  - **Diorama V6** (*Settings > Image > Diorama voxel*, experimental): the sides of walls and cliffs no longer stretch
+  - **Diorama V6** (*Settings > Visual effects > 3D voxel diorama*, experimental): the sides of walls and cliffs no longer stretch
     and shimmer when the camera moves, the camera is closer, and outdoors the world goes on past the map's edge into a
     fog. Written from scratch in C; the idea came from studying the MIT-licensed Dramatic Shape Voxel Mod (no code
     copied).
@@ -261,7 +261,7 @@ que muda para quem joga:
 
 - **Menu do Y novo nas interfaces novas.** Abalone e Madrepérola desenham ícones próprios no menu do Y (sem os ícones
   originais ali), a descrição digitada do item não pisca mais em inglês antes do português, e os retratos e as figuras
-  de corpo inteiro dos personagens são ilustrações novas (*Configurações > Imagem > Retratos e figuras novos*, ligado
+  de corpo inteiro dos personagens são ilustrações novas (*Configurações > Interface > Retratos e figuras novos*, ligado
   no perfil recomendado). As ilustrações vêm no pacote **Extensoes** (R65), nunca neste repositório.
 - **Técnicas em dupla e trio em uníssono em inglês.** Com o jogo em inglês, os personagens dizem juntos o nome original
   da técnica em inglês (Robo e Frog com os efeitos de robô e de sapo); com o jogo em português, continua o uníssono em
@@ -304,14 +304,14 @@ Evidências automatizadas: CI Madrepérola R16 49670066129 (10/10), aceitação 
   - **Menu de combate compacto.** Quando a barra de um personagem enche, abre um menu pequeno colado nele, com o
     visual do menu principal do Abalone (o nome em maiúsculas espaçadas, *Ataque*, *Técnica*, *Item*, a linha
     escolhida em destaque), com uma dica de uma linha embaixo; a equipe fica em cartões pequenos no canto de cima, à
-    direita. A faixa larga de antes continua: *Configurações > Imagem > Menu de combate > Clássico* (vale na próxima
+    direita. A faixa larga de antes continua: *Configurações > Interface > Menu de combate > Clássico* (vale na próxima
     partida). Botões, regras e tempo são os do jogo; só muda onde e como o menu é desenhado.
   - A mão do menu de combate não some mais enquanto alguém está escolhendo (no compacto e no clássico).
   - **O cursor vai para quem acabou de ficar pronto** quando está parado em outro personagem em que você ainda não
-    mexeu: *Configurações > Combate > Cursor vai para quem ficou pronto* (ligado por padrão).
+    mexeu: *Configurações > Combate > Cursor segue quem está pronto* (ligado por padrão).
   - Cinco técnicas solo ainda tinham falas antigas e longas; agora dizem só o nome do menu, como todas as outras
     (*Luz Suprema*, *Nevasca*, *Inferno*, *Choque*, *Escuridão*), no pacote **Vozes** (R14.6).
-  - **Diorama V6** (*Configurações > Imagem > Diorama voxel*, experimental): os lados de paredes e penhascos não
+  - **Diorama V6** (*Configurações > Efeitos visuais > Diorama 3D voxel*, experimental): os lados de paredes e penhascos não
     esticam nem tremem mais quando a câmera anda, a câmera fica mais perto, e ao ar livre o mundo continua além da
     borda do mapa e some numa névoa. Código próprio em C; a ideia veio de estudar o Dramatic Shape Voxel Mod
     (licença MIT), sem copiar código.

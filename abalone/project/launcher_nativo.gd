@@ -21,7 +21,9 @@ var display_pad_cursor := false
 var display_window_size := Vector2i.ZERO
 var display_window_position := Vector2i.ZERO
 const PAGE = 12
-const OPTION_GROUPS = ["Imagem","Áudio","Combate","Outros","Acessibilidade"]
+# 21/12: índices fixos (0..4 são os de antes; 5 e 6 nasceram da divisão da antiga aba Vídeo).
+const OPTION_GROUPS = ["Tela","Som","Combate","Geral","Acessibilidade","Efeitos visuais","Interface"]
+const GRUPO_ABA := {"opcoes":0,"audio":1,"combate":2,"geral":3,"idioma":3,"acessibilidade":4,"visual":5,"interface":6}
 var option_group := 0
 # Group only existing external widescreen modules; the first option stays neutral.
 const WIDE_PROFILE = {"apresentacao_widescreen":"wide_16_9_00","ajustes_mapas":"ligado","regras_cenario":"historico","menus_amplos":"amplo","objetos_laterais":"visual","regras_sequencias":"historico"}
@@ -279,7 +281,7 @@ func _play_first_run() -> void:
 		return
 	var sources := _source_files()
 	if sources.size() != PLAY_BUNDLED.size():
-		if not sources.is_empty(): _msg("Pacotes locais disponíveis. Instale em Configurações > Recursos.")
+		if not sources.is_empty(): _msg("Pacotes locais disponíveis. Instale em Configurações > Mods.")
 		return
 	var ids := {}
 	for path in sources:
@@ -297,7 +299,7 @@ func _play_first_run() -> void:
 		# names, picked when the game is in English; everything else byte for byte the same) is the preferred version;
 		# never overwrite an installed version.
 		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES) and not (name_=="Extensoes.trsmod" and hash_ in EXTENSOES_ANTERIORES) and not (name_=="Idioma.trsmod" and hash_ in IDIOMA_ANTERIORES):
-			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Recursos.")
+			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Mods.")
 			return
 		var check := Mods.pacote_conferir(path)
 		if not check["ok"]:
@@ -926,44 +928,49 @@ func _menu_linhas(tab: String) -> Array:
 		return rows
 	if (browser_kind=="mod" and tab=="rom") or (browser_kind in ["rom","rom_preparo"] and tab=="jogar"):
 		return _browser_rows()
-	var groups := {"opcoes":0,"audio":1,"combate":2,"idioma":3,"acessibilidade":4}
-	if groups.has(tab):
-		if option_group != groups[tab]:
+	if GRUPO_ABA.has(tab):
+		if option_group != GRUPO_ABA[tab]:
 			page = 0
-		option_group = groups[tab]
+		option_group = GRUPO_ABA[tab]
 		tab = "opcoes"
 	match tab:
 		"jogar":
 			return _play_rows()
 		"rom":
-			rows.append(_line("info","Recursos opcionais","","info","Gerencie somente extensões. A preparação da ROM acontece ao escolher Jogar."))
-			rows.append(_line("info","Pasta da ROM","","info",_rom_guidance()))
-			rows.append(_line("instalar_todos","Instalar recursos disponíveis","%d arquivos" % _source_files().size(),"acao","Instala pacotes compatíveis da pasta mods, preservando as escolhas já feitas."))
-			rows.append(_line("importar_mod","Gerenciar arquivos adicionais","","acao","Importação técnica de arquivos .trsmod."))
+			rows.append(_line("secao","Instalar","","secao"))
+			rows.append(_line("instalar_todos","Instalar todos os mods da pasta","%d arquivos" % _source_files().size(),"acao","Instala os pacotes .trsmod compatíveis da pasta mods, preservando as escolhas já feitas."))
+			rows.append(_line("importar_mod","Escolher mods para instalar","","acao","Mostra os arquivos .trsmod da pasta mods para marcar um por um."))
 			if not packages.is_empty():
-				rows.append(_line("pacote","Pacote instalado",str(packages[pkg_idx]),"escolha","Selecione um pacote somente se precisar removê-lo."))
-				rows.append(_line("remover","Remover pacote selecionado","","acao","Solicita confirmação antes de remover o pacote; não apaga partidas."))
+				rows.append(_line("secao","Remover","","secao"))
+				rows.append(_line("pacote","Mod instalado",str(packages[pkg_idx]),"escolha","Escolha o mod que deseja remover."))
+				rows.append(_line("remover","Remover o mod escolhido","","acao","Pede confirmação antes de remover; não apaga partidas."))
+			rows.append(_line("secao","Ajuda","","secao"))
+			rows.append(_line("info","Onde ficam os arquivos","","info",_rom_guidance()))
+			rows.append(_line("info","A ROM não se instala aqui","","info","A preparação da ROM acontece ao escolher Jogar. Esta aba cuida só dos mods."))
 		"sobre":
 			rows.append(_line("info","The Rainbow Shell",release_updates.installed if release_updates!=null and not release_updates.installed.is_empty() else "DEV09","info","Produção e direção criativa: Capivara Elétrica. Canal: @CapivaraEletricaLab. Projeto independente; Chrono Trigger pertence aos seus titulares."))
 			rows.append(_line("update_check","Verificar atualizações",_update_status(),"acao","Consulta opcional ao GitHub oficial. Nenhuma conexão é necessária para jogar."))
 			if _update_available(): rows.append(_line("update_download","Baixar atualização",release_updates.latest,"acao",_update_description()))
 			rows.append(_line("info","Licenças","","info","Consulte os arquivos de licença e créditos fornecidos no pacote. Nenhuma ROM é distribuída com o motor."))
 		"estados":
-			if not _game_running():
-				rows.append(_line("srm_open","Importar save (.srm / .rsave)","","acao","Copie arquivos para a pasta de importação do Rainbow Shell."))
-				if _save_total_slots()>0: rows.append(_line("rsave_export_menu","Exportar save (.rsave)","","acao","Cria uma cópia independente de um slot convencional."))
 			var save_path := Converter.pasta_save(data).path_join("ct_sram.srm")
 			var current := _save_bytes(save_path)
 			var backup := _save_bytes(save_path+".bak")
-			rows.append(_line("map_history","Minimapa e áreas exploradas","Ligado" if converter.map_history and game_mode!="original" else "Desligado","info" if game_mode=="original" else "escolha","Mostra as células visitadas no mapa-múndi. F7 alterna entre pequeno, ampliado e oculto. Dourado: posição atual; verde: visitado; escuro: desconhecido. Histórico gravado com o slot. Vale na próxima partida."))
-			rows.append(_line("info","Slots 1–3",_save_summary(current),"info",save_path))
+			rows.append(_line("secao","Seus jogos","","secao"))
+			rows.append(_line("info","Jogos 1–3",_save_summary(current),"info",save_path))
 			for n in [2,3]:
-				rows.append(_line("info","Slots %d–%d" % [(n-1)*3+1,n*3],_save_summary(_save_bytes(save_path+".page%d" % n)),"info","Página independente; use esquerda/direita no menu do jogo."))
+				rows.append(_line("info","Jogos %d–%d" % [(n-1)*3+1,n*3],_save_summary(_save_bytes(save_path+".page%d" % n)),"info","Página independente; use esquerda/direita no menu do jogo."))
+			rows.append(_line("open_save_folder","Abrir pasta de saves e capturas","","acao","Abre a pasta local para copiar seus saves e capturas sem alterá-los."))
+			if not _game_running():
+				rows.append(_line("srm_open","Importar save (.srm / .rsave)","","acao","Copie arquivos para a pasta de importação do Rainbow Shell."))
+				if _save_total_slots()>0: rows.append(_line("rsave_export_menu","Exportar save (.rsave)","","acao","Cria uma cópia independente de um slot convencional."))
+			rows.append(_line("secao","Cópias automáticas","","secao"))
+			rows.append(_line("auto_checkpoint","Cópia ao salvar (checkpoint automático)","Ligado" if converter.auto_checkpoint and game_mode!="original" else "Desligado","info" if game_mode=="original" else "escolha","Cria uma cópia ao abrir a tela nativa de salvar. Não grava fora dos pontos permitidos."))
+			rows.append(_line("quick_checkpoint","Cópia rápida com F6 (checkpoint rápido)","Ligado" if converter.quick_checkpoint and game_mode!="original" else "Desligado","info" if game_mode=="original" else "escolha","F6 na tela nativa de salvar; restaure aqui com o jogo fechado."))
+			rows.append(_line("secao","Recuperar um save","","secao"))
 			rows.append(_line("info","Cópia anterior",_save_summary(backup),"info","Verificação de tamanho, assinatura e checksum dos slots."))
 			if _save_slots(backup)>0:
 				rows.append(_line("restore_battery","Recuperar cópia anterior","","acao","Exige confirmação. Preserva o save atual em arquivo separado. Feche todas as instâncias do jogo."))
-			rows.append(_line("auto_checkpoint","Checkpoint automático","Ligado" if converter.auto_checkpoint and game_mode!="original" else "Desligado","info" if game_mode=="original" else "escolha","Cria uma cópia ao abrir a tela nativa de salvar. Não grava fora dos pontos permitidos."))
-			rows.append(_line("quick_checkpoint","Checkpoint rápido (F6)","Ligado" if converter.quick_checkpoint and game_mode!="original" else "Desligado","info" if game_mode=="original" else "escolha","F6 na tela nativa de salvar; restaure aqui com o jogo fechado."))
 			for item in [[".auto","Automático","restore_auto"],[".quick","Rápido","restore_quick"]]:
 				var checkpoint := _save_bytes(save_path+item[0])
 				rows.append(_line("info","Checkpoint "+item[1],_save_summary(checkpoint),"info","Cópia SRAM separada, não um estado instantâneo."))
@@ -982,67 +989,77 @@ func _menu_linhas(tab: String) -> Array:
 			rows.append(_line("info","Save compartilhado antigo",_save_summary(legacy),"info","O original permanece intacto."))
 			if _save_slots(legacy)>0 and not FileAccess.file_exists(save_path) and not FileAccess.file_exists(save_path+".bak"):
 				rows.append(_line("import_legacy_save","Copiar save antigo","","acao","Não sobrescreve os saves do jogo. Feche todas as instâncias do jogo."))
-			rows.append(_line("info","Captura PNG","F12","info","Salva a tela como você vê (filtro, janelas e letras do Abalone), na resolução da janela, na pasta de saves da edição."))
-			rows.append(_line("info","Modo fotografia","F10","info","Pausa no próximo quadro apresentado. F12 captura; F10 ou Esc retoma. HUD do jogo permanece; controles virtuais ocultos."))
-			rows.append(_line("open_save_folder","Abrir pasta de saves e capturas","","acao","Abre a pasta local para copiar seus saves e capturas sem alterá-los."))
 			rows.append(_line("info","Salve dentro do jogo","","info","Esta edição usa uma pasta própria. Outros saves não são migrados automaticamente."))
 		"opcoes":
-			rows.append(_line("game_mode","Modo de jogo","Original" if game_mode=="original" else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
-			if option_group==0:
+			var original := game_mode=="original"
+			if option_group==3:
+				rows.append(_line("secao","Modo de jogo","","secao"))
+				rows.append(_line("game_mode","Modo de jogo","Original" if original else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
+				rows.append(_line("secao","Aparência","","secao"))
 				rows.append(_line("tema_visual","Tema da interface","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera a aparência da interface moderna. O minimapa acompanha o tema ao retomar a partida. Não muda as regras do jogo."))
-			if game_mode=="original":
-				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados. Os arquivos e as escolhas Rainbow Shell são preservados."))
+				rows.append(_line("secao","Idioma","","secao"))
+				if original:
+					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
+				else:
+					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher e das telas próprias do motor. Não altera o idioma dos diálogos."))
+					var has_pt := false
+					for m in mods:
+						if not _option_for(m,"texto_nativo").is_empty() or not _option_for(m,"catalogo_interface").is_empty() or not _option_for(m,"textos_jogo").is_empty():
+							has_pt = true
+					rows.append(_line("idioma","Idioma do jogo","Português (diálogos)" if _group_on("texto_nativo") else ("Português (interface)" if _group_on("catalogo_interface") else "Inglês"),"escolha" if has_pt else "info","Alterna textos e interface entre inglês original e português brasileiro, conforme os recursos instalados."))
+					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
+					rows.append(_line("secao","Restaurar","","secao"))
+					rows.append(_line("recommended","Restaurar configuração recomendada","","acao","Volta às escolhas recomendadas de idioma, vozes e apresentação; mantém seus salvamentos."))
+			elif original:
+				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados no modo Original. Para ligar, use Geral › Modo de jogo."))
+			if original:
 				if option_group==0: _display_rows(rows)
 				if option_group==1: _append_menu_music_row(rows)
-				if option_group==3:
-					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
-				if option_group==4:
-					rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
-					rows.append(_line("acess_texto","Escala do texto","%d%%" % acess_escala,"escolha","Aumenta as letras do launcher e da interface moderna no jogo (100, 115 ou 125%). Células densas mantêm o tamanho seguro; interface original não muda."))
+				if option_group==4: _append_acess_rows(rows)
 				return rows
-			if option_group==3:
-				rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher e das telas próprias do motor. Não altera o idioma dos diálogos."))
-				var has_pt := false
-				for m in mods:
-					if not _option_for(m,"texto_nativo").is_empty() or not _option_for(m,"catalogo_interface").is_empty() or not _option_for(m,"textos_jogo").is_empty():
-						has_pt = true
-				rows.append(_line("idioma","Idioma do jogo","Português (diálogos)" if _group_on("texto_nativo") else ("Português (interface)" if _group_on("catalogo_interface") else "Inglês"),"escolha" if has_pt else "info","Alterna textos e interface entre inglês original e português brasileiro, conforme os recursos instalados."))
-				rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface Abalone no jogo ligada. Vale na próxima partida."))
-				rows.append(_line("recommended","Restaurar perfil recomendado","","acao","Restaura as escolhas recomendadas de idioma, vozes e apresentação; mantém seus salvamentos."))
 			if option_group==0:
+				rows.append(_line("secao","Janela","","secao"))
 				_display_rows(rows)
 				if _wide_options().is_empty():
-					rows.append(_line("native_wide","Campo de visão", "Original" if native_wide=="off" else native_wide,"escolha","Amplia a câmera nos cenários compatíveis sem margens Steam. Não altera colisões. Vale na próxima sessão."))
+					rows.append(_line("native_wide","Tela ampla", "Original" if native_wide=="off" else native_wide,"escolha","Amplia a câmera nos cenários compatíveis sem margens Steam. Não altera colisões. Vale na próxima partida."))
 				else:
-					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima sessão."))
+					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima partida."))
+				rows.append(_line("secao","Imagem","","secao"))
+				_append_video_rows(rows)
+			if option_group==5:
+				rows.append(_line("secao","Profundidade","","secao"))
 				if not _has_depth_module():
-					rows.append(_line("native_depth","Profundidade e iluminação (HD-2D)",NATIVE_DEPTH_LABELS[native_depth],"escolha","Perfil nativo experimental, sem mods. Incompatível com MMPX e interpolação. Não é geometria voxel."))
+					rows.append(_line("native_depth","Profundidade 2.5D (HD-2D)",NATIVE_DEPTH_LABELS[native_depth],"escolha","Simula profundidade, sombras e luz no cenário. Perfil nativo experimental, sem mods. Incompatível com MMPX e interpolação. Não é geometria voxel."))
 				else:
 					for m in mods:
 						if not _option_for(m,"profundidade").is_empty():
 							var opt: Dictionary = Mods.chosen(m,choices)
-							rows.append(_line("mod:"+String(m["id"]),"Profundidade e iluminação (HD-2D)",String(opt.get("name",opt["id"])),"escolha","Perfil externo de luz e profundidade, incompatível com diorama voxel."))
-				rows.append(_line("native_voxel","Diorama voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Maquete 3D com sol e sombras, no campo e nas lutas. Requer a interface Abalone; cenas incompatíveis voltam ao 2D. Vale na próxima partida."))
-				_append_video_rows(rows)
-				rows.append(_line("ui_abalone","Interface Abalone no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do Abalone, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
-				rows.append(_line("menu_batalha","Menu de combate","Compacto" if converter.menu_batalha_compacto else "Clássico","escolha","Compacto: a lista de comandos abre ao lado de quem vai agir e a equipe fica em cartões pequenos no canto de cima. Clássico: a faixa larga embaixo. Requer a interface Abalone. Vale na próxima partida."))
+							rows.append(_line("mod:"+String(m["id"]),"Profundidade 2.5D (HD-2D)",String(opt.get("name",opt["id"])),"escolha","Perfil externo de luz e profundidade, incompatível com diorama voxel."))
+				rows.append(_line("native_voxel","Diorama 3D voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Maquete 3D com sol e sombras, no campo e nas lutas. Requer a interface moderna; cenas incompatíveis voltam ao 2D. Vale na próxima partida."))
+				rows.append(_line("secao","Desempenho","","secao"))
+				rows.append(_line("adaptive_render","Ajuste automático de desempenho","Ligado" if converter.adaptive_render else "Desligado","escolha","Reduz a escala do HD-2D (sem interpolação) e do voxel quando o computador não acompanha, sem mudar a lógica do jogo. Vale na próxima partida."))
+				rows.append(_line("info","Combinações pesadas","","info","Tela ampla, 2.5D e voxel juntos exigem mais do computador. Se a imagem travar, ligue o ajuste automático ou desligue um deles."))
+			if option_group==6:
+				rows.append(_line("secao","Janelas do jogo","","secao"))
+				rows.append(_line("ui_abalone","Interface moderna no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do tema escolhido, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
+				rows.append(_line("menu_batalha","Menu de combate","Compacto" if converter.menu_batalha_compacto else "Clássico","escolha","Compacto: a lista de comandos abre ao lado de quem vai agir e a equipe fica em cartões pequenos no canto de cima. Clássico: a faixa larga embaixo. Requer a interface moderna. Vale na próxima partida."))
 				_append_retratos_row(rows)
-				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta a escala do HD-2D (sem interpolação) e do voxel conforme o desempenho, sem mudar a lógica do jogo. Vale na próxima partida."))
+				rows.append(_line("secao","Mapa","","secao"))
+				rows.append(_line("map_history","Minimapa e áreas exploradas","Ligado" if converter.map_history else "Desligado","escolha","Mostra as células visitadas no mapa-múndi. F7 alterna entre pequeno, ampliado e oculto. Dourado: posição atual; verde: visitado; escuro: desconhecido. Histórico gravado com o slot. Vale na próxima partida."))
 			if option_group==1:
+				rows.append(_line("secao","Vozes","","secao"))
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
 				if _tem_unissono():
 					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono em inglês" if _uni_ingles_ativo() else (("Uníssono em inglês" if vozes_duplas == "unissono" else "Diálogo em inglês") if (_jogo_em_ingles() and _dialogo_ingles_tem()) else ("Uníssono" if vozes_duplas == "unissono" else "Diálogo")),"info" if _uni_ingles_ativo() else "escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Vale na próxima partida."))
+				rows.append(_line("secao","Música e efeitos","","secao"))
 				_append_audio_rows(rows)
-				return rows
 			if option_group==4:
-				rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
-				rows.append(_line("acess_texto","Escala do texto","%d%%" % acess_escala,"escolha","Aumenta as letras do launcher e da interface moderna no jogo (100, 115 ou 125%). Células densas mantêm o tamanho seguro; interface original não muda."))
+				_append_acess_rows(rows)
 				rows.append(_line("info","Vale na hora","","info","Preferência do launcher, aplicada imediatamente."))
 				return rows
 			if option_group==2:
-				rows.append(_line("cursor_segue","Cursor vai para quem ficou pronto","Ligado" if converter.cursor_segue else "Desligado","escolha","Quando a barra de um personagem enche e o cursor está parado no card de outro em que você ainda não mexeu, o cursor passa para quem acabou de ficar pronto. Desligado: como no original (o cursor fica com o primeiro; esquerda e direita trocam). Vale na próxima partida."))
+				rows.append(_line("cursor_segue","Cursor segue quem está pronto","Ligado" if converter.cursor_segue else "Desligado","escolha","Quando a barra de um personagem enche e o cursor está parado no card de outro em que você ainda não mexeu, o cursor passa para quem acabou de ficar pronto. Desligado: como no original (o cursor fica com o primeiro; esquerda e direita trocam). Vale na próxima partida."))
 				rows.append(_line("ataque_auto","Ataque automático","Ligado" if converter.ataque_auto else "Desligado","escolha","Na luta, o personagem que fica pronto e que você não toca ataca sozinho com o ataque físico (como na versão da Steam). Para assumir o comando, é só apertar qualquer tecla no card dele: ele não ataca mais naquela vez. Desligado: você escolhe tudo. Vale na próxima partida."))
-				rows.append(_line("balance_info","Balanceamento de combate","Em desenvolvimento","info","Não altera os custos, danos ou atributos originais nesta versão."))
 			var extra := _grouped_options()
 			var pages := maxi(1,ceili(float(extra.size())/PAGE))
 			page = clampi(page,0,pages-1)
@@ -1054,20 +1071,37 @@ func _menu_linhas(tab: String) -> Array:
 				rows.append(_line("mod:"+String(m["id"]),detail[0],"Indisponível" if blocked else String(opt.get("name",opt["id"])),"info" if blocked else "escolha",detail[1]))
 			if pages > 1:
 				rows.append(_line("pagina","Mais ajustes","%d / %d" % [page+1,pages],"escolha","Navegue para os demais ajustes desta categoria."))
+			if option_group==2:
+				rows.append(_line("balance_info","Balanceamento de combate","Em desenvolvimento","info","Não altera os custos, danos ou atributos originais nesta versão."))
 			if rows.is_empty():
-				rows.append(_line("info","Sem recursos disponíveis","","info","Recursos adicionais podem ser instalados em Configurações > Recursos."))
-		"teclado", "gamepad":
-			ctrl_dispositivo = 0 if tab == "teclado" else 1
-			rows.append(_line("info","Setas ou direcional: navegar","","info","Enter ou A: confirmar; Esc ou B: voltar; Q/E ou LB/RB: abas."))
+				rows.append(_line("info","Sem recursos disponíveis","","info","Mods podem ser instalados em Configurações > Mods."))
+		"controles", "teclado", "gamepad":
+			if tab == "teclado": ctrl_dispositivo = 0
+			elif tab == "gamepad": ctrl_dispositivo = 1
+			rows.append(_line("ctrl_dispositivo","Configurar","Teclado" if ctrl_dispositivo == 0 else "Controle","escolha","Escolha se vai trocar as teclas do teclado ou os botões do controle."))
+			rows.append(_line("secao","Teclas" if ctrl_dispositivo == 0 else "Botões","","secao"))
 			for acao in CTRL_ACOES:
 				rows.append(_line("ctrl:"+acao,String(CTRL_NOMES[acao]),_ctrl_valor(acao),"acao","Confirme e pressione a nova %s. Esc cancela. Teclas/botões já usados são recusados." % ("tecla" if ctrl_dispositivo == 0 else "botão do controle")))
 			rows.append(_line("ctrl_restaurar","Restaurar padrão","","acao","Volta ao mapa oficial do jogo: A aceita, B cancela, X corre, Y abre o menu, Start pausa."))
+			rows.append(_line("secao","Atalhos","","secao"))
 			rows.append(_line("info","Mapa do jogo","Personalizado" if ctrl_personalizado else "Padrão","info","Home ou F1 abre o Abalone; no controle, também Start > Menu do Rainbow Shell (no Windows o botão central do controle pode abrir a Xbox Game Bar). Os comandos especiais do jogo continuam separados das ações de navegação."))
+			rows.append(_line("info","Navegar nos menus","","info","Setas ou direcional: navegar. Enter ou A: confirmar; Esc ou B: voltar; Q/E ou LB/RB: abas."))
+			rows.append(_line("info","Captura PNG","F12","info","Salva a tela como você vê (filtro, janelas e letras do Abalone), na resolução da janela, na pasta de saves da edição."))
+			rows.append(_line("info","Modo fotografia","F10","info","Pausa no próximo quadro apresentado. F12 captura; F10 ou Esc retoma. HUD do jogo permanece; controles virtuais ocultos."))
 	return rows
+
+func _append_acess_rows(rows: Array) -> void:
+	rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
+	rows.append(_line("acess_texto","Escala do texto","%d%%" % acess_escala,"escolha","Aumenta as letras do launcher e da interface moderna no jogo (100, 115 ou 125%). Células densas mantêm o tamanho seguro; interface original não muda."))
+
+# Abas antigas "teclado" e "gamepad" viraram "controles": ao pedir uma delas, já abre no dispositivo certo.
+func _aba_alias(id: String) -> void:
+	if id == "teclado": ctrl_dispositivo = 0
+	elif id == "gamepad": ctrl_dispositivo = 1
 
 func _feature_description(id: String, blocked: bool) -> Array:
 	match id:
-		"modo_25d": return ["Profundidade e iluminação (HD-2D)","Simula profundidade, sombras e luz no campo. Leve ou forte ajusta a intensidade; o modo luz e profundidade é experimental. Não é voxel 3D."]
+		"modo_25d": return ["Profundidade 2.5D (HD-2D)","Simula profundidade, sombras e luz no campo. Leve ou forte ajusta a intensidade; o modo luz e profundidade é experimental. Não é voxel 3D."]
 		"janelas_transparentes": return ["Aparência das janelas de diálogo e combate","Altera a transparência dos painéis ou aplica o tema perolado Abalone. Os textos e comandos originais são preservados."]
 		"magias_rapidas": return ["Velocidade das animações de magia","Acelera animações de técnicas (150% ou 200%, experimental). Não é um ajuste de dano ou dificuldade."]
 		"temporizacao": return ["Sincronização de som e carregamento","Original mantém a sincronização quadro a quadro. As alternativas experimentais podem mudar a espera pelo áudio; use Original em caso de falhas."]
@@ -1214,20 +1248,23 @@ func _append_retratos_row(rows: Array) -> void:
 		if not _option_for(m,"retratos").is_empty():
 			rows.append(_line("mod:"+String(m["id"]),"Retratos e figuras novos",String(Mods.chosen(m,choices)["name"]),"escolha",desc))
 			return
-	rows.append(_line("retratos_info","Retratos e figuras novos","Não instalado","info","Vem no pacote Extensoes.trsmod 1.1.0 ou mais novo. Instale-o em Configurações > Recursos."))
+	rows.append(_line("retratos_info","Retratos e figuras novos","Não instalado","info","Vem no pacote Extensoes.trsmod 1.1.0 ou mais novo. Instale-o em Configurações > Mods."))
 
 func _grouped_options() -> Array:
 	var out: Array=[]
 	for m in _advanced_mods():
 		if m["id"] == "efeitos_video" or not _option_for(m,"profundidade").is_empty() or not _option_for(m,"retratos").is_empty():
 			continue
+		# 21/12: cada ajuste de mod vai para a aba do seu assunto (3 = Geral, para o que não se encaixa em outra).
 		var category:=3
-		if not _option_for(m,"audio_externo").is_empty() or not _option_for(m,"instrumentos").is_empty():
+		if not _option_for(m,"audio_externo").is_empty() or not _option_for(m,"instrumentos").is_empty() or not _option_for(m,"temporizacao").is_empty():
 			category=1
-		elif not _option_for(m,"tech_rate").is_empty() or not _option_for(m,"temporizacao").is_empty():
+		elif not _option_for(m,"tech_rate").is_empty():
 			category=2
+		elif not _option_for(m,"ui_opacity").is_empty():
+			category=6
 		else:
-			for k in ["efeitos_video","profundidade","ui_opacity","sprites","sprites_hd"]:
+			for k in ["efeitos_video","sprites","sprites_hd"]:
 				if not _option_for(m,k).is_empty():
 					category=0
 					break
@@ -1444,7 +1481,7 @@ func _menu_mudar(id: String, delta: int) -> void:
 	elif id == "browser_page":
 		browser_page = posmod(browser_page+delta,maxi(1,ceili(float(_browser_entries().size())/PAGE)))
 	elif id == "pagina":
-		page = posmod(page+delta,maxi(1,ceili(float((_grouped_options() if menu.ABAS[menu.aba]["id"] in ["opcoes","audio","combate","idioma","acessibilidade"] else _advanced_mods()).size())/PAGE)))
+		page = posmod(page+delta,maxi(1,ceili(float((_grouped_options() if GRUPO_ABA.has(menu.ABAS[menu.aba]["id"]) else _advanced_mods()).size())/PAGE)))
 	elif id == "pacote" and not packages.is_empty():
 		pkg_idx = posmod(pkg_idx+delta,packages.size())
 	elif id.begins_with("mod:"):
@@ -2357,7 +2394,7 @@ func _menu_ativar(id: String) -> void:
 			_msg("Opções avançadas." if advanced else "Opções simples.")
 		"abrir_mods":
 			advanced = false
-			menu.ir_aba("idioma")
+			menu.ir_aba("geral")
 		"abrir_video":
 			option_group=0
 			page = 0

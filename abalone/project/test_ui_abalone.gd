@@ -697,12 +697,11 @@ func run() -> void:
 	# TE-16: opção do diorama, persistência e exclusão de perfis incompatíveis.
 	var voxel_guard := [h.native_voxel,h.native_depth,h.native_effect,h.converter.mmpx,h.filtro_abalone,h.choices.duplicate()]
 	h.native_voxel = false
-	h.option_group = 0
-	var voxel_rows: Array = h._menu_linhas("opcoes")
+	var voxel_rows: Array = h._menu_linhas("visual")
 	var voxel_i := -1
 	for i in range(voxel_rows.size()):
 		if voxel_rows[i]["id"] == "native_voxel": voxel_i = i
-	ck(voxel_i > 0 and voxel_rows[voxel_i-1]["nome"] == "Profundidade e iluminação (HD-2D)" and voxel_rows[voxel_i]["valor"] == "Desligado", "voxel após HD-2D, desligado")
+	ck(voxel_i > 0 and voxel_rows[voxel_i-1]["nome"] == "Profundidade 2.5D (HD-2D)" and voxel_rows[voxel_i]["valor"] == "Desligado", "voxel após HD-2D, desligado")
 	h.converter.mmpx = true
 	h._menu_mudar("native_voxel",1)
 	ck(h.native_voxel and not h.converter.mmpx and String(h._video_state()[0]) == "nitido", "voxel desliga MMPX e troca para Nítido")
@@ -757,12 +756,11 @@ func run() -> void:
 	h._save_choices()
 
 	# ---- 8. opção "Interface Abalone no jogo" e TRS_UI_ABALONE ------------------------------------------------------
-	h.option_group = 0
-	var linhas: Array = h._menu_linhas("opcoes")
+	var linhas: Array = h._menu_linhas("interface")
 	var linha := {}
 	for l in linhas:
 		if l["id"] == "ui_abalone": linha = l
-	ck(not linha.is_empty() and linha["valor"] == ("Ligado" if opcoes_ui else "Desligado") and linha["tipo"] == "escolha", "linha da opção em Vídeo")
+	ck(not linha.is_empty() and linha["valor"] == ("Ligado" if opcoes_ui else "Desligado") and linha["tipo"] == "escolha", "linha da opção em Interface")
 	h.converter.ui_abalone = true
 	h._save_choices()
 	h._menu_mudar("ui_abalone", 1)
@@ -775,8 +773,8 @@ func run() -> void:
 	ck(h.converter.ui_abalone == true, "religar")
 	# TE-27: preferência e posição em Idioma; nenhum dado comercial necessário.
 	var crono_anterior: bool = h.converter.crono_falante
-	# a aba "idioma" é o grupo 3; "opcoes" voltaria ao grupo 0 (Vídeo)
-	var idioma_linhas: Array = h._menu_linhas("idioma")
+	# 21/12: idioma fica na aba Geral (grupo 3)
+	var idioma_linhas: Array = h._menu_linhas("geral")
 	var crono_pos := -1
 	var idioma_pos := -1
 	for i in range(idioma_linhas.size()):
@@ -840,7 +838,7 @@ func run() -> void:
 	# 1.1.0: "Retratos e figuras novos" em Imagem (grupo 0). Sem o módulo a linha só informa; com ele liga e desliga,
 	# grava a escolha e não aparece de novo na lista genérica de ajustes.
 	var linha_ret := func() -> Dictionary:
-		for l in h._menu_linhas("opcoes"):
+		for l in h._menu_linhas("interface"):
 			if String(l["nome"]) == "Retratos e figuras novos": return l
 		return {}
 	var sem_mod: Dictionary = linha_ret.call()
