@@ -473,6 +473,7 @@ func _load_choices() -> void:
 	converter.menu_batalha_compacto = v.get(".menu_batalha","compacto") != "classico"   # 13/12/2026: padrão compacto
 	converter.crono_falante = v.get(".crono_falante",false) == true
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
+	converter.ataque_auto = v.get(".ataque_auto",false) == true
 	vozes_duplas = "dialogo" if v.get(".vozes_duplas","unissono") == "dialogo" else "unissono"   # 1.0.6: padrão Uníssono
 	native_voxel = false
 	var native = v.get(".native_visual",{})
@@ -527,6 +528,7 @@ func _save_choices() -> void:
 	saved[".menu_batalha"] = "compacto" if converter.menu_batalha_compacto else "classico"
 	saved[".crono_falante"] = converter.crono_falante
 	saved[".cursor_segue"] = converter.cursor_segue
+	saved[".ataque_auto"] = converter.ataque_auto
 	saved[".vozes_duplas"] = vozes_duplas
 	saved[".native_visual"] = {"effect":native_effect,"wide":native_wide,"depth":native_depth,"voxel":native_voxel}
 	f.store_string(JSON.stringify(saved))
@@ -1039,6 +1041,7 @@ func _menu_linhas(tab: String) -> Array:
 				return rows
 			if option_group==2:
 				rows.append(_line("cursor_segue","Cursor vai para quem ficou pronto","Ligado" if converter.cursor_segue else "Desligado","escolha","Quando a barra de um personagem enche e o cursor está parado no card de outro em que você ainda não mexeu, o cursor passa para quem acabou de ficar pronto. Desligado: como no original (o cursor fica com o primeiro; esquerda e direita trocam). Vale na próxima partida."))
+				rows.append(_line("ataque_auto","Ataque automático","Ligado" if converter.ataque_auto else "Desligado","escolha","Na luta, o personagem que fica pronto e que você não toca ataca sozinho com o ataque físico (como na versão da Steam). Para assumir o comando, é só apertar qualquer tecla no card dele: ele não ataca mais naquela vez. Desligado: você escolhe tudo. Vale na próxima partida."))
 				rows.append(_line("balance_info","Balanceamento de combate","Em desenvolvimento","info","Não altera os custos, danos ou atributos originais nesta versão."))
 			var extra := _grouped_options()
 			var pages := maxi(1,ceili(float(extra.size())/PAGE))
@@ -1349,6 +1352,11 @@ func _menu_mudar(id: String, delta: int) -> void:
 					choices[m["id"]] = _option_voz(m)["id"]
 		_save_choices()
 		_msg("Falas das técnicas em dupla e trio: " + ("todos juntos (uníssono)." if vozes_duplas == "unissono" else "um chama e o outro responde (diálogo).") + " Vale na próxima partida.")
+		return
+	if id=="ataque_auto":
+		converter.ataque_auto = not converter.ataque_auto
+		_save_choices()
+		_msg("Ataque automático: " + ("o personagem pronto que você não toca ataca sozinho; aperte qualquer tecla no card dele para assumir." if converter.ataque_auto else "desligado, você escolhe todos os comandos.") + " Vale na próxima partida.")
 		return
 	if id=="cursor_segue":
 		converter.cursor_segue = not converter.cursor_segue

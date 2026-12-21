@@ -202,6 +202,9 @@ typedef struct CtBattleHost {
   // cartridge's rule): the chooser whose card the hand is on (`$95D5` as the last pass left it), whether a key was
   // handled since the hand came to it, and a Left/Right switch that hands the hand over already "touched".
   int followSeat, followTouched, followKeep;
+  // The Rainbow Shell's automatic attack (TRS_ATAQUE_AUTO=1, battle.c battleAutoAttack; off = the cartridge's rule):
+  // the chooser the option is watching, whether the player took the card over (any key), and the idle passes left.
+  int autoSeat, autoManual, autoWait;
   int mashaRelease;          // CT_BATTLE_MASHA alternate press/release toggle (tick-based): the target-select
                              // confirm (battle_actionfx.md P5) needs two distinct A edges per attack
                              // (Att -> target-select, then confirm), so MASHA emits A on "press" ticks and
