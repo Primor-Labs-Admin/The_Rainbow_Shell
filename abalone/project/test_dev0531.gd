@@ -18,6 +18,7 @@ func run():
 		ck(root.mode in [Window.MODE_EXCLUSIVE_FULLSCREEN,Window.MODE_FULLSCREEN],"actual startup fullscreen")
 	ck(m._casa_count()==3 and not m.casa_nos[3].caixa.visible,"home preserved")
 	m.casa_cursor=1;m.acao("accept")
+	m.ir_aba("opcoes")   # 21/12: Configurações abre em Geral; janela e VSync ficam em Tela
 	var ids: Array = m.linhas.map(func(r):return r.id)
 	var display_index := ids.find("display_mode")
 	ck(display_index>=0 and ids.slice(display_index,display_index+3)==["display_mode","display_ratio","display_vsync"],"always present without mods")

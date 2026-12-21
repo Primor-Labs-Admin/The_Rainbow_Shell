@@ -42,12 +42,14 @@ func _run() -> void:
 	menu.acao("down")
 	ck(menu.casa_cursor == 1, "navigation")
 	menu.acao("accept")
-	ck(menu.aba == menu.indice_aba("opcoes") and not menu.na_casa, "settings via navigation")
+	ck(menu.aba == menu.indice_aba("geral") and not menu.na_casa, "settings via navigation (opens Geral)")
 	menu.acao("accept")
 	var index := -1
 	for j in menu.linhas.size():
 		if menu.linhas[j].id == "tema_visual": index = j
-	ck(index == 1, "single theme selector after game mode")
+	# 21/12: Geral = [título] Modo de jogo, [título] Tema; títulos de grupo não recebem o cursor
+	var real_ids: Array = menu.linhas.filter(func(r): return r.tipo != "secao").map(func(r): return r.id)
+	ck(real_ids.slice(0, 2) == ["game_mode", "tema_visual"], "single theme selector after game mode")
 	menu.acao("down")
 	ck(menu.cursor == index and not menu.foco_abas, "theme focused")
 	var before_choice: Dictionary = host.choices.duplicate(true)
@@ -67,7 +69,7 @@ func _run() -> void:
 	ck(menu.tema_visual == "abalone" and host.ui_abalone.tema_visual == "abalone" and host.battle_hud.tema_visual == "abalone" and menu.base_fundo.color == menu.FUNDO_ESCURO, "reversible and TUI1 sync")
 	for mode in ["original", "rainbow_shell"]:
 		host.game_mode = mode
-		var rows: Array = host._menu_linhas("opcoes")
+		var rows: Array = host._menu_linhas("geral")
 		ck(rows.filter(func(row): return row.id == "tema_visual").size() == 1, "one selector in " + mode)
 	host.game_mode = original_mode
 	var catalog = preload("res://interface_language.gd")

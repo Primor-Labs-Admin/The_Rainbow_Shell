@@ -9,11 +9,11 @@ só conteúdo novo feito por quem distribui (arte, áudio, texto próprio) ou aj
 
 1. Copie os arquivos `.trsmod` para a pasta `mods` que fica ao lado de `JOGAR` (direto nela, sem subpastas; atalhos
    e caminhos de fora não são aceitos).
-2. No jogo: *Configurações > Recursos > Gerenciar arquivos adicionais*. Cada pacote da pasta aparece como
+2. No jogo: *Configurações > Mods > Escolher mods para instalar*. Cada pacote da pasta aparece como
    *Disponível*, *Marcado*, *Instalado*, *Ativo n/m*, *Conflito* ou *Inválido*. Marque os que quiser e escolha
    *Instalar marcados*; *Atualizar pasta mods* lê a pasta de novo. Na primeira abertura, os pacotes que já vêm na pasta
    são instalados sozinhos.
-3. Ligue e desligue cada recurso nas abas de *Configurações* (Vídeo, Som, Idioma, Jogabilidade...). Tirar o `.trsmod`
+3. Ligue e desligue cada recurso nas abas de *Configurações* (Tela, Efeitos visuais, Interface, Som, Combate...). Tirar o `.trsmod`
    da pasta desliga os módulos dele.
 
 O jogo guarda uma cópia conferida (SHA-256 por módulo) em `mods/.installed/`.
@@ -48,7 +48,7 @@ dos personagens nos menus das interfaces Abalone e Madrepérola. O mod traz 15 P
   os sete personagens (o Epoch só tem retrato).
 
 Faltando ou sobrando regra em qualquer arquivo, o pacote é recusado; no jogo a linha *Retratos e figuras novos*
-(*Configurações > Imagem*) liga e desliga. `tools/retratos_preparar.py` corta e reduz ilustrações grandes para este
+(*Configurações > Interface*) liga e desliga. `tools/retratos_preparar.py` corta e reduz ilustrações grandes para este
 formato (o fundo claro das figuras vira transparente).
 
 ## Regras que o jogo e a ferramenta conferem
@@ -78,8 +78,8 @@ inclua nada extraído do jogo.
 Mods are optional and kept apart from the game; with them off, the game is the classic one. A mod **never** carries
 bytes of the game: only new content made by whoever distributes it, or settings.
 
-- **Install:** copy `.trsmod` files straight into the `mods` folder next to `JOGAR`, then *Configurações > Recursos >
-  Gerenciar arquivos adicionais*, mark them and *Instalar marcados*; switch features on and off in the *Configurações*
+- **Install:** copy `.trsmod` files straight into the `mods` folder next to `JOGAR`, then *Configurações > Mods >
+  Escolher mods para instalar*, mark them and *Instalar marcados*; switch features on and off in the *Configurações*
   tabs. Removing a `.trsmod` from the folder switches its modules off.
 - **Format:** a ZIP with `pacote.json` (`{"formato": "trsmod/1", "nome": ..., "versao": ..., "mods": [...]}`) and one
   folder per mod, each with a `mod.json` whose `id` equals the folder name. Byte changes carry only the **new** bytes
@@ -89,7 +89,7 @@ bytes of the game: only new content made by whoever distributes it, or settings.
   never `.sfc .smc .srm .state .ctmd .dat`; a change equal to the ROM's own bytes is refused.
 - **New portraits (`retratos`, 1.1.0):** an option with `"retratos": "retratos"` carries 15 PNG files of its own in
   `retratos/` (eight square portraits in `rosto/`, seven transparent full-body figures in `corpo/`) that replace the
-  characters' art in the Abalone and Madrepérola menus; *Configurações > Imagem > Retratos e figuras novos* switches it.
+  characters' art in the Abalone and Madrepérola menus; *Configurações > Interface > Retratos e figuras novos* switches it.
 - **Before sharing:** `python3 -I tools/trsmod.py empacotar ...` then `python3 -I tools/trsmod.py conferir
   MyMod.trsmod --rom YOUR_ROM.sfc`; share only on `PACOTE OK`. Use only art, audio and text you made or may
   distribute, and state its license.

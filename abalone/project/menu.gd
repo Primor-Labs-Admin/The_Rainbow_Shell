@@ -36,19 +36,23 @@ void fragment() {
 	COLOR.rgb *= g;
 }
 """
+# Reorganizado em 21/12: uma aba por assunto, na ordem em que o jogador costuma procurar (geral, imagem, efeitos,
+# interface, combate, som, controles). Ids antigos continuam valendo por ALIAS_ABAS (atalhos e testes antigos).
 const ABAS := [
 	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie ou retome a partida."},
-	{"id":"combate","nome":"Jogabilidade","icone":"tela","desc":"Ritmo e ajustes de combate."},
+	{"id":"geral","nome":"Geral","icone":"tela","desc":"Modo de jogo, tema e idioma."},
+	{"id":"opcoes","nome":"Tela","icone":"tela","desc":"Janela, tela ampla e filtros de imagem."},
+	{"id":"visual","nome":"Efeitos visuais","icone":"tela","desc":"Profundidade 2.5D, diorama 3D e desempenho."},
+	{"id":"interface","nome":"Interface","icone":"tela","desc":"Janelas, menu de combate, retratos e minimapa."},
+	{"id":"combate","nome":"Combate","icone":"tela","desc":"Cursor, ataque automático e ritmo das lutas."},
 	{"id":"audio","nome":"Som","icone":"tela","desc":"Vozes, trilhas e volumes."},
-	{"id":"opcoes","nome":"Vídeo","icone":"tela","desc":"Proporção, filtros e iluminação."},
-	{"id":"gamepad","nome":"Controle","icone":"controles","desc":"Configure os botões do controle."},
-	{"id":"teclado","nome":"Teclado","icone":"controles","desc":"Configure as teclas do jogo."},
-	{"id":"idioma","nome":"Idioma","icone":"tela","desc":"Português brasileiro ou idioma original."},
+	{"id":"controles","nome":"Controles","icone":"controles","desc":"Teclas do teclado e botões do controle."},
 	{"id":"acessibilidade","nome":"Acessibilidade","icone":"tela","desc":"Legibilidade e redução de efeitos."},
-	{"id":"estados","nome":"Salvamentos","icone":"estado","desc":"Partidas, cópias e recuperação."},
-	{"id":"rom","nome":"Recursos","icone":"rom","desc":"Recursos opcionais e manutenção."},
-	{"id":"sobre","nome":"Sobre","icone":"tela","desc":"Versão, créditos e licenças."},
+	{"id":"estados","nome":"Salvamentos","icone":"estado","desc":"Partidas, cópias de segurança e recuperação."},
+	{"id":"rom","nome":"Mods","icone":"rom","desc":"Instalar e remover mods e pacotes."},
+	{"id":"sobre","nome":"Sobre","icone":"tela","desc":"Versão, atualizações, créditos e licenças."},
 ]
+const ALIAS_ABAS := {"idioma":"geral","teclado":"controles","gamepad":"controles"}
 
 var tema_visual := "abalone"
 var _tema_base: Array[Dictionary] = []
@@ -110,7 +114,7 @@ var na_casa := false                       # mostrando a tela inicial
 var inicio := false                        # menu aberto como tela inicial (ao abrir o jogo): B nas abas volta para a casa
 const CASA := [
 	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie a aventura, carregue uma partida ou prepare o jogo."},
-	{"id":"opcoes","nome":"Configurações","icone":"tela","desc":"Vídeo, som, controles, salvamentos e todas as preferências."},
+	{"id":"geral","nome":"Configurações","icone":"tela","desc":"Tela, efeitos, som, controles, salvamentos e mods."},
 	{"id":"sair","nome":"Sair","icone":"sair","desc":"Fecha o programa."},
 	{"id":"update_download","nome":"Baixar atualização","icone":"rom","desc":""},
 ]
@@ -182,8 +186,8 @@ func montar() -> void:
 	estilo_aba_sel = _estilo_aba(true)    # a faixa/borda arco-iris vem de _desenhar_aba
 	for i in ABAS.size():
 		var cx := PanelContainer.new()
-		cx.position = Vector2(54, 166 + (i-1) * 42)
-		cx.custom_minimum_size = Vector2(262, 42)
+		cx.position = Vector2(54, 164 + (i-1) * 39)          # 21/12: 11 abas de ajustes cabem acima de "‹ Início"
+		cx.custom_minimum_size = Vector2(262, 39)
 		cx.add_theme_stylebox_override("panel", _estilo_aba(false))
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 14)
@@ -304,6 +308,7 @@ func _encaixar() -> void:
 
 
 func indice_aba(id: String) -> int:
+	id = ALIAS_ABAS.get(id, id)
 	for i in ABAS.size():
 		if ABAS[i]["id"] == id:
 			return i
@@ -367,6 +372,8 @@ func ir_aba(id: String) -> void:
 		return
 	play_screen=false
 	host._play_reset()
+	if host.has_method("_aba_alias"): host._aba_alias(id)
+	id = ALIAS_ABAS.get(id, id)
 	for i in ABAS.size():
 		if ABAS[i]["id"] == id:
 			aba = i
@@ -399,7 +406,7 @@ func _casa_ativar(i: int) -> void:
 	match CASA[i]["id"]:
 		"jogar":
 			host._home_play()
-		"opcoes":
+		"geral":
 			ir_aba(CASA[i]["id"])
 		"sair":
 			host._menu_ativar("sair")
@@ -580,7 +587,7 @@ func _dicas(lista_dicas: Array) -> HBoxContainer:
 
 # ---- navegacao ------------------------------------------------------------------------------------------
 func _selecionavel(i: int) -> bool:
-	return i >= 0 and i < linhas.size() and (play_screen or linhas[i].get("tipo", "") != "info")
+	return i >= 0 and i < linhas.size() and linhas[i].get("tipo", "") != "secao" and (play_screen or linhas[i].get("tipo", "") != "info")
 
 
 # Proxima linha selecionavel a partir de `de` na direcao `dir` (com volta). -1 se nao ha nenhuma.
@@ -818,7 +825,7 @@ func atualizar() -> void:
 		var tipo: String = l.get("tipo", "")
 		no["caixa"].add_theme_stylebox_override("panel", estilo_sel if sel else _estilo_linha(tipo))
 		no["nome"].text = l["nome"]
-		no["nome"].add_theme_color_override("font_color", TEXTO if tipo != "info" else AZUL)
+		no["nome"].add_theme_color_override("font_color", TURQ if tipo == "secao" else (TEXTO if tipo != "info" else AZUL))
 		var v: String = l.get("valor", "")
 		if tipo == "escolha" or tipo == "estado":
 			v = "<   " + v + "   >"
@@ -842,6 +849,14 @@ func atualizar() -> void:
 		no["caixa"].add_theme_stylebox_override("panel", st)
 		for k in ["nome", "valor"]:
 			no[k].add_theme_font_size_override("font_size", roundi((18 if compacto else 21) * escala_texto))
+	for i in linhas_nos.size():             # 21/12: título de grupo dentro da aba (tipo "secao"): letra menor, cor de destaque
+		if linhas[i].get("tipo", "") == "secao":
+			var sec: StyleBoxFlat = _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
+			sec.content_margin_top = 12 if i > 0 else 2
+			sec.content_margin_bottom = 0
+			linhas_nos[i]["caixa"].add_theme_stylebox_override("panel", sec)
+			linhas_nos[i]["nome"].add_theme_font_size_override("font_size", roundi(14 * escala_texto))
+			linhas_nos[i]["nome"].text = String(linhas[i]["nome"]).to_upper()
 	for i in linhas_nos.size():             # linha "grande" (ex.: JOGAR no fim da importacao): letra maior e caixa turquesa
 		if linhas[i].get("grande", false):
 			var g: StyleBoxFlat = estilo_sel.duplicate() if (i == cursor and not foco_abas) else _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)

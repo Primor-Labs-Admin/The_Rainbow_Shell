@@ -14,10 +14,13 @@ func run() -> void:
 	host._menu_mudar("game_mode",1)
 	if host.game_mode != "original" or not host._effective_original(): failures.append("original selection")
 	if host.choices.get("test_mod") != "on": failures.append("profile lost")
-	for tab in ["opcoes","audio","combate","idioma","acessibilidade"]:
-		var rows: Array = host._menu_linhas(tab)
-		if rows.is_empty() or rows[0].id != "game_mode": failures.append("missing selector " + tab)
-		if not rows.any(func(row): return row.id=="mode_disabled" and row.tipo=="info"): failures.append("missing disabled status " + tab)
+	# 21/12: the selector lives only in Geral (first real row, after its group title); every other settings tab explains
+	# that the features are off and where to turn them back on.
+	for tab in ["geral","opcoes","visual","interface","audio","combate","acessibilidade"]:
+		var rows: Array = host._menu_linhas(tab).filter(func(row): return row.tipo != "secao")
+		if tab == "geral":
+			if rows.is_empty() or rows[0].id != "game_mode": failures.append("missing selector " + tab)
+		elif rows.is_empty() or rows[0].id != "mode_disabled" or rows[0].tipo != "info" or rows.any(func(row): return row.id=="game_mode"): failures.append("missing disabled status " + tab)
 		if rows.any(func(row): return row.id.begins_with("mod:") or row.id in ["native_voxel","vozes","idioma","native_depth","widescreen","cursor_segue"]): failures.append("mod editable " + tab)
 	host._menu_mudar("native_voxel",1)
 	if not host.native_voxel: failures.append("profile mutated")
