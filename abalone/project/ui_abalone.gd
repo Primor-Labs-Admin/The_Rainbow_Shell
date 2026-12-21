@@ -51,6 +51,12 @@ var ligado := true
 var fundo: Control
 var _lido_seq := -1
 var _lido_tam := -1
+# O motor publica o "ui" a cada quadro com o número novo, quase sempre com o mesmo conteúdo (um menu parado, um diálogo
+# já escrito). Conteúdo igual ao último lido: o mesmo resultado de ler() com o número novo, sem ler de novo nem redesenhar
+# (ler() e o desenho das letras custavam até ~8 ms por quadro na tela do Abalone).
+var _corpo_lido := PackedByteArray()
+var _lido_ui: Dictionary = {}
+var _conteudo := 0             # muda a cada conteúdo novo lido; registros com o mesmo número desenham igual
 var _grad: GradientTexture2D
 var _grad_madre: Texture2D
 var _fonte_madre: Font
@@ -126,6 +132,8 @@ func limpar() -> void:
 	prox = {}
 	_lido_seq = -1
 	_lido_tam = -1
+	_corpo_lido = PackedByteArray()
+	_lido_ui = {}
 	if havia: _redesenhar()
 
 
@@ -169,7 +177,17 @@ func atualizar(sessao: String, seq_quadro: int) -> void:
 		_lido_seq = seq
 		_lido_tam = n
 		var b := cab + f.get_buffer(n - 24)
-		var u := ler(b)
+		var corpo := b.slice(8)               # tudo menos a marca e o número do quadro
+		var u: Dictionary
+		if not _lido_ui.is_empty() and corpo == _corpo_lido:
+			u = _lido_ui.duplicate()          # (os registros são os mesmos: compartilhados, só leitura no desenho)
+			u["seq"] = seq
+		else:
+			u = ler(b)
+			_conteudo += 1
+			if not u.is_empty(): u["conteudo"] = _conteudo
+			_corpo_lido = corpo
+			_lido_ui = u
 		if u.is_empty():
 			atual = {}
 			prox = {}
@@ -177,18 +195,23 @@ func atualizar(sessao: String, seq_quadro: int) -> void:
 		elif seq_quadro < 0 or int(u["seq"]) > seq_quadro:
 			prox = u
 		elif atual.is_empty() or int(u["seq"]) >= int(atual["seq"]):
-			atual = u
-			mudou = true
+			mudou = _trocar(u) or mudou
 	if not prox.is_empty() and seq_quadro >= 0 and int(prox["seq"]) <= seq_quadro:
 		if atual.is_empty() or int(prox["seq"]) >= int(atual["seq"]):
-			atual = prox
-			mudou = true
+			mudou = _trocar(prox) or mudou
 		prox = {}
 	# O quadro voltou atrás (outra sessão/reinício): registros "do futuro" não servem para ele.
 	if not atual.is_empty() and seq_quadro >= 0 and int(atual["seq"]) > seq_quadro:
 		atual = {}
 		mudou = true
 	if mudou: _redesenhar()
+
+
+## Passa a mostrar `u`. Devolve se o desenho muda (outro conteúdo); mesmo conteúdo com outro número não redesenha.
+func _trocar(u: Dictionary) -> bool:
+	var igual: bool = not atual.is_empty() and atual.has("conteudo") and atual.get("conteudo") == u.get("conteudo")
+	atual = u
+	return not igual
 
 
 ## Lê um arquivo TUI1 inteiro. Devolve {} se a estrutura for inválida (cabeçalho, tamanhos, versão, bytes sobrando).
