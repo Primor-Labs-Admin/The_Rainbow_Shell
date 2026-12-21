@@ -197,6 +197,7 @@ CtPresenter* CtPresentCreate(const CtPresentConfig* c) {
   return p;
 }
 
+static struct { CtPresenter* p; uint8_t header[32]; int on; } g_embPend;   // (CtPresentEmbedFlush, below)
 void CtPresentDestroy(CtPresenter* p) {
   if (!p) return;
 #ifdef CT_HAVE_VULKAN
@@ -207,6 +208,7 @@ void CtPresentDestroy(CtPresenter* p) {
   if (p->ren) SDL_DestroyRenderer(p->ren);
   if (p->win) SDL_DestroyWindow(p->win);
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
+  if (g_embPend.p == p) g_embPend.on = 0, g_embPend.p = NULL;
   free(p->embedPixels); free(p->natPixels);
 #endif
   free(p);
@@ -219,6 +221,24 @@ void*         CtPresentGlContext(CtPresenter* p) { return p && p->backend == CT_
 struct CtVk*  CtPresentVk(CtPresenter* p) { return p && p->backend == CT_BACKEND_VULKAN ? p->vk : NULL; }
 
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
+// The picture waiting for its beat (above, CtPresentUpload's native frame) and the writer: fq<seq % 4>, then "frame"
+// as a hard link to it (the Abalone's queue reads the four; an older Abalone reads "frame").
+static int g_embDefer = 0;
+void CtPresentEmbedDefer(int on) { g_embDefer = on && !getenv("CT_SEM_BATIDA"); }
+void CtPresentEmbedFlush(void) {
+  if (!g_embPend.on) return;
+  g_embPend.on = 0;
+  CtPresenter* p = g_embPend.p; const uint8_t* header = g_embPend.header;
+  if (!p || !p->natPixels) return;
+  const uint32_t seq = (uint32_t)header[4] | (uint32_t)header[5] << 8 | (uint32_t)header[6] << 16 | (uint32_t)header[7] << 24;
+  const size_t bytes = (size_t)p->natW*p->natH*3; char rn[16], rt[16], a[4096], b[4096], t[4096]; int linked = 0;
+  snprintf(rn,sizeof rn,"fq%u",(unsigned)(seq%4u)); snprintf(rt,sizeof rt,"fq%u.tmp",(unsigned)(seq%4u));
+  if (CtEmbedWrite(rn,rt,header,32,p->natPixels,bytes) && CtEmbedPath(rn,a) && CtEmbedPath("frame",b) && CtEmbedPath("frame.lnk",t)) {
+    unlink(t);
+    if (link(a,t)==0 && rename(t,b)==0) linked = 1; else unlink(t);
+  }
+  if (!linked) CtEmbedWrite("frame","frame.tmp",header,32,p->natPixels,bytes);
+}
 static int presentNative(void) { const char* v = getenv("TRS_FRAME_NATIVO"); return CtEmbedEnabled() && v && !strcmp(v, "1"); }
 #endif
 void CtPresentSetLogical(CtPresenter* p, int lw, int lh, int parMilli) {
@@ -320,7 +340,13 @@ void CtPresentSwap(CtPresenter* p) {
     CtEmbedLe32(header+24,(uint32_t)(p->parMilli > 0 ? p->parMilli : 1000));
     // The frame's windows and letters (TUI1), same sequence number, published before the frame that shows them.
     if (CtUiOn()) { CtUiSetSpace(lw, lh); CtUiWrite(p->embedSeq); }
-    CtEmbedWrite("frame","frame.tmp",header,sizeof header,p->natPixels,(size_t)p->natW*p->natH*3);
+    // On the beat: a paced run publishes the picture when the next frame is due (CtPresentEmbedFlush, from the host
+    // clock after its wait), not as soon as it is drawn. A frame's work varies -- a room with snow or fog re-bakes its
+    // map every few frames when the layer drifts -- and the picture then left a few ms later on those frames: the
+    // Abalone, reading at its own screen refresh, missed it on one refresh and got two on the next (a doubled picture
+    // and a dropped one, the stutter only those rooms showed). The beat is the same every frame, one frame later.
+    memcpy(g_embPend.header, header, sizeof header); g_embPend.p = p; g_embPend.on = 1;
+    if (!g_embDefer) CtPresentEmbedFlush();
     return;                                        // (no SDL present: the dummy window is never seen)
   } else if (CtEmbedEnabled() && p->ren) {
     int w=0,h=0; SDL_GetRendererOutputSize(p->ren,&w,&h);
