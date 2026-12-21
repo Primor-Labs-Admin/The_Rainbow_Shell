@@ -13,5 +13,13 @@
   "limitations": [
     "Local agent execution not yet observed",
     "ROM and private data must remain outside repository"
-  ]
+  ],
+  "hd_r01": {
+    "base": "4e35951",
+    "state": "synthetic_tests_passed",
+    "tests": 8,
+    "real_ctas": false,
+    "next": "HD-R02",
+    "report": "docs/HD_R01.md"
+  }
 }

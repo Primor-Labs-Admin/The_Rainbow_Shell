@@ -48,8 +48,11 @@ def diga(msg):
 # ---- o contêiner CTAS ---------------------------------------------------------------------------------------------
 
 class Conteiner:
-    def __init__(self, caminho):
-        d = open(caminho, 'rb').read()
+    def __init__(self, caminho, validar=None):
+        with open(caminho, 'rb') as arquivo:
+            d = arquivo.read()
+        if validar is not None:
+            validar(d)
         if d[:4] != b'CTAS':
             raise ValueError('não é um contêiner CTAS: %s' % caminho)
         self.d = d
