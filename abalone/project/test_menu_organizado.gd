@@ -79,7 +79,7 @@ func _run() -> void:
 			onde[r.id] = tab
 	for id in CASA_DA_OPCAO:
 		ck(onde.get(id, "") == CASA_DA_OPCAO[id], "%s em %s (achado em '%s')" % [id, CASA_DA_OPCAO[id], onde.get(id, "")])
-	ck(onde.get("native_wide", onde.get("widescreen", "")) == "opcoes", "tela ampla em Tela")
+	ck(onde.get("native_wide", onde.get("widescreen", "")) == "visual", "tela ampla em Efeitos visuais")
 	ck(onde.get("native_depth", "visual") == "visual", "2.5D em Efeitos visuais")
 	ck(onde.get("retratos_info", "interface") == "interface", "retratos em Interface")
 	# ---- títulos de grupo ------------------------------------------------------------------------------------------
@@ -112,7 +112,7 @@ func _run() -> void:
 	if DisplayServer.get_name() != "headless" and not dir.is_empty():
 		DirAccess.make_dir_recursive_absolute(dir)
 		get_root().size = Vector2i(1280, 720)
-		for tema in ["abalone","madreperola"]:
+		for tema in ["abalone","madreperola","timeegg"]:
 			m.aplicar_tema(tema)
 			for lingua in ["pt","en"]:
 				Language.apply(lingua)

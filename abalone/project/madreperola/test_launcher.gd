@@ -99,7 +99,7 @@ func _run() -> void:
 			pair.blit_rect(a,Rect2i(Vector2i.ZERO,dims),Vector2i.ZERO)
 			pair.blit_rect(b,Rect2i(Vector2i.ZERO,dims),Vector2i(dims.x,0))
 			ck(pair.save_png(capture_dir.path_join("comparison_"+suffix+".png")) == OK,"comparison " + suffix)
-			host._menu_mudar("tema_visual",1)
+			host._menu_mudar("tema_visual",-1)
 			var c: Image = await shot()
 			ck(c.get_data() == a.get_data(), "pixel-exact classic restoration " + suffix)
 	var bad := FileAccess.open(data.path_join(Host.TEMA_ARQUIVO),FileAccess.WRITE)

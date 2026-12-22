@@ -37,6 +37,20 @@ do próprio mod (áudio de voz, tabelas de texto) ou trazer trocas de bytes no f
 mod valer só na ROM certa. Para mover um trecho do jogo de lugar use `{"addr": "DESTINO", "copiar": "ORIGEM",
 "tamanho": N}`: o jogo copia da ROM de quem joga, e o pacote não leva o trecho.
 
+### Relações entre mods (`requer` e `conflita`, 22/12)
+
+Campos opcionais no `mod.json` (pacotes antigos, sem eles, continuam valendo sem nenhuma regra):
+
+```json
+{"id": "meu_mod", "name": "Meu mod", "requer": ["outro_mod"], "conflita": ["mod_incompativel"], "options": [...]}
+```
+
+- `requer`: ligar este mod liga os listados junto (a primeira opção que não é a desligada); desligar um deles desliga este.
+  Se um listado não está instalado, a troca é recusada e o jogo diz qual falta.
+- `conflita`: ligar este mod desliga os listados, e o contrário vale também quando só o outro lado declara o conflito.
+- Até 16 ids por lista, só `a-z 0-9 _`, nunca o próprio mod; o mesmo id não pode estar nas duas listas.
+- A descrição da linha do mod mostra "Precisa de: …  Conflita com: …" e, ao trocar, a mensagem diz o que foi ligado ou desligado junto.
+
 ### Retratos e figuras novos (capacidade `retratos`, 1.1.0)
 
 Uma opção com `"retratos": "retratos"` (nunca a primeira; só `id`, `name`, `patches: []` e `retratos`) troca a arte
