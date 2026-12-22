@@ -3789,10 +3789,12 @@ void CtMenuRenderTech(const CtMenuHost* h, uint8_t* fb, int charId, int tab, int
     // magic tech's leading 2F (the star) is drawn in cell 0 and its name starts a cell to the right; EF is the pad.
     if (tids[k] >= 0 && tids[k] <= 0xFF && nm[0]) {
       CtUiMBreak();                                  // (interface Abalone: the record is one text)
+      CtUiMPreferir(CT_TXT_TECNICA);                 // a tech's name: "Heal" here is the tech (Alívio), not the item
       for (int c = 0; c < ROM_ITEM_STRIDE; c++) {
         int code = mnuRom((long)ROM_TECH_NAMES + (long)tids[k] * ROM_ITEM_STRIDE + c);
         if (code != 0xEF && code != 0xFF) mCodeAt(h, fb, code, 144 + c * 8, 60 + i * 12);
       }
+      CtUiMPreferir(-1);
       CtUiMBreak();
     } else
       mText(h, fb, nm, 144, 60 + i * 12);

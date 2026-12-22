@@ -22,6 +22,7 @@ void CtUiMLayerBlit(int layer, int dx, int dy, int x0, int y0, int x1, int y1);
 // one-cell gap is a space, a wider gap starts another text. Codes 20-2F are the game's icons (2D, the menu's colon,
 // is the letter ':').
 void CtUiMBreak(void);
+void CtUiMPreferir(int cat);   // the game-text category the next glyph runs belong to (-1: none); see CtUiPreferir
 void CtUiMGroup(unsigned id);                   // the next glyphs belong to group `id` (a string the caller tracks)
 void CtUiMGlyph(int x, int y, int code, int color);
 void CtUiMText(int x, int y, int cells, int size, int color, int align, const char* utf8);
