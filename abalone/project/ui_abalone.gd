@@ -57,6 +57,9 @@ var _lido_tam := -1
 var _corpo_lido := PackedByteArray()
 var _lido_ui: Dictionary = {}
 var _conteudo := 0             # muda a cada conteúdo novo lido; registros com o mesmo número desenham igual
+var tema_arte := "abalone"       # id do tema (inclui timeegg) só para a arte de fundo
+var _arte_fundo_id := ""
+var _arte_fundo_tex: Texture2D
 var _grad: GradientTexture2D
 var _grad_madre: Texture2D
 var _fonte_madre: Font
@@ -100,9 +103,44 @@ func instalar(quadro: Control) -> void:
 ## R06: all documented TUI1 screens; unknown screens keep the original renderer.
 func aplicar_tema(id: String) -> void:
 	var target := "madreperola" if id == "madreperola" else "abalone"
-	if target != tema_visual:
+	var arte := id if id in ["abalone", "madreperola", "timeegg"] else "abalone"
+	if target != tema_visual or arte != tema_arte:
 		tema_visual = target
+		tema_arte = arte               # o Time Egg só troca o fundo do menu do Y (as janelas seguem as do Abalone)
 		_redesenhar()
+
+
+# 22/12: a arte de fundo do menu do Y é a segunda imagem de cada interface (fundos/menu_<tema>.jpg, a mesma dos
+# ajustes; a primeira, menu_<tema>_inicio, é a do menu principal). user://fundos/ vence a do pacote. Sem arquivo: o degradê.
+func _arte_fundo() -> Texture2D:
+	if _arte_fundo_id == tema_arte:
+		return _arte_fundo_tex
+	_arte_fundo_id = tema_arte
+	_arte_fundo_tex = null
+	for raiz in ["user://", "res://"]:
+		for ext in ["png", "jpg"]:
+			var rel := "fundos/menu_%s.%s" % [tema_arte, ext]
+			if _arte_fundo_tex == null and FileAccess.file_exists(raiz + rel):
+				var im := Image.new()
+				var bytes := FileAccess.get_file_as_bytes(raiz + rel)    # sem importar no editor (o kit Linux usa projeto solto)
+				if (im.load_jpg_from_buffer(bytes) if ext == "jpg" else im.load_png_from_buffer(bytes)) == OK:
+					_arte_fundo_tex = ImageTexture.create_from_image(im)
+	return _arte_fundo_tex
+
+
+## Cobre a janela inteira com a arte (sem distorcer: corta o excesso) e põe um véu para as letras ficarem legíveis.
+func _fundo_arte(ci: CanvasItem, janela: Rect2) -> bool:
+	var tex := _arte_fundo()
+	if tex == null:
+		return false
+	var ts := tex.get_size()
+	var k := maxf(janela.size.x / ts.x, janela.size.y / ts.y)
+	var src_sz := janela.size / k
+	var src := Rect2((ts - src_sz) * 0.5, src_sz)
+	ci.draw_texture_rect_region(tex, janela, src)
+	var veu := 0.18 if tema_arte == "madreperola" else 0.38
+	ci.draw_rect(janela, Color(0.02, 0.03, 0.06, veu))
+	return true
 
 # R11: presentation only; dense cells retain the original vertical spacing.
 func aplicar_escala_texto(escala: float) -> void:
@@ -369,6 +407,8 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 
 # Fundo da tela de menu cheio: o degradê do Abalone em toda a janela (sem tarjas pretas), um véu nas bordas.
 func _fundo_menu(ci: CanvasItem) -> void:
+	if _fundo_arte(ci, Rect2(-get_global_position(), get_viewport_rect().size)):
+		return
 	if madre_menu():
 		if _grad_madre == null:
 			_grad_madre = Madre.nacre_texture()
