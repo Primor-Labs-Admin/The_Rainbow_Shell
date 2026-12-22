@@ -384,6 +384,7 @@ var ataque_auto := false   # 1.1.4: na luta, quem fica pronto e não é tocado a
 var retratos_imagens: Dictionary = {}
 # 1.1.1: a última partida aberta tem a aba Missões no menu do Y (TRS_UI_MISSOES=1): o botão "↓ Missões" do canto sai.
 var missoes_na_fita := false
+const MISSOES_ABA_PRONTA := false   # aba Missões do menu do Y desligada por padrão (código mantido)
 var native_effect := ""
 var native_wide := ""
 var native_depth := ""
@@ -671,7 +672,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["TRS_UI_RETRATOS"]="1" if env["TRS_UI_ABALONE"]=="1" and not retratos_imagens.is_empty() else ""
 	# 1.1.1: Missões (o diário de aventura) como aba do menu do Y, entre Grupo e Salvar, nas interfaces Abalone e
 	# Madrepérola (motor/src/ct_ui_missoes.h). Interface original ou modo clássico: a fita de seis, como antes.
-	env["TRS_UI_MISSOES"]="1" if env["TRS_UI_ABALONE"]=="1" else ""
+	# 22/12: aba escondida até o menu de Missões ficar pronto. Para religar: MISSOES_ABA_PRONTA := true.
+	env["TRS_UI_MISSOES"]="1" if (MISSOES_ABA_PRONTA and env["TRS_UI_ABALONE"]=="1") else ""
 	missoes_na_fita = env["TRS_UI_MISSOES"]=="1"
 	if env["TRS_UI_RETRATOS"]!="1":
 		retratos_imagens = {}

@@ -902,7 +902,7 @@ func run() -> void:
 		ck(ok and env.get("TRS_ATAQUE_AUTO", "?") == ("" if c[0] == "desligada (controle negativo)" else "1"), "ataque automático: ambiente %s TRS_ATAQUE_AUTO=%s" % [c[0], env.get("TRS_ATAQUE_AUTO", "?")])
 		ck(ok and env.get("TRS_CURSOR_SEGUE", "?") == c[10], "cursor segue: ambiente %s = %s (%s)" % [c[0], c[10], env.get("TRS_CURSOR_SEGUE", "?")])
 		ck(ok and env.get("TRS_UI_ICONES", "?") == c[3] and env.get("TRS_UI_RETRATOS", "?") == "", "1.1.0 ícones novos: ambiente %s TRS_UI_ICONES=%s, sem retratos sem o módulo (%s)" % [c[0], c[3], str([env.get("TRS_UI_ICONES", "?"), env.get("TRS_UI_RETRATOS", "?")])])
-		ck(ok and env.get("TRS_UI_MISSOES", "?") == c[3] and conv.missoes_na_fita == (c[3] == "1"), "1.1.1 Missões na fita do Y: ambiente %s TRS_UI_MISSOES=%s, missoes_na_fita=%s (%s)" % [c[0], c[3], str(c[3] == "1"), str([env.get("TRS_UI_MISSOES", "?"), conv.missoes_na_fita])])
+		ck(ok and env.get("TRS_UI_MISSOES", "?") == "" and not conv.missoes_na_fita, "Missões escondida (MISSOES_ABA_PRONTA=false): ambiente %s TRS_UI_MISSOES vazio, missoes_na_fita=%s (%s)" % [c[0], "false", str([env.get("TRS_UI_MISSOES", "?"), conv.missoes_na_fita])])
 		ck(not sessao.is_empty() and not DirAccess.dir_exists_absolute(sessao), "sessão apagada, inclusive o arquivo ui")
 	# 1.1.0: retratos novos de um módulo sintético. Com a interface Abalone o motor recebe TRS_UI_RETRATOS=1 e o launcher
 	# fica com as 23 imagens; com ela desligada, nada; com o módulo incompleto a partida é recusada (controle negativo).
