@@ -5,6 +5,9 @@
 static const char *nm(int id){return id==2?"Lucca":"Crono";}
 static int en(int id,char *dst,int cap){return snprintf(dst,cap,"Foe%d",id);}
 int main(void){
+ // the exchange with the reserve: L alone in the app, the game's Y elsewhere; the menu's Y never opens it
+ assert(CtTeExchangeHeld(CT_TE_RAW_L,1)&&CtTeExchangeHeld(CT_TE_RAW_L|0x40,1)&&!CtTeExchangeHeld(CT_TE_RAW_L|CT_TE_RAW_R,1));
+ assert(!CtTeExchangeHeld(CT_TE_RAW_Y,1)&&CtTeExchangeHeld(CT_TE_RAW_Y,0)&&!CtTeExchangeHeld(CT_TE_RAW_L,0));
  uint8_t s[65536]={0},before[65536],p[CT_TE_BHUD_SIZE];
  s[0x95D5]=0;s[0x95DC]=1;s[0x96F5]=1;s[0x2980]=0;s[0x96F6]=1;s[0x2981]=2;
  s[0xA6DE]=1;s[0x99DD]=7;s[0x9F22]=20;s[0x98CC]=2;s[0x98FF]=4;
