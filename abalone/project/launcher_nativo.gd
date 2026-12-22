@@ -54,6 +54,7 @@ const VOZES_ANTERIORES := [
 	"77fea71f35ad387290a93636e15f06e818a03bf22c4802ec4f54800587bf6d89",
 	"434b491882d7d1b35f587b7908e5bda041b26e28a74aa768c6101c6677abd6db",
 	"0f26cdaec70b8bde3110a31cab9f6874d8162778f152686c2b6952460a08a452",
+	"979f14d45f50762d88f7ac845a6c2cc5b8c20ad9dd64f62585d9831aa43e57b7",
 ]
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
@@ -72,10 +73,11 @@ const IDIOMA_ANTERIORES := [
 	"23db99585b7dbbe9987f264cec36fbd5f2906a41f5a1c4e95507bb21eec09548",
 	"d9ebc124d7d7c4398e336075c9803e9cb7e1caff829855b4ca1e99d94f97a818",
 ]
+# 22/12: Vozes R14.13 = R14.12 (979f14d4…, still accepted) with the 203 synthesized sound effects redone softer and at the original's loudness.
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "5a6be4fc7c0d684ac6a89975ade9a4c4d8716d23ac4a0e0682cf7029fd910680",
-	"Vozes.trsmod": "979f14d45f50762d88f7ac845a6c2cc5b8c20ad9dd64f62585d9831aa43e57b7",
+	"Vozes.trsmod": "e390031435f5da10ff6bd63e9dba2f2033aff9703153d359960d6f28c1be667c",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -476,6 +478,7 @@ func _load_choices() -> void:
 	converter.map_history = v.get(".map_history",false)==true
 	converter.adaptive_render = v.get(".adaptive_render",true)==true
 	converter.mmpx = v.get(".mmpx",false)==true
+	dedither_on = v.get(".dedither",false)==true
 	var fa = v.get(".filtro_abalone","")
 	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
 	converter.interface_language = "en" if v.get(".interface_language","pt") == "en" else "pt"
@@ -533,6 +536,7 @@ func _save_choices() -> void:
 	saved[".adaptive_render"] = converter.adaptive_render
 	saved[".mmpx"] = converter.mmpx
 	saved[".filtro_abalone"] = filtro_abalone
+	saved[".dedither"] = dedither_on
 	saved[".interface_language"] = converter.interface_language
 	saved[".ui_abalone"] = converter.ui_abalone
 	saved[".menu_batalha"] = "compacto" if converter.menu_batalha_compacto else "classico"
@@ -1029,7 +1033,7 @@ func _menu_linhas_base(tab: String) -> Array:
 					rows.append(_line("idioma","Idioma do jogo","Português (diálogos)" if _group_on("texto_nativo") else ("Português (interface)" if _group_on("catalogo_interface") else "Inglês"),"escolha" if has_pt else "info","Alterna textos e interface entre inglês original e português brasileiro, conforme os recursos instalados."))
 					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
 			elif original:
-				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados no modo Original. Para ligar, use Geral › Modo de jogo."))
+				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, modo profundidade, voxel e alterações de combate ficam desativados no modo Original. Para ligar, use Geral › Modo de jogo."))
 			if original:
 				if option_group==0: _display_rows(rows)
 				if option_group==1: _append_menu_music_row(rows)
@@ -1048,15 +1052,15 @@ func _menu_linhas_base(tab: String) -> Array:
 					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima partida."))
 				rows.append(_line("secao","Profundidade","","secao"))
 				if not _has_depth_module():
-					rows.append(_line("native_depth","Profundidade 2.5D (HD-2D)",NATIVE_DEPTH_LABELS[native_depth],"escolha","Simula profundidade, sombras e luz no cenário. Perfil nativo experimental, sem mods. Incompatível com MMPX e interpolação. Não é geometria voxel."))
+					rows.append(_line("native_depth","Modo profundidade",NATIVE_DEPTH_LABELS[native_depth],"escolha","Simula profundidade, sombras e luz no cenário. Perfil nativo experimental, sem mods. Incompatível com MMPX e interpolação. Não é geometria voxel."))
 				else:
 					for m in mods:
 						if not _option_for(m,"profundidade").is_empty():
 							var opt: Dictionary = Mods.chosen(m,choices)
-							rows.append(_line("mod:"+String(m["id"]),"Profundidade 2.5D (HD-2D)",String(opt.get("name",opt["id"])),"escolha","Perfil externo de luz e profundidade, incompatível com diorama voxel."))
+							rows.append(_line("mod:"+String(m["id"]),"Modo profundidade",String(opt.get("name",opt["id"])),"escolha","Perfil externo de luz e profundidade, incompatível com diorama voxel."))
 				rows.append(_line("native_voxel","Diorama 3D voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Maquete 3D com sol e sombras, no campo e nas lutas. Requer a interface moderna; cenas incompatíveis voltam ao 2D. Vale na próxima partida."))
 				rows.append(_line("secao","Desempenho","","secao"))
-				rows.append(_line("adaptive_render","Ajuste automático de desempenho","Ligado" if converter.adaptive_render else "Desligado","escolha","Reduz a escala do HD-2D (sem interpolação) e do voxel quando o computador não acompanha, sem mudar a lógica do jogo. Vale na próxima partida."))
+				rows.append(_line("adaptive_render","Ajuste automático de desempenho","Ligado" if converter.adaptive_render else "Desligado","escolha","Reduz a escala do modo profundidade (sem interpolação) e do voxel quando o computador não acompanha, sem mudar a lógica do jogo. Vale na próxima partida."))
 				rows.append(_line("info","Combinações pesadas","","info","Tela ampla, 2.5D e voxel juntos exigem mais do computador. Se a imagem travar, ligue o ajuste automático ou desligue um deles."))
 			if option_group==6:
 				rows.append(_line("secao","Janelas do jogo","","secao"))
@@ -1124,7 +1128,7 @@ func _aba_alias(id: String) -> void:
 
 func _feature_description(id: String, blocked: bool) -> Array:
 	match id:
-		"modo_25d": return ["Profundidade 2.5D (HD-2D)","Simula profundidade, sombras e luz no campo. Leve ou forte ajusta a intensidade; o modo luz e profundidade é experimental. Não é voxel 3D."]
+		"modo_25d": return ["Modo profundidade","Simula profundidade, sombras e luz no campo. Leve ou forte ajusta a intensidade; o modo luz e profundidade é experimental. Não é voxel 3D."]
 		"janelas_transparentes": return ["Aparência das janelas de diálogo e combate","Altera a transparência dos painéis ou aplica o tema perolado Abalone. Os textos e comandos originais são preservados."]
 		"magias_rapidas": return ["Velocidade das animações de magia","Acelera animações de técnicas (150% ou 200%, experimental). Não é um ajuste de dano ou dificuldade."]
 		"temporizacao": return ["Sincronização de som e carregamento","Original mantém a sincronização quadro a quadro. As alternativas experimentais podem mudar a espera pelo áudio; use Original em caso de falhas."]
@@ -1195,6 +1199,7 @@ func _append_video_rows(rows: Array) -> void:
 	var special: bool = v[0] in VIDEO_FIXOS
 	var shown_style:=video_candidate if not video_candidate.is_empty() else String(v[0])
 	rows.append(_line("video_style","Estilo da imagem",String(VIDEO_LABELS[shown_style])+(" (prévia)" if shown_style!=v[0] else " (ativo)"),"escolha","← → troca o filtro na hora (vale também na partida em pausa). MMPX requer reinício: A aplica."))
+	rows.append(_line("video_dedither","Fundir pontilhado (dedither)","Ligado" if dedither_on else "Desligado","escolha","Funde o xadrez e as listras de 1 pixel que o Super Nintendo usava para simular transparência e degradê (água, sombras, névoa, sprites) em cores lisas. Vale na hora, com qualquer estilo da imagem. Desligado, a imagem é a original."))
 	rows.append(_line("video_scale","Resolução interna","%dx" % v[1],"info" if special else "escolha","Aumenta a resolução de apresentação de 1x a 4x, com maior custo de processamento. CRT/LCD/varredura/xBR/TV/cinema/MMPX usam perfil fixo."))
 	rows.append(_line("video_motion","Movimentos suaves","Ligado" if v[2] else "Desligado","info" if special or native_voxel else "escolha","Interpola a apresentação entre quadros, sem acelerar o jogo. Perfis de tela antigos não permitem esta combinação."))
 	rows.append(_line("video_crop","Recorte de bordas (overscan)","Ligado" if v[3] else "Desligado","info" if special else "escolha","Recorta as bordas excedentes da imagem original. Desligue se algum elemento ficar cortado."))
@@ -1429,6 +1434,12 @@ func _menu_mudar(id: String, delta: int) -> void:
 	if id in ["display_mode","display_ratio","display_vsync"]:
 		_display_change(id,delta)
 		return
+	if id=="video_dedither":
+		dedither_on = not dedither_on
+		_save_choices()
+		if _game_running(): _video_set_live(String(_video_state()[0]))
+		_msg("Pontilhado fundido." if dedither_on else "Pontilhado original.")
+		return
 	if id=="video_style":
 		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
 		var next_index := posmod(VIDEO_STYLES.find(style)+delta,VIDEO_STYLES.size())
@@ -1454,14 +1465,14 @@ func _menu_mudar(id: String, delta: int) -> void:
 		_msg(("Diorama ligado: efeitos incompatíveis trocados para Nítido. Vale na próxima partida." if changed else "Diorama voxel: preferência gravada. Vale na próxima partida.") + junto)
 		return
 	if id=="native_depth" and native_voxel:
-		_msg("Desative o diorama voxel antes de escolher HD-2D."); return
+		_msg("Desative o diorama voxel antes de escolher o modo profundidade."); return
 	if id in ["native_wide","native_depth"]:
 		if _game_running(): return
 		if id=="native_wide" and _wide_options().is_empty(): native_wide=NATIVE_WIDE[posmod(NATIVE_WIDE.find(native_wide)+delta,NATIVE_WIDE.size())]
 		elif id=="native_depth" and not _has_depth_module():
 			var next: String=NATIVE_DEPTH[posmod(NATIVE_DEPTH.find(native_depth)+delta,NATIVE_DEPTH.size())]
 			if next!="off" and (converter.mmpx or _video_state()[2]):
-				_msg("Desative MMPX e movimentos suaves antes de ativar HD-2D.");return
+				_msg("Desative MMPX e movimentos suaves antes de ativar o modo profundidade.");return
 			native_depth=next
 		_save_choices();_msg("Preferência nativa atualizada. Vale ao iniciar o jogo.");return
 	if id=="browser_page":
@@ -1616,7 +1627,7 @@ func _menu_mudar(id: String, delta: int) -> void:
 		converter.mmpx = previous_mmpx
 		native_effect=previous_native
 		filtro_abalone=previous_filtro
-		_msg("MMPX ou interpolação não podem ser usados com HD-2D. Desative um deles.")
+		_msg("MMPX ou interpolação não podem ser usados com o modo profundidade. Desative um deles.")
 		return
 	var after := Bridge.conflitos_escolha(mods,choices)
 	for key in after:
@@ -2335,7 +2346,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 		_launch_error("\n".join(PackedStringArray(conflicts.values())),[],boot_pick,boot_sha)
 		return
 	if _depth_active() and (converter.mmpx or _video_state()[2]):
-		_launch_error("Escolha HD-2D ou MMPX/interpolação, não ambos.",[],boot_pick,boot_sha)
+		_launch_error("Escolha o modo profundidade ou MMPX/interpolação, não ambos.",[],boot_pick,boot_sha)
 		return
 	var active := _selected_labels()
 	if not errors.is_empty():
@@ -2953,6 +2964,7 @@ const VIDEO_LABELS := {"nitido":"Original — pixels nítidos","suave":"Suavizad
 const FILTROS_ABALONE := ["xbr","ntsc","cinema"]          # só shader do Abalone; o motor fica no perfil original
 const VIDEO_FIXOS := ["scanlines","crt_mask","lcd_mask","xbr","ntsc","cinema","mmpx"]
 var filtro_abalone := ""
+var dedither_on := false          # 22/12: funde o pontilhado de 1 pixel do SNES (shader, vale com qualquer estilo)
 const VIDEO_SHADER := """
 shader_type canvas_item;
 uniform int mode = 0;
@@ -2977,7 +2989,7 @@ func _video_material(style: String) -> Material:
 func _video_set_live(style: String) -> void:
 	live_filter=style
 	# DEV09: filtros reais sobre o quadro nativo; o shader antigo só valia para o quadro já ampliado (TAF1).
-	view.material=FiltrosVideo.material(style,embed_logico if embed_logico.x>0 else Vector2(256,224))
+	view.material=FiltrosVideo.material(style,embed_logico if embed_logico.x>0 else Vector2(256,224),dedither_on and not live_original and game_mode!="original")
 	view.texture_filter=FiltrosVideo.filtro_textura(style)
 func _video_preview_filter() -> int:
 	var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
@@ -3006,7 +3018,7 @@ func _video_apply_candidate() -> void:
 var preview_chart: ImageTexture
 var preview_scanlines: ImageTexture
 func _menu_previa(id: String) -> Texture2D:
-	if id=="video_style":
+	if id=="video_style" or id=="video_dedither":
 		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
 		if style=="mmpx" and not live_mmpx: return null
 		if live_mmpx and style!="mmpx": return null
@@ -3048,10 +3060,10 @@ func _menu_previa(id: String) -> Texture2D:
 		return preview_chart
 	return null
 func _menu_previa_mat(id: String) -> Material:
-	if id=="video_style":
+	if id=="video_style" or id=="video_dedither":
 		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
 		# DEV09: com o quadro nativo (TAF2) a prévia usa os mesmos filtros da partida (cor-chave incluída).
-		if embed_logico.x>0: return FiltrosVideo.material(style,embed_logico)
+		if embed_logico.x>0: return FiltrosVideo.material(style,embed_logico,dedither_on)
 		return _video_material(style)
 	return null
 func _menu_modo_texto() -> String:

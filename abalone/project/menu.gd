@@ -30,6 +30,12 @@ const EGG_OURO := Color("ffd98a")
 const EGG_TEXTO := Color("f7f0e0")
 const EGG_AZUL := Color("c6c2e2")
 const EGG_CEU := Color("8fa6ea")
+const CL_FUNDO := Color("f3ecde")             # Madrepérola (painéis claros, 22/12): creme perolado sob texto escuro
+const CL_TEXTO := Color("2f241b")
+const CL_SUAVE := Color("5f4f42")
+const CL_BRONZE := Color("8a5a1c")
+const CL_TITULO := Color("7a5320")
+const CL_CEU := Color("6b5a4c")
 const SHADER_ARCO := """
 shader_type canvas_item;
 uniform float largura = 600.0;
@@ -328,7 +334,7 @@ func montar() -> void:
 	paginas.add_child(play_preview)
 	_montar_casa()
 	_grad_abalone = fundo.texture
-	_grad_madre = Madre.nacre_texture()
+	_grad_madre = _gradiente_madre_claro()
 	_grad_egg = _gradiente_egg()
 	_fonte_madre = Madre.heading_font()
 	_tema_guardar(palco)
@@ -491,7 +497,7 @@ func definir_cena_visivel(ativa: bool) -> void:
 	cena_visivel = ativa
 	# DEV09: com a partida pausada por baixo, um véu firme (o jogo fica de fundo, calmo): os painéis do Abalone não
 	# ficam transparentes por cima das janelas do jogo (antes 0.18/0.14: as duas interfaces se misturavam).
-	base_fundo.color = Color(Madre.OBSIDIAN if tema_visual == "madreperola" else (EGG_NOITE if tema_visual == "timeegg" else FUNDO_ESCURO), 0.86 if ativa else 1.0)
+	base_fundo.color = Color(CL_FUNDO if tema_visual == "madreperola" else (EGG_NOITE if tema_visual == "timeegg" else FUNDO_ESCURO), 0.86 if ativa else 1.0)
 	fundo.modulate.a = 0.55 if ativa else 1.0
 	luzes.visible = not ativa and not efeitos_reduzidos and tema_visual != "madreperola"
 	if concha != null:
@@ -1196,7 +1202,7 @@ func _tema_cor(c: Color) -> Color:
 	if tema_visual != "madreperola":
 		return c
 	var opaque := Color(c, 1.0)
-	var mapped: Color = {FUNDO_ESCURO:Madre.OBSIDIAN, MAR:Madre.ABYSS, VIOLETA:Madre.VIOLET, TURQ:Madre.GOLD, AZUL_VIVO:Madre.BRONZE, MAGENTA:Madre.VIOLET, OURO:Madre.GOLD, TEXTO:Madre.PEARL, AZUL:Madre.SILVER, Color("172936"):Madre.ABYSS}.get(opaque, opaque)
+	var mapped: Color = {FUNDO_ESCURO:CL_FUNDO, MAR:CL_FUNDO, VIOLETA:CL_FUNDO, TURQ:CL_BRONZE, AZUL_VIVO:CL_CEU, MAGENTA:CL_BRONZE, OURO:CL_BRONZE, TEXTO:CL_TEXTO, AZUL:CL_SUAVE, Color("172936"):CL_FUNDO}.get(opaque, opaque)
 	return Color(mapped, c.a)
 
 func _tema_caixa(original: StyleBoxFlat) -> StyleBoxFlat:
@@ -1211,13 +1217,18 @@ func _tema_caixa(original: StyleBoxFlat) -> StyleBoxFlat:
 	if tema_visual != "madreperola":
 		return original
 	var s := original.duplicate() as StyleBoxFlat
-	s.bg_color = _tema_cor(original.bg_color)
+	var bg := original.bg_color
+	s.bg_color = _tema_cor(bg)
 	s.border_color = _tema_cor(original.border_color)
-	if original.bg_color.a > 0.0 and Color(original.bg_color, 1.0) == TURQ:
-		s.bg_color = Color(Madre.ABYSS, 0.94)
-		s.border_color = Madre.GOLD
+	if bg.a > 0.0 and Color(bg, 1.0) == TURQ:                          # linha/aba escolhida: lavado dourado com filete bronze
+		s.bg_color = Color("e2b866", 0.45)
+		s.border_color = Madre.BRONZE
 		s.set_border_width_all(1)
-	elif original.border_color.a > 0.0:
+	elif bg.a >= 0.6 and Color(bg, 1.0) == FUNDO_ESCURO:               # paineis: mais opacos para o texto escuro ler sobre a arte
+		s.bg_color = Color(CL_FUNDO, 0.88)
+	elif bg.a > 0.0 and bg.r < 0.1 and bg.g < 0.1 and bg.b < 0.1:      # faixas de grupo e caixa de descricao (preto translucido)
+		s.bg_color = Color("8a6a3c", 0.16)
+	if original.border_color.a > 0.0 and Color(bg, 1.0) != TURQ:
 		s.border_color = Color(Madre.BRONZE, maxf(original.border_color.a, 0.65))
 	s.set_corner_radius_all(2)
 	return s
@@ -1226,6 +1237,8 @@ func _tema_guardar(n: Node) -> void:
 	for c in n.get_children():
 		if c is Label or c is Button:
 			var entry := {"node":c, "color":c.get_theme_color("font_color")}
+			if c is Label:
+				entry["sombra"] = c.get_theme_color("font_shadow_color")
 			if c is Label and c.material is ShaderMaterial:
 				entry["material"] = c.material
 				entry["font"] = c.get_theme_font("font")
@@ -1240,6 +1253,10 @@ func _tema_guardar(n: Node) -> void:
 		_tema_guardar(c)
 
 func _tema_dinamico(nodes: Array) -> void:
+	for n in nodes:                                   # sombra do texto: some na Madrepérola clara, volta nos outros temas
+		for k in ["rotulo", "nome", "valor", "descricao"]:
+			if n.has(k) and n[k] is Label:
+				n[k].add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0) if tema_visual == "madreperola" else Color(0, 0, 0, 0.7))
 	if tema_visual == "abalone":
 		return
 	for n in nodes:
@@ -1247,7 +1264,7 @@ func _tema_dinamico(nodes: Array) -> void:
 		var original := cx.get_theme_stylebox("panel") as StyleBoxFlat
 		if original != null:
 			cx.add_theme_stylebox_override("panel", _tema_caixa(original))
-		for k in ["rotulo", "nome", "valor"]:
+		for k in ["rotulo", "nome", "valor", "descricao"]:
 			if n.has(k):
 				var label: Label = n[k]
 				label.add_theme_color_override("font_color", _tema_cor(label.get_theme_color("font_color")))
@@ -1261,6 +1278,8 @@ func aplicar_tema(id: String) -> void:
 	if target == tema_visual or palco == null:
 		return
 	tema_visual = target
+	if rodape != null:
+		rodape.color = Color(0.97, 0.94, 0.89, 0.72) if target == "madreperola" else Color(0.03, 0.04, 0.07, 0.55)
 	var active := target != "abalone"
 	fundo.texture = _grad_madre if target == "madreperola" else (_grad_egg if target == "timeegg" else _grad_abalone)
 	_carregar_fundo(target)
@@ -1270,11 +1289,13 @@ func aplicar_tema(id: String) -> void:
 			continue
 		if entry.has("color"):
 			n.add_theme_color_override("font_color", _tema_cor(entry["color"]))
+		if n is Label:
+			n.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0) if target == "madreperola" else entry.get("sombra", Color(0, 0, 0, 0.7)))
 		if entry.has("material"):
 			n.material = null if active else entry["material"]
 			n.add_theme_font_override("font", _fonte_madre if active else entry["font"])
 			if active:
-				n.add_theme_color_override("font_color", EGG_AMBAR if target == "timeegg" else Madre.GOLD)
+				n.add_theme_color_override("font_color", EGG_AMBAR if target == "timeegg" else CL_TITULO)
 		if entry.has("style"):
 			n.add_theme_stylebox_override("panel", _tema_caixa(entry["style"]))
 		if n is Icone or n is Concha:
@@ -1306,6 +1327,20 @@ func _carregar_fundo(tema: String) -> void:
 	if concha != null:                                  # com arte de fundo, a concha desenhada e o titulo grande saem de cena
 		concha.visible = tex == null and not cena_visivel
 		casa_hero.visible = tex == null and not cena_visivel
+
+
+func _gradiente_madre_claro() -> Texture2D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	g.colors = PackedColorArray([Color("f6efe3"), Color("e9dfce"), Color("e8dcd8")])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_LINEAR
+	gt.fill_from = Vector2(0.0, 0.0)
+	gt.fill_to = Vector2(1.0, 1.0)
+	gt.width = 256
+	gt.height = 256
+	return gt
 
 
 func _gradiente_egg() -> Texture2D:
