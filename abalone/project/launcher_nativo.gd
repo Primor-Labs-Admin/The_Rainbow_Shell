@@ -959,6 +959,7 @@ func _menu_linhas(tab: String) -> Array:
 			var current := _save_bytes(save_path)
 			var backup := _save_bytes(save_path+".bak")
 			rows.append(_line("secao","Seus jogos","","secao"))
+			rows.append(_line("info","Salve dentro do jogo","","info","Esta edição usa uma pasta própria. Outros saves não são migrados automaticamente."))
 			rows.append(_line("info","Jogos 1–3",_save_summary(current),"info",save_path))
 			for n in [2,3]:
 				rows.append(_line("info","Jogos %d–%d" % [(n-1)*3+1,n*3],_save_summary(_save_bytes(save_path+".page%d" % n)),"info","Página independente; use esquerda/direita no menu do jogo."))
@@ -988,17 +989,15 @@ func _menu_linhas(tab: String) -> Array:
 			if _save_slots(recovery)>0:
 				rows.append(_line("play_recovery","Jogar recuperação","","acao","Carregue o slot 1 no menu do jogo. Saves normais preservados; checkpoints desligados nesta sessão."))
 			var legacy := _save_bytes(data.path_join("ct_sram.srm"))
+			rows.append(_line("secao","Save antigo","","secao"))
 			rows.append(_line("info","Save compartilhado antigo",_save_summary(legacy),"info","O original permanece intacto."))
 			if _save_slots(legacy)>0 and not FileAccess.file_exists(save_path) and not FileAccess.file_exists(save_path+".bak"):
 				rows.append(_line("import_legacy_save","Copiar save antigo","","acao","Não sobrescreve os saves do jogo. Feche todas as instâncias do jogo."))
-			rows.append(_line("info","Salve dentro do jogo","","info","Esta edição usa uma pasta própria. Outros saves não são migrados automaticamente."))
 		"opcoes":
 			var original := game_mode=="original"
 			if option_group==3:
 				rows.append(_line("secao","Modo de jogo","","secao"))
 				rows.append(_line("game_mode","Modo de jogo","Original" if original else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
-				rows.append(_line("secao","Aparência","","secao"))
-				rows.append(_line("tema_visual","Tema da interface","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera a aparência da interface moderna. O minimapa acompanha o tema ao retomar a partida. Não muda as regras do jogo."))
 				rows.append(_line("secao","Idioma","","secao"))
 				if original:
 					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
@@ -1010,8 +1009,8 @@ func _menu_linhas(tab: String) -> Array:
 							has_pt = true
 					rows.append(_line("idioma","Idioma do jogo","Português (diálogos)" if _group_on("texto_nativo") else ("Português (interface)" if _group_on("catalogo_interface") else "Inglês"),"escolha" if has_pt else "info","Alterna textos e interface entre inglês original e português brasileiro, conforme os recursos instalados."))
 					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
-					rows.append(_line("secao","Restaurar","","secao"))
-					rows.append(_line("recommended","Restaurar configuração recomendada","","acao","Volta às escolhas recomendadas de idioma, vozes e apresentação; mantém seus salvamentos."))
+				rows.append(_line("secao","Aparência","","secao"))
+				rows.append(_line("tema_visual","Tema da interface","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera a aparência da interface moderna. O minimapa acompanha o tema ao retomar a partida. Não muda as regras do jogo."))
 			elif original:
 				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados no modo Original. Para ligar, use Geral › Modo de jogo."))
 			if original:
@@ -1022,13 +1021,14 @@ func _menu_linhas(tab: String) -> Array:
 			if option_group==0:
 				rows.append(_line("secao","Janela","","secao"))
 				_display_rows(rows)
+				rows.append(_line("secao","Imagem","","secao"))
+				_append_video_rows(rows)
+			if option_group==5:
+				rows.append(_line("secao","Câmera","","secao"))
 				if _wide_options().is_empty():
 					rows.append(_line("native_wide","Tela ampla", "Original" if native_wide=="off" else native_wide,"escolha","Amplia a câmera nos cenários compatíveis sem margens Steam. Não altera colisões. Vale na próxima partida."))
 				else:
 					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima partida."))
-				rows.append(_line("secao","Imagem","","secao"))
-				_append_video_rows(rows)
-			if option_group==5:
 				rows.append(_line("secao","Profundidade","","secao"))
 				if not _has_depth_module():
 					rows.append(_line("native_depth","Profundidade 2.5D (HD-2D)",NATIVE_DEPTH_LABELS[native_depth],"escolha","Simula profundidade, sombras e luz no cenário. Perfil nativo experimental, sem mods. Incompatível com MMPX e interpolação. Não é geometria voxel."))
@@ -1045,6 +1045,8 @@ func _menu_linhas(tab: String) -> Array:
 				rows.append(_line("secao","Janelas do jogo","","secao"))
 				rows.append(_line("ui_abalone","Interface moderna no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do tema escolhido, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
 				rows.append(_line("menu_batalha","Menu de combate","Compacto" if converter.menu_batalha_compacto else "Clássico","escolha","Compacto: a lista de comandos abre ao lado de quem vai agir e a equipe fica em cartões pequenos no canto de cima. Clássico: a faixa larga embaixo. Requer a interface moderna. Vale na próxima partida."))
+				_append_extras(rows, 6)
+				rows.append(_line("secao","Retratos","","secao"))
 				_append_retratos_row(rows)
 				rows.append(_line("secao","Mapa","","secao"))
 				rows.append(_line("map_history","Minimapa e áreas exploradas","Ligado" if converter.map_history else "Desligado","escolha","Mostra as células visitadas no mapa-múndi. F7 alterna entre pequeno, ampliado e oculto. Dourado: posição atual; verde: visitado; escuro: desconhecido. Histórico gravado com o slot. Vale na próxima partida."))
@@ -1055,25 +1057,25 @@ func _menu_linhas(tab: String) -> Array:
 					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono em inglês" if _uni_ingles_ativo() else (("Uníssono em inglês" if vozes_duplas == "unissono" else "Diálogo em inglês") if (_jogo_em_ingles() and _dialogo_ingles_tem()) else ("Uníssono" if vozes_duplas == "unissono" else "Diálogo")),"info" if _uni_ingles_ativo() else "escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Vale na próxima partida."))
 				rows.append(_line("secao","Música e efeitos","","secao"))
 				_append_audio_rows(rows)
+				_append_extras(rows, 1, "Instrumentos e sincronização")
+				rows.append(_line("secao","Menu","","secao"))
+				_append_menu_music_row(rows)
 			if option_group==4:
 				_append_acess_rows(rows)
 				rows.append(_line("info","Vale na hora","","info","Preferência do launcher, aplicada imediatamente."))
 				return rows
 			if option_group==2:
+				rows.append(_line("secao","Durante a luta","","secao"))
 				rows.append(_line("cursor_segue","Cursor segue quem está pronto","Ligado" if converter.cursor_segue else "Desligado","escolha","Quando a barra de um personagem enche e o cursor está parado no card de outro em que você ainda não mexeu, o cursor passa para quem acabou de ficar pronto. Desligado: como no original (o cursor fica com o primeiro; esquerda e direita trocam). Vale na próxima partida."))
 				rows.append(_line("ataque_auto","Ataque automático","Ligado" if converter.ataque_auto else "Desligado","escolha","Na luta, o personagem que fica pronto e que você não toca ataca sozinho com o ataque físico (como na versão da Steam). Para assumir o comando, é só apertar qualquer tecla no card dele: ele não ataca mais naquela vez. Desligado: você escolhe tudo. Vale na próxima partida."))
-			var extra := _grouped_options()
-			var pages := maxi(1,ceili(float(extra.size())/PAGE))
-			page = clampi(page,0,pages-1)
-			for i in range(page*PAGE,mini(extra.size(),(page+1)*PAGE)):
-				var m: Dictionary = extra[i]
-				var opt: Dictionary = Mods.chosen(m,choices)
-				var blocked := not _option_for(m,"sprites_hd").is_empty()
-				var detail := _feature_description(String(m["id"]),blocked)
-				rows.append(_line("mod:"+String(m["id"]),detail[0],"Indisponível" if blocked else String(opt.get("name",opt["id"])),"info" if blocked else "escolha",detail[1]))
-			if pages > 1:
-				rows.append(_line("pagina","Mais ajustes","%d / %d" % [page+1,pages],"escolha","Navegue para os demais ajustes desta categoria."))
+			if option_group==0: _append_extras(rows, 0, "Personagens")
+			if option_group==2: _append_extras(rows, 2, "Animações e ritmo")
+			if option_group==3: _append_extras(rows, 3, "Outros recursos")
+			if option_group==3 and not original:
+				rows.append(_line("secao","Restaurar","","secao"))
+				rows.append(_line("recommended","Restaurar configuração recomendada","","acao","Volta às escolhas recomendadas de idioma, vozes e apresentação; mantém seus salvamentos."))
 			if option_group==2:
+				rows.append(_line("secao","Balanceamento","","secao"))
 				rows.append(_line("balance_info","Balanceamento de combate","Em desenvolvimento","info","Não altera os custos, danos ou atributos originais nesta versão."))
 			if rows.is_empty():
 				rows.append(_line("info","Sem recursos disponíveis","","info","Mods podem ser instalados em Configurações > Mods."))
@@ -1093,7 +1095,9 @@ func _menu_linhas(tab: String) -> Array:
 	return rows
 
 func _append_acess_rows(rows: Array) -> void:
+	rows.append(_line("secao","Luz e movimento","","secao"))
 	rows.append(_line("acess_efeitos","Reduzir efeitos luminosos","Ligado" if acess_reduzir else "Desligado","escolha","Reduz as luzes decorativas e as transições do Abalone. Não muda o jogo."))
+	rows.append(_line("secao","Texto","","secao"))
 	rows.append(_line("acess_texto","Escala do texto","%d%%" % acess_escala,"escolha","Aumenta as letras do launcher e da interface moderna no jogo (100, 115 ou 125%). Células densas mantêm o tamanho seguro; interface original não muda."))
 
 # Abas antigas "teclado" e "gamepad" viraram "controles": ao pedir uma delas, já abre no dispositivo certo.
@@ -1223,7 +1227,6 @@ func _sync_menu_music() -> void:
 		menu_music.sync(menu_music_enabled and menu != null and menu.visible and get_window().visible and not _busy() and DisplayServer.get_name() != "headless")
 
 func _append_audio_rows(rows: Array) -> void:
-	_append_menu_music_row(rows)
 	var audio_found := false
 	for m in mods:
 		if _option_for(m,"audio_externo").is_empty():
@@ -1251,6 +1254,27 @@ func _append_retratos_row(rows: Array) -> void:
 			rows.append(_line("mod:"+String(m["id"]),"Retratos e figuras novos",String(Mods.chosen(m,choices)["name"]),"escolha",desc))
 			return
 	rows.append(_line("retratos_info","Retratos e figuras novos","Não instalado","info","Vem no pacote Extensoes.trsmod 1.1.0 ou mais novo. Instale-o em Configurações > Mods."))
+
+# 22/12: ajustes de mods instalados que pertencem ao grupo (com paginas, como antes). Titulo de grupo so se houver linhas.
+func _append_extras(rows: Array, group: int, titulo: String = "") -> void:
+	var saved := option_group
+	option_group = group
+	var extra := _grouped_options()
+	option_group = saved
+	if extra.is_empty():
+		return
+	if titulo != "":
+		rows.append(_line("secao",titulo,"","secao"))
+	var pages := maxi(1,ceili(float(extra.size())/PAGE))
+	page = clampi(page,0,pages-1)
+	for i in range(page*PAGE,mini(extra.size(),(page+1)*PAGE)):
+		var m: Dictionary = extra[i]
+		var opt: Dictionary = Mods.chosen(m,choices)
+		var blocked := not _option_for(m,"sprites_hd").is_empty()
+		var detail := _feature_description(String(m["id"]),blocked)
+		rows.append(_line("mod:"+String(m["id"]),detail[0],"Indisponível" if blocked else String(opt.get("name",opt["id"])),"info" if blocked else "escolha",detail[1]))
+	if pages > 1:
+		rows.append(_line("pagina","Mais ajustes","%d / %d" % [page+1,pages],"escolha","Navegue para os demais ajustes desta categoria."))
 
 func _grouped_options() -> Array:
 	var out: Array=[]

@@ -79,7 +79,7 @@ func _run() -> void:
 			onde[r.id] = tab
 	for id in CASA_DA_OPCAO:
 		ck(onde.get(id, "") == CASA_DA_OPCAO[id], "%s em %s (achado em '%s')" % [id, CASA_DA_OPCAO[id], onde.get(id, "")])
-	ck(onde.get("native_wide", onde.get("widescreen", "")) == "opcoes", "tela ampla em Tela")
+	ck(onde.get("native_wide", onde.get("widescreen", "")) == "visual", "tela ampla em Efeitos visuais")
 	ck(onde.get("native_depth", "visual") == "visual", "2.5D em Efeitos visuais")
 	ck(onde.get("retratos_info", "interface") == "interface", "retratos em Interface")
 	# ---- títulos de grupo ------------------------------------------------------------------------------------------

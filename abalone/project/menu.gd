@@ -72,6 +72,10 @@ var escala_texto := 1.0                    # multiplica o tamanho das letras do 
 
 var base_fundo: ColorRect
 var fundo: TextureRect
+var fundo_img: TextureRect
+var rodape: ColorRect
+var detalhe_caixa: Panel                   # 22/12: caixa de descricao da opcao escolhida (estilo Octopath), no pe do painel da direita
+var detalhe: Label
 var cena_visivel := false
 var casa_titulo: Label
 var casa_hero: Label
@@ -151,6 +155,14 @@ func montar() -> void:
 	fundo.modulate.a = 1.0                # o jogo pausado aparece bem de leve por baixo
 	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(fundo)
+	fundo_img = TextureRect.new()                 # 22/12: arte de fundo de cada tema (fundos/menu_<tema>.png); sem arquivo, fica so o degrade
+	fundo_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fundo_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	fundo_img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fundo_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fundo_img.visible = false
+	add_child(fundo_img)
+	_carregar_fundo("abalone")
 	luzes = Luzes.new()
 	luzes.set_anchors_preset(Control.PRESET_FULL_RECT)
 	luzes.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -159,6 +171,12 @@ func montar() -> void:
 	palco.size = BASE
 	palco.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(palco)
+	rodape = ColorRect.new()                      # faixa escura sob as dicas de teclas: a arte clara (Madrepérola) nao apaga o texto
+	rodape.color = Color(0.03, 0.04, 0.07, 0.55)
+	rodape.position = Vector2(0, 668)
+	rodape.size = Vector2(BASE.x, 52)
+	rodape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	palco.add_child(rodape)
 	concha_grande = Concha.new()
 	concha_grande.position = Vector2(820, 170)
 	concha_grande.size = Vector2(380, 330)
@@ -177,17 +195,17 @@ func montar() -> void:
 	sub.position = Vector2(64, 82)
 	paginas.add_child(sub)
 	# Painéis contínuos, não cartões independentes.
-	left_panel=_painel(paginas, Rect2(40, 120, 290, 534), 0.76)
-	right_panel=_painel(paginas, Rect2(346, 120, 894, 534), 0.76)
+	left_panel=_painel(paginas, Rect2(0, 120, 372, 534), 0.70)     # 22/12: coluna de opcoes encostada na borda esquerda
+	right_panel=_painel(paginas, Rect2(400, 120, 840, 534), 0.76)
 	category_label = _rotulo("CATEGORIAS", 13, TURQ, 2)
-	category_label.position = Vector2(64, 138)
+	category_label.position = Vector2(34, 138)
 	paginas.add_child(category_label)
 	# abas
 	estilo_aba_sel = _estilo_aba(true)    # a faixa/borda arco-iris vem de _desenhar_aba
 	for i in ABAS.size():
 		var cx := PanelContainer.new()
-		cx.position = Vector2(54, 164 + (i-1) * 39)          # 21/12: 11 abas de ajustes cabem acima de "‹ Início"
-		cx.custom_minimum_size = Vector2(262, 39)
+		cx.position = Vector2(0, 164 + (i-1) * 39)          # 21/12: 11 abas de ajustes cabem acima de "‹ Início"
+		cx.custom_minimum_size = Vector2(372, 39)
 		cx.add_theme_stylebox_override("panel", _estilo_aba(false))
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 14)
@@ -205,10 +223,10 @@ func montar() -> void:
 		paginas.add_child(cx)
 		abas_nos.append({"caixa": cx, "rotulo": rl, "icone": ic})
 	# linhas
-	estilo_sel = _caixa(Color(TURQ, 0.10), Color(0, 0, 0, 0), 0)        # a borda arco-iris vem de _desenhar_linha
+	estilo_sel = _caixa(Color(TURQ, 0.20), Color(0, 0, 0, 0), 0)        # a borda arco-iris vem de _desenhar_linha
 	lista_scroll = ScrollContainer.new()
-	lista_scroll.position = Vector2(366, 181)
-	lista_scroll.size = Vector2(854, 390)
+	lista_scroll.position = Vector2(420, 170)
+	lista_scroll.size = Vector2(800, 350)
 	lista_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	paginas.add_child(lista_scroll)
 	lista = VBoxContainer.new()
@@ -230,17 +248,30 @@ func montar() -> void:
 	previa.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	paginas.add_child(previa)
 	desc = _rotulo("", 17, AZUL)
-	desc.position = Vector2(368, 137)
-	desc.max_lines_visible = 2
-	desc.custom_minimum_size = Vector2(850, 0)
+	desc.position = Vector2(420, 134)
+	desc.max_lines_visible = 1
+	desc.custom_minimum_size = Vector2(800, 0)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	paginas.add_child(desc)
 	pendente = _rotulo("", 16, OURO)
-	pendente.position = Vector2(368, 584)
+	pendente.position = Vector2(420, 526)
 	pendente.max_lines_visible = 2
-	pendente.custom_minimum_size = Vector2(850, 0)
+	pendente.custom_minimum_size = Vector2(800, 0)
 	pendente.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	paginas.add_child(pendente)
+	detalhe_caixa = Panel.new()
+	detalhe_caixa.position = Vector2(416, 574)
+	detalhe_caixa.size = Vector2(808, 72)
+	detalhe_caixa.add_theme_stylebox_override("panel", _caixa(Color(0, 0, 0, 0.42), Color(TURQ, 0.35), 1))
+	detalhe_caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paginas.add_child(detalhe_caixa)
+	detalhe = _rotulo("", 16, TEXTO)
+	detalhe.position = Vector2(436, 580)
+	detalhe.size = Vector2(768, 60)
+	detalhe.max_lines_visible = 3
+	detalhe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detalhe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paginas.add_child(detalhe)
 	situacao = _rotulo("", 14, AZUL)
 	situacao.position = Vector2(835, 681)
 	situacao.custom_minimum_size = Vector2(405, 0)
@@ -252,8 +283,8 @@ func montar() -> void:
 	paginas.add_child(play_hints)
 	var voltar := Button.new()
 	voltar.text = "‹ Início"
-	voltar.position = Vector2(60, 606)
-	voltar.size = Vector2(250, 34)
+	voltar.position = Vector2(30, 606)
+	voltar.size = Vector2(300, 34)
 	voltar.flat = true
 	voltar.add_theme_color_override("font_color", AZUL)
 	voltar.pressed.connect(func(): _mostrar_casa(true))
@@ -359,6 +390,7 @@ func _mostrar_casa(sim: bool) -> void:
 		play_screen=false
 		host._play_reset()
 	na_casa = sim
+	_carregar_fundo(tema_visual)
 	casa.visible = sim
 	paginas.visible = not sim
 	concha_grande.visible = not sim
@@ -449,9 +481,9 @@ func definir_cena_visivel(ativa: bool) -> void:
 	fundo.modulate.a = 0.55 if ativa else 1.0
 	luzes.visible = not ativa and not efeitos_reduzidos and tema_visual != "madreperola"
 	if concha != null:
-		concha.visible = not ativa
+		concha.visible = not ativa and not fundo_img.visible
 	if casa_hero != null:
-		casa_hero.visible = not ativa
+		casa_hero.visible = not ativa and not fundo_img.visible
 	if estudio_logo != null:
 		estudio_logo.visible = not ativa
 
@@ -484,14 +516,14 @@ func _montar_casa() -> void:
 	estudio_logo.size = Vector2(228, 120)
 	estudio_logo.visible = not cena_visivel
 	casa.add_child(estudio_logo)
-	_painel(casa, Rect2(40, 120, 350, 390), 0.76)
+	_painel(casa, Rect2(0, 120, 372, 390), 0.70)          # 22/12: mesma coluna da esquerda dos ajustes (estilo Octopath)
 	var secao := _rotulo("MENU PRINCIPAL", 13, TURQ, 2)
-	secao.position = Vector2(64, 144)
+	secao.position = Vector2(34, 144)
 	casa.add_child(secao)
 	for i in CASA.size():
 		var cx := PanelContainer.new()
-		cx.position = Vector2(54, 448 if i==3 else 210 + i * 82)
-		cx.custom_minimum_size = Vector2(322, 56)
+		cx.position = Vector2(0, 448 if i==3 else 210 + i * 82)
+		cx.custom_minimum_size = Vector2(372, 56)
 		var st := _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
 		st.content_margin_top = 4
 		st.content_margin_bottom = 4
@@ -553,6 +585,8 @@ func _montar_casa() -> void:
 func _desenhar_casa(cx: Control, i: int) -> void:
 	if casa_cursor == i:
 		_filete(cx, 4.0)
+		var h := cx.size.y
+		cx.draw_colored_polygon(PackedVector2Array([Vector2(cx.size.x, h * 0.5 - 12), Vector2(cx.size.x + 14, h * 0.5), Vector2(cx.size.x, h * 0.5 + 12)]), _tema_cor(TURQ))
 
 func _filete(cx: Control, largura: float) -> void:
 	if tema_visual == "madreperola":
@@ -649,9 +683,9 @@ func acao(a: String) -> void:
 	var lin: Dictionary = linhas[cursor] if _selecionavel(cursor) else {}
 	match a:
 		"aba_esq":
-			if foco_abas: _mudar_aba(-1)
+			_mudar_aba(-1)                       # 22/12: Q/E e LB/RB trocam de aba tambem com o cursor na direita
 		"aba_dir":
-			if foco_abas: _mudar_aba(1)
+			_mudar_aba(1)
 		"up", "down":
 			var d := -1 if a == "up" else 1
 			if foco_abas:
@@ -660,8 +694,15 @@ func acao(a: String) -> void:
 				cursor = _proxima(cursor, d)
 		"left", "right":
 			var d := -1 if a == "left" else 1
-			if not foco_abas and lin.get("tipo", "") in ["escolha", "estado"]:
+			if foco_abas:
+				if d > 0 and _proxima(-1, 1) >= 0:         # 22/12: Direita entra na lista de itens (como o Octopath)
+					foco_abas = false
+					cursor = _proxima(-1, 1)
+			elif lin.get("tipo", "") in ["escolha", "estado"]:
 				host._menu_mudar(lin["id"], d)
+			elif d < 0:
+				host._video_cancel_candidate()          # Esquerda numa linha sem valor volta para as opcoes
+				foco_abas = true
 		"accept":
 			if foco_abas:
 				if _proxima(-1, 1) >= 0:
@@ -769,7 +810,7 @@ func atualizar() -> void:
 			var no: Dictionary = casa_nos[i]
 			no["caixa"].visible=i<count
 			var sel := i == casa_cursor
-			var st := _caixa(Color(TURQ, 0.16) if sel else Color.TRANSPARENT, Color.TRANSPARENT, 0)
+			var st := _caixa(Color(TURQ, 0.22) if sel else Color.TRANSPARENT, Color.TRANSPARENT, 0)
 			st.content_margin_top = 4
 			st.content_margin_bottom = 4
 			no["caixa"].add_theme_stylebox_override("panel", st)
@@ -788,9 +829,12 @@ func atualizar() -> void:
 		situacao.text = host._menu_situacao()
 		_tema_dinamico(casa_nos)
 		return
-	left_panel.size.x=580 if play_screen else 290
-	right_panel.position.x=634 if play_screen else 346
-	right_panel.size.x=606 if play_screen else 894
+	left_panel.position.x=40 if play_screen else 0
+	left_panel.size.x=580 if play_screen else 372
+	right_panel.position.x=634 if play_screen else 400
+	right_panel.size.x=606 if play_screen else 840
+	detalhe_caixa.visible=not play_screen
+	detalhe.visible=not play_screen
 	category_label.visible=not play_screen
 	for i in abas_nos.size(): abas_nos[i]["caixa"].visible=not play_screen and i!=0
 	page_hints.visible=not play_screen
@@ -799,8 +843,8 @@ func atualizar() -> void:
 	play_panel.visible=play_screen
 	play_heading.visible=play_screen
 	play_context.visible=play_screen
-	lista_scroll.position=Vector2(54,181) if play_screen else Vector2(366,181)
-	lista_scroll.size.x=550 if play_screen else 854
+	lista_scroll.position=Vector2(54,181) if play_screen else Vector2(420,170)
+	lista_scroll.size.x=550 if play_screen else 800
 	linhas = host._menu_linhas(ABAS[aba]["id"])
 	var ids: String = ABAS[aba]["id"] + ("/layout3" if play_screen else "") + ":" + ",".join(linhas.map(func(l): return l["id"]))
 	if ids != assinatura:
@@ -833,9 +877,9 @@ func atualizar() -> void:
 			v = "›"
 		no["valor"].text = v
 		no["descricao"].text = l.get("desc", "")
-		no["descricao"].visible = not play_screen and not no["descricao"].text.is_empty()
-		no["caixa"].custom_minimum_size.x=0 if play_screen else 580
-		no["valor"].custom_minimum_size.x=170 if play_screen else 240
+		no["descricao"].visible = false        # 22/12: a descricao agora aparece so da opcao escolhida, na caixa do pe do painel
+		no["caixa"].custom_minimum_size.x=0 if play_screen else 800
+		no["valor"].custom_minimum_size.x=170 if play_screen else 300
 		no["descricao"].add_theme_font_size_override("font_size", roundi(15 * escala_texto))
 		no["descricao"].add_theme_color_override("font_color", _tema_cor(AZUL))
 		no["valor"].add_theme_color_override("font_color", TURQ if tipo != "info" else TEXTO)
@@ -844,16 +888,16 @@ func atualizar() -> void:
 	lista.add_theme_constant_override("separation", 4 if compacto else 10)
 	for no in linhas_nos:
 		var st: StyleBoxFlat = no["caixa"].get_theme_stylebox("panel").duplicate()
-		st.content_margin_top = 5 if compacto else 11
-		st.content_margin_bottom = 5 if compacto else 11
+		st.content_margin_top = 5 if (compacto or not play_screen) else 11
+		st.content_margin_bottom = 5 if (compacto or not play_screen) else 11
 		no["caixa"].add_theme_stylebox_override("panel", st)
 		for k in ["nome", "valor"]:
-			no[k].add_theme_font_size_override("font_size", roundi((18 if compacto else 21) * escala_texto))
+			no[k].add_theme_font_size_override("font_size", roundi((18 if (compacto or not play_screen) else 21) * escala_texto))
 	for i in linhas_nos.size():             # 21/12: título de grupo dentro da aba (tipo "secao"): letra menor, cor de destaque
 		if linhas[i].get("tipo", "") == "secao":
-			var sec: StyleBoxFlat = _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
-			sec.content_margin_top = 12 if i > 0 else 2
-			sec.content_margin_bottom = 0
+			var sec: StyleBoxFlat = _caixa(Color(0, 0, 0, 0.45), Color.TRANSPARENT, 0)      # faixa escura de grupo, como "Attributes" no Octopath
+			sec.content_margin_top = 3
+			sec.content_margin_bottom = 3
 			linhas_nos[i]["caixa"].add_theme_stylebox_override("panel", sec)
 			linhas_nos[i]["nome"].add_theme_font_size_override("font_size", roundi(14 * escala_texto))
 			linhas_nos[i]["nome"].text = String(linhas[i]["nome"]).to_upper()
@@ -867,7 +911,7 @@ func atualizar() -> void:
 			linhas_nos[i]["nome"].add_theme_color_override("font_color", TEXTO)
 	var show_preview: bool = not foco_abas and cursor >= 0 and linhas[cursor].get("id", "") == "video_style"
 	var tx: Texture2D = host._menu_previa("video_style") if show_preview else null
-	lista_scroll.size.y=144 if tx!=null else (372 if play_screen else 390)   # DEV08: the play list stops above the status line
+	lista_scroll.size.y=144 if tx!=null else (372 if play_screen else 350)   # DEV08: the play list stops above the status line
 	previa.position=Vector2(500,338)
 	previa_img.custom_minimum_size=Vector2(582,226)
 	previa.visible = tx != null
@@ -901,10 +945,14 @@ func atualizar() -> void:
 		play_context.size.y=174 if live!=null else 260
 		play_preview.position.y=288
 		play_preview.size.y=168
-	pendente.position=Vector2(64,556) if play_screen else Vector2(368,584)
+	pendente.position=Vector2(64,556) if play_screen else Vector2(420,526)
 	pendente.max_lines_visible=2   # DEV08: long statuses were cut on the play screen
-	pendente.custom_minimum_size.x=530 if play_screen else 850
-	pendente.size.x=530 if play_screen else 850
+	pendente.custom_minimum_size.x=530 if play_screen else 800
+	pendente.size.x=530 if play_screen else 800
+	if foco_abas or cursor < 0:
+		detalhe.text = tr(ABAS[aba]["desc"])
+	else:
+		detalhe.text = String(linhas[cursor].get("desc", ""))
 	pendente.text = host._menu_pendente()
 	pendente.tooltip_text = pendente.text
 	situacao.text = host._menu_situacao()
@@ -999,6 +1047,9 @@ func _desenhar_aba(cx: Control, i: int) -> void:
 	if i != aba:
 		return
 	_filete(cx, 4.0 if foco_abas else 2.5)
+	var h := cx.size.y
+	var seta := PackedVector2Array([Vector2(cx.size.x, h * 0.5 - 11), Vector2(cx.size.x + 14, h * 0.5), Vector2(cx.size.x, h * 0.5 + 11)])
+	cx.draw_colored_polygon(seta, _tema_cor(TURQ) if foco_abas else Color(_tema_cor(TURQ), 0.45))
 
 
 # TE-11: aplica as preferencias de acessibilidade do launcher (chamado pelo host; o main.gd antigo nao chama e fica igual).
@@ -1090,6 +1141,7 @@ func aplicar_tema(id: String) -> void:
 	tema_visual = target
 	var active := target == "madreperola"
 	fundo.texture = _grad_madre if active else _grad_abalone
+	_carregar_fundo(target)
 	for entry in _tema_base:
 		var n: Control = entry["node"]
 		if not is_instance_valid(n):
@@ -1109,6 +1161,31 @@ func aplicar_tema(id: String) -> void:
 	definir_cena_visivel(cena_visivel)
 	atualizar()
 
+# Arte de fundo do tema: fundos/menu_<tema>.png no projeto (res://) ou em user://fundos/. Sem o arquivo, so o degrade.
+func _carregar_fundo(tema: String) -> void:
+	if fundo_img == null:
+		return
+	var tex: Texture2D = null
+	for nome in (["menu_%s_inicio", "menu_%s"] if na_casa else ["menu_%s"]):    # tela inicial: arte propria, senao a dos ajustes
+		for raiz in ["user://", "res://"]:                       # arquivo na pasta do jogador troca a arte que vem no pacote
+			for ext in ["png", "jpg"]:
+				var rel: String = "fundos/%s.%s" % [String(nome) % tema, ext]
+				if tex == null and FileAccess.file_exists(raiz + rel):
+					var im := Image.new()
+					var bytes := FileAccess.get_file_as_bytes(raiz + rel)    # sem importar no editor (o kit Linux usa projeto solto)
+					if (im.load_jpg_from_buffer(bytes) if ext == "jpg" else im.load_png_from_buffer(bytes)) == OK:
+						tex = ImageTexture.create_from_image(im)
+		if tex != null:
+			break
+	fundo_img.texture = tex
+	fundo_img.visible = tex != null
+	if rodape != null:
+		rodape.visible = tex != null
+	if concha != null:                                  # com arte de fundo, a concha desenhada e o titulo grande saem de cena
+		concha.visible = tex == null and not cena_visivel
+		casa_hero.visible = tex == null and not cena_visivel
+
+
 func _estilo_linha(tipo: String) -> StyleBoxFlat:
 	if tipo == "info":
 		return _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
@@ -1116,7 +1193,7 @@ func _estilo_linha(tipo: String) -> StyleBoxFlat:
 
 
 static func _estilo_aba(sel: bool) -> StyleBoxFlat:
-	var st := _caixa(Color(TURQ, 0.10) if sel else Color.TRANSPARENT, Color.TRANSPARENT, 0)
+	var st := _caixa(Color(TURQ, 0.22) if sel else Color.TRANSPARENT, Color.TRANSPARENT, 0)
 	st.content_margin_top = 3
 	st.content_margin_bottom = 3
 	return st
