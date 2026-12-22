@@ -24,6 +24,11 @@ extends RefCounted
 ## - Cinematográfico (R65-02: "bloom moderado, correção cromática e vinheta"): base nítida, luz que vaza das áreas fortes
 ##   (16 amostras em dois anéis, em pixels do jogo; só o excesso dos vizinhos sobre o próprio pixel, para não lavar as
 ##   cores), cor de cinema (sombras levemente frias, luzes levemente quentes, saturação +6%) e vinheta suave. Código próprio, sem referência de terceiros.
+## - Sem pontilhado (dedither, opcional, combina com qualquer estilo): o SNES simulava transparência e degradê com xadrez ou
+##   listras de 1 pixel de duas cores parecidas. Para cada pixel do jogo, se os vizinhos opostos são iguais entre si, o
+##   pixel destoa deles só um pouco (limite baixo: contornos e texto não são tocados) e o padrão se repete a 2 pixels, o
+##   pixel vira a média dele com os vizinhos. Linhas finas isoladas não se repetem a 2 pixels e ficam como estão.
+##   Código próprio. Desligado, o resultado é idêntico ao de antes (a função devolve a amostra crua).
 const MODOS := {"nitido":0,"suave":1,"scanlines":2,"crt_mask":3,"lcd_mask":4,"mmpx":0,"xbr":5,"ntsc":6,"cinema":7}
 const SHADER := """
 shader_type canvas_item;
@@ -32,20 +37,73 @@ uniform int modo = 0;                     // 0 nítido, 1 suave, 2 varredura, 3 
 uniform vec2 jogo = vec2(256.0, 224.0);   // pixels do próprio jogo (tamanho lógico)
 uniform bool chave = true;                // cor-chave 255,0,254 transparente (falso só no controle negativo do teste)
 uniform float mascara = 0.45;              // CRT: canais apagados da máscara (0 = nenhuma, 1 = só o canal da faixa)
-uniform float brilho_crt = 1.0;           // ajuste fino do brilho do CRT (1 = compensação automática)
+uniform float brilho_crt = 1.0;
+uniform bool dedither = false;            // funde o pontilhado de 1 pixel do SNES (xadrez e listras)
+uniform float dd_limite = 20.0;           // maior diferença (escala de dif) entre as duas cores que ainda é pontilhado           // ajuste fino do brilho do CRT (1 = compensação automática)
 
 const vec3 COR_CHAVE = vec3(1.0, 0.0, 254.0 / 255.0);
 
 vec3 lin(vec3 c) { return c * c; }
 vec3 enc(vec3 c) { return sqrt(clamp(c, vec3(0.0), vec3(1.0))); }
 
+
+// Diferença de cor perceptual (em sRGB, como o olho compara pixels de arte): a luma pesa mais que o croma.
+float dif(vec3 a, vec3 b) {
+	vec3 d = a - b;
+	return 48.0 * abs(dot(d, vec3(0.299, 0.587, 0.114))) + 7.0 * abs(dot(d, vec3(-0.169, -0.331, 0.5)))
+		+ 6.0 * abs(dot(d, vec3(0.5, -0.419, -0.081)));
+}
+bool eh_chave(vec3 c) { return all(lessThan(abs(c - COR_CHAVE), vec3(0.6 / 255.0))); }
+vec3 cru(sampler2D tx, ivec2 p) {
+	return texelFetch(tx, clamp(p, ivec2(0), textureSize(tx, 0) - 1), 0).rgb;
+}
+// Amostra (sRGB) do texel p já sem o pontilhado. A grade do pontilhado é a do jogo: com escala interna k, os vizinhos
+// ficam a k texels.
+vec3 sem_pontilhado(sampler2D tx, ivec2 p) {
+	vec3 c = cru(tx, p);
+	if (!dedither) return c;
+	int k = max(1, int(floor(float(textureSize(tx, 0).x) / jogo.x + 0.5)));
+	ivec2 dx = ivec2(k, 0);
+	ivec2 dy = ivec2(0, k);
+	vec3 l = cru(tx, p - dx);
+	vec3 r = cru(tx, p + dx);
+	vec3 u = cru(tx, p - dy);
+	vec3 d = cru(tx, p + dy);
+	const float T0 = 1.2;                               // "mesma cor" (luma ~2,5%)
+	if (eh_chave(c) || eh_chave(l) || eh_chave(r) || eh_chave(u) || eh_chave(d)) return c;
+	bool h_ig = dif(l, r) < T0;
+	bool v_ig = dif(u, d) < T0;
+	// xadrez: os quatro vizinhos são a outra cor; vale o padrão repetir a 2 pixels em algum dos lados
+	if (h_ig && v_ig && dif(l, u) < T0) {
+		float dc = dif(c, l);
+		if (dc >= T0 && dc <= dd_limite) {
+			bool rep = dif(cru(tx, p - 2 * dx), c) < T0 || dif(cru(tx, p + 2 * dx), c) < T0
+				|| dif(cru(tx, p - 2 * dy), c) < T0 || dif(cru(tx, p + 2 * dy), c) < T0;
+			if (rep) return mix(c, (l + r + u + d) * 0.25, 0.5);
+		}
+	}
+	// colunas alternadas (cima e baixo iguais ao centro)
+	if (h_ig && dif(u, c) < T0 && dif(d, c) < T0) {
+		float dc = dif(c, l);
+		if (dc >= T0 && dc <= dd_limite
+			&& (dif(cru(tx, p - 2 * dx), c) < T0 || dif(cru(tx, p + 2 * dx), c) < T0)) return mix(c, (l + r) * 0.5, 0.5);
+	}
+	// linhas alternadas (esquerda e direita iguais ao centro)
+	if (v_ig && dif(l, c) < T0 && dif(r, c) < T0) {
+		float dc = dif(c, u);
+		if (dc >= T0 && dc <= dd_limite
+			&& (dif(cru(tx, p - 2 * dy), c) < T0 || dif(cru(tx, p + 2 * dy), c) < T0)) return mix(c, (u + d) * 0.5, 0.5);
+	}
+	return c;
+}
 // Um texel da imagem, em luz linear e pré-multiplicado: a chave vira (0,0,0,0).
 // (Os built-ins como TEXTURE só existem dentro de fragment(): as funções recebem a textura como parâmetro.)
 vec4 texel(sampler2D tx, ivec2 p) {
 	ivec2 t = textureSize(tx, 0);
-	vec3 c = texelFetch(tx, clamp(p, ivec2(0), t - 1), 0).rgb;
-	if (chave && all(lessThan(abs(c - COR_CHAVE), vec3(0.6 / 255.0)))) return vec4(0.0);
-	return vec4(lin(c), 1.0);
+	ivec2 q = clamp(p, ivec2(0), t - 1);
+	vec3 c = texelFetch(tx, q, 0).rgb;
+	if (chave && eh_chave(c)) return vec4(0.0);
+	return vec4(lin(sem_pontilhado(tx, q)), 1.0);
 }
 // Mistura bilinear manual (s em espaço de texel, centros em i + 0.5), chave tratada amostra por amostra.
 vec4 bilinear(sampler2D tx, vec2 s) {
@@ -79,18 +137,12 @@ vec4 linha(sampler2D tx, float y, float x, float duro) {
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 // ---- xBR (código próprio) ----
-// Diferença de cor perceptual (em sRGB, como o olho compara pixels de arte): a luma pesa mais que o croma.
-float dif(vec3 a, vec3 b) {
-	vec3 d = a - b;
-	return 48.0 * abs(dot(d, vec3(0.299, 0.587, 0.114))) + 7.0 * abs(dot(d, vec3(-0.169, -0.331, 0.5)))
-		+ 6.0 * abs(dot(d, vec3(0.5, -0.419, -0.081)));
-}
 bool igual(vec3 a, vec3 b) { return dif(a, b) < 0.15; }
 int ix(int x, int y) { return (y + 2) * 5 + x + 2; }
 // Cor crua (sRGB) do pixel do jogo de centro g: as decisões olham a arte como ela é (a chave é só mais uma cor).
 vec3 bruto(sampler2D tx, vec2 g) {
 	vec2 t = vec2(textureSize(tx, 0));
-	return texelFetch(tx, clamp(ivec2(floor(g / jogo * t)), ivec2(0), ivec2(t) - 1), 0).rgb;
+	return sem_pontilhado(tx, clamp(ivec2(floor(g / jogo * t)), ivec2(0), ivec2(t) - 1));
 }
 // O pixel do jogo de centro c visto do ponto f (relativo ao centro; passa um pouco de ±0.5 na suavização da borda).
 // Para cada um dos 4 cantos: se as diferenças ao longo da diagonal que cruza o canto pesam menos que ao longo da outra
@@ -297,13 +349,14 @@ void fragment() {
 }
 """
 static var _shader: Shader
-static func material(estilo: String, logico: Vector2) -> ShaderMaterial:
+static func material(estilo: String, logico: Vector2, sem_pontilhado: bool = false) -> ShaderMaterial:
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = SHADER
 	var m := ShaderMaterial.new()
 	m.shader = _shader
 	m.set_shader_parameter("modo", int(MODOS.get(estilo, 0)))
+	m.set_shader_parameter("dedither", sem_pontilhado)
 	m.set_shader_parameter("jogo", logico if logico.x > 0 and logico.y > 0 else Vector2(256, 224))
 	return m
 ## Os filtros leem os texels com texelFetch (a amostragem do Godot não entra); o vizinho mais próximo evita que a

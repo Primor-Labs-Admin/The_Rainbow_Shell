@@ -474,6 +474,7 @@ func _load_choices() -> void:
 	converter.map_history = v.get(".map_history",false)==true
 	converter.adaptive_render = v.get(".adaptive_render",true)==true
 	converter.mmpx = v.get(".mmpx",false)==true
+	dedither_on = v.get(".dedither",false)==true
 	var fa = v.get(".filtro_abalone","")
 	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
 	converter.interface_language = "en" if v.get(".interface_language","pt") == "en" else "pt"
@@ -531,6 +532,7 @@ func _save_choices() -> void:
 	saved[".adaptive_render"] = converter.adaptive_render
 	saved[".mmpx"] = converter.mmpx
 	saved[".filtro_abalone"] = filtro_abalone
+	saved[".dedither"] = dedither_on
 	saved[".interface_language"] = converter.interface_language
 	saved[".ui_abalone"] = converter.ui_abalone
 	saved[".menu_batalha"] = "compacto" if converter.menu_batalha_compacto else "classico"
@@ -1193,6 +1195,7 @@ func _append_video_rows(rows: Array) -> void:
 	var special: bool = v[0] in VIDEO_FIXOS
 	var shown_style:=video_candidate if not video_candidate.is_empty() else String(v[0])
 	rows.append(_line("video_style","Estilo da imagem",String(VIDEO_LABELS[shown_style])+(" (prévia)" if shown_style!=v[0] else " (ativo)"),"escolha","← → troca o filtro na hora (vale também na partida em pausa). MMPX requer reinício: A aplica."))
+	rows.append(_line("video_dedither","Fundir pontilhado (dedither)","Ligado" if dedither_on else "Desligado","escolha","Funde o xadrez e as listras de 1 pixel que o Super Nintendo usava para simular transparência e degradê (água, sombras, névoa, sprites) em cores lisas. Vale na hora, com qualquer estilo da imagem. Desligado, a imagem é a original."))
 	rows.append(_line("video_scale","Resolução interna","%dx" % v[1],"info" if special else "escolha","Aumenta a resolução de apresentação de 1x a 4x, com maior custo de processamento. CRT/LCD/varredura/xBR/TV/cinema/MMPX usam perfil fixo."))
 	rows.append(_line("video_motion","Movimentos suaves","Ligado" if v[2] else "Desligado","info" if special or native_voxel else "escolha","Interpola a apresentação entre quadros, sem acelerar o jogo. Perfis de tela antigos não permitem esta combinação."))
 	rows.append(_line("video_crop","Recorte de bordas (overscan)","Ligado" if v[3] else "Desligado","info" if special else "escolha","Recorta as bordas excedentes da imagem original. Desligue se algum elemento ficar cortado."))
@@ -1426,6 +1429,12 @@ func _menu_mudar(id: String, delta: int) -> void:
 		return
 	if id in ["display_mode","display_ratio","display_vsync"]:
 		_display_change(id,delta)
+		return
+	if id=="video_dedither":
+		dedither_on = not dedither_on
+		_save_choices()
+		if _game_running(): _video_set_live(String(_video_state()[0]))
+		_msg("Pontilhado fundido." if dedither_on else "Pontilhado original.")
 		return
 	if id=="video_style":
 		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
@@ -2951,6 +2960,7 @@ const VIDEO_LABELS := {"nitido":"Original — pixels nítidos","suave":"Suavizad
 const FILTROS_ABALONE := ["xbr","ntsc","cinema"]          # só shader do Abalone; o motor fica no perfil original
 const VIDEO_FIXOS := ["scanlines","crt_mask","lcd_mask","xbr","ntsc","cinema","mmpx"]
 var filtro_abalone := ""
+var dedither_on := false          # 22/12: funde o pontilhado de 1 pixel do SNES (shader, vale com qualquer estilo)
 const VIDEO_SHADER := """
 shader_type canvas_item;
 uniform int mode = 0;
@@ -2975,7 +2985,7 @@ func _video_material(style: String) -> Material:
 func _video_set_live(style: String) -> void:
 	live_filter=style
 	# DEV09: filtros reais sobre o quadro nativo; o shader antigo só valia para o quadro já ampliado (TAF1).
-	view.material=FiltrosVideo.material(style,embed_logico if embed_logico.x>0 else Vector2(256,224))
+	view.material=FiltrosVideo.material(style,embed_logico if embed_logico.x>0 else Vector2(256,224),dedither_on and not live_original and game_mode!="original")
 	view.texture_filter=FiltrosVideo.filtro_textura(style)
 func _video_preview_filter() -> int:
 	var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
@@ -3004,7 +3014,7 @@ func _video_apply_candidate() -> void:
 var preview_chart: ImageTexture
 var preview_scanlines: ImageTexture
 func _menu_previa(id: String) -> Texture2D:
-	if id=="video_style":
+	if id=="video_style" or id=="video_dedither":
 		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
 		if style=="mmpx" and not live_mmpx: return null
 		if live_mmpx and style!="mmpx": return null
@@ -3046,10 +3056,10 @@ func _menu_previa(id: String) -> Texture2D:
 		return preview_chart
 	return null
 func _menu_previa_mat(id: String) -> Material:
-	if id=="video_style":
+	if id=="video_style" or id=="video_dedither":
 		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
 		# DEV09: com o quadro nativo (TAF2) a prévia usa os mesmos filtros da partida (cor-chave incluída).
-		if embed_logico.x>0: return FiltrosVideo.material(style,embed_logico)
+		if embed_logico.x>0: return FiltrosVideo.material(style,embed_logico,dedither_on)
 		return _video_material(style)
 	return null
 func _menu_modo_texto() -> String:
