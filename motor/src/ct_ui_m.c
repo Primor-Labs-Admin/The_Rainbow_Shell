@@ -67,10 +67,13 @@ static uint32_t pooled(const char* s, uint16_t* len) {
   memcpy(g_pool + g_npool, s, n); uint32_t at = g_npool; g_npool += (uint32_t)n; *len = (uint16_t)n; return at;
 }
 void CtUiMBreak(void) { g_grp = ++g_auto & 0x7FFFFFFFu; }
+static int g_mpref = -1;
+void CtUiMPreferir(int cat) { g_mpref = cat; }
 void CtUiMGroup(unsigned id) { g_grp = 0x80000000u | id; }
 void CtUiMGlyph(int x, int y, int code, int color) {
   URec* r = add(R_GLYPH); if (!r) return;
   r->x = (int16_t)x; r->y = (int16_t)y; r->w = 8; r->h = 8; r->v1 = (uint16_t)(code & 0xFF); r->b = (uint8_t)color;
+  r->v2 = (uint16_t)(g_mpref + 1);   // the category a front said it draws (a tech list: "Heal" the tech, not the item)
 }
 void CtUiMText(int x, int y, int cells, int size, int color, int align, const char* utf8) {
   if (!utf8 || !*utf8) return;
@@ -219,7 +222,7 @@ static void flushGlyphs(int dx, int dy) {
     else list[m++] = list[i];
   }
   qsort(list, (size_t)m, sizeof *list, glyphCmpRun);
-  char buf[512]; int w = 0, x0 = 0, y0 = 0, col = 0, lastX = 0, cells = 0, open = 0; uint32_t grp = 0;
+  char buf[512]; int w = 0, x0 = 0, y0 = 0, col = 0, lastX = 0, cells = 0, open = 0, pref = -1; uint32_t grp = 0;
   for (int i = 0; i <= m; i++) {
     const URec* g = i < m ? list[i] : NULL;
     char u[8]; int k = 0, icon = 0, code = g ? g->v1 : 0;
@@ -228,7 +231,7 @@ static void flushGlyphs(int dx, int dy) {
     if (open && !cont) {
       while (w > 0 && buf[w - 1] == ' ') { w--; cells--; }
       buf[w] = 0;
-      if (w) CtUiText(x0 + dx, y0 + dy, cells, CT_UI_S_MENU, col, CT_UI_A_LEFT, buf);
+      if (w) { CtUiPreferir(pref); CtUiText(x0 + dx, y0 + dy, cells, CT_UI_S_MENU, col, CT_UI_A_LEFT, buf); CtUiPreferir(-1); }
       open = 0; w = 0;
     }
     if (!g) break;
@@ -236,7 +239,7 @@ static void flushGlyphs(int dx, int dy) {
     if (!k) continue;
     if (!open) {
       if (u[0] == ' ' && u[1] == 0) continue;          // a text never starts with a blank cell
-      open = 1; x0 = g->x; y0 = g->y; col = g->b; grp = g->grp; w = 0; cells = 0; lastX = g->x - 8;
+      open = 1; x0 = g->x; y0 = g->y; col = g->b; grp = g->grp; w = 0; cells = 0; lastX = g->x - 8; pref = (int)g->v2 - 1;
     }
     if (g->x == lastX + 16 && w < (int)sizeof buf - 9) { buf[w++] = ' '; cells++; }
     if (w + k < (int)sizeof buf - 1) { memcpy(buf + w, u, (size_t)k); w += k; }

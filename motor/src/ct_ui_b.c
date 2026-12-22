@@ -243,8 +243,10 @@ static void techPanel(const CtUiBattleHud* in, int x, int y, int w, int seat) {
     if (!rowText(v, lo, 6, 11, g, sizeof g)) continue;        // an empty entry
     int grey = 0;                                              // C1/0EE1: the unusable tech's cells grey (2D)
     for (int c = 6; c < 17; c++) { int k2 = cellCode(v, lo, c); if (k2 && k2 != 0xFF) { grey = cellPal(v, lo, c) == 3; break; } }
+    CtUiPreferir(CT_TXT_TECNICA);
     CtUiText(x + 12, ry, (w - 16) / 8, CT_UI_S_MENU, grey ? CT_UI_C_DIM : hand ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL,
              CT_UI_A_LEFT, g);
+    CtUiPreferir(-1);
   }
 }
 
@@ -476,7 +478,9 @@ static void compactTech(const CtUiBattleHud* in, int seat) {
     if (!rowText(v, lo, 6, 11, g, sizeof g)) continue;
     int grey = 0;                                              // C1/0EE1: the unusable tech's cells grey (2D)
     for (int c = 6; c < 17; c++) { int k2 = cellCode(v, lo, c); if (k2 && k2 != 0xFF) { grey = cellPal(v, lo, c) == 3; break; } }
+    CtUiPreferir(CT_TXT_TECNICA);                              // "Heal" in a Tech list is the tech, not the item
     CtUiText(x + 13, ry + 3, (w - 15) / 8, CT_S_ROW, grey ? CT_UI_C_DIM : CT_UI_C_NORMAL, CT_UI_A_LEFT, g);
+    CtUiPreferir(-1);
   }
 }
 
