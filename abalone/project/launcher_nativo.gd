@@ -52,6 +52,7 @@ const VOZES_ANTERIORES := [
 	"ff8f2cbdbeb455d7df8cf0703469888e798cc44188fb3129362c0e98f109a75e",
 	"d9ee8b0d6fff33d68776929c70059e6a0260fc19e39511f7736b3d791600f37b",
 	"77fea71f35ad387290a93636e15f06e818a03bf22c4802ec4f54800587bf6d89",
+	"434b491882d7d1b35f587b7908e5bda041b26e28a74aa768c6101c6677abd6db",
 	"0f26cdaec70b8bde3110a31cab9f6874d8162778f152686c2b6952460a08a452",
 ]
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
@@ -68,7 +69,7 @@ const IDIOMA_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "963813f5a68dfc98bf75dfd20910e0de0cc250d6e61712600a6694b9e004e5ea",
-	"Vozes.trsmod": "434b491882d7d1b35f587b7908e5bda041b26e28a74aa768c6101c6677abd6db",
+	"Vozes.trsmod": "979f14d45f50762d88f7ac845a6c2cc5b8c20ad9dd64f62585d9831aa43e57b7",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
