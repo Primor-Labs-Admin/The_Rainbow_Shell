@@ -3419,7 +3419,7 @@ func _embed_tick() -> void:
 	fast_status.visible=not paused and speed in ["2","R"] and not live_original
 	fast_status.text=InterfaceLanguage.compose("2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9")
 	# 1.1.1: com a aba Missões no menu do Y (interfaces Abalone e Madrepérola) o atalho do canto não aparece.
-	journal_button.visible=not paused and not converter.missoes_na_fita and FileAccess.file_exists(converter.session_dir.path_join("journal-ready"))
+	journal_button.visible=converter.MISSOES_ABA_PRONTA and not paused and not converter.missoes_na_fita and FileAccess.file_exists(converter.session_dir.path_join("journal-ready"))
 	if paused:
 		battle_hud.hide()
 		if embed_active:
