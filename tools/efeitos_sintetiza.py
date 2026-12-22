@@ -157,10 +157,31 @@ def sintetizar(x,sr_in=32040,seed=1,largura=1.0):
 #   ATUAIS    = pasta audio/ do módulo golpes_novos (dá o comprimento de cada arquivo e quais são laços de 0,5 s)
 #   SAIDA     = pasta onde gravar os WAV novos (32.040 Hz estéreo, 16 bits)
 # Mantém o comprimento do arquivo atual (o teto de 64 MiB de PCM do motor já está quase cheio).
+def periodo_laco(x):
+    """Ciclo (s) de um efeito que repete, medido no original: autocorrelação do espectro por bandas, sem o ataque.
+    Devolve None se não há ciclo claro (aí o laço fica em 0,5 s)."""
+    from scipy.signal import stft as _stft
+    x=x[int(1*SR):]
+    if len(x)<SR*3: return None
+    f,t,Z=_stft(x,SR,nperseg=512,noverlap=384,boundary=None,padded=True); P=np.abs(Z)**2
+    ed=[0,150,300,500,800,1200,1800,2600,3500,4500,5500,6500,8000,10000,13000,16020]
+    B=np.stack([P[(f>=ed[i])&(f<ed[i+1])].sum(0) for i in range(len(ed)-1)]); F=np.log(B+1e-9); F-=F.mean(1,keepdims=True)
+    hop=t[1]-t[0]; n=F.shape[1]
+    ac=np.array([(F[:,:n-l]*F[:,l:]).sum()/np.sqrt((F[:,:n-l]**2).sum()*(F[:,l:]**2).sum()+1e-9) for l in range(1,int(5/hop))])
+    lags=np.arange(1,len(ac)+1)*hop
+    for i in range(1,len(ac)-1):
+        if lags[i]>0.12 and ac[i]>=ac[i-1] and ac[i]>=ac[i+1]:
+            if ac[i]>=(0.6 if lags[i]<=0.5 else 0.65): return float(lags[i])
+    return None
+def alvo_laco(x):
+    """Comprimento (quadros) do laço: um número inteiro de ciclos perto de 0,5 s, ou o ciclo todo (até 2,1 s)."""
+    p=periodo_laco(x)
+    if p is None or p>2.1: return int(0.5*SR)
+    return int(round(max(1,round(0.5/p))*p*SR)) if p<=0.5 else int(round(p*SR))
 def _ajustar(y,alvo,laco):
     L=len(y)
     if laco:                                          # laço de 0,5 s com emenda suave (equal-power de 60 ms)
-        xf=int(0.06*SR); s=int(0.25*SR); seg=y[s:s+alvo+xf]
+        xf=min(int(0.06*SR),alvo//4); s=int(0.25*SR); seg=y[s:s+alvo+xf]
         if len(seg)<alvo+xf: seg=np.pad(seg,((0,alvo+xf-len(seg)),(0,0)))
         out=seg[:alvo].copy(); t=np.linspace(0,np.pi/2,xf)
         out[:xf]=out[:xf]*np.sin(t)[:,None]+seg[alvo:alvo+xf]*np.cos(t)[:,None]; return out
@@ -170,7 +191,8 @@ def _ajustar(y,alvo,laco):
 def _um(args):
     orig,atual,saida,a=args
     x,sr=ler(os.path.join(orig,a+'.wav')); old,so=ler(os.path.join(atual,a+'.wav'))
-    y=_ajustar(sintetizar(x),len(old),abs(len(old)/so-0.5)<0.01)
+    laco=abs(len(old)/so-0.5)<0.01
+    y=_ajustar(sintetizar(x),alvo_laco(x) if laco else len(old),laco)
     # 1 bit de dither (-90 dB, inaudível): evita que rampas lentas do fim do som coincidam por acaso com bytes da ROM
     rg=np.random.default_rng(sum(map(ord,a))); y=y+rg.integers(-1,2,size=y.shape)/32768.0
     gravar(os.path.join(saida,a+'.wav'),y); return a

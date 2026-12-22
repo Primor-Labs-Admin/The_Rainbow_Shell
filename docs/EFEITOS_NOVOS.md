@@ -17,3 +17,7 @@ A primeira versão (acima) normalizava todo efeito ao mesmo pico (0,85), então 
 - Mesmo mapa, mesmo comprimento de cada arquivo (o teto de 64 MiB de PCM continua em 62,7 MiB); `trsmod.py conferir --rom` OK; o motor aceita o perfil (`CtPlaybackLoad`), controle negativo recusa.
 
 Para refazer: extraia os originais (`CT_EFEITOS_EXTRAI`), depois `python3 -I tools/efeitos_sintetiza.py ORIGINAIS AUDIO_ATUAL SAIDA`.
+
+## R14.14-LACOS (22/12/2026): laços de campo no ciclo real
+
+Todos os 62 efeitos que repetem já tinham linha de laço no mapa (14 de batalha com o ciclo inteiro desde o R14.8; 48 de campo). Os de campo, porém, eram janelas de 0,5 s cortadas sem olhar o ritmo do som, então quem tem ciclo próprio (0,75 s, 1 s, 2 s) soava quebrado a cada volta. Agora `tools/efeitos_sintetiza.py` mede o ciclo do original (autocorrelação do espectro por bandas) e usa um número inteiro de ciclos perto de 0,5 s, ou o ciclo todo até 2,1 s (campo_50 0,75 s, A1 0,72, A7 1,0, D0 1,06, DB 1,37, BB, C0 e FE 2,0 s, E1 0,75 s...). 34 arquivos mudaram de tamanho; sem ciclo claro, ficam em 0,5 s. PCM: 63,6 MiB de 64. A emenda é contínua por construção (fusão de 60 ms).
