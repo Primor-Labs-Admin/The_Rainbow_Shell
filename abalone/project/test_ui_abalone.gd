@@ -711,7 +711,7 @@ func run() -> void:
 	var voxel_i := -1
 	for i in range(voxel_rows.size()):
 		if voxel_rows[i]["id"] == "native_voxel": voxel_i = i
-	ck(voxel_i > 0 and voxel_rows[voxel_i-1]["nome"] == "Profundidade 2.5D (HD-2D)" and voxel_rows[voxel_i]["valor"] == "Desligado", "voxel após HD-2D, desligado")
+	ck(voxel_i > 0 and voxel_rows[voxel_i-1]["nome"] == "Modo profundidade" and voxel_rows[voxel_i]["valor"] == "Desligado", "voxel após HD-2D, desligado")
 	h.converter.mmpx = true
 	h._menu_mudar("native_voxel",1)
 	ck(h.native_voxel and not h.converter.mmpx and String(h._video_state()[0]) == "nitido", "voxel desliga MMPX e troca para Nítido")
