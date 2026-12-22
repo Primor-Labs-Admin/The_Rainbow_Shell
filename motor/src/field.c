@@ -12495,6 +12495,7 @@ static void owLeadSlotVisit(void* ctx) {
   // Both stores branch to the idle path C2/35B3, so the lead takes no step that frame.
   if (ph0 == 1 && gate) {
     uint16_t f8 = CtTeWorldActions((uint16_t)(ram[0x00F8] | (ram[0x00F9] << 8)), ram[0x00F2], CtEmbedEnabled());
+    if (CtEmbedEnabled() && CtTeExchangeHeld(fieldKeyPad(), 1)) f8 |= 0x0001;   // L alone: the exchange
     int aArm = (f8 & 0x0080) && !(w->entryLatch & 0x8000);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
     // C2/35EA-35F1 `LDA #03 / STA $027C`: the entrance is taken HERE, on the lead's input frame, with A HELD in $00F8
     // (the level, not a fresh press). MEASURED, the rule's cartridge, playthrough leg 105 (Zeal, world 1F5): A held
@@ -16215,10 +16216,10 @@ int main(int argc, char** argv) {
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", frameNo);
     }
     {
-      int yHeld = (padSerial & 0x002) ? 1 : 0;
+      int yHeld = CtTeExchangeHeld(padSerial, CtEmbedEnabled());   // (L in the app, whose Y is the menu)
       int yEdge = yHeld && !prevYBtn;
       prevYBtn = yHeld;
-      if (!CtEmbedEnabled() && yEdge && menuPhase == 0 && !battlePhase && !inWorld && !gameOver && menuFb && f.vm && !fade && !pendKind
+      if (yEdge && menuPhase == 0 && !battlePhase && !inWorld && !gameOver && menuFb && f.vm && !fade && !pendKind
           && s7[0x0126] == 0                                 // C0/1985 `LDA $26 / BEQ ->198E` (else the flip)
           && glb[0x0000] >= 0x49                             // C0/198E-1995
           && CtSceneExplore(f.vm) && s7[0x162] == 0 && s7[0x110] == 0   // C0/1998-19A5

@@ -3826,7 +3826,7 @@ func _embed_close_window() -> void:
 # (abalone_controles.json, separado de .choices.json) e, so quando o jogador mexeu nele, reescreve apenas essas chaves
 # do ct_settings.ini antes de abrir o motor. Sem arquivo do Abalone, o ct_settings.ini fica intocado.
 const CTRL_ACOES := ["up","down","left","right","a","b","x","y","l","r","select","start"]
-const CTRL_NOMES := {"up":"Cima","down":"Baixo","left":"Esquerda","right":"Direita","a":"A — Aceitar / interagir","b":"B — Cancelar / voltar","x":"X — Correr","y":"Y — Menu geral","l":"Botão L","r":"Botão R","select":"Select","start":"Start — Pausa"}
+const CTRL_NOMES := {"up":"Cima","down":"Baixo","left":"Esquerda","right":"Direita","a":"A — Aceitar / interagir","b":"B — Cancelar / voltar","x":"X — Correr","y":"Y — Menu geral","l":"L — Trocar grupo","r":"Botão R","select":"Select","start":"Start — Pausa"}
 # Padrao do motor (settings.c CtSettingsDefaults).
 const CTRL_TECLADO_PADRAO := {"up":"Up","down":"Down","left":"Left","right":"Right","a":"Z","b":"X","x":"A","y":"S","l":"D","r":"C","select":"Backspace","start":"Return"}
 const CTRL_TECLADO_FIXO := {"start":"Keypad Enter"}   # key2_start do motor: o Abalone mantem e conta como ocupada

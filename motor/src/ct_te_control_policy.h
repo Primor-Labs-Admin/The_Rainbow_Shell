@@ -22,11 +22,17 @@ static inline int CtTeDashHeld(uint16_t serial,uint8_t decoded,int modern) {
 }
 /* The decoded legacy world consumer sees Menu in bit 6 and Formation in
  * bit 0. Preserve all other actions, including L/R and vehicle controls.
- * Formation is still reachable in the regular RPG menu. Never write this
+ * Formation (the exchange with the reserve) is L alone here, see below:
+ * the RPG menu's own page only reorders the three. Never write this
  * projection back into the shared script-visible WRAM. */
 static inline uint16_t CtTeWorldActions(uint16_t decoded,uint8_t raw,int modern) {
     if(!modern)return decoded;
     return (uint16_t)((decoded & ~0x0041u) | ((raw & 0xfFu)==0x04u?0x0040u:0));
+}
+/* The exchange with the reserve: the game's Y is the menu here, so it is L,
+ * alone. The game's own gates (story, scene, dialogue) still apply. */
+static inline int CtTeExchangeHeld(uint16_t serial,int modern) {
+    return modern ? (serial & CT_TE_RAW_FACE_SHOULDERS)==CT_TE_RAW_L : !!(serial & CT_TE_RAW_Y);
 }
 /* Only a fresh solitary Start in a recognized ordinary gameplay context
  * requests a modal. In a script-controlled context Start remains raw input. */

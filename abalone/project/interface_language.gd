@@ -354,7 +354,7 @@ const EN := {
   "B — Cancelar / voltar": "B — Cancel / back",
   "X — Correr": "X — Run",
   "Y — Menu geral": "Y — Main menu",
-  "Botão L": "L button",
+  "L — Trocar grupo": "L — Change party",
   "Botão R": "R button",
   "Start — Pausa": "Start — Pause",
   "Pausa": "Pause",
