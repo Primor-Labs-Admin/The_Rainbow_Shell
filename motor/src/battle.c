@@ -9301,6 +9301,8 @@ static void battleSpawnPopup(CtBattleHost* h, int tgt, int value, int kind, int 
   if (tgt < 0 || tgt >= CT_BATTLE_FX_POOL) return;              // the combatant's own record ($AD9C + 4 * idx): a
   int slot = tgt;                                                //   second number on it replaces the first
   h->popups[slot].active = 1; h->popups[slot].value = value; h->popups[slot].kind = kind;  // kind 1 = "MISS"
+  if (tgt >= 3 && tgt < 11 && romKind == 3 && value > 0)       // um inimigo levou dano: a dor dele (voz.c)
+    CtVozInimigo(h->frames, h->mem[battleBlock(tgt) + 0], 'd');
   h->popups[slot].romKind = romKind;                           // $AD9E: 1 HP-restore / 2 MP-restore / 3 damage / 5 miss
   h->popups[slot].centerX = cx; h->popups[slot].restY = ry; h->popups[slot].age = 0;
   battlePopupRise(h, &h->popups[slot], slot);                  // after C1/5BA1's $A0DC store (battleSpawnActionPopups)
@@ -12280,6 +12282,8 @@ static void battleDispatchOpen(CtBattleHost* h) {
   h->actVoicePending = 0;
   int actor = h->dispActor, tgt = h->dispTgt, techId = h->dispTech, itemId = h->dispItem;
   h->actActive = 1; h->actAttacker = actor; h->actTarget = tgt;
+  if (actor >= 3 && actor < 11 && itemId == 0)                // inimigo age: o som dele (voz.c, só lê): ataque comum ou técnica
+    CtVozInimigo(h->frames, h->mem[battleBlock(actor) + 0], techId > 0 ? 'g' : 'a');
   if (!h->actOpenWiped) { s[0xA0FD]++; CtBattlePcLadderWipe(h); }   // C1/4058-405B at the open, the PC dispatch path --
   h->actOpenWiped = 0;                                         //   unless C1/4058 ran it two frames ago (battleOpenWipe)
   battleOpen409C(h);                                   // CC/F102 at C1/409C, before INC $A013

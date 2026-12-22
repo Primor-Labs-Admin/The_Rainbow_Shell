@@ -27,6 +27,10 @@ void CtVozOpcao(int ligado);                  // o field.c passa a opção do jo
 void CtVozAcao(int frame, int charId, int techId, int crit);
 // Ataque físico confirmado: primeiro áudio no impacto; intervalos relativos do mapa preservados.
 void CtVozImpacto(int frame, int charId, int crit);
+// Inimigo (id da ROM = byte 0 do bloco do combatente) fez algo: tipo 'a' = ataque comum, 'g' = técnica ou golpe forte,
+// 'd' = levou dano. Só toca se o mapa tiver o personagem "inimigo" e o grupo do id (CtVozGrupoInimigo); só lê o jogo.
+void CtVozInimigo(int frame, int enemyId, int tipo);
+const char* CtVozGrupoInimigo(int enemyId);   // NULL = id sem som
 // Optional external phase: 1 actor animation, 2 target effect, 3..6 popup sets 0..3.
 void CtVozFase(int frame, int charId, int techId, int fase);
 // Soma as vozes que estão tocando em `buf` (estéreo intercalado, `frames` quadros de som), antes do volume.
