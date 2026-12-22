@@ -319,9 +319,36 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
         if ((int)c->prio != (prio == 1)) continue;
         const uint8_t* tile = chips + (size_t)c->chip * 64;
         int kox = (k % 2) * 8, koy = (k / 2) * 8;
+        // R08: a corner whose eight columns are all on the canvas, on a layer whose rows are not shifted one by one
+        // (nearly every corner), is drawn by a loop with what does not change in it already decided: the same tests, in
+        // the same order, on the same values, without reading the clip, skip, level and mask pointers again for each
+        // pixel (the compiler cannot keep them, the canvas is bytes).
+        const int xb = cx * 16 - fx0 + kox;
+        const int fastX = !rowDx && xb >= 0 && xb + 8 <= W;
         for (int y = 0; y < 8; y++) {
           int py = cy * 16 - fy0 + koy + y; if (py >= H) break;
           if (py < 0 || (gClipRow && !gClipRow[py])) continue;
+          if (fastX) {
+            const uint8_t* trow = tile + (c->fy ? 7 - y : y) * 8;
+            const size_t row0 = (size_t)py * W + xb;
+            const uint8_t* const cc = gClipCol ? gClipCol + xb : NULL;
+            const uint8_t* const skip = gDrawSkip ? gDrawSkip + row0 : NULL;
+            uint8_t* const lvl = gDrawLvl ? gDrawLvl + row0 : NULL;
+            uint8_t* const pm = (prio == 1 && priomask && (bit == BL1 || bit == BL2)) ? priomask + row0 : NULL;
+            uint8_t* const pxr = px + row0 * 3; uint8_t* const cvr = cov + row0;
+            const uint8_t lv = BG_OBJ_LVL(bit, prio);
+            for (int x = 0; x < 8; x++) {
+              uint8_t v = trow[c->fx ? 7 - x : x];
+              if (v == 0) continue;
+              if (cc && !cc[x]) continue;
+              if (skip && skip[x]) continue;
+              memcpy(pxr + (size_t)x * 3, pal[c->base + v], 3);
+              cvr[x] = bit;
+              if (lvl) lvl[x] = lv;
+              if (pm) pm[x] = 1;
+            }
+            continue;
+          }
           int rdx = (rowDx && py >= gDrawRowY0 && py - gDrawRowY0 < gDrawRowN) ? rowDx[py - gDrawRowY0] : 0;
           for (int x = 0; x < 8; x++) {
             uint8_t v = tile[(c->fy ? 7 - y : y) * 8 + (c->fx ? 7 - x : x)];
