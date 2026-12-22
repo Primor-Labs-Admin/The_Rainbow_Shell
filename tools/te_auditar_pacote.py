@@ -48,6 +48,15 @@ def contagem16(t):
         if (len(t) - a) % 2 and t[-1] != (w[-1] + 1) & 0xFF:         # byte baixo da palavra seguinte
             continue
         return True
+    # (zeros de alinhamento antes de uma contagem que começa em 0: a constante {0,1,2,...} de 16 bits que o compilador
+    #  põe em .rodata para laços vetorizados, colada ao preenchimento -- ainda uma tabela identidade, não o jogo)
+    z = 0
+    while z < len(t) and t[z] == 0:
+        z += 1
+    r = t[z:]
+    if z >= 2 and len(r) >= 16 and all((r[i] | (r[i + 1] if i + 1 < len(r) else (i // 2 + 1) & 0xFF00) << 8) == i // 2 + 1
+                                       for i in range(0, len(r), 2)):
+        return True
     return False
 
 

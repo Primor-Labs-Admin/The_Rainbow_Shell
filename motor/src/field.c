@@ -226,12 +226,28 @@ static void hostPace(void) {             // called once per engine frame, after 
   static double thr = -1.0;
   if (thr < 0) { const char* e = getenv("CT_HOST_TRACE"), *m = getenv("CT_HOST_TRACE_MS");
                  thr = (e && atoi(e) >= 2) ? (m ? atof(m) : 8.0) : 0.0; }
-  if (thr > 0 && g_hostWorkT >= 0) {
-    double work = hostNowMs() - g_hostWorkT;
-    if (work > thr) fprintf(stderr, "host: frame %ld work %.1f ms\n", g_hostFrames + 1, work);
-  }
+  double work = g_hostWorkT >= 0 ? hostNowMs() - g_hostWorkT : -1.0;
+  if (thr > 0 && work > thr) fprintf(stderr, "host: frame %ld work %.1f ms\n", g_hostFrames + 1, work);
+  { static int once; if (!once) { once = 1; CtPresentEmbedDefer(1); } }   // (a paced run: the pictures leave on the beat)
   hostPaceDo();
+  CtPresentEmbedFlush();                       // (the frame is due now: its picture leaves; a late frame's at once)
   g_hostWorkT = hostNowMs();
+  // [ritmo-motor] (the integrated window only, once a minute): how long a frame's own work took and how many pictures the
+  // pace skipped -- the player's log (inicializacao.log) then says whether the motor or the way to the screen stutters.
+  static int on = -1; if (on < 0) on = CtEmbedEnabled() && !getenv("CT_SEM_RITMO");
+  if (on && work >= 0 && work < HOST_STALL_MS) {   // (a pause or a menu: not a frame's work)
+    static unsigned hist[64]; static unsigned n, skips; static double worst;
+    int b = (int)work; hist[b < 0 ? 0 : b > 63 ? 63 : b]++; n++; if (work > worst) worst = work;
+    if (g_hostSkipPresent) skips++;
+    if (n >= 3600) {
+      unsigned acc = 0; int p50 = -1, p99 = -1;
+      for (int i = 0; i < 64; i++) { acc += hist[i]; if (p50 < 0 && acc * 2 >= n) p50 = i; if (p99 < 0 && acc * 100 >= n * 99) p99 = i; }
+      unsigned over = 0; for (int i = 17; i < 64; i++) over += hist[i];
+      fprintf(stderr, "[ritmo-motor] %u quadros: trabalho p50 %d ms p99 %d ms pior %.1f ms, acima de 16 ms %u, imagens puladas %u, "
+                      "re-ancoras %ld\n", n, p50 + 1, p99 + 1, worst, over, skips, g_hostReanchors);
+      memset(hist, 0, sizeof hist); n = skips = 0; worst = 0;
+    }
+  }
 }
 static void hostPaceDo(void) {
   double now = hostNowMs();

@@ -3338,14 +3338,48 @@ func _embed_poll_input() -> void:
 		else: return
 	_embed_send(mask)
 
+## Ritmo da imagem (registrado a cada minuto em inicializacao.log): quadros mostrados, repetidos (nenhum novo no
+## refresco), mostrados da fila (um atrás do mais novo) e pulados, e refrescos do Godot que levaram mais de 20 ms.
+var embed_ritmo := {"t0":0,"ultimo_us":0,"mostrados":0,"repetidos":0,"fila":0,"pulados":0,"lentos":0}
+func _embed_ritmo_conta(chave: String) -> void:
+	embed_ritmo[chave]=int(embed_ritmo[chave])+1
+	var agora:=Time.get_ticks_msec()
+	if int(embed_ritmo.t0)==0: embed_ritmo.t0=agora
+	if agora-int(embed_ritmo.t0)>=60000:
+		print("[ritmo-abalone] %d s: mostrados %d, repetidos %d, da fila %d, pulados %d, refrescos do Godot acima de 20 ms %d" % [
+			(agora-int(embed_ritmo.t0))/1000,embed_ritmo.mostrados,embed_ritmo.repetidos,embed_ritmo.fila,embed_ritmo.pulados,embed_ritmo.lentos])
+		for k in ["mostrados","repetidos","fila","pulados","lentos"]: embed_ritmo[k]=0
+		embed_ritmo.t0=agora
+
 func _embed_frame() -> void:
+	var agora_us:=Time.get_ticks_usec()
+	if int(embed_ritmo.ultimo_us)>0 and agora_us-int(embed_ritmo.ultimo_us)>20000 and agora_us-int(embed_ritmo.ultimo_us)<250000: embed_ritmo.lentos=int(embed_ritmo.lentos)+1
+	embed_ritmo.ultimo_us=agora_us
 	var f := FileAccess.open(converter.session_dir.path_join("frame"),FileAccess.READ)
 	if f==null or f.get_length()<16: return
 	var h := f.get_buffer(16)
 	var magic := h.slice(0,4).get_string_from_ascii()
 	if magic!="TAF1" and magic!="TAF2": return
 	var seq := h.decode_u32(4)
-	if seq==embed_seq: return
+	if seq==embed_seq:
+		_embed_ritmo_conta("repetidos")
+		return
+	# Um quadro por refresco, em ordem: o motor (60 Hz dele) e o monitor são dois relógios. Mostrar sempre o mais novo
+	# fazia um quadro publicado logo depois do refresco ficar para o próximo e o seguinte chegar junto: um repetido e um
+	# pulado, a imagem "enroscando". Com 2 de atraso, mostra o seguinte ao último mostrado (fq0..fq3 do motor) e fica um
+	# quadro atrás, estável; mais que isso (Godot lento), alcança o mais novo sem acumular atraso. Motor antigo, sem a
+	# fila: o mais novo, como antes.
+	if embed_seq>=0 and seq>embed_seq+1:
+		if seq-embed_seq==2:
+			var quer:=embed_seq+1
+			var q := FileAccess.open(converter.session_dir.path_join("fq%d" % (quer%4)),FileAccess.READ)
+			if q!=null and q.get_length()>=16:
+				var hq := q.get_buffer(16)
+				if hq.slice(0,4).get_string_from_ascii()==magic and hq.decode_u32(4)==quer:
+					f=q;h=hq;seq=quer
+					_embed_ritmo_conta("fila")
+		if seq>embed_seq+1: embed_ritmo.pulados=int(embed_ritmo.pulados)+seq-embed_seq-1
+	_embed_ritmo_conta("mostrados")
 	var w := h.decode_u32(8)
 	var height := h.decode_u32(12)
 	var head := 16

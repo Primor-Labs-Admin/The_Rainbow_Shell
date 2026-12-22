@@ -36,7 +36,11 @@ CtPresenter*  CtPresentCreate(const CtPresentConfig* cfg);
 void          CtPresentDestroy(CtPresenter* p);
 SDL_Window*   CtPresentWindow(CtPresenter* p);
 const char*   CtPresentName(const CtPresenter* p);        // e.g. "OpenGL 3.3 (NVIDIA ...)" / "SDL direct3d11"
-void          CtPresentUpload(CtPresenter* p, const uint8_t* rgb24);   // a picW x picH RGB24 frame
+void          CtPresentUpload(CtPresenter* p, const uint8_t* rgb24);
+// The integrated window (TRS_FRAME_NATIVO): with Defer(1) a present keeps its picture until Flush, which the host clock
+// calls when the next frame is due -- the picture leaves on a steady beat however long the frame's work took.
+void          CtPresentEmbedDefer(int on);
+void          CtPresentEmbedFlush(void);   // a picW x picH RGB24 frame
 // Clear to black and draw the frame into `dst` (window pixels; NULL = the whole target -- headless, under the logical
 // size), nearest or linear.
 void          CtPresentDraw(CtPresenter* p, const SDL_Rect* dst, int linear);
