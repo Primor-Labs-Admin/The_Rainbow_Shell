@@ -5920,10 +5920,15 @@ static int fieldVoxelThreads(void) {
   static int ready = 0;
   if (ready) return g_voxPool.n;
   ready = 1; g_voxPool.n = 1;
-  int n = SDL_GetCPUCount() - 1;                  /* one core stays with the game and the sound */
-  const char *e = getenv("CT_TE_VOXEL_THREADS");  /* test only: 1 = one pass on the caller */
-  if (e && *e) n = atoi(e);
-  if (n > 4) n = 4;
+  int cpus = SDL_GetCPUCount();
+  int n = cpus - 1;                               /* one core stays with the game and the sound */
+  /* Up to 4 threads on small machines (measured: 4 cores). From 8 logical cores
+   * (often 4 physical + hyperthreads) the ceiling is 6, from 16 it is 8; the
+   * picture is the same whatever the count (bands only split the rows). */
+  int cap = cpus >= 16 ? 8 : cpus >= 8 ? 6 : 4;
+  const char *e = getenv("CT_TE_VOXEL_THREADS");  /* 1 = one pass on the caller; 2..8 = force the count */
+  if (e && *e) { n = atoi(e); cap = CT_VOX_MAXTHREADS; }
+  if (n > cap) n = cap;
   if (n < 2) return 1;
   g_voxPool.go = SDL_CreateSemaphore(0); g_voxPool.done = SDL_CreateSemaphore(0);
   if (!g_voxPool.go || !g_voxPool.done) return 1;
