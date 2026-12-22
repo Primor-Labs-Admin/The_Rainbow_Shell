@@ -73,3 +73,14 @@ si); um teste de unidade de `draw_layer` isolado não existe no repositório.
    muda quase nada de imagem e o custo está no pixel, não no polígono (achado acima): ganho esperado pequeno.
 5. **Medir no PC do produtor**: `CT_TE_VOXEL_PROFILE=1` e `grep voxel-profile` no `motor.log`, e os `[ritmo-motor]`
    que o PR 55 já grava. Sem esse número, qualquer ganho acima é de uma máquina de nuvem.
+
+## Mais núcleos no voxel (22/12)
+
+O limite fixo de 4 fios do voxel agora depende da máquina: até 7 núcleos lógicos, 4 (como antes, medido);
+8 a 15, até 6; 16 ou mais, até 8. Sempre sobra um núcleo para o jogo e o som (fios = núcleos − 1, limitado ao teto).
+A imagem não muda: os fios só dividem as linhas do mesmo quadro, e `test_voxel_diorama_v5` e `_v6` já provam que
+qualquer divisão em faixas (qualquer número, qualquer ordem) dá os mesmos bytes.
+Ajuste/medição: `CT_TE_VOXEL_THREADS=N` (1 a 8) força o número; `CT_TE_VOXEL_PROFILE=1` imprime `threads=` e o
+tempo de desenho por 120 quadros em `motor.log`. Para conferir no PC do produtor, comparar `draw_ms` com
+`CT_TE_VOXEL_THREADS=4` e `=6`/`=8` na mesma sala (o SDL conta núcleos lógicos: 8 lógicos podem ser 4 físicos, então o ganho pode ser pequeno).
+Nesta nuvem (4 núcleos) o novo teto não é exercido, por isso não há medida de ganho aqui.
