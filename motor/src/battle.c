@@ -10617,6 +10617,8 @@ static void battleArrive(CtBattleHost* h, int atk) {
                                                                     //   the port's think between the decode and the open;
                                                                     //   a C1/AC57-at-once turn's is its handler's: 05/07/02/10/16)
   h->actActive = 1; h->actAttacker = atk; h->actTarget = tgt;
+  if (atk >= 3 && atk < 11)                                        // inimigo age (o caminho real da luta): o som dele (voz.c, só lê)
+    CtVozInimigo(h->frames, h->mem[battleBlock(atk) + 0], isTech ? 'g' : 'a');
   // The attack script's own facing stamp (writer C1:600C, battle_facing_engine.md sec. 4.1): a physical window
   // opens facing the victim regardless of what the walk last stamped.
   if (atk >= 3 && atk < 11 && !isTech && tgt >= 0 && tgt < 11) {
