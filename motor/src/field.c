@@ -2426,10 +2426,34 @@ static int uiOamBox(const World* w, const int* names, int nn, int yLo, int yHi, 
   }
   return any;
 }
-static int uiPlaceName(CtAssets* as, int id, char* out, int cap) {
+// The member's name a place carries ("<Crono>'s house"): the string's own code 13-19 (vwf.c 5B15) -> the record the
+// player named, $7E:2C23 + 6 x member. The table writes it `{1}`.
+static void uiPlaceMember(const uint8_t* ram, int id, char* out, int cap) {
+  int o = 0; long p = 0x06F400L + 2L * id;
+  out[0] = 0;
+  if (!CtRomViewHas(p + 1)) return;
+  p = 0x060000L + (CtRomByte(NULL, 0, p) | CtRomByte(NULL, 0, p + 1) << 8);
+  for (int i = 0; i < 40 && CtRomViewHas(p + i); i++) {
+    int c = CtRomByte(NULL, 0, p + i);
+    if (!c) return;
+    if (c < 0x13 || c > 0x19) continue;
+    const uint8_t* rec = ram + 0x2C23 + 6 * (c - 0x13);
+    for (int k = 0; k < 5 && rec[k]; k++) {
+      char u[8]; int n = CtUiDecodeVwfCode(rec[k], u);
+      if (n > 0 && o + n < cap) { memcpy(out + o, u, (size_t)n); o += n; }
+    }
+    out[o] = 0;
+    return;
+  }
+}
+static int uiPlaceName(CtAssets* as, const uint8_t* ram, int id, char* out, int cap) {
   out[0] = 0;
   const char* t = CtTextoJogo(CT_TXT_LUGAR, id);
-  if (t && *t) { snprintf(out, (size_t)cap, "%s", t); return (int)strlen(out); }
+  if (t && *t) {
+    char who[32] = "";
+    if (strstr(t, "{1}")) uiPlaceMember(ram, id, who, (int)sizeof who);
+    return CtUiDModelo(t, "1", who, out, cap);
+  }
   int len = 0; const char* s = as ? CtAssetString(as, CT_ASSET_STRINGS, 3, id, &len) : NULL;
   if (!s || len <= 0) return 0;
   CtUiDTextoAsset(s, len, out, cap);
@@ -2442,7 +2466,7 @@ static void uiOwNames(const World* w, CtAssets* as, int viewX) {
   int bx0, by0, bx1, by1;
   if (g_uiBannerN && ram[0x1B58] && uiOamBox(w, g_uiBannerName, g_uiBannerN, 0, 255, 0, &bx0, &by0, &bx1, &by1)) {
     char nm[160];
-    if (uiPlaceName(as, ram[0x1B58], nm, (int)sizeof nm)) {
+    if (uiPlaceName(as, ram, ram[0x1B58], nm, (int)sizeof nm)) {
       int pen = ram[0x0234]; if (pen <= 0 || pen > bx1 - bx0) pen = bx1 - bx0;   // the name's width, the VWF's pen
       int cells = (pen + 16 + 7) / 8, cx = viewX + bx0 + pen / 2;                 // centred on the name's own middle
       CtUiDFilaPainel(cx - cells * 4, by0 + 2, cells * 8, 18, CT_UI_P_BANNER, 225);
@@ -2457,7 +2481,7 @@ static void uiOwNames(const World* w, CtAssets* as, int viewX) {
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       static const uint8_t kLbl[8] = { 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6E, 0x6E, 0x6A };   // (C2:69F0, if no ROM)
       int id = (rom && rl > 0x0269F8) ? CtRomByte(rom, 0x400000L, 0x0269F0L + world) : kLbl[world];
-      if (!uiPlaceName(as, id, nm, (int)sizeof nm)) snprintf(nm, sizeof nm, "?");
+      if (!uiPlaceName(as, ram, id, nm, (int)sizeof nm)) snprintf(nm, sizeof nm, "?");
     }
     int x = viewX + bx0, wpx = bx1 - bx0, need = 8 * CtUiDCaracteres(nm) + 12;   // the OAM's span, or the words'
     if (wpx < need) wpx = need;
