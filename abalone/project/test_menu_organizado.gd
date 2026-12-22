@@ -112,7 +112,7 @@ func _run() -> void:
 	if DisplayServer.get_name() != "headless" and not dir.is_empty():
 		DirAccess.make_dir_recursive_absolute(dir)
 		get_root().size = Vector2i(1280, 720)
-		for tema in ["abalone","madreperola"]:
+		for tema in ["abalone","madreperola","timeegg"]:
 			m.aplicar_tema(tema)
 			for lingua in ["pt","en"]:
 				Language.apply(lingua)

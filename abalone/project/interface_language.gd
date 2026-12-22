@@ -1226,6 +1226,8 @@ const EN := {
   "Profundidade": "Depth",
   "Desempenho": "Performance",
   "Janelas do jogo": "Game windows",
+  "Time Egg": "Time Egg",
+  "Altera a aparência do menu. Abalone e Madrepérola também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar, abas no alto) veste o menu e usa as janelas do Abalone dentro do jogo. Não muda as regras.": "Changes the menu appearance. Abalone and Madrepérola also dress the in-game windows; Time Egg (indigo and amber, tabs along the top) dresses the menu and uses the Abalone windows inside the game. Game rules are unchanged.",
   "Câmera": "Camera",
   "Personagens": "Characters",
   "Animações e ritmo": "Animations and pacing",

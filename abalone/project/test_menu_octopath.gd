@@ -67,8 +67,48 @@ func _run() -> void:
 		m.cursor = m._proxima(-1, 1)
 		m.atualizar()
 		ck(m.left_panel.size.x == 372 and m.right_panel.position.x == 400, "%s: coluna à esquerda e painel à direita" % tema)
+	# Time Egg: abas na horizontal
+	m.aplicar_tema("timeegg")
+	m.ir_aba("opcoes")
+	m.foco_abas = true
+	m.atualizar()
+	var ab0: int = m.aba
+	m.acao("right")
+	ck(m.aba == ab0 + 1 and m.foco_abas, "timeegg: Direita troca de aba")
+	m.acao("left")
+	ck(m.aba == ab0 and m.foco_abas, "timeegg: Esquerda volta de aba")
+	m.acao("down")
+	ck(not m.foco_abas and m.cursor >= 0, "timeegg: Baixo entra na folha")
+	m.acao("up")
+	ck(m.foco_abas, "timeegg: Cima na primeira linha volta para as abas")
+	var tab1: Control = m.abas_nos[1]["caixa"]
+	var tab2: Control = m.abas_nos[2]["caixa"]
+	ck(tab1.position.y == tab2.position.y and tab2.position.x > tab1.position.x and not m.left_panel.visible, "timeegg: abas lado a lado e sem coluna à esquerda")
+	var ult: Control = m.abas_nos[m.abas_nos.size() - 1]["caixa"]
+	ck(ult.position.x + ult.size.x <= 1222, "timeegg: todas as abas cabem na largura")
+	m.aplicar_tema("abalone")
+	m.atualizar()
+	ck(m.left_panel.visible and m.abas_nos[2]["caixa"].position.x == 0, "voltar ao Abalone refaz a coluna da esquerda")
+	# dependências entre recursos: crono falante, diorama voxel e menu de combate compacto precisam da interface moderna
+	h.converter.ui_abalone = false
+	h.converter.crono_falante = false
+	h.native_voxel = false
+	h.converter.menu_batalha_compacto = false
+	h._menu_mudar("crono_falante", 1)
+	ck(h.converter.crono_falante and h.converter.ui_abalone, "ligar Crono falante liga a interface moderna junto")
+	h._menu_mudar("native_voxel", 1)
+	ck(h.native_voxel and h.converter.ui_abalone, "ligar o diorama voxel mantém a interface moderna")
+	h._menu_mudar("menu_batalha", 1)
+	ck(h.converter.menu_batalha_compacto, "menu de combate compacto ligado")
+	h._menu_mudar("ui_abalone", 1)
+	ck(not h.converter.ui_abalone and not h.native_voxel and not h.converter.crono_falante and not h.converter.menu_batalha_compacto, "desligar a interface moderna desliga os três que dependem dela")
+	h.native_voxel = true
+	h.native_depth = "off"
+	h._menu_mudar("native_depth", 1)
+	ck(h.native_depth == "off", "HD-2D recusa ligar com o diorama voxel ativo")
+	h.native_voxel = false
 	# arte que vem no pacote (fundos/*.jpg): 4 imagens, uma por tema e tela
-	for tema in ["abalone", "madreperola"]:
+	for tema in ["abalone", "madreperola", "timeegg"]:
 		m.aplicar_tema(tema)
 		m._mostrar_casa(true)
 		ck(m.fundo_img.visible and not m.concha.visible and not m.casa_hero.visible, "%s: tela inicial usa a arte e esconde a concha desenhada" % tema)
@@ -89,7 +129,7 @@ func _run() -> void:
 	var dir := OS.get_environment("TRS_TEST_CAPTURE_DIR")
 	if DisplayServer.get_name() != "headless" and not dir.is_empty():
 		get_root().size = Vector2i(1280, 720)
-		for tema in ["abalone", "madreperola"]:
+		for tema in ["abalone", "madreperola", "timeegg"]:
 			m.aplicar_tema(tema)
 			m._mostrar_casa(true)
 			for i in 4: await process_frame

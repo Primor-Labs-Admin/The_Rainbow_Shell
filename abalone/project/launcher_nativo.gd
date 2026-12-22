@@ -998,6 +998,8 @@ func _menu_linhas(tab: String) -> Array:
 			if option_group==3:
 				rows.append(_line("secao","Modo de jogo","","secao"))
 				rows.append(_line("game_mode","Modo de jogo","Original" if original else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
+				rows.append(_line("secao","Aparência","","secao"))
+				rows.append(_line("tema_visual","Tema da interface",_tema_nome(tema_visual),"escolha","Altera a aparência do menu. Abalone e Madrepérola também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar, abas no alto) veste o menu e usa as janelas do Abalone dentro do jogo. Não muda as regras."))
 				rows.append(_line("secao","Idioma","","secao"))
 				if original:
 					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
@@ -1009,8 +1011,6 @@ func _menu_linhas(tab: String) -> Array:
 							has_pt = true
 					rows.append(_line("idioma","Idioma do jogo","Português (diálogos)" if _group_on("texto_nativo") else ("Português (interface)" if _group_on("catalogo_interface") else "Inglês"),"escolha" if has_pt else "info","Alterna textos e interface entre inglês original e português brasileiro, conforme os recursos instalados."))
 					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
-				rows.append(_line("secao","Aparência","","secao"))
-				rows.append(_line("tema_visual","Tema da interface","Madrepérola" if tema_visual=="madreperola" else "Abalone","escolha","Altera a aparência da interface moderna. O minimapa acompanha o tema ao retomar a partida. Não muda as regras do jogo."))
 			elif original:
 				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados no modo Original. Para ligar, use Geral › Modo de jogo."))
 			if original:
@@ -1332,10 +1332,33 @@ func _option_present(key: String) -> bool:
 func _effective_original(one_shot: bool = false) -> bool:
 	return one_shot or game_mode=="original"
 
+# Regras entre recursos nativos (22/12). Dependencia: diorama voxel, Crono falante e menu de combate compacto so existem
+# com a "Interface moderna no jogo" (ela desenha as janelas que eles usam); ligar um deles liga a interface junto, e
+# desligar a interface desliga os tres. Conflito: HD-2D e diorama voxel nao ficam juntos (o voxel desliga o HD-2D ao ligar,
+# e o HD-2D recusa ligar com o voxel ativo); voxel nao convive com MMPX, movimentos suaves, suave e xBR.
+func _req_ui(que: String) -> String:
+	if converter.ui_abalone:
+		return ""
+	converter.ui_abalone = true
+	return " Interface moderna no jogo ligada junto: %s precisa dela." % que
+
+func _ui_desliga_dependentes() -> String:
+	var nomes: Array = []
+	if native_voxel:
+		native_voxel = false
+		nomes.append("Diorama 3D voxel")
+	if converter.crono_falante:
+		converter.crono_falante = false
+		nomes.append("Crono falante")
+	if converter.menu_batalha_compacto:
+		converter.menu_batalha_compacto = false
+		nomes.append("Menu de combate compacto")
+	return "" if nomes.is_empty() else " Desligados junto (dependem dela): %s." % ", ".join(nomes)
+
 func _menu_mudar(id: String, delta: int) -> void:
 	if id=="tema_visual":
 		if delta==0 or converting or preparing: return
-		var target := "madreperola" if tema_visual=="abalone" else "abalone"
+		var target: String = TEMAS[posmod(TEMAS.find(tema_visual) + (1 if delta > 0 else -1), TEMAS.size())]
 		if not _tema_salvar(target):
 			_msg("Não foi possível salvar o tema do launcher.")
 			return
@@ -1386,8 +1409,9 @@ func _menu_mudar(id: String, delta: int) -> void:
 	if id=="native_voxel":
 		native_voxel = not native_voxel
 		var changed := _voxel_normalize() if native_voxel else false
+		var junto := _req_ui("o diorama") if native_voxel else ""
 		_save_choices()
-		_msg("Diorama ligado: efeitos incompatíveis trocados para Nítido. Vale na próxima partida." if changed else "Diorama voxel: preferência gravada. Vale na próxima partida.")
+		_msg(("Diorama ligado: efeitos incompatíveis trocados para Nítido. Vale na próxima partida." if changed else "Diorama voxel: preferência gravada. Vale na próxima partida.") + junto)
 		return
 	if id=="native_depth" and native_voxel:
 		_msg("Desative o diorama voxel antes de escolher HD-2D."); return
@@ -1428,23 +1452,27 @@ func _menu_mudar(id: String, delta: int) -> void:
 		return
 	if id=="crono_falante":
 		converter.crono_falante = not converter.crono_falante
+		var junto_cf := _req_ui("o Crono falante") if converter.crono_falante else ""
 		_save_choices()
-		_msg("Preferência gravada. Requer a interface Abalone e falas homologadas. Vale na próxima partida.")
+		_msg("Preferência gravada. Requer falas homologadas. Vale na próxima partida." + junto_cf)
 		return
 	if id=="menu_batalha":
 		converter.menu_batalha_compacto = not converter.menu_batalha_compacto
+		var junto_mb := _req_ui("o menu de combate compacto") if converter.menu_batalha_compacto else ""
 		_save_choices()
-		_msg("Menu de combate: " + ("compacto, ao lado de quem age." if converter.menu_batalha_compacto else "clássico, a faixa larga embaixo.") + " Vale na próxima partida.")
+		_msg("Menu de combate: " + ("compacto, ao lado de quem age." if converter.menu_batalha_compacto else "clássico, a faixa larga embaixo.") + " Vale na próxima partida." + junto_mb)
 		return
 	if id in ["map_history","adaptive_render","ui_abalone"]:
+		var cascata := ""
 		if id=="ui_abalone":
 			converter.ui_abalone=not converter.ui_abalone
+			if not converter.ui_abalone: cascata=_ui_desliga_dependentes()
 		elif id=="map_history":
 			converter.map_history=not converter.map_history
 		else:
 			converter.adaptive_render=not converter.adaptive_render
 		_save_choices()
-		_msg("Preferência atualizada. Vale ao iniciar o jogo.")
+		_msg("Preferência atualizada. Vale ao iniciar o jogo." + cascata)
 		return
 	if id=="auto_checkpoint" or id=="quick_checkpoint":
 		if id=="auto_checkpoint":
@@ -3989,6 +4017,10 @@ func _tema_aplicar_paineis() -> void:
 		if is_instance_valid(panel): PainelAbalone.aplicar_start(panel,tema_visual,acess_escala)
 
 # Visual theme is a local host preference; separate from mod choices and saves.
+const TEMAS := ["abalone", "madreperola", "timeegg"]
+static func _tema_nome(id: String) -> String:
+	return {"abalone": "Abalone", "madreperola": "Madrepérola", "timeegg": "Time Egg"}.get(id, "Abalone")
+
 func _tema_carregar() -> void:
 	tema_visual = "abalone"
 	if not _arquivo_local_ok(TEMA_ARQUIVO):
@@ -3997,11 +4029,11 @@ func _tema_carregar() -> void:
 	if f == null or f.get_length() > 4096:
 		return
 	var v: Variant = JSON.parse_string(f.get_as_text())
-	if v is Dictionary and v.get("versao") == 1 and v.get("tema") in ["abalone", "madreperola"]:
+	if v is Dictionary and v.get("versao") == 1 and v.get("tema") in TEMAS:
 		tema_visual = v["tema"]
 
 func _tema_salvar(id: String) -> bool:
-	return id in ["abalone", "madreperola"] and _arquivo_local_ok(TEMA_ARQUIVO) and _gravar_atomico(data, TEMA_ARQUIVO, JSON.stringify({"versao":1,"tema":id}))
+	return id in TEMAS and _arquivo_local_ok(TEMA_ARQUIVO) and _gravar_atomico(data, TEMA_ARQUIVO, JSON.stringify({"versao":1,"tema":id}))
 
 # ---- TE-11: acessibilidade do launcher (so a interface do Abalone) -----------------------------------------
 const ACESS_ARQUIVO := "abalone_acessibilidade.json"
