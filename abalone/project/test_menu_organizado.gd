@@ -25,7 +25,7 @@ const AJUSTES := ["geral","opcoes","visual","interface","combate","audio","contr
 # Onde cada opção mora agora (uma aba só).
 const CASA_DA_OPCAO := {
 	"game_mode":"geral","recommended":"geral","tema_visual":"geral","interface_language":"geral","idioma":"geral","crono_falante":"geral",
-	"display_mode":"opcoes","display_ratio":"opcoes","display_vsync":"opcoes","video_style":"opcoes","video_scale":"opcoes","video_motion":"opcoes","video_crop":"opcoes",
+	"display_mode":"opcoes","display_ratio":"opcoes","display_vsync":"opcoes","video_style":"opcoes","video_dedither":"opcoes","video_scale":"opcoes","video_motion":"opcoes","video_crop":"opcoes",
 	"native_voxel":"visual","adaptive_render":"visual",
 	"ui_abalone":"interface","menu_batalha":"interface","map_history":"interface",
 	"cursor_segue":"combate","ataque_auto":"combate","balance_info":"combate",
