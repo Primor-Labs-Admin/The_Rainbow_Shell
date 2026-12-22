@@ -197,6 +197,10 @@ void CtTextoJogoCarregar(void) {
   if (g_carregou) return;
   const char* p = getenv("CT_TEXTO_JOGO");
   if (!p || !*p) { g_carregou = 1; return; }
+  // CT_TEXTO_ABALONE (only set with the Abalone interface on): the same table with the words free of the game's letter
+  // limit (full item names, fuller descriptions). Classic windows never get it. Unreadable: fall back to CT_TEXTO_JOGO.
+  const char* a = getenv("CT_TEXTO_ABALONE");
+  if (a && *a && CtTextoJogoCarregarArquivo(a) > 0) return;
   CtTextoJogoCarregarArquivo(p);
 }
 int CtTextoJogoAtivo(void) { if (!g_carregou) CtTextoJogoCarregar(); return g_ativo; }
