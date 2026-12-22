@@ -54,7 +54,11 @@ void CtUiPanel(int x, int y, int w, int h, int kind, int alpha);       // alpha 
 void CtUiText(int x, int y, int cells, int size, int color, int align, const char* utf8);
 // Literal user-entered text: no translation, splitting, or joining with neighboring records.
 void CtUiTextLiteral(int x, int y, int cells, int size, int color, int align, const char* utf8);
-enum { CT_UI_T_CAPS = 1 };   // text v1 bits: 1 = capitals, spaced out (the Abalone menus' small headings)
+enum { CT_UI_T_CAPS = 1, CT_UI_T_FALANTE = 2 };   // text v1 bits: 1 = capitals, spaced out (the Abalone menus' small
+                                                   // headings); 2 = a dialogue line that opens with its speaker's name
+// A dialogue line "Name: words": v2 = the characters of "Name:" in the whole line, typed or not yet. A host that draws
+// the name apart (the Rebirth theme) uses it; the text itself is unchanged, so any other host draws the line as always.
+void CtUiTextFalante(int x, int y, int cells, int size, int color, int align, const char* utf8, int nomeChars);
 void CtUiHeading(int x, int y, int cells, int size, int color, int align, const char* utf8);
 // The kind of text a front is drawing now (CT_TXT_ITEM, CT_TXT_TECNICA, CT_TXT_INIMIGO...; -1 none): when one English
 // text has two PT (an item and a tech with the same name) this one wins. Reset at every frame. Glyphs keep the value
@@ -70,10 +74,17 @@ void CtUiCursor(int x, int y, int kind);
 void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind);
 // The host asks for its own art (never on by default; both need CtUiOn()):
 int  CtUiIconesNovos(void);     // TRS_UI_ICONES=1: the menus' picture icons go as icon records (CT_UI_I_*), not pixels
+// The faces beside a name in the Rebirth interface: the host's own pictures (TRS_UI_PERSONAGENS, a digit per charId) or,
+// without any, the game's portraits, handed to it once in the session file "rostos" (p = the seven, [w][h] + RGB).
+void CtUiRostosPublicar(const uint8_t* const* p);
+int  CtUiRosto(int charId);     // 1 = the host has this one's face
 int  CtUiRetratosNovos(void);   // TRS_UI_RETRATOS=1: portraits and standing figures go as character-art records
 int  CtUiMissoesAba(void);      // TRS_UI_MISSOES=1: the Y menu's ribbon gets the Missões tab (ct_ui_missoes.h)
 void CtUiArte(int x, int y, int w, int h, int kind, int charId, int flags);   // record type 6 (CT_UI_ARTE_*)
 void CtUiIcon(int x, int y, int icon);          // the game's icon code (20-2F: weapon/armour/helmet/accessory/star...)
+// The world's minimap for a host that draws it (the Rebirth theme): the areas seen (`mask`: 64 bytes a row, a 32-pixel
+// area each), the player's place in world pixels, mode 1 = small, 2 = the whole map. Discovery only, as the picture's own.
+void CtUiMapa(const uint8_t mask[4096], unsigned px, unsigned py, int mode, int terreno);   // terreno: the serial of the session's "world-map", 0 = none
 // Decode helpers (UTF-8 out, NUL-terminated; return length).
 int  CtUiDecodeMenuCode(int code, char out[8]);  // one menu-font code; 0 = not a letter (icon/control)
 int  CtUiDecodeVwfCode(int code, char out[8]);   // one dialogue-font code (ASCII + F4-FE accents)

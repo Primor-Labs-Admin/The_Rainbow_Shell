@@ -6210,6 +6210,39 @@ static int battleTechPartnerOff(const uint8_t* s, int p) {
   if (q & 0x80) return 1;
   return s[0xA0D1 + q] != 0;
 }
+// One entry's test of the grey pass C1/0EE1 below (`x` = its index in $94D0): grey or not, and the tech's record in *rec
+// (-1: a header or no tech). Reads only.
+static int battleTechEntryGrey(const uint8_t* s, const uint8_t* rom, int seat, int x, int* recOut) {
+  int grey = 0, e = s[0x94D0 + x];
+  *recOut = -1;
+  if ((e & 0xF0) == 0xF0) {                                       // a header
+    if (e == 0xFC) grey = s[0xA6DE] < 2;
+    else if (e == 0xFD) grey = s[0xA6DE] < 3;
+    return grey;
+  }
+  int slot = s[0x9551 + x];
+  if (slot == 0xFF) return 0;
+  int rec = *recOut = battleTechRecBase(rom, seat) + slot * 7;
+  static const int cost[3] = { 3, 5, 6 };
+  for (int k = 0; k < 3; k++)                                     // C1/0F7E
+    if (s[rec + cost[k]] != 0xFF && (s[0x5E34 + k * 0x80] | (s[0x5E35 + k * 0x80] << 8)) < s[rec + cost[k]]) grey = 1;
+  if (s[rec + 4] != 0xFF) {
+    if (battleTechPartnerOff(s, s[rec + 4] & 0x0F)) grey = 1;
+    if ((s[rec + 4] & 0xF0) != 0xF0 && battleTechPartnerOff(s, s[rec + 4] >> 4)) grey = 1;
+  }
+  if (s[0xA0D1 + seat]) grey = 1;
+  if (s[rec] == 0x74 && s[0x1C48 + s[0xA0FF]] != 0x42) grey = 1;  // C1/0FE3-0FEF
+  return grey;
+}
+int CtBattleTechListEntry(const uint8_t* mem, int seat, int i, int* grey, int* cost) {
+  const uint8_t* rom = CtBattleRom(NULL);
+  *grey = 0; *cost = -1;
+  if (!mem || !rom || seat < 0 || seat > 2 || i < 0 || i >= mem[0xA02A + seat]) return 0xFF;
+  int rec, x = (battleTechListBase(rom, seat) + i) & 0xFF;
+  *grey = battleTechEntryGrey(mem, rom, seat, x, &rec);
+  if (rec >= 0) { static const int at[3] = { 3, 5, 6 }; int c = mem[rec + at[seat]]; if (c < 0x80) *cost = c; }
+  return mem[0x94D0 + x];
+}
 // C1/0EE1 -- the grey pass over the chooser's three visible rows: a header FC is grey with fewer than 2 in the queue
 // ($A6DE), FD with fewer than 3; a tech row is grey when a seat's MP is short of its byte (+3/+5/+6 against
 // $5E34/$5EB4/$5F34, 16-bit), a partner nibble of +4 is unavailable (C1/103E), the chooser is tech-locked
@@ -6219,30 +6252,10 @@ static int battleTechPartnerOff(const uint8_t* s, int p) {
 // the list's image: 18 cells from column 3 on both of its rows, $A6E2 + CC/F39B[r] and $A722 + CC/F39B[r] (C1/100F-1029).
 static void battleTechGreyPass(CtBattleHost* h, int seat, int* rowGrey, int strip) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
-  int mp[3];
-  for (int k = 0; k < 3; k++) mp[k] = s[0x5E34 + k * 0x80] | (s[0x5E35 + k * 0x80] << 8);
   int base = battleTechListBase(rom, seat) + s[0x95EB + seat];
   for (int r = 0; r < 3; r++) {
-    int grey = 0, e = s[0x94D0 + ((base + r) & 0xFF)];
-    if ((e & 0xF0) == 0xF0) {                                     // a header
-      if (e == 0xFC) grey = s[0xA6DE] < 2;
-      else if (e == 0xFD) grey = s[0xA6DE] < 3;
-    } else {
-      int slot = s[0x9551 + ((base + r) & 0xFF)];
-      if (slot != 0xFF) {
-        int rec = battleTechRecBase(rom, seat) + slot * 7;
-        if (s[rec + 3] != 0xFF && mp[0] < s[rec + 3]) grey = 1;   // C1/0F7E
-        if (s[rec + 5] != 0xFF && mp[1] < s[rec + 5]) grey = 1;
-        if (s[rec + 6] != 0xFF && mp[2] < s[rec + 6]) grey = 1;
-        if (s[rec + 4] != 0xFF) {
-          if (battleTechPartnerOff(s, s[rec + 4] & 0x0F)) grey = 1;
-          if ((s[rec + 4] & 0xF0) != 0xF0 && battleTechPartnerOff(s, s[rec + 4] >> 4)) grey = 1;
-        }
-        if (s[0xA0D1 + seat]) grey = 1;
-        if (s[rec] == 0x74 && s[0x1C48 + s[0xA0FF]] != 0x42) grey = 1;   // C1/0FE3-0FEF
-        if (grey) s[rec + 2] |= 0x80; else s[rec + 2] &= 0x7F;    // C1:100B / C1:0FFB
-      }
-    }
+    int rec, grey = battleTechEntryGrey(s, rom, seat, (base + r) & 0xFF, &rec);
+    if (rec >= 0) { if (grey) s[rec + 2] |= 0x80; else s[rec + 2] &= 0x7F; }   // C1:100B / C1:0FFB
     if (rowGrey) rowGrey[r] = grey;
     if (strip) {                                                  // C1/100F-1029: `LDX $84 / LDY #0012 / STA $A6E2,X`, the same
       int o = bsRom16(ROM_BS_CC(0xF39B) + r * 2);                 //   at $A722,X; $84 = CC/F39B[r] (C1/0F28-0F36)

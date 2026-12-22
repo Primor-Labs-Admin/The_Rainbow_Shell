@@ -13,7 +13,9 @@ const AudioMapa = preload("res://mods_audio.gd")  # mapas de voz aceitos (diálo
 const Converter = preload("res://importar_rom.gd")
 const DisplayPrefs = preload("res://video_display.gd")
 const FiltrosVideo = preload("res://filtros_video.gd")
+const MundoRebirth = preload("res://rebirth/mundo.gd")
 const UiAbalone = preload("res://ui_abalone.gd")        # DEV09: interface Abalone no jogo (TUI1)
+const Temas = preload("res://temas.gd")                 # Abalone, Madrepérola, Rebirth
 const PainelAbalone = preload("res://painel_abalone.gd") # DEV09: pausa e confirmação no estilo Abalone
 var display_prefs := DisplayPrefs.defaults()
 var display_last_full := "fullscreen"
@@ -217,6 +219,7 @@ func _ready() -> void:
 	add_child(view)
 	ui_abalone=UiAbalone.new()
 	ui_abalone.instalar(view)
+	converter.personagens=ui_abalone.personagens.carregar(root)
 	ui_abalone.aplicar_tema(tema_visual)
 	battle_hud=preload("res://battle_hud.gd").new()
 	add_child(battle_hud)
@@ -228,6 +231,7 @@ func _ready() -> void:
 	embed_loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	embed_loading.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	embed_loading.hide()
+	PainelAbalone.Janela.atras(embed_loading,"tela")
 	add_child(embed_loading)
 	fast_status=Label.new()
 	fast_status.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -238,6 +242,7 @@ func _ready() -> void:
 	fast_status.add_theme_constant_override("shadow_offset_y",2)
 	fast_status.position=Vector2(20,20)
 	fast_status.hide()
+	PainelAbalone.Janela.atras(fast_status,"etiqueta")
 	add_child(fast_status)
 	menu = Menu.new(self)
 	add_child(menu)
@@ -1022,7 +1027,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("secao","Modo de jogo","","secao"))
 				rows.append(_line("game_mode","Modo de jogo","Original" if original else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
 				rows.append(_line("secao","Aparência","","secao"))
-				rows.append(_line("tema_visual","Tema da interface",_tema_nome(tema_visual),"escolha","Altera a aparência do menu. Abalone e Madrepérola também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar, abas no alto) veste o menu e usa as janelas do Abalone dentro do jogo. Não muda as regras."))
+				rows.append(_line("tema_visual","Tema da interface",_tema_nome(tema_visual),"escolha","Altera a aparência do menu. Abalone, Madrepérola e Rebirth também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar, abas no alto) veste o menu e usa as janelas do Abalone dentro do jogo. Não muda as regras."))
 				rows.append(_line("secao","Idioma","","secao"))
 				if original:
 					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
@@ -2992,6 +2997,7 @@ func _video_set_live(style: String) -> void:
 	live_filter=style
 	# DEV09: filtros reais sobre o quadro nativo; o shader antigo só valia para o quadro já ampliado (TAF1).
 	view.material=FiltrosVideo.material(style,embed_logico if embed_logico.x>0 else Vector2(256,224),dedither_on and not live_original and game_mode!="original")
+	MundoRebirth.repor(view.material)
 	view.texture_filter=FiltrosVideo.filtro_textura(style)
 func _video_preview_filter() -> int:
 	var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
@@ -3303,6 +3309,9 @@ func _captura_avisar(texto: String) -> void:
 		captura_aviso = PanelContainer.new()
 		captura_aviso.add_theme_stylebox_override("panel", PainelAbalone.estilo_painel())
 		captura_aviso.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		captura_aviso.set_meta("janela","aviso")
+		captura_aviso.draw.connect(func():
+			if PainelAbalone.Janela.ativo(captura_aviso): PainelAbalone.Janela.painel(captura_aviso))
 		captura_aviso.add_child(Menu._rotulo("", 18, Menu.TEXTO))
 		add_child(captura_aviso)
 	PainelAbalone.aplicar_start(captura_aviso,tema_visual,acess_escala)
@@ -3336,6 +3345,7 @@ func _embed_begin(original: bool=false) -> void:
 	embed_level=0
 	embed_seq=-1
 	embed_logico=Vector2.ZERO
+	MundoRebirth.aplicar(view.material,1,1,PackedByteArray())
 	embed_neutral=true
 	embed_close_app=false
 	embed_confirm_pending=false
@@ -3512,6 +3522,7 @@ func _embed_frame() -> void:
 	var head := 16
 	var logico := Vector2(w,height)
 	var par := 1.0
+	var com_plano := false       # o plano do mapa-múndi do Rebirth vem depois da imagem
 	if magic=="TAF2":
 		var x := f.get_buffer(16)
 		if x.size()!=16: return
@@ -3519,13 +3530,15 @@ func _embed_frame() -> void:
 		logico=Vector2(x.decode_u32(0),x.decode_u32(4))
 		par=clampf(float(x.decode_u32(8))/1000.0,0.5,2.0)
 		if logico.x<1 or logico.y<1 or logico.x>w or logico.y>height: return
-	if w<1 or w>4096 or height<1 or height>4096 or f.get_length()!=head+w*height*3: return
+		com_plano=x.decode_u32(12)==1
+	if w<1 or w>4096 or height<1 or height>4096 or f.get_length()!=head+w*height*3+(MundoRebirth.bytes(w,height) if com_plano else 0): return
 	if logico!=embed_logico or par!=embed_par:
 		embed_logico=logico;embed_par=par
 		_view_fit()
 		if view.material is ShaderMaterial: (view.material as ShaderMaterial).set_shader_parameter("jogo",embed_logico)
 	var pixels := f.get_buffer(w*height*3)
 	if pixels.size()!=w*height*3: return
+	MundoRebirth.aplicar(view.material,w,height,f.get_buffer(MundoRebirth.bytes(w,height)) if com_plano else PackedByteArray())
 	var img := Image.create_from_data(w,height,false,Image.FORMAT_RGB8,pixels)
 	if embed_texture==null or embed_texture.get_width()!=w or embed_texture.get_height()!=height:
 		embed_texture=ImageTexture.create_from_image(img)
@@ -3713,6 +3726,7 @@ func _start_pause_build() -> void:
 	start_pause_panel.grow_vertical=Control.GROW_DIRECTION_BOTH
 	start_pause_panel.custom_minimum_size=Vector2(540,0)
 	start_pause_panel.add_theme_stylebox_override("panel",PainelAbalone.estilo_painel())
+	start_pause_panel.set_meta("janela","coluna")
 	PainelAbalone.contorno_arco(start_pause_panel)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation",8)
@@ -3739,6 +3753,8 @@ func _start_pause_build() -> void:
 		if not live_original and _embed_marker("f9"): _resume_game())
 	start_pause_buttons[5].pressed.connect(_start_pause_abrir_menu)
 	start_pause_buttons[6].pressed.connect(_estado_carregar_escolher)
+	var icones := [7,5,9,10,11,12,8]                  # os do tema Rebirth, na ordem dos botões
+	for i in icones.size(): start_pause_buttons[i].set_meta("icone",icones[i])
 	# Keep existing indices for controller mappings/regressions; display load next to save.
 	list.move_child(start_pause_buttons[6],start_pause_buttons[2].get_index())
 	list.add_child(PainelAbalone.Fio.new())
@@ -3755,11 +3771,15 @@ func _start_pause_aplicar_tema() -> void:
 	var appearance := "%s:%d" % [tema_visual,acess_escala]
 	var previous: String=start_pause_panel.get_meta("start_appearance","abalone:100")
 	if appearance!=previous:
+		var rebirth := tema_visual=="rebirth"             # lá a pausa é a coluna azul da esquerda, como o menu do jogo
+		(start_pause_panel.get_child(0).get_child(0) as Label).text="Pausa" if rebirth else "PAUSA"
 		PainelAbalone.aplicar_start(start_pause_panel,tema_visual,acess_escala)
 		PainelAbalone.aplicar_start(start_pause_veu,tema_visual,acess_escala)
 		start_pause_panel.set_meta("start_appearance",appearance)
+		start_pause_panel.custom_minimum_size.x=440 if rebirth else 540
+		start_pause_panel.grow_horizontal=Control.GROW_DIRECTION_END if rebirth else Control.GROW_DIRECTION_BOTH
 		start_pause_panel.reset_size()
-		start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
+		start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT if rebirth else Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE,24 if rebirth else 0)
 
 func _start_pause_show() -> void:
 	_start_pause_aplicar_tema()
@@ -4072,7 +4092,7 @@ func _tema_publicar_sessao() -> bool:
 	if not Mods.native_root_safe(folder): return false
 	var d:=DirAccess.open(folder)
 	if d==null or d.is_link("ui-theme") or d.dir_exists("ui-theme"): return false
-	return _gravar_atomico(folder,"ui-theme","TRST1M" if tema_visual=="madreperola" else "TRST1A")
+	return _gravar_atomico(folder,"ui-theme",{"madreperola":"TRST1M","rebirth":"TRST1R"}.get(tema_visual,"TRST1A"))
 
 func _tema_aplicar_global() -> void:
 	converter.tema_visual=tema_visual
@@ -4088,11 +4108,12 @@ func _tema_aplicar_paineis() -> void:
 		if is_instance_valid(dialog): dialog.aplicar_tema(tema_visual,acess_escala)
 	for panel in [journal_panel,captura_aviso,journal_button,embed_loading,fast_status]:
 		if is_instance_valid(panel): PainelAbalone.aplicar_start(panel,tema_visual,acess_escala)
+	if is_instance_valid(journal_panel): journal_panel.aplicar_tema(tema_visual,acess_escala)
 
 # Visual theme is a local host preference; separate from mod choices and saves.
-const TEMAS := ["abalone", "madreperola", "timeegg"]
+const TEMAS := Temas.IDS
 static func _tema_nome(id: String) -> String:
-	return {"abalone": "Abalone", "madreperola": "Madrepérola", "timeegg": "Time Egg"}.get(id, "Abalone")
+	return Temas.NOMES.get(id, "Abalone")
 
 func _tema_carregar() -> void:
 	tema_visual = "abalone"

@@ -3,6 +3,8 @@ extends RefCounted
 ## cinza padrão do Godot e sem painel transparente por cima do menu do jogo. Desenho próprio, paleta do menu.gd.
 const Menu = preload("res://menu.gd")
 const Madre = preload("res://madreperola/design.gd")
+const Temas = preload("res://temas.gd")
+const Janela = preload("res://rebirth/janela.gd")
 
 const PAINEL := Color("0b1a22")            # painel opaco (fundo do launcher, um tom acima do FUNDO_ESCURO)
 
@@ -16,8 +18,11 @@ class Veu extends Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
+		if Janela.ativo(self):
+			Janela.veu(self, opacidade)
+			return
 		if get_meta("start_madre",false):
-			draw_rect(r, Color(Madre.OBSIDIAN, opacidade))
+			draw_rect(r, Color(get_meta("start_design",Madre).OBSIDIAN, opacidade))
 			return
 		draw_rect(r, Color(Menu.FUNDO_ESCURO, opacidade))
 		# degradê diagonal do Abalone, bem leve, para o véu não ficar "preto chapado"
@@ -41,13 +46,17 @@ class Estilo:
 
 	## Contorno arco-íris do painel (o realce do Abalone), desenhado por cima do estilo.
 	static func contorno_arco(c: Control) -> void:
+		if not c.has_meta("janela"): c.set_meta("janela","modal")
 		c.draw.connect(func():
-			if c.get_meta("start_madre",false): Madre.draw_frame(c,Rect2(Vector2.ZERO,c.size),true)
+			if Janela.ativo(c): Janela.painel(c)
+			elif c.get_meta("start_madre",false): c.get_meta("start_design",Madre).draw_frame(c,Rect2(Vector2.ZERO,c.size),true)
 			else: Menu.Desenho.borda_arco(c, Rect2(Vector2.ZERO, c.size), 8.0, 2.0, 0.0, 0.9))
 
 	## Botão no estilo das linhas do Abalone: transparente; escolhido = turquesa 16% + filete turquesa → magenta.
 	static func estilizar_botao(b: Button, tamanho: int = 22) -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.set_meta("start_botao", true)
+		Janela.atras(b, "linha")
 		b.add_theme_font_size_override("font_size", tamanho)
 		var normal := Menu._caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
 		normal.content_margin_left = 22
@@ -63,8 +72,8 @@ class Estilo:
 		b.add_theme_color_override("font_disabled_color", Color(Menu.AZUL, 0.42))
 		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
 		b.draw.connect(func():
-			if b.has_focus() or b.get_meta("escolhido", false):
-				var colors := PackedColorArray([Madre.GOLD, Madre.JADE]) if b.get_meta("start_madre",false) else PackedColorArray([Menu.TURQ, Menu.MAGENTA])
+			if not Janela.ativo(b) and (b.has_focus() or b.get_meta("escolhido", false)):
+				var colors := PackedColorArray([b.get_meta("start_design",Madre).GOLD, b.get_meta("start_design",Madre).JADE]) if b.get_meta("start_madre",false) else PackedColorArray([Menu.TURQ, Menu.MAGENTA])
 				b.draw_polyline_colors(PackedVector2Array([Vector2(2.0, 6), Vector2(2.0, b.size.y - 6)]), colors, 4.0, true))
 		b.focus_entered.connect(b.queue_redraw)
 		b.focus_exited.connect(b.queue_redraw)
@@ -98,26 +107,28 @@ static func dica(pares: Array) -> HBoxContainer:
 
 # Shared reversible presentation for all host panels and dialogs.
 static func aplicar_start(n: Control, tema: String, escala: int) -> void:
-	var madre := tema=="madreperola"
+	var madre := Temas.no_jogo(tema)!="abalone"
+	var D: GDScript=Temas.design(tema)
 	var factor := float(escala if escala in [100,115,125] else 100)/100.0
 	n.set_meta("start_madre",madre)
+	n.set_meta("start_design",D)
 	if n is PanelContainer:
 		if not n.has_meta("start_panel_base"):
 			n.set_meta("start_panel_base",n.get_theme_stylebox("panel"))
 		var original: StyleBox=n.get_meta("start_panel_base")
 		var style: StyleBox=original
 		if madre:
-			style=original.duplicate() as StyleBox if original is StyleBoxFlat else Madre.panel_style(true)
+			style=original.duplicate() as StyleBox if original is StyleBoxFlat else D.panel_style(true)
 			var flat := style as StyleBoxFlat
-			flat.bg_color=Madre.OBSIDIAN
-			flat.border_color=Madre.BRONZE
+			flat.bg_color=D.OBSIDIAN
+			flat.border_color=D.BRONZE
 			flat.set_corner_radius_all(2)
 		n.add_theme_stylebox_override("panel",style)
 	if n is HSeparator:
 		if not n.has_meta("start_separator_base"):
 			n.set_meta("start_separator_base",n.get_theme_stylebox("separator"))
 		var line:=StyleBoxLine.new()
-		line.color=Madre.BRONZE
+		line.color=D.BRONZE
 		line.thickness=1
 		n.add_theme_stylebox_override("separator",line if madre else n.get_meta("start_separator_base"))
 	if n is Label or n is Button:
@@ -132,11 +143,11 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 				n.set_meta("start_title_font",n.get_theme_font("font"))
 			if n.has_meta("start_title_base"):
 				n.material=null if madre else n.get_meta("start_title_base")
-				n.add_theme_font_override("font",Madre.heading_font() if madre else n.get_meta("start_title_font"))
-				n.add_theme_color_override("font_color",Madre.GOLD if madre else n.get_meta("start_color_base"))
+				n.add_theme_font_override("font",D.heading_font() if madre else n.get_meta("start_title_font"))
+				n.add_theme_color_override("font_color",D.GOLD if madre else n.get_meta("start_color_base"))
 				if n.material is ShaderMaterial: n.material.set_shader_parameter("largura",n.get_minimum_size().x)
 			else:
-				n.add_theme_color_override("font_color",Madre.SILVER if madre else n.get_meta("start_color_base"))
+				n.add_theme_color_override("font_color",D.SILVER if madre else n.get_meta("start_color_base"))
 		else:
 			if not n.has_meta("start_button_base"):
 				var styles: Dictionary={}
@@ -152,10 +163,10 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 			for k in styles:
 				var st: StyleBox=styles[k]
 				if madre:
-					var flat := st.duplicate() as StyleBoxFlat if st is StyleBoxFlat else Madre.box_style(Color.TRANSPARENT,Color.TRANSPARENT)
+					var flat: StyleBoxFlat = st.duplicate() as StyleBoxFlat if st is StyleBoxFlat else D.box_style(Color.TRANSPARENT,Color.TRANSPARENT)
 					if k not in ["normal","disabled"]:
-						flat.bg_color=Madre.ABYSS
-						flat.border_color=Madre.GOLD
+						flat.bg_color=D.ABYSS
+						flat.border_color=D.GOLD
 						flat.set_border_width_all(1)
 						flat.set_corner_radius_all(2)
 					else:
@@ -165,8 +176,9 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 				n.add_theme_stylebox_override(k,st)
 			for k in colors:
 				var color: Color=colors[k]
-				if madre: color=Color(Madre.SILVER,0.42) if k=="font_disabled_color" else (Madre.SILVER if k=="font_color" else Madre.PEARL)
+				if madre: color=Color(D.SILVER,0.42) if k=="font_disabled_color" else (D.SILVER if k=="font_color" else D.PEARL)
 				n.add_theme_color_override(k,color)
+	Janela.vestir(n,Temas.no_jogo(tema)=="rebirth")
 	for child in n.get_children():
 		if child is Control: aplicar_start(child,tema,escala)
 	n.queue_redraw()
@@ -178,8 +190,11 @@ class Fio extends Control:
 		custom_minimum_size = Vector2(0, 6)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
+		if Janela.ativo(self):
+			Janela.fio(self)
+			return
 		if get_meta("start_madre",false):
-			draw_line(Vector2(0,size.y*0.5),Vector2(size.x,size.y*0.5),Madre.BRONZE,1.0,true)
+			draw_line(Vector2(0,size.y*0.5),Vector2(size.x,size.y*0.5),get_meta("start_design",Madre).BRONZE,1.0,true)
 			return
 		var pts := PackedVector2Array()
 		var cores := PackedColorArray()
@@ -320,7 +335,8 @@ class Confirmacao extends Control:
 		for k in botoes.size():
 			botoes[k].set_meta("escolhido", k == foco)
 			botoes[k].add_theme_stylebox_override("normal", botoes[k].get_theme_stylebox("focus") if k == foco else botoes[k].get_theme_stylebox("disabled"))
-			botoes[k].add_theme_color_override("font_color", (Madre.PEARL if k == foco else Madre.SILVER) if botoes[k].get_meta("start_madre",false) else (Menu.TEXTO if k == foco else Menu.AZUL))
+			botoes[k].add_theme_color_override("font_color", (botoes[k].get_meta("start_design",Madre).PEARL if k == foco else botoes[k].get_meta("start_design",Madre).SILVER) if botoes[k].get_meta("start_madre",false) else (Menu.TEXTO if k == foco else Menu.AZUL))
+			if Janela.ativo(botoes[k]): botoes[k].add_theme_color_override("font_color", Janela.cor_letra(botoes[k], k == foco))
 			botoes[k].queue_redraw()
 
 	func _ativar() -> void:

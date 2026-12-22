@@ -50,8 +50,12 @@ era, lugar, rótulo de menu, mensagem de batalha). Sem a tabela, sai o texto do 
 | 8, 12 | u32 largura, altura da imagem (escala interna k já aplicada) |
 | 16, 20 | u32 largura, altura lógicas (pixels do jogo: 256×224, ou a largura do widescreen × 224) |
 | 24 | u32 proporção do pixel ×1000 (1167 = 4:3 do SNES; 1000 = pixel quadrado) |
-| 28 | reservado |
+| 28 | u32 marcas: bit 0 = depois da imagem vem o plano do mapa-múndi (só no tema Rebirth) |
 | 32 | RGB24, linha a linha |
+
+Plano do mapa-múndi: RGBA, um por pixel da imagem (R quantidade de nuvem, G claridade dela, B água, A luz do chão em
+volta), e 32 bytes: 0 versão (1), 1 nuvem em meia soma, 2 brilho da tela (0–15), 3 mundo, 4–6 cor média da nuvem,
+8–15 u16 x e y do mapa e x e y das nuvens no canto da imagem. Com nuvem no plano, a imagem vem sem ela.
 
 Só com `TRS_FRAME_NATIVO=1`. O Abalone amplia o quadro com os filtros dele (`abalone/project/filtros_video.gd`:
 nítido, suave, linhas, CRT, LCD). Sem a variável, o motor manda o TAF1 antigo (leitura do renderizador).
@@ -75,7 +79,7 @@ Cada registro: 20 bytes + texto UTF-8.
 
 | byte | campo |
 |---|---|
-| 0 | u8 tipo: 1 painel, 2 texto, 3 cursor, 4 barra, 5 ícone, 6 arte de personagem (1.1.0) |
+| 0 | u8 tipo: 1 painel, 2 texto, 3 cursor, 4 barra, 5 ícone, 6 arte de personagem (1.1.0), 7 minimapa |
 | 1, 2, 3 | u8 a, b, c (ver abaixo) |
 | 4, 6, 8, 10 | i16 x, y, w, h (pixels lógicos) |
 | 12, 14 | u16 v1, v2 |
@@ -88,6 +92,8 @@ Cada registro: 20 bytes + texto UTF-8.
   4 título, 5 aviso, 6 desceu); c = alinhamento (0 esquerda, 1 direita, 2 centro); w = largura da caixa (células×8).
   v1 bit 0 = título pequeno dos menus do Abalone: maiúsculas com as letras espaçadas (`CtUiHeading`; o menu de combate
   compacto usa no nome de quem age). Um Abalone antigo ignora o bit e desenha o texto normal.
+  v1 bit 1 = linha de diálogo que abre com o nome de quem fala ("Nome: fala"); v2 = letras de "Nome:" na linha inteira,
+  já digitadas ou não (`CtUiTextFalante`, `CtUiDFalante`). O texto não muda: só o tema Rebirth separa o nome.
 - Cursor: a = 0 mão, 1 seta, 2 alvo, 3 seta de rolagem para cima, 4 seta de rolagem para baixo (caixa 8×8 em x, y).
 - Barra: a = 0 HP, 1 MP, 2 ATB; v1/v2 = valor/máximo.
 - Ícone: v1 = código do ícone do jogo (20–2F, caixa 8×8) ou, com `TRS_UI_ICONES=1`, um ícone-figura das interfaces
@@ -97,6 +103,12 @@ Cada registro: 20 bytes + texto UTF-8.
 - Arte de personagem (tipo 6, só com `TRS_UI_RETRATOS=1`): a = 0 retrato (48×48 ou rostinho 16×16) ou 1 figura de
   corpo inteiro; b bit 0 = apagado (fora da equipe); x, y, w, h = a caixa que a arte do jogo ocupava; v1 = personagem
   (0 Crono, 1 Marle, 2 Lucca, 3 Robo, 4 Frog, 5 Ayla, 6 Magus, 7 Epoch). Um Abalone antigo ignora o tipo.
+- Minimapa (só com o tema Rebirth; nos outros, o motor o pinta no quadro): a = 1 pequeno, 2 ampliado; v1/v2 = posição do
+  jogador no mundo (1536 × 1024); texto = 384 letras hexadecimais, as 48 × 32 áreas de 32 pontos, linha a linha, quatro
+  por letra (bit mais alto primeiro), 1 = já explorada (`CtUiMapa`); b = série do terreno, 0 = nenhum.
+  O terreno é o arquivo `world-map` da pasta da sessão: "TWM1", u16 largura (384), u16 altura (256), u8 série, 3 zeros e
+  RGB, o mundo inteiro a um quarto do tamanho. O app só o usa quando a série é a do registro; sem ele, as áreas aparecem
+  em azul liso. O arquivo tem o mundo todo: quem o desenha é que cobre o que ainda não foi explorado.
 
 ## Ferramentas de teste (sem Godot)
 

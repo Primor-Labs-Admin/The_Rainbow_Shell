@@ -1,0 +1,164 @@
+extends RefCounted
+## Figuras de corpo inteiro dos personagens, lidas do mod "Retratos e figuras novos" quando ele está instalado.
+## Sem o mod, os rostos são os retratos do próprio jogo, que o motor deixa na pasta da sessão.
+## O projeto não traz nenhuma. PNG com fundo transparente, recortado rente ao desenho (os pés na borda de baixo).
+const MOD := "retratos_novos"
+const NOMES := ["crono", "marle", "lucca", "robo", "frog", "ayla", "magus"]   # a ordem dos personagens no jogo
+const ESTATURA := [0.89, 0.84, 0.84, 0.80, 0.70, 0.86, 0.93]   # os arquivos têm todos a mesma altura; o Robo, largo, precisa caber entre as colunas
+# Onde fica o recorte do rosto: canto e largura, em fração do retrato (a altura vem da proporção de TIRA).
+const ROSTO := [Vector3(0.06, 0.26, 0.86), Vector3(0.10, 0.36, 0.80), Vector3(0.14, 0.34, 0.80), Vector3(0.0, 0.26, 0.90), Vector3(0.04, 0.02, 0.94), Vector3(0.10, 0.32, 0.80), Vector3(0.04, 0.26, 0.86)]
+const TIRA := Vector2(16.0, 11.0)                 # um rosto na lista de técnicas da luta, em pixels do jogo
+const FAIXA_LARGURA := 28.0                       # o rosto na faixa do nome, em pixels do jogo (RB_FACE_W do motor)
+const OLHOS := [0.56, 0.62, 0.56, 0.52, 0.34, 0.58, 0.58]   # altura do meio do recorte da faixa, em fração do retrato
+const LADO_MAX := 1024
+const BYTES_MAX := 4 * 1024 * 1024
+
+var _imagens := {}
+var _rostos := {}        # personagem -> retrato quadrado inteiro, do mod
+var _do_jogo := {}       # o mesmo, do jogo aberto agora: quando existe, o motor pediu estes
+var _sessao := ""
+var _lido := true        # os do jogo já foram procurados nesta sessão
+var _tiras := {}         # personagem -> [largura em pixels, recorte já reduzido]
+var _faixas := {}        # [personagem, tamanho em pixels, etiqueta] -> recorte que esmaece
+var _texturas := {}      # personagem -> [altura em pixels, textura já reduzida]
+
+## `mods` = a pasta dos mods instalados. Devolve os personagens encontrados, um algarismo cada ("0" = Crono).
+## Arquivo ruim, ou um atalho no caminho: fica o sprite do jogo.
+func carregar(mods: String) -> String:
+	_imagens.clear()
+	_texturas.clear()
+	_tiras.clear()
+	_faixas.clear()
+	_rostos = _ler(mods, "rosto", false)
+	_imagens = _ler(mods, "corpo", true)
+	var achados := ""
+	for i in _imagens: achados += str(i)
+	return achados
+
+const LADO_JOGO := 48
+
+## O jogo aberto agora. Os retratos do jogo (arquivo "rostos" do motor) só vêm quando ele roda sem os do mod.
+func usar_sessao(sessao: String) -> void:
+	if sessao == _sessao: return
+	_sessao = sessao
+	_do_jogo = {}
+	_lido = sessao.is_empty()
+	_tiras.clear()
+	_faixas.clear()
+
+static func retratos_do_jogo(b: PackedByteArray) -> Dictionary:
+	var um := LADO_JOGO * LADO_JOGO * 3
+	if b.size() != 4 + NOMES.size() * um or b.slice(0, 4).get_string_from_ascii() != "TRF1": return {}
+	var out := {}
+	for i in NOMES.size():
+		out[i] = Image.create_from_data(LADO_JOGO, LADO_JOGO, false, Image.FORMAT_RGB8, b.slice(4 + i * um, 4 + (i + 1) * um))
+		out[i].convert(Image.FORMAT_RGBA8)
+	return out
+
+# Procurados no primeiro rosto que o motor pede: antes disso ele ainda pode não ter gravado o arquivo.
+func _rosto(id: int) -> Image:
+	if not _lido:
+		_lido = true
+		var arq := _sessao.path_join("rostos")
+		if FileAccess.file_exists(arq): _do_jogo = retratos_do_jogo(FileAccess.get_file_as_bytes(arq))
+	return _do_jogo.get(id) if not _do_jogo.is_empty() else _rostos.get(id)
+
+## No tamanho exato. O retrato do jogo, pequeno, cresce em pixels inteiros antes: continua nítido, sem borrar.
+static func _ajustar(img: Image, largura: int, altura: int) -> void:
+	var vezes := ceili(maxf(float(largura) / img.get_width(), float(altura) / img.get_height()))
+	if vezes > 1: img.resize(img.get_width() * vezes, img.get_height() * vezes, Image.INTERPOLATE_NEAREST)
+	img.resize(largura, altura, Image.INTERPOLATE_LANCZOS)
+
+static func _ler(mods: String, qual: String, recortada: bool) -> Dictionary:
+	var out := {}
+	var pasta := mods
+	for parte in [MOD, "retratos", qual]:
+		var d := DirAccess.open(pasta)
+		if d == null or d.is_link(parte) or not d.dir_exists(parte): return out
+		pasta = pasta.path_join(parte)
+	var dir := DirAccess.open(pasta)
+	if dir == null: return out
+	for i in NOMES.size():
+		var nome: String = NOMES[i] + ".png"
+		if not dir.file_exists(nome) or dir.is_link(nome): continue
+		var b := FileAccess.get_file_as_bytes(pasta.path_join(nome))
+		if b.is_empty() or b.size() > BYTES_MAX: continue
+		var img := Image.new()
+		if img.load_png_from_buffer(b) != OK: continue
+		if img.get_width() > LADO_MAX or img.get_height() > LADO_MAX: continue
+		if recortada and img.detect_alpha() == Image.ALPHA_NONE or not recortada and img.get_width() != img.get_height(): continue
+		img.convert(Image.FORMAT_RGBA8)
+		if recortada: img.fix_alpha_edges()
+		out[i] = img
+	return out
+
+## Os rostos de quem participa de uma técnica dupla ou tripla, lado a lado. `codigo` = o do motor (ct_ui_b.c): três
+## personagens de 3 bits (7 = ninguém), bit 9 = a linha escolhida, bit 10 = não dá para usar agora.
+func rostos(ci: CanvasItem, codigo: int, o: Vector2, s: Vector2) -> void:
+	var lado := TIRA * s
+	var fio := maxf(s.y * 0.3, 1.0)
+	var cor := Color(0.42, 0.44, 0.50) if codigo & 0x400 else Color.WHITE
+	var x := o.x
+	for k in 3:
+		var id := codigo >> (3 * k) & 7
+		var tex := tira(id, roundi(lado.x))
+		if tex == null: continue
+		var r := Rect2(Vector2(x, o.y), lado)
+		ci.draw_texture_rect(tex, r, false, cor)
+		ci.draw_rect(r, Color("#BFF4FF") if codigo & 0x200 else Color(0.85, 0.90, 0.96, 0.75), false, fio, true)
+		x += lado.x + fio
+
+func tira(id: int, largura: int) -> Texture2D:
+	if _rosto(id) == null or largura < 1: return null
+	var pronta: Array = _tiras.get(id, [])
+	if pronta.size() == 2 and pronta[0] == largura: return pronta[1]
+	var img := _rosto(id)
+	var n := img.get_width()
+	var q: Vector3 = ROSTO[id] * n
+	img = img.get_region(Rect2i(roundi(q.x), roundi(q.y), roundi(q.z), roundi(q.z * TIRA.y / TIRA.x)))
+	_ajustar(img, largura, maxi(1, roundi(largura * TIRA.y / TIRA.x)))
+	_tiras[id] = [largura, ImageTexture.create_from_image(img)]
+	return _tiras[id][1]
+
+## O rosto encostado à direita de uma faixa ou linha: nasce transparente à esquerda e fica inteiro na ponta. Numa
+## etiqueta de pontas agudas (`etiqueta`) some também à direita.
+func na_faixa(ci: CanvasItem, id: int, r: Rect2, etiqueta := false) -> void:
+	r.size.y -= maxf(r.size.y * 0.04, 1.0)             # o fio escuro de baixo continua à vista
+	var tex := faixa(id, Vector2i(r.size.round()), etiqueta)
+	if tex != null: ci.draw_texture_rect(tex, r, false)
+
+func faixa(id: int, lado: Vector2i, etiqueta := false) -> Texture2D:
+	if _rosto(id) == null or lado.x < 2 or lado.y < 2: return null
+	var chave := [id, lado, etiqueta]
+	if _faixas.has(chave): return _faixas[chave]
+	if _faixas.size() >= 48: _faixas.clear()           # tamanhos de janela que já não servem
+	var img := _rosto(id)
+	var n := img.get_width()
+	var alto := mini(roundi(float(n) * lado.y / lado.x), n)
+	img = img.get_region(Rect2i(0, clampi(roundi(OLHOS[id] * n - alto * 0.5), 0, n - alto), n, alto))
+	_ajustar(img, lado.x, lado.y)
+	for x in lado.x:
+		var f := float(x) / lado.x
+		var a := 0.94 * smoothstep(0.0, 0.42, f) * (1.0 - smoothstep(0.72, 1.0, f) if etiqueta else 1.0)
+		for y in lado.y: img.set_pixel(x, y, Color(img.get_pixel(x, y), a))
+	_faixas[chave] = ImageTexture.create_from_image(img)
+	return _faixas[chave]
+
+## `pe` = o ponto do chão; `altura` = a altura reservada, em pixels da janela: cada um ocupa a sua estatura.
+func desenhar(ci: CanvasItem, id: int, pe: Vector2, altura: float) -> void:
+	if not _imagens.has(id): return
+	var tex := textura(id, roundi(altura * ESTATURA[id]))
+	if tex == null: return
+	preload("res://rebirth/menu.gd").brilho(ci, Rect2(pe - Vector2(altura * 0.26, altura * 0.035), Vector2(altura * 0.52, altura * 0.07)), Color(0, 0.01, 0.04, 0.75))
+	ci.draw_texture(tex, (pe + Vector2(-tex.get_width() * 0.5, altura * 0.015 - tex.get_height())).round())
+
+## Reduzida uma vez para o tamanho exato: nítida e sem serrilhado, sem depender do filtro da tela.
+func textura(id: int, altura: int) -> Texture2D:
+	if not _imagens.has(id) or altura < 1: return null
+	var pronta: Array = _texturas.get(id, [])
+	if pronta.size() == 2 and pronta[0] == altura: return pronta[1]
+	var img: Image = _imagens[id].duplicate()
+	if img.get_height() != altura:
+		img.resize(maxi(1, roundi(float(img.get_width()) * altura / img.get_height())), altura, Image.INTERPOLATE_LANCZOS)
+	_texturas[id] = [altura, ImageTexture.create_from_image(img)]
+	return _texturas[id][1]

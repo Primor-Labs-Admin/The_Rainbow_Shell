@@ -1,0 +1,26 @@
+# Combate no tema Rebirth
+
+Os desenhos são vetores próprios; nenhuma imagem de outro jogo entra no projeto.
+
+## Arranjo
+
+Com o menu de combate compacto (o padrão) e o tema Rebirth, o motor publica a luta em outro lugar da tela (`CtUiBattleRebirth`, em `motor/src/ct_ui_b.c`):
+
+- Equipe embaixo, à direita: um cartão por combatente. O de quem escolhe fica azul e salta 8 pontos para a esquerda. Nome, HP e MP com número sobre barra fina; embaixo, a barra de ATB, que acende quando cheia, com PRONTO ou o custo de MP ao lado.
+- Lista embaixo, à esquerda: faixa clara com o nome, uma caixa escura por linha, a escolhida em azul, e a dica sobre um fio que esmaece. Os submenus de técnicas e itens usam o mesmo lugar, num painel prateado único: título à esquerda, MP de quem escolhe à direita (técnicas), uma linha escura por entrada e a escolhida em azul, saltando para fora. O custo de MP aparece só na técnica escolhida, a única cujo custo o jogo mostra.
+- As listas de técnicas e de itens mostram até seis linhas (`RB_ROWS`), com setas quando há mais. O jogo continua com a janela dele, de três: o desenho lê a lista inteira e o cursor na memória da luta e mantém uma janela própria, que só anda quando o cursor sairia dela. L/R nos itens continua pulando de três em três.
+- Ao lado de cada técnica dupla ou tripla, os rostos de quem participa, com quem escolhe primeiro. Vêm de `retratos_novos/retratos/rosto/` (o mesmo mod das figuras do menu); escurecem quando a técnica não pode ser usada. Sem o mod, valem os retratos do próprio jogo. O motor só diz quem participa (`rebirthFaces`); o recorte e o desenho são de `rebirth/personagens.gd`.
+- Durante a mira, fica só a ação escolhida (o nome da técnica ou do item, quando há).
+- Quando o jogo põe a faixa de combate em cima, os dois grupos também vão para cima.
+
+O tema é lido do registro `ui-theme` da sessão (`TRST1A`, `TRST1M`, `TRST1R`), portanto a troca durante a luta vale na hora. O launcher precisa do motor desta versão; com o anterior, o arranjo continua o compacto comum.
+
+`abalone/project/rebirth/combate.gd` desenha: inclinação dos dois grupos, cartões, barras, mira, marca sobre quem escolhe e números (vermelho para dano, verde para cura). Os dois grupos e a janela de mensagem aparecem a 75% do arranjo do motor, presos aos cantos (`ESCALA`); mira e números mantêm o tamanho. Com o menu clássico, a faixa larga continua no lugar e só o desenho muda.
+
+## O que ficou de fora
+
+Limite, pressão e atordoamento, sinergia, atalhos e barra de HP do inimigo não existem nas regras do Chrono Trigger ou não são publicados pelo motor. Não foram inventados. O ATB tem um só segmento, porque o jogo só tem uma carga.
+
+## Diferença conhecida
+
+Ao escolher o alvo de um item que abre a janela da equipe (Tonic, por exemplo), o motor guarda o nível da lista em `$A86B` e zera `$95DB`. Por isso Abalone e Madrepérola mostram "Attack" nessa mira. O Rebirth lê `$A86B` e mostra o item. Os outros temas não foram alterados.

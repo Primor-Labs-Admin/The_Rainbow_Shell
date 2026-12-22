@@ -1,6 +1,8 @@
 extends Control
 ## Presentation-only view of the native battle state; never drives combat logic.
 const Madre = preload("res://madreperola/design.gd")
+const Temas = preload("res://temas.gd")
+var D: GDScript = Madre
 var tema_visual := "abalone"
 const BG := Color(0.035,0.075,0.12,0.86)
 const CYAN := Color("7ce2df")
@@ -15,14 +17,15 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
 func aplicar_tema(id: String) -> void:
-	var target := "madreperola" if id == "madreperola" else "abalone"
+	var target := Temas.no_jogo(id)
 	if target != tema_visual:
 		tema_visual = target
+		D = Temas.design(target)
 		queue_redraw()
 
 func cor_tema(c: Color) -> Color:
-	if tema_visual != "madreperola": return c
-	var colors := {TXT:Madre.PEARL, DIM:Madre.SILVER, CYAN:Madre.GOLD, PURPLE:Madre.VIOLET}
+	if tema_visual == "abalone": return c
+	var colors := {TXT:D.PEARL, DIM:D.SILVER, CYAN:D.GOLD, PURPLE:D.VIOLET}
 	return colors.get(c,c)
 
 func set_packet(p: PackedByteArray) -> void:
@@ -34,11 +37,11 @@ func set_packet(p: PackedByteArray) -> void:
 func label_at(t: String, x: float, y: float, f: int, c: Color=TXT) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(x,y),t,HORIZONTAL_ALIGNMENT_LEFT,-1,f,cor_tema(c))
 func panel_at(r: Rect2, accent: Color) -> void:
-	if tema_visual == "madreperola":
-		var edge := Madre.GOLD if accent == CYAN else Madre.BRONZE
-		var st := Madre.box_style(Color(Madre.OBSIDIAN,BG.a),edge,1,true)
+	if tema_visual != "abalone":
+		var edge: Color = D.GOLD if accent == CYAN else D.BRONZE
+		var st: StyleBoxFlat = D.box_style(Color(D.OBSIDIAN,BG.a),edge,1,true)
 		st.draw(get_canvas_item(),r)
-		Madre.draw_frame(self,r,true)
+		D.draw_frame(self,r,true)
 		return
 	var x:=r.position.x;var y:=r.position.y;var w:=r.size.x;var h:=r.size.y
 	var points:=PackedVector2Array([Vector2(x+10,y),Vector2(x+w-10,y),Vector2(x+w,y+10),Vector2(x+w,y+h-10),Vector2(x+w-10,y+h),Vector2(x+10,y+h),Vector2(x,y+h-10),Vector2(x,y+10)])
@@ -48,10 +51,10 @@ func panel_at(r: Rect2, accent: Color) -> void:
 		draw_line(points[i],points[(i+1)%points.size()],Color(c,0.7),1.5,true)
 	draw_line(Vector2(x,y+11),Vector2(x,y+h-11),accent,3.0,true)
 func gauge(x: float,y: float,w: float,v: float,c: Color) -> void:
-	if tema_visual == "madreperola":
-		var fill := Madre.JADE if c == CYAN else (Madre.VIOLET if c == PURPLE else (Madre.GOLD if v >= 1.0 else Madre.SILVER))
-		if c == CYAN and v < 0.25: fill = Madre.WARNING
-		draw_rect(Rect2(x,y,w,5),Madre.ABYSS)
+	if tema_visual != "abalone":
+		var fill: Color = D.JADE if c == CYAN else (D.VIOLET if c == PURPLE else (D.GOLD if v >= 1.0 else D.SILVER))
+		if c == CYAN and v < 0.25: fill = D.WARNING
+		draw_rect(Rect2(x,y,w,5),D.ABYSS)
 		draw_rect(Rect2(x,y,w*clampf(v,0,1),5),fill)
 		return
 	draw_rect(Rect2(x,y,w,5),Color(0.37,0.48,0.56,0.36))
@@ -99,7 +102,7 @@ func _draw() -> void:
 		label_at("COMANDOS",49,550,15,CYAN)
 		for i in range(3):
 			var y:=560+i*40
-			if i==row: draw_rect(Rect2(40,y,248,37),Color(Madre.ABYSS,0.95) if tema_visual=="madreperola" else Color(0.13,0.43,0.55,0.8))
+			if i==row: draw_rect(Rect2(40,y,248,37),Color(D.ABYSS,0.95) if tema_visual!="abalone" else Color(0.13,0.43,0.55,0.8))
 			label_at(("›  " if i==row else "    ")+tr(CMDS[i]),53,y+26,23)
 		panel_at(Rect2(314,630,592,58),PURPLE)
 		label_at(tr(HELP[row]),332,665,19)

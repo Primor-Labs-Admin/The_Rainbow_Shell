@@ -1,0 +1,77 @@
+# Menu do tema Rebirth
+
+Todo o desenho é vetorial e próprio; nenhuma imagem de outro jogo entra no projeto. Abalone e Madrepérola não mudam.
+
+## O que muda
+
+Em tela larga (a versão 4:3 está mais abaixo):
+
+- **Menu principal**: faixa azul à esquerda com as opções em lista vertical, cada uma com um ícone vetorial próprio, o grupo de pé na cena com um cartão por personagem, e o rodapé com a dica, o tempo e o ouro. Numa janela mais larga que a imagem, a faixa e o rodapé seguem até a borda esquerda. Equipar mostra os atributos do personagem e Itens mostra a prévia da bolsa.
+- **Itens**: linhas prateadas com letra escura, barra azul no escolhido, etiqueta preta com o nome e a descrição ao lado. Ao usar um item a página continua a mesma: o alvo é marcado no grupo, o número recuperado aparece sobre ele e o PV muda ali.
+
+- **Equipar**: a lista de personagens e as quatro peças vestidas à esquerda, o personagem grande no meio, o cartão e os atributos à direita. Ao abrir uma peça, a lista das que servem ocupa a coluna, com a peça em uso em cima. Cada atributo que mudaria mostra o valor atual e o novo: azul quando sobe, lilás quando desce.
+- **Técnicas**: personagens, abas Simples, Duplas e Triplas, e a lista com o custo e a estrela das mágicas. À direita, o nome, a descrição e quem executa, com o custo de cada um. A técnica ainda não aprendida fica numa faixa escura e diz quantos pontos faltam. Ao usar uma cura, o grupo aparece ali com o alvo marcado, o número recuperado e o PV novo.
+
+Com a reserva disponível, a lista de personagens rola de três em três linhas visíveis, com barra lateral.
+
+- **Grupo**: os três do grupo em linhas altas, com PV, PM, ataque e defesa, e o grupo de pé ao lado. Quem foi escolhido para a troca fica aceso numa faixa escura; quem a história prende no grupo fica apagado. A troca com a reserva (a tela que o jogo abre à parte) usa duas colunas, "No grupo" e "Reserva", com todos os reservas à vista e o personagem apontado grande à direita. No app ela abre com o botão L sozinho (tecla D no teclado padrão), no mapa ou num lugar em que se pode andar, depois do ponto da história em que o jogo libera a troca; o Y do jogo original aqui abre o menu.
+- **Salvar e Carregar**: os três jogos salvos à esquerda, com capítulo, líder, nível e data. À direita, a época, o tempo, o ouro, quantas vezes foi salvo e o grupo guardado naquele jogo, com PV e PM de lá. A pergunta antes de substituir ocupa o lugar do grupo. Carregar tem também "Novo Jogo". Com as páginas de saves ligadas, esquerda e direita trocam de página, que aparece ao lado do título.
+
+- **Loja**: "Comprar", "Vender" e "Equipar o grupo" no alto, com a lista embaixo (já à vista antes de abrir). O que o ouro não paga fica numa faixa escura. À direita, nome, descrição, quantos há na bolsa e quantos estão equipados. Um equipamento mostra o ataque e a defesa de cada personagem antes e depois; os demais itens mostram o grupo. A quantidade tem painel próprio, com preço, total e o ouro que sobra. "Equipar o grupo" usa a página Equipar. Só nesta disposição, cima e baixo percorrem os personagens dali, e cima no primeiro volta para "Comprar" ou "Vender".
+
+- **Ajustes**: uma lista com os onze ajustes do jogo e o valor de cada um. Cima e baixo escolhem, esquerda e direita mudam (A = direita). À direita ficam a explicação do ajuste e o mapa dos botões. Em Controles, A abre a troca de botões (o antigo e o novo aparecem lado a lado até confirmar) e esquerda volta ao padrão. Os valores são os da máquina original, gravados no mesmo lugar (`CtMenuConfigFrameList`).
+- **Modo de batalha e Nome** (telas de um jogo novo; a do nome também quando alguém entra no grupo): o modo é uma lista de duas opções com a explicação embaixo; o nome tem cinco casas, a instrução e o teclado do jogo. Ao lado fica a imagem do personagem ou, sem ela, o retrato do jogo. As letras não passam pela tradução.
+- **Diário de aventura** (`rebirth/diario.gd`): página inteira, com as missões na faixa azul e, à direita, o objetivo, a dica e o que aconteceu. Os textos e os comandos são os do diário comum. Vale também em 4:3.
+- **Minimapa** (`rebirth/mapa.gd`): um mostrador redondo no alto à direita, com o jogador no centro e o norte em cima. F7 amplia para o mapa inteiro e, de novo, esconde. Aparece o terreno de verdade (terra, mar, estradas, cidades) por onde o jogador passou e três áreas à volta, menos do que a tela original mostra dali; o resto fica sob uma névoa cheia. O app o desenha a partir do registro 6 do TUI1; nos outros temas o motor continua pintando o dele no quadro.
+
+No menu 4:3, as páginas são as mesmas, em versão estreita: o quadro do menu passa a ter 298 × 224 pontos quadrados (4:3) e volta a 256 × 224 no jogo. As listas ficam mais curtas e o grupo aparece empilhado, com uma figura pequena ao lado de cada cartão. Em Equipar não há figura, em Grupo só aparece a de quem está apontado, em Itens some a categoria, e na Loja o nome em ciano marca quem já usa a peça. As páginas do Rebirth não dependem mais do mod `menus_amplos`; sem ele, os nomes das opções são os do próprio motor.
+
+### Cartão do personagem
+
+Medalhão com o nível, nome sobre um fio de luz, PV e PM com o valor atual claro e o máximo apagado, e a experiência atual sobre a do próximo nível. O anel azul do medalhão enche do alto, no sentido do relógio, com a experiência ganha dentro do nível; o que falta fica apagado. Em volta, duas órbitas com pontos brancos giram devagar em sentidos opostos (16 s e 11 s por volta); são uma camada própria (`rebirth/orbitas.gd`), que só trabalha com um medalhão na tela. O escolhido tem o nome aceso e o losango no fio. Em Itens, e onde falta largura, o cartão encolhe; em Itens ele fica só com nível, nome, PV e PM. "Líder" e "nível de arma" da referência não existem no jogo e ficaram de fora.
+
+### Descrições e rolagem
+
+No Rebirth, a descrição de itens, equipamentos, técnicas, ajustes e loja aparece inteira, sem ser digitada letra a letra. Digitada, ela só casava com a tradução na última letra, e o inglês era visto antes. Ao rolar além da última linha de Itens, a página larga continua na tela durante o deslize do jogo. Os outros temas mantêm o comportamento original.
+
+## Controles
+
+Na lista vertical, cima e baixo percorrem as opções; esquerda e direita continuam valendo. Com a aba Missões ligada (`MISSOES_ABA_PRONTA`, em `importar_rom.gd`; hoje desligada), o Diário de Aventura é a última linha da lista e abre com "baixo" a partir de Salvar. Desligada, a linha não aparece e "baixo" em Salvar volta para Equipar. Nos outros temas nada muda.
+
+## Imagens dos personagens
+
+O menu largo do Rebirth usa as figuras de corpo inteiro do mod "Retratos e figuras novos" (`retratos_novos/retratos/corpo/` na pasta de mods instalados) no lugar dos sprites. Vale a chave "Retratos e figuras novos" do app: desligada, ficam os sprites do jogo. Quem não tem figura válida continua com o sprite do jogo.
+
+Os arquivos têm todos a mesma altura, então a estatura de cada um vem de `ESTATURA`, em `personagens.gd`. São lidos quando o app abre. O app informa ao motor quais encontrou (`TRS_UI_PERSONAGENS`), o motor deixa de pintar aqueles sprites e pede a figura num registro de ícone: `altura << 8 | 0x80 | personagem`, com os pés no ponto. As figuras são do mod; nenhuma entra no Git.
+
+## Onde está
+
+- `motor/src/menu_wide.c`: `rebirthMain`, `rebirthEquip`, `rebirthItem`, `rebirthTech`, `rebirthForm`, `rebirthSaves`, `rebirthShop` e `rbParty`, usados quando `CtMenuWideRebirth` responde 1.
+- `motor/src/field.c`: cima e baixo na lista, o acesso ao diário e os dados do alvo do item.
+- `abalone/project/rebirth/menu.gd`: o desenho. `ui_abalone.gd` só encaminha.
+- `abalone/project/rebirth/personagens.gd`: leitura e desenho das imagens.
+- `abalone/project/rebirth/test_menu.gd`: os testes.
+
+## O que não foi feito
+
+Matéria, líder do grupo, folios e dificuldade não existem no Chrono Trigger e não foram inventados. A janela original de alvo também mostra ataque e defesa de cada um; a nova não mostra. As transições do jogo ao entrar e sair das peças (cerca de 0,4 s sem ler o controle) continuam correndo por baixo: a página nova já aparece no destino.
+
+## Tela inicial do app
+
+No Rebirth, a tela inicial, a de Jogar e as Configurações do app usam a mesma linguagem do menu do jogo: faixa azul lateral, etiquetas pretas, linhas prateadas, vidro e mostrador ao fundo (`rebirth/inicio.gd`, um cenário atrás dos controles de `menu.gd`). Conteúdo, posições e comandos são os de sempre, em qualquer proporção. Com as figuras do mod "Retratos e figuras novos", Marle, Crono e Lucca ficam no lugar do emblema; sem elas, o emblema continua. Com uma partida pausada, a cena fica livre.
+
+## Janelas do app e placas do mapa
+`rebirth/janela.gd` dá ao Rebirth as janelas que o app desenha por conta própria: a pausa vira a coluna azul da esquerda, com ícones; confirmações, estados e erros viram uma janela de vidro com botões prateados; o recado de captura, o avanço rápido e a tela de início da partida seguem as mesmas peças. O conteúdo e os comandos continuam em `painel_abalone.gd`. No mapa, o nome do lugar e a época ficam sem caixa, com um fio que esmaece.
+
+## Rostos nas linhas
+Com o mod "Retratos e figuras novos", o rosto do personagem aparece esmaecido na ponta direita da linha dele em Equipar, Técnicas e Grupo, e no cabeçalho dos comandos e das listas da luta. O motor pede o rosto por um ícone (`E000 | altura << 4 | 8 numa etiqueta de pontas | personagem`) e `rebirth/personagens.gd` faz o recorte. Na troca com a reserva, as linhas ficam mais altas e o MP desce para baixo do HP.
+
+Sem o mod, ou com ele desligado, os rostos são os retratos do próprio jogo, ampliados em pixels nítidos. O motor grava os sete, uma vez, no arquivo `rostos` da pasta da sessão (`TRF1` e depois 48×48 RGB de cada um), e o app o apaga ao fechar a partida. As figuras de corpo inteiro continuam sendo os sprites do jogo.
+
+## Idioma
+As palavras próprias do tema estão em português no código, com a chave da tabela de textos do jogo. Com o jogo em inglês (nenhuma tabela de textos e a interface do motor fora do português), elas saem da lista `kRbEn` de `menu_wide.c`; vale também para os rótulos do mod `menus_amplos`, que só existem em português. No app, a tradução inglesa está em `interface_language.gd`.
+
+O elemento do personagem aparece num selo redondo em todos os cartões (embaixo do MP nos que têm EXP, sobre o medalhão do nível nos demais) e nas linhas de Grupo e da troca com a reserva: raio (Crono), água (Marle e Frog), fogo (Lucca) e sombra (Magus). Robo e Ayla não têm, como na placa do jogo. O motor pede o ícone `0x78` + elemento e `rebirth/menu.gd` desenha.
+
+## Mapa-múndi
+No Rebirth, o mapa mantém os pixels do jogo e ganha acabamento na resolução da tela: nuvens de borda macia com sombra no chão, brilho em movimento no mar, e uma luz que deixa florestas e vilas um pouco mais fundas e os campos mais quentes. O motor (`owCeuMontar`, em `field.c`) deixa as nuvens translúcidas fora do quadro e manda junto um plano que diz onde há nuvem, água e luz (formato em `TUI1.md`); `rebirth/mundo.gd` lê, `filtros_video.gd` desenha, com qualquer filtro de imagem. A névoa de 600 d.C. não faz sombra. Zeal e 2300 d.C. não têm brilho de água. Com a interpolação de quadros ou o diorama 2.5D ligados, ou durante o mosaico da transição, vale o desenho do jogo.

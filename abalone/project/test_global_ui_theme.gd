@@ -1,5 +1,6 @@
 extends SceneTree
 # Isolated synthetic host regression. No ROM, game process, or real save writes.
+const Temas=preload("res://temas.gd")
 const Madre=preload("res://madreperola/design.gd")
 var failures:=0
 var checks:=0
@@ -63,6 +64,16 @@ func run() -> void:
 	ck(panel_color(h.journal_panel)==journal_base and panel_color(h.start_pause_panel)==pause_base,"reversible panels")
 	h._menu_mudar("tema_visual",1)
 	ck(panel_color(exit_dialog.painel)==Madre.OBSIDIAN and exit_dialog.foco==1,"second live switch")
+	h._menu_mudar("tema_visual",1)
+	ck(h.tema_visual=="timeegg" and h.ui_abalone.tema_visual=="abalone","Time Egg keeps the Abalone windows")
+	h._menu_mudar("tema_visual",1)
+	ck(h.tema_visual=="rebirth" and h.menu.tema_visual=="rebirth" and h.ui_abalone.tema_visual=="rebirth" and h.battle_hud.tema_visual=="rebirth","Rebirth propagation")
+	ck(panel_color(exit_dialog.painel)==Temas.Rebirth.OBSIDIAN and exit_dialog.foco==1,"Rebirth live panel")
+	h._tema_carregar()
+	ck(h.tema_visual=="rebirth","Rebirth persisted")
+	h._menu_mudar("tema_visual",-1)
+	h._menu_mudar("tema_visual",-1)
+	ck(panel_color(exit_dialog.painel)==Madre.OBSIDIAN,"back to Madrepérola")
 	exit_dialog.canceled.emit()
 	ck(h.embed_dialog==null,"cancel preserved")
 	var modal=h._modal_novo()

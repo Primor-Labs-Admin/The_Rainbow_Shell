@@ -9,6 +9,8 @@ var tip_button: Button
 var back: Button
 var done_none: Label        # "Sem etapas verificadas": only while no chapter has been passed
 var done_list: VBoxContainer
+var pagina                                       # a página do tema Rebirth, no lugar das três colunas
+var _colunas: VBoxContainer
 var hint := ""
 const Rules=preload("res://te15_regras.gd")
 const Lang=preload("res://interface_language.gd")
@@ -55,6 +57,7 @@ func _ready() -> void:
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation",12)
 	add_child(root)
+	_colunas=root
 	root.add_child(_label("MISSÕES  /  DIÁRIO DE AVENTURA",26,Color("d6f6ef")))
 	var cols := HBoxContainer.new()
 	cols.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -106,10 +109,30 @@ func set_chapters(raw: PackedByteArray) -> void:
 		done_list.add_child(l)
 	done_none.visible=done_list.get_child_count()==0
 
+## Depois de PainelAbalone.aplicar_start, que cuida das cores nos outros temas.
+func aplicar_tema(id: String, escala: int=100) -> void:
+	var rebirth := id=="rebirth"
+	if rebirth and pagina==null:
+		pagina=preload("res://rebirth/diario.gd").new()
+		pagina.dono=self
+		pagina.dica.connect(toggle_hint)
+		pagina.voltar.connect(func(): voltar.emit())
+		add_child(pagina)
+	if pagina==null: return
+	pagina.visible=rebirth
+	_colunas.visible=not rebirth
+	var m := 0 if rebirth else 24
+	offset_left=m;offset_right=-m;offset_top=m;offset_bottom=-m
+	if rebirth:
+		pagina.escala=float(escala if escala in [100,115,125] else 100)/100.0
+		add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+		pagina.queue_redraw()
+
 func toggle_hint() -> void:
 	if hint.is_empty(): return
 	tip.visible=not tip.visible
 	tip_button.text="Ocultar dica" if tip.visible else "Ver dica adicional"
+	if pagina!=null: pagina.queue_redraw()
 
 func show_packet(p: PackedByteArray) -> void:
 	chapter.text="Aventura atual"
@@ -128,4 +151,6 @@ func show_packet(p: PackedByteArray) -> void:
 			summary.text=Lang.compose(rule["summary"])
 			hint=Lang.compose(rule["hint"])
 	tip.text=hint;tip.hide();tip_button.disabled=hint.is_empty();tip_button.text="Ver dica adicional"
-	show();back.grab_focus()
+	show()
+	if _colunas.visible: back.grab_focus()
+	else: pagina.queue_redraw()

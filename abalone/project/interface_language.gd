@@ -1243,7 +1243,7 @@ const EN := {
   "%s desligado: precisa de %s.": "%s turned off: it needs %s.",
   "Não alterado: %s precisa do mod '%s', que não está instalado.": "Not changed: %s needs the mod '%s', which is not installed.",
   "Não alterado: as regras de %s e de %s se contradizem.": "Not changed: the rules of %s and %s contradict each other.",
-  "Altera a aparência do menu. Abalone e Madrepérola também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar, abas no alto) veste o menu e usa as janelas do Abalone dentro do jogo. Não muda as regras.": "Changes the menu appearance. Abalone and Madrepérola also dress the in-game windows; Time Egg (indigo and amber, tabs along the top) dresses the menu and uses the Abalone windows inside the game. Game rules are unchanged.",
+  "Altera a aparência do menu. Abalone, Madrepérola e Rebirth também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar, abas no alto) veste o menu e usa as janelas do Abalone dentro do jogo. Não muda as regras.": "Changes the menu appearance. Abalone, Madrepérola and Rebirth also dress the in-game windows; Time Egg (indigo and amber, tabs along the top) dresses the menu and uses the Abalone windows inside the game. Game rules are unchanged.",
   "Câmera": "Camera",
   "Personagens": "Characters",
   "Animações e ritmo": "Animations and pacing",
@@ -1308,6 +1308,15 @@ const EN := {
   "Onde ficam os arquivos": "Where the files go",
   "A ROM não se instala aqui": "The ROM is not installed here",
   "A preparação da ROM acontece ao escolher Jogar. Esta aba cuida só dos mods.": "ROM preparation happens when you choose Play. This tab only handles mods.",
+  # Rebirth theme (rebirth/)
+  "Principais": "Main",
+  "Secundárias": "Side",
+  "Concluídas": "Completed",
+  "Objetivo atual": "Current objective",
+  "O que aconteceu": "What happened",
+  "B: voltar ao jogo": "B: back to the game",
+  "A: dica": "A: hint",
+  "Áreas exploradas": "Explored areas",
 }
 static var catalog: Translation
 static var installed := false
