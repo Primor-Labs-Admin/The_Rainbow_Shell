@@ -57,7 +57,7 @@ func _run() -> void:
 	var selected_node: Control = menu.linhas_nos[index]["caixa"]
 	menu.acao("right")
 	ck(host.tema_visual == "madreperola" and menu.tema_visual == "madreperola" and host.ui_abalone.tema_visual == "madreperola" and host.battle_hud.tema_visual == "madreperola", "live change and TUI1 sync")
-	ck(menu.base_fundo.color == DS.OBSIDIAN, "real theme background")
+	ck(menu.base_fundo.color == menu.CL_FUNDO, "real theme background (painéis claros, 22/12)")
 	ck(menu.cursor == index and menu.linhas_nos[index]["caixa"] == selected_node, "selection/node retained")
 	ck(host.game_mode == original_mode and host.choices == before_choice, "game and mods unchanged")
 	var fresh = Host.new()
