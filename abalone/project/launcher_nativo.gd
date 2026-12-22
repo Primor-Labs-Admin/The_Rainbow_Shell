@@ -63,6 +63,7 @@ const EXTENSOES_ANTERIORES := [
 	"6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
 ]
 # Ayla tech 44 renamed Pedrada -> Joga Bicho (Idioma 3889e172 and Vozes d9ee8b0d are the 1.1.2 ones, still accepted).
+# 22/12 (2): Idioma 5a6be4fc = d9ebc124 + full read of every dialogue (15 spoken-register fixes, punctuation/spacing).
 # 22/12: Idioma 174b51da = Joga Bicho one (963813f5) + spoken-Portuguese review (esse/isso, bem-vindo, fixes) + textos_abalone.txt (names/descriptions without the letter limit, Abalone only) + dialogos_amplo (full item names in dialogues, Abalone only).
 # 1.1.2: Idioma = the 1.1.0 one (8728800…) plus idioma_textos_jogo/crono_en.txt (Crono falante in English).
 const IDIOMA_ANTERIORES := [
@@ -71,12 +72,13 @@ const IDIOMA_ANTERIORES := [
 	"963813f5a68dfc98bf75dfd20910e0de0cc250d6e61712600a6694b9e004e5ea",
 	"174b51da7ba8c465c610189f909eea1016364c766f3382af5e108bf493bbc49f",
 	"23db99585b7dbbe9987f264cec36fbd5f2906a41f5a1c4e95507bb21eec09548",
+	"d9ebc124d7d7c4398e336075c9803e9cb7e1caff829855b4ca1e99d94f97a818",
 ]
 # 22/12: Vozes R14.14 = R14.13 (e3900314…, still accepted) with the repeating field effects looped on their real cycle (up to 2 s).
 # 22/12: Vozes R14.13 = R14.12 (979f14d4…, still accepted) with the 203 synthesized sound effects redone softer and at the original's loudness.
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "d9ebc124d7d7c4398e336075c9803e9cb7e1caff829855b4ca1e99d94f97a818",
+	"Idioma.trsmod": "5a6be4fc7c0d684ac6a89975ade9a4c4d8716d23ac4a0e0682cf7029fd910680",
 	"Vozes.trsmod": "3e64beaabd803114585f5dd62ad9c8ea9a4cc2bd064148cbe768b14f0112605c",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
