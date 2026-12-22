@@ -159,6 +159,7 @@ int main(void) {
     for (int k = 0; k < 2; k++) {
       lo.haze = !k;
       CK(CtDioDrawFrame(&in, &lo, &wk, &why) != NULL);
+      memcpy(fog, wk.scene->fog, 3);   /* (V8: the scene's own haze colour, a dark of the room's with the default mood) */
       dist[k] = 0;
       for (size_t i = 0; i < (size_t)wk.outW * wk.outH; i++)
         for (int c = 0; c < 3; c++) dist[k] += abs(big[i * 3 + c] - fog[c]);
@@ -168,7 +169,7 @@ int main(void) {
   /* 4. the sky: a few flat bands, blue at the top and the haze at the bottom */
   { static uint8_t o[W * 2 * H * 2 * 3]; static float d[W * 2 * H * 2];
     CtDioView v = { o, d, sizeof o, W * 2 * H * 2, W * 2, H * 2, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, NULL, 0, 2, NULL, 0, 0, NULL };
-    CtDioSky(&v);
+    CtDioSky(&v, NULL);
     uint8_t fog[3]; CtDioHazeColour(fog);
     CK(o[2] > o[0] + 60 && !memcmp(o + ((size_t)(H * 2 - 1) * W * 2) * 3, fog, 3));
     uint8_t seen[16][3]; int n = 0;

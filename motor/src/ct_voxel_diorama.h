@@ -61,6 +61,10 @@ typedef struct {
    * lamp, a tent's dome -- stands up from its foot as the thing it is drawn as, instead of lying as a flat sheet; a
    * floating area deeper than CT_DIO_STAND_ROWS cells (a ceiling one walks under) keeps lying */
   int stand;
+  /* V8 (22/12/2026, "deixar bonito"): standRows = the deepest column that stands (0 = CT_DIO_STAND_ROWS); mood 1 = what
+   * fades away fades into a dark of the room's own colour (a dim studio) instead of a pale sky */
+  int standRows;
+  int mood;
 } CtDioStyle;
 /* V7: a column of floating cells this many cells deep, at most, stands up (a tree's crown is 2 to 8) */
 #define CT_DIO_STAND_ROWS 8
@@ -98,6 +102,7 @@ static inline CtDioStyle CtDioStylePreset(int k) {
   s.sun = 1; s.plinth = 0; s.voxel = 0;
   s.ring = 6; s.haze = 1; s.canopy = 6; s.sky = 1; s.sunSE = 1; s.follow = 0; s.ghost = 1;
   s.stand = 1;   /* V7: on (the producer's choice, 21/12/2026); the host turns it off with CT_TE_VOXEL_EMPE=0 */
+  s.standRows = 2; s.mood = 1;   /* V8: only what is 1-2 cells deep stands (flags, lamps; crowns lie); a dim haze, no pale sky (CT_TE_VOXEL_EMPE_ROWS=8 / CT_TE_VOXEL_MOOD=0 give V7's) */
   return s;
 }
 /* V6's look (any of its parts on): V5's model rules stay for the V5 style */
@@ -110,7 +115,8 @@ static inline int CtDioStyleValid(const CtDioStyle *s) {
          s->ring >= 0 && s->ring <= CT_DIO_RING_MAX && (s->haze == 0 || s->haze == 1) && s->canopy >= 0 &&
          s->canopy <= 16 && (s->canopy == 0 || s->canopy < s->overhang) && (s->sky == 0 || s->sky == 1) &&
          (s->sunSE == 0 || s->sunSE == 1) && (s->follow == 0 || s->follow == 1) && (s->ghost == 0 || s->ghost == 1) &&
-         (s->stand == 0 || (s->stand == 1 && s->overhang));
+         (s->stand == 0 || (s->stand == 1 && s->overhang)) && s->standRows >= 0 && s->standRows <= 16 &&
+         (s->mood == 0 || s->mood == 1);
 }
 
 struct CtDioSun;                 /* V5: the sun's shadow line over the room (below) */
@@ -145,6 +151,7 @@ typedef struct {
    * and fog, the haze; ring = 0: no ring (indoors, a fight, or the style has none) */
   int ring, fx0, fy0, fx1, fy1;
   uint8_t fog[3];
+  int mood;       /* V8: the haze and the sky are a dim dark of the room's own colour (CtDioStyle.mood) */
 } CtDioScene;
 
 typedef struct {
@@ -298,7 +305,7 @@ static inline int CtDioBuildScene(const CtDioRoom *r, const CtDioStyle *st, CtDi
         /* (what hangs from a wall, a hedge or the room's edge -- the cell north of it blocks, or is not in the
          *  room -- is that wall's lip, not a thing of its own: it keeps lying) */
         if (r->ix1 && (x < r->ix0 || x >= r->ix1 || y0 < r->iy0 || y > r->iy1)) continue;
-        if (y - y0 > CT_DIO_STAND_ROWS || y0 == 0 || s->kind[(y0 - 1) * C + x] == CT_DIO_BOX ||
+        if (y - y0 > (st->standRows ? st->standRows : CT_DIO_STAND_ROWS) || y0 == 0 || s->kind[(y0 - 1) * C + x] == CT_DIO_BOX ||
             s->kind[(y0 - 1) * C + x] == CT_DIO_VOID) continue;
         /* (and a thing stands on open ground: the lip of a terrace, over the cliff's face, is the terrace's) */
         if (y < R && s->kind[y * C + x] != CT_DIO_FLOOR) continue;
@@ -652,10 +659,11 @@ static inline void CtDioQuad(CtDioView *v, const CtDioPaint *p, float x0, float 
 static inline void CtDioHazeColour(uint8_t fog[3]) { fog[0] = 202; fog[1] = 218; fog[2] = 228; }
 /* V6: an 8-bit sky -- a few flat bands from a deep blue down to the haze, their edges dithered at the
  * picture's own pixels (a texel = scale pixels), as a 2D game would draw it */
-static inline void CtDioSky(CtDioView *v) {
+static inline void CtDioSky(CtDioView *v, const CtDioScene *scn) {
   static const uint8_t bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
   uint8_t fog[3]; CtDioHazeColour(fog);
-  static const float top[3] = { 96, 148, 212 };
+  float top[3] = { 96, 148, 212 };
+  if (scn && scn->mood) { for (int c = 0; c < 3; c++) { fog[c] = scn->fog[c]; top[c] = scn->fog[c] * 0.45f; } }
   const int fh = v->fullH ? v->fullH : v->h, sc = v->scale > 1 ? v->scale : 1, bands = 5;
   /* R05: a pixel's colour depends on its texel row (y / sc) and on its texel column's place in the 4 x 4 dither
    * ((x / sc) & 3) alone: four colours a texel row, worked out by the expressions each pixel used, then laid along
@@ -678,7 +686,7 @@ static inline void CtDioSky(CtDioView *v) {
 }
 static inline void CtDioBackdrop(CtDioView *v, const CtDioScene *s, int plinth) {
   size_t n = (size_t)v->w * v->h;
-  if (!plinth && s->ring) { CtDioSky(v); return; }
+  if (!plinth && s->ring) { CtDioSky(v, s); return; }
   if (!plinth) { for (size_t i = 0; i < n; i++) memcpy(v->rgb + i * 3, s->back, 3); return; }
   float top[3], bot[3];
   if (s->voids) {
@@ -1332,7 +1340,7 @@ typedef struct {
  * Static storage in the live host; tests may leave sceneCache NULL. */
 #define CT_DIO_CACHE_TEXELS (CT_DIO_CELLS*16*CT_DIO_CELLS*16)
 typedef struct {
-  int valid, cols, rows, cap, overhang, plinth, ringStyle, battle, hasKeep, stand;
+  int valid, cols, rows, cap, overhang, plinth, ringStyle, battle, hasKeep, stand, standRows, mood;
   unsigned hits, misses;
   const uint8_t *xrgb, *xprio, *xshape;
   size_t xTexels;
@@ -1409,6 +1417,13 @@ static inline int CtDioSceneForUncached(const CtDioFrameIn *in, const CtDioStyle
     if (s->kind[i] == CT_DIO_VOID) { s->kind[i] = CT_DIO_FLOOR; s->voids--; s->floors++; }
   s->ring = g; s->fx0 = g * 16; s->fy0 = g * 16; s->fx1 = g * 16 + rw; s->fy1 = g * 16 + rh;
   CtDioHazeColour(s->fog);
+  s->mood = st->mood;
+  if (st->mood) {   /* V8: a dark of the room's own colour -- its mean (every 7th texel), a third as bright, a cool lift */
+    const size_t nt = (size_t)C * R * 256; unsigned long sum[3] = { 0, 0, 0 }; size_t cnt = 0;
+    for (size_t i = 0; i < nt; i += 7) { for (int c = 0; c < 3; c++) sum[c] += in->rgb[i * 3 + c]; cnt++; }
+    static const float lift[3] = { 6, 9, 16 };
+    for (int c = 0; c < 3; c++) { float m = cnt ? (float)sum[c] / cnt : 0; float o = m * 0.30f + lift[c]; s->fog[c] = (uint8_t)(o > 255 ? 255 : o); }
+  }
   *room = r1; *ring = g;
   return 1;
 }
@@ -1423,7 +1438,7 @@ static inline int CtDioSceneFor(const CtDioFrameIn *in, const CtDioStyle *st, Ct
   if (!CtDioRoomValid(&r0) || !CtDioStyleValid(st) || !wk->scene) { c->valid=0; return 0; }
   size_t cells=(size_t)in->cols*in->rows, pixels=cells*256;
   if (c->valid && c->cols==in->cols && c->rows==in->rows && c->cap==st->cap &&
-      c->overhang==st->overhang && c->plinth==st->plinth && c->ringStyle==st->ring && c->stand==st->stand &&
+      c->overhang==st->overhang && c->plinth==st->plinth && c->ringStyle==st->ring && c->stand==st->stand && c->standRows==st->standRows && c->mood==st->mood &&
       c->battle==in->battle && c->hasKeep==!!keep && c->xrgb==wk->xrgb &&
       c->xprio==wk->xprio && c->xshape==wk->xshape && c->xTexels==wk->xTexels &&
       !memcmp(c->shape,in->shape,cells) && (!keep || !memcmp(c->keep,keep,cells)) &&
@@ -1440,7 +1455,7 @@ static inline int CtDioSceneFor(const CtDioFrameIn *in, const CtDioStyle *st, Ct
   c->valid=0; c->misses++;
   if (!CtDioSceneForUncached(in,st,wk,keep,room,ring)) return 0;
   c->cols=in->cols; c->rows=in->rows; c->cap=st->cap; c->overhang=st->overhang;
-  c->plinth=st->plinth; c->ringStyle=st->ring; c->stand=st->stand; c->battle=in->battle; c->hasKeep=!!keep;
+  c->plinth=st->plinth; c->ringStyle=st->ring; c->stand=st->stand; c->standRows=st->standRows; c->mood=st->mood; c->battle=in->battle; c->hasKeep=!!keep;
   c->xrgb=wk->xrgb; c->xprio=wk->xprio; c->xshape=wk->xshape; c->xTexels=wk->xTexels;
   memcpy(c->shape,in->shape,cells);
   if (keep) memcpy(c->keep,keep,cells);
