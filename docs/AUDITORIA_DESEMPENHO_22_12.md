@@ -27,7 +27,7 @@ melhorias ou substituições. Base: `main` em `e5ccf2b` (depois dos PRs 53 e 55 
 
 Tempo para rodar 2.460 quadros sem ritmo (1.500 parados + 960 andando), 16:9, 4 núcleos; em tempo real seriam 41 s:
 
-| modo | Pico da Morte/Epoch s2 | Futuro s3 (sala 214) | Monte Woe (393) |
+| modo | save Epoch espaço 2 (sala 380) | save Futuro espaço 3 (sala 214) | save Epoch espaço 3 (Monte Woe, 393) |
 |---|---:|---:|---:|
 | 2D | 9,2 s | 14,3 s | 15,4 s |
 | 2.5D leve | 16,0 s | 21,2 s | 27,1 s |
@@ -46,10 +46,10 @@ deslocamento por linha. Mesmos testes, na mesma ordem, sobre os mesmos valores; 
 os ponteiros que não mudam. Camadas com deslocamento por linha e cantos na borda seguem o caminho de antes.
 
 Prova de imagem idêntica (`tools/te_quadros_prova.py`, sem ritmo, escala adaptativa desligada, hash de cada quadro):
-motor de `main` contra o motor novo, 2D, 2.5D leve e voxel, 23 pares sala × modo (2.700 a 2.930 quadros cada, de
-1 a 2.600 hashes diferentes por par, incluindo a luta contra Lavos e o Black Omen): **23 de 23 iguais**.
-Não há controle negativo próprio para esta mudança além dos pares com imagens diferentes entre si (mais de 500
-hashes distintos por par); um teste de unidade de `draw_layer` isolado não existe no repositório.
+motor de `main` contra o motor novo, 2D, 2.5D leve e voxel, 23 pares sala × modo (2.300 a 2.930 quadros cada, de
+470 a 2.650 imagens diferentes por par, incluindo a luta contra Lavos e o Black Omen): **23 de 23 iguais**.
+Não há controle negativo próprio para esta mudança (só o fato de cada par ter centenas de imagens diferentes entre
+si); um teste de unidade de `draw_layer` isolado não existe no repositório.
 
 ## Tentado e descartado (não está no PR)
 
