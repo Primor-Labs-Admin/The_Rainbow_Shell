@@ -1029,7 +1029,7 @@ func _menu_linhas_base(tab: String) -> Array:
 					rows.append(_line("idioma","Idioma do jogo","Português (diálogos)" if _group_on("texto_nativo") else ("Português (interface)" if _group_on("catalogo_interface") else "Inglês"),"escolha" if has_pt else "info","Alterna textos e interface entre inglês original e português brasileiro, conforme os recursos instalados."))
 					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
 			elif original:
-				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, HD-2D, voxel e alterações de combate ficam desativados no modo Original. Para ligar, use Geral › Modo de jogo."))
+				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, modo profundidade, voxel e alterações de combate ficam desativados no modo Original. Para ligar, use Geral › Modo de jogo."))
 			if original:
 				if option_group==0: _display_rows(rows)
 				if option_group==1: _append_menu_music_row(rows)
@@ -1048,15 +1048,15 @@ func _menu_linhas_base(tab: String) -> Array:
 					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima partida."))
 				rows.append(_line("secao","Profundidade","","secao"))
 				if not _has_depth_module():
-					rows.append(_line("native_depth","Profundidade 2.5D (HD-2D)",NATIVE_DEPTH_LABELS[native_depth],"escolha","Simula profundidade, sombras e luz no cenário. Perfil nativo experimental, sem mods. Incompatível com MMPX e interpolação. Não é geometria voxel."))
+					rows.append(_line("native_depth","Modo profundidade",NATIVE_DEPTH_LABELS[native_depth],"escolha","Simula profundidade, sombras e luz no cenário. Perfil nativo experimental, sem mods. Incompatível com MMPX e interpolação. Não é geometria voxel."))
 				else:
 					for m in mods:
 						if not _option_for(m,"profundidade").is_empty():
 							var opt: Dictionary = Mods.chosen(m,choices)
-							rows.append(_line("mod:"+String(m["id"]),"Profundidade 2.5D (HD-2D)",String(opt.get("name",opt["id"])),"escolha","Perfil externo de luz e profundidade, incompatível com diorama voxel."))
+							rows.append(_line("mod:"+String(m["id"]),"Modo profundidade",String(opt.get("name",opt["id"])),"escolha","Perfil externo de luz e profundidade, incompatível com diorama voxel."))
 				rows.append(_line("native_voxel","Diorama 3D voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Maquete 3D com sol e sombras, no campo e nas lutas. Requer a interface moderna; cenas incompatíveis voltam ao 2D. Vale na próxima partida."))
 				rows.append(_line("secao","Desempenho","","secao"))
-				rows.append(_line("adaptive_render","Ajuste automático de desempenho","Ligado" if converter.adaptive_render else "Desligado","escolha","Reduz a escala do HD-2D (sem interpolação) e do voxel quando o computador não acompanha, sem mudar a lógica do jogo. Vale na próxima partida."))
+				rows.append(_line("adaptive_render","Ajuste automático de desempenho","Ligado" if converter.adaptive_render else "Desligado","escolha","Reduz a escala do modo profundidade (sem interpolação) e do voxel quando o computador não acompanha, sem mudar a lógica do jogo. Vale na próxima partida."))
 				rows.append(_line("info","Combinações pesadas","","info","Tela ampla, 2.5D e voxel juntos exigem mais do computador. Se a imagem travar, ligue o ajuste automático ou desligue um deles."))
 			if option_group==6:
 				rows.append(_line("secao","Janelas do jogo","","secao"))
@@ -1124,7 +1124,7 @@ func _aba_alias(id: String) -> void:
 
 func _feature_description(id: String, blocked: bool) -> Array:
 	match id:
-		"modo_25d": return ["Profundidade 2.5D (HD-2D)","Simula profundidade, sombras e luz no campo. Leve ou forte ajusta a intensidade; o modo luz e profundidade é experimental. Não é voxel 3D."]
+		"modo_25d": return ["Modo profundidade","Simula profundidade, sombras e luz no campo. Leve ou forte ajusta a intensidade; o modo luz e profundidade é experimental. Não é voxel 3D."]
 		"janelas_transparentes": return ["Aparência das janelas de diálogo e combate","Altera a transparência dos painéis ou aplica o tema perolado Abalone. Os textos e comandos originais são preservados."]
 		"magias_rapidas": return ["Velocidade das animações de magia","Acelera animações de técnicas (150% ou 200%, experimental). Não é um ajuste de dano ou dificuldade."]
 		"temporizacao": return ["Sincronização de som e carregamento","Original mantém a sincronização quadro a quadro. As alternativas experimentais podem mudar a espera pelo áudio; use Original em caso de falhas."]
@@ -1461,14 +1461,14 @@ func _menu_mudar(id: String, delta: int) -> void:
 		_msg(("Diorama ligado: efeitos incompatíveis trocados para Nítido. Vale na próxima partida." if changed else "Diorama voxel: preferência gravada. Vale na próxima partida.") + junto)
 		return
 	if id=="native_depth" and native_voxel:
-		_msg("Desative o diorama voxel antes de escolher HD-2D."); return
+		_msg("Desative o diorama voxel antes de escolher o modo profundidade."); return
 	if id in ["native_wide","native_depth"]:
 		if _game_running(): return
 		if id=="native_wide" and _wide_options().is_empty(): native_wide=NATIVE_WIDE[posmod(NATIVE_WIDE.find(native_wide)+delta,NATIVE_WIDE.size())]
 		elif id=="native_depth" and not _has_depth_module():
 			var next: String=NATIVE_DEPTH[posmod(NATIVE_DEPTH.find(native_depth)+delta,NATIVE_DEPTH.size())]
 			if next!="off" and (converter.mmpx or _video_state()[2]):
-				_msg("Desative MMPX e movimentos suaves antes de ativar HD-2D.");return
+				_msg("Desative MMPX e movimentos suaves antes de ativar o modo profundidade.");return
 			native_depth=next
 		_save_choices();_msg("Preferência nativa atualizada. Vale ao iniciar o jogo.");return
 	if id=="browser_page":
@@ -1623,7 +1623,7 @@ func _menu_mudar(id: String, delta: int) -> void:
 		converter.mmpx = previous_mmpx
 		native_effect=previous_native
 		filtro_abalone=previous_filtro
-		_msg("MMPX ou interpolação não podem ser usados com HD-2D. Desative um deles.")
+		_msg("MMPX ou interpolação não podem ser usados com o modo profundidade. Desative um deles.")
 		return
 	var after := Bridge.conflitos_escolha(mods,choices)
 	for key in after:
@@ -2342,7 +2342,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 		_launch_error("\n".join(PackedStringArray(conflicts.values())),[],boot_pick,boot_sha)
 		return
 	if _depth_active() and (converter.mmpx or _video_state()[2]):
-		_launch_error("Escolha HD-2D ou MMPX/interpolação, não ambos.",[],boot_pick,boot_sha)
+		_launch_error("Escolha o modo profundidade ou MMPX/interpolação, não ambos.",[],boot_pick,boot_sha)
 		return
 	var active := _selected_labels()
 	if not errors.is_empty():

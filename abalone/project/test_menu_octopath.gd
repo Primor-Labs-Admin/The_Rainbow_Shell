@@ -105,7 +105,7 @@ func _run() -> void:
 	h.native_voxel = true
 	h.native_depth = "off"
 	h._menu_mudar("native_depth", 1)
-	ck(h.native_depth == "off", "HD-2D recusa ligar com o diorama voxel ativo")
+	ck(h.native_depth == "off", "modo profundidade recusa ligar com o diorama voxel ativo")
 	h.native_voxel = false
 	# mods oficiais (simulados): fusão "Sons novos", regras e dependência dos retratos
 	var guardados: Array = h.mods
