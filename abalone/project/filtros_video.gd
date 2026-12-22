@@ -37,9 +37,9 @@ uniform int modo = 0;                     // 0 nítido, 1 suave, 2 varredura, 3 
 uniform vec2 jogo = vec2(256.0, 224.0);   // pixels do próprio jogo (tamanho lógico)
 uniform bool chave = true;                // cor-chave 255,0,254 transparente (falso só no controle negativo do teste)
 uniform float mascara = 0.45;              // CRT: canais apagados da máscara (0 = nenhuma, 1 = só o canal da faixa)
-uniform float brilho_crt = 1.0;
+uniform float brilho_crt = 1.0;           // ajuste fino do brilho do CRT (1 = compensação automática)
 uniform bool dedither = false;            // funde o pontilhado de 1 pixel do SNES (xadrez e listras)
-uniform float dd_limite = 20.0;           // maior diferença (escala de dif) entre as duas cores que ainda é pontilhado           // ajuste fino do brilho do CRT (1 = compensação automática)
+uniform float dd_limite = 12.0;           // maior diferença (escala de dif) entre as duas cores que ainda é pontilhado
 
 const vec3 COR_CHAVE = vec3(1.0, 0.0, 254.0 / 255.0);
 
@@ -69,7 +69,7 @@ vec3 sem_pontilhado(sampler2D tx, ivec2 p) {
 	vec3 r = cru(tx, p + dx);
 	vec3 u = cru(tx, p - dy);
 	vec3 d = cru(tx, p + dy);
-	const float T0 = 1.2;                               // "mesma cor" (luma ~2,5%)
+	const float T0 = 2.4;                               // "mesma cor" (luma ~5%)
 	if (eh_chave(c) || eh_chave(l) || eh_chave(r) || eh_chave(u) || eh_chave(d)) return c;
 	bool h_ig = dif(l, r) < T0;
 	bool v_ig = dif(u, d) < T0;
@@ -77,8 +77,7 @@ vec3 sem_pontilhado(sampler2D tx, ivec2 p) {
 	if (h_ig && v_ig && dif(l, u) < T0) {
 		float dc = dif(c, l);
 		if (dc >= T0 && dc <= dd_limite) {
-			bool rep = dif(cru(tx, p - 2 * dx), c) < T0 || dif(cru(tx, p + 2 * dx), c) < T0
-				|| dif(cru(tx, p - 2 * dy), c) < T0 || dif(cru(tx, p + 2 * dy), c) < T0;
+			bool rep = true;                              // o ponto isolado de baixo contraste (cercado por 4 iguais) também funde
 			if (rep) return mix(c, (l + r + u + d) * 0.25, 0.5);
 		}
 	}
@@ -86,13 +85,13 @@ vec3 sem_pontilhado(sampler2D tx, ivec2 p) {
 	if (h_ig && dif(u, c) < T0 && dif(d, c) < T0) {
 		float dc = dif(c, l);
 		if (dc >= T0 && dc <= dd_limite
-			&& (dif(cru(tx, p - 2 * dx), c) < T0 || dif(cru(tx, p + 2 * dx), c) < T0)) return mix(c, (l + r) * 0.5, 0.5);
+			&& dif(cru(tx, p - 2 * dx), c) < T0 && dif(cru(tx, p + 2 * dx), c) < T0) return mix(c, (l + r) * 0.5, 0.5);
 	}
 	// linhas alternadas (esquerda e direita iguais ao centro)
 	if (v_ig && dif(l, c) < T0 && dif(r, c) < T0) {
 		float dc = dif(c, u);
 		if (dc >= T0 && dc <= dd_limite
-			&& (dif(cru(tx, p - 2 * dy), c) < T0 || dif(cru(tx, p + 2 * dy), c) < T0)) return mix(c, (u + d) * 0.5, 0.5);
+			&& dif(cru(tx, p - 2 * dy), c) < T0 && dif(cru(tx, p + 2 * dy), c) < T0) return mix(c, (u + d) * 0.5, 0.5);
 	}
 	return c;
 }
