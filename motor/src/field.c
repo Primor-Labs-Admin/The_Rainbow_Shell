@@ -5986,6 +5986,10 @@ static const uint8_t *fieldVoxelDraw(CtDioFrameIn *in, int frameNo) {
     if(se&&se[0]=='0'&&!se[1]){st.sun=0;st.plinth=0;} }
   { const char *ee=getenv("CT_TE_VOXEL_EMPE");      /* V7: 0 = nothing stands up (tree crowns lie as slabs, V6) */
     if(ee&&ee[0]=='0'&&!ee[1])st.stand=0; }
+  { const char *re=getenv("CT_TE_VOXEL_EMPE_ROWS"); /* V8: the deepest column that stands (default 2; V7 was 8) */
+    if(re&&*re){int rv=atoi(re);if(rv>=1&&rv<=16)st.standRows=rv;} }
+  { const char *me=getenv("CT_TE_VOXEL_MOOD");      /* V8: 0 = V7's pale haze and sky (default: a dim dark of the room's colour) */
+    if(me&&me[0]=='0'&&!me[1])st.mood=0; }
   /* Keep the user's requested scale as the ceiling, not a per-frame cost
    * commitment. Explicit benchmark/capture/scale probes stay deterministic. */
   static CtTePerf perf={0};
@@ -22203,7 +22207,7 @@ int main(int argc, char** argv) {
       }
     }
     { const char* tc = dbg.changeLoc;                    // test hook: force an event ChangeLocation
-      if (tc && f.vm && frameNo == 3 && !fade) {          // (verifies the op-0xDD transition path in
+      if (tc && f.vm && frameNo == (getenv("CT_CHANGELOC_AT") ? atoi(getenv("CT_CHANGELOC_AT")) : 3) && !fade) {          // (verifies the op-0xDD transition path in
         int l = 113, tx = 8, ty = 7, fc = 1;              // isolation from obj11's long cutscene):
         sscanf(tc, "%d,%d,%d,%d", &l, &tx, &ty, &fc);     // CT_CHANGELOC="loc,tileX,tileY,facing"
         pendKind = 1; pendDest = l; pendX = tx * 16 + 8; pendY = (ty * 256 + 0xFF) / 16.0; pendTileX = tx; pendTileY = ty; pendFac = fc;

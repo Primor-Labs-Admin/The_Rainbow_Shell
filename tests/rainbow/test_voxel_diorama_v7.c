@@ -41,7 +41,8 @@ static int build(const CtDioStyle *st) {
 #define AT(x, y) ((y) * C + (x))
 
 int main(void) {
-  const CtDioStyle s0 = CtDioStylePreset(0);
+  /* (V7's rules: crowns up to 8 cells deep stand; V8's default for the host is 2, tested in section 9) */
+  CtDioStyle s0 = CtDioStylePreset(0); s0.standRows = 8;
   CtDioStyle off = s0; off.stand = 0;
 
   /* 0. V6's three cameras stand things up (the host turns it off, CT_TE_VOXEL_EMPE=0), V5's "Maquete" and
@@ -156,6 +157,30 @@ int main(void) {
       }
     }
     CK(cnt[0] > 0 && cnt[1] > 0 && memcmp(o[0], o[1], sizeof o[0]));
+  }
+
+  /* 9. V8: the default looks. Only columns 1-2 cells deep stand (a flag, a lamp; a crown lies), the haze is a dark of the
+   *    room's colour; 0 rows means 8, and out-of-range values are refused. Controls: the V7 value stands the 3-deep one */
+  { CtDioStyle d = CtDioStylePreset(0); CK(d.standRows == 2 && d.mood == 1 && CtDioStyleValid(&d));
+    for (int k = 1; k < 3; k++) { CtDioStyle q = CtDioStylePreset(k); CK(q.standRows == 2 && q.mood == 1 && CtDioStyleValid(&q)); }
+    CtDioStyle b = d; b.standRows = 17; CK(!CtDioStyleValid(&b)); b = d; b.standRows = -1; CK(!CtDioStyleValid(&b));
+    b = d; b.mood = 2; CK(!CtDioStyleValid(&b));
+    CtDioStyle v5 = CtDioStyleV5(0); CK(v5.standRows == 0 && v5.mood == 0 && CtDioStyleValid(&v5));
+    room0(); crown(4, 5); crown(4, 6); crown(4, 7);        /* three cells deep */
+    CK(build(&d) && scene.stands == 0 && scene.kind[AT(4, 5)] == CT_DIO_OVER);
+    CtDioStyle z = d; z.standRows = 0; CK(build(&z) && scene.stands == 3);   /* 0 = the default of 8 */
+    CK(build(&s0) && scene.stands == 3);
+    room0(); crown(4, 5); crown(4, 6);                      /* two cells deep: stands */
+    CK(build(&d) && scene.stands == 2);
+    room0(); crown(4, 5);
+    CK(build(&d) && scene.stands == 1);
+  }
+  /* the sky of a dark mood: the scene's own fog at the bottom, a darker one at the top, nothing blue */
+  { static uint8_t o[W * 2 * H * 2 * 3]; static float d[W * 2 * H * 2];
+    CtDioView v = { o, d, sizeof o, W * 2 * H * 2, W * 2, H * 2, 0, 0, 0, 0, 0, 0, { 1, 1, 1 }, NULL, 0, 2, NULL, 0, 0, NULL };
+    CtDioScene sc; memset(&sc, 0, sizeof sc); sc.mood = 1; sc.fog[0] = 40; sc.fog[1] = 50; sc.fog[2] = 60;
+    CtDioSky(&v, &sc);
+    CK(!memcmp(o + ((size_t)(H * 2 - 1) * W * 2) * 3, sc.fog, 3) && o[2] < 60 && o[0] < 40);
   }
 
   printf("VOXEL DIORAMA V7: %d checks, 0 failures (synthetic room)\n", checks);
