@@ -49,10 +49,21 @@ def patch_list(base,changes,limit):
     for i,s in changes.items():
         k=integer(i,len(rows)-1); rows[k]=translated(s)
     return pack(rows)
-def compose(entries,profile,base_hash):
-    require(isinstance(profile,dict) and set(profile)=={"formato","base_sha256","dialogos","fonte","locais"} and profile["formato"]=="trs-text/1" and profile["base_sha256"]==base_hash,"perfil ou versão incompatível")
+BASE_KEYS={"formato","base_sha256","dialogos","fonte","locais"}
+def merge_amplo(dlg,extra):
+    # Variante da interface Abalone: só troca textos que já existem em `dialogos` (mesmo banco, mesmo índice).
+    require(isinstance(extra,dict) and set(extra)<=set(dlg),"diálogos amplos inválidos")
+    out={k:dict(v) for k,v in dlg.items()}
+    for k,rows in extra.items():
+        require(isinstance(rows,dict) and set(rows)<=set(out[k]),"diálogos amplos inválidos")
+        out[k].update(rows)
+    return out
+def compose(entries,profile,base_hash,amplo=False):
+    require(isinstance(profile,dict) and BASE_KEYS<=set(profile)<=BASE_KEYS|{"dialogos_amplo"} and profile["formato"]=="trs-text/1" and profile["base_sha256"]==base_hash,"perfil ou versão incompatível")
     new={}
     dlg=profile["dialogos"]; require(isinstance(dlg,dict) and 0<len(dlg)<=128,"tabelas de diálogo inválidas")
+    if "dialogos_amplo" in profile: merged=merge_amplo(dlg,profile["dialogos_amplo"])
+    if amplo and "dialogos_amplo" in profile: dlg=merged
     total=0
     for k,rows in dlg.items():
         idx=integer(k,0x3fffff); key=(9,idx)
@@ -91,7 +102,8 @@ def atomic(path,data):
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
 def main():
-    require(len(sys.argv)==4,"uso: preparar_texto.py BASE RAIZ ID=OPCAO")
+    require(len(sys.argv) in (4,5) and (len(sys.argv)==4 or sys.argv[4]=="amplo"),"uso: preparar_texto.py BASE RAIZ ID=OPCAO [amplo]")
+    amplo=len(sys.argv)==5
     base,root=map(Path,sys.argv[1:3]); selection=sys.argv[3]
     require(re.fullmatch(r"[a-z0-9_]{1,40}=[A-Za-z0-9_-]{1,64}",selection)!=None,"seleção inválida")
     require(base.is_absolute() and root.is_absolute() and not base.is_symlink() and not root.is_symlink(),"pasta inválida")
@@ -104,7 +116,7 @@ def main():
     raw=read_regular(base/"ct_assets.dat",512*1024*1024); h=digest(raw)
     expected=json.loads(read_regular(Path(__file__).resolve().parent/"primeira_execucao_esperado.json",65536))
     require(h==expected["ct_assets.dat"]["sha256"],"base original não corresponde à versão")
-    entries=read_ctas(raw);new=compose(entries,opt["texto_nativo"],h)
+    entries=read_ctas(raw);new=compose(entries,opt["texto_nativo"],h,amplo)
     diff=make_diff(entries,new)
     folder=base/"mods";require(not folder.is_symlink(),"pasta de montagem insegura")
     folder.mkdir(exist_ok=True)

@@ -61,14 +61,18 @@ const EXTENSOES_ANTERIORES := [
 	"6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d",
 ]
 # Ayla tech 44 renamed Pedrada -> Joga Bicho (Idioma 3889e172 and Vozes d9ee8b0d are the 1.1.2 ones, still accepted).
+# 22/12: Idioma 174b51da = Joga Bicho one (963813f5) + spoken-Portuguese review (esse/isso, bem-vindo, fixes) + textos_abalone.txt (names/descriptions without the letter limit, Abalone only) + dialogos_amplo (full item names in dialogues, Abalone only).
 # 1.1.2: Idioma = the 1.1.0 one (8728800…) plus idioma_textos_jogo/crono_en.txt (Crono falante in English).
 const IDIOMA_ANTERIORES := [
 	"8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499",
 	"3889e1727e2728c447e1ad90ac7ef7f0dc7882b40ee7eb14bfe83fa819409c1f",
+	"963813f5a68dfc98bf75dfd20910e0de0cc250d6e61712600a6694b9e004e5ea",
+	"174b51da7ba8c465c610189f909eea1016364c766f3382af5e108bf493bbc49f",
+	"23db99585b7dbbe9987f264cec36fbd5f2906a41f5a1c4e95507bb21eec09548",
 ]
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "963813f5a68dfc98bf75dfd20910e0de0cc250d6e61712600a6694b9e004e5ea",
+	"Idioma.trsmod": "d9ebc124d7d7c4398e336075c9803e9cb7e1caff829855b4ca1e99d94f97a818",
 	"Vozes.trsmod": "979f14d45f50762d88f7ac845a6c2cc5b8c20ad9dd64f62585d9831aa43e57b7",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
@@ -2335,7 +2339,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	if not errors.is_empty():
 		_launch_error("Manifestos inválidos: "+str(errors),active,boot_pick,boot_sha)
 		return
-	var plan: Dictionary = Bridge.planejar(mods,choices,root,data)
+	var plan: Dictionary = Bridge.planejar(mods,choices,root,data,converter.ui_abalone and converter.embedded)
 	if not plan["ok"]:
 		var res: Dictionary = {}
 		if plan.has("preparar"):

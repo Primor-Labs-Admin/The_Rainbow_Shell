@@ -64,7 +64,8 @@ static func conflitos_escolha(mods: Array, escolhas: Dictionary) -> Dictionary:
 		result["native_patches"] = "Idioma nativo não pode ser combinado com patches de ROM."
 	return result
 
-static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: String) -> Dictionary:
+## `amplo`: interface Abalone ligada. Os diálogos usam a variante sem o limite de letras (nomes completos dos itens), se o mod tiver.
+static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: String, amplo: bool = false) -> Dictionary:
 	var env := {"CT_MODS": "", "CT_MODS_DIR": raiz, "CT_MODS_DADOS": dados.path_join("mods"),
 		"CT_MODS_LOG": dados.path_join("mods-motor.log"), "CT_SPRITES_MODS": "", "CT_SPRITE_MOD": "",
 		"CT_VOZES": "0", "CT_VOZ_MAPA": "", "CT_VOZ_RAIZ": "", "CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "",
@@ -336,7 +337,9 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 			if not FileAccess.file_exists(helper):
 				return recusar("Atualize o Abalone: falta o preparador de idioma.")
 			var output: Array = []
-			var rc := OS.execute(py,["-I",helper,dados,raiz,native_text],output,true)
+			var args := ["-I",helper,dados,raiz,native_text]
+			if amplo: args.append("amplo")
+			var rc := OS.execute(py,args,output,true)
 			if rc != 0:
 				return recusar("Não foi possível preparar o idioma: "+str(output).left(250))
 		if not FileAccess.file_exists(diff) or not FileAccess.file_exists(side):
