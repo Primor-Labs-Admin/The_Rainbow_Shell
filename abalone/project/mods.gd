@@ -952,6 +952,9 @@ static func _validate(m) -> String:
 				return "Perfil HD inválido"
 	if m.get("id") == "margens_widescreen":
 		return "Extensão de margens descontinuada permanentemente"
+	var rel := relacoes_validas(m)
+	if rel != "":
+		return rel
 	var ids := {}
 	for o in m["options"]:
 		if not (o is Dictionary) or not (o.get("id") is String) or not (o.get("name") is String) or not (o.get("patches") is Array):
@@ -1082,6 +1085,100 @@ static func sha(bytes: PackedByteArray, kind: int) -> String:
 
 
 # Opcao escolhida de um mod (a primeira, se nao ha escolha valida).
+# ---- Relacoes entre mods (22/12): campos opcionais do mod.json, compativeis com pacotes antigos (sem os campos = sem regra).
+#   "requer":   ["id_do_mod", ...]  ligar este mod liga os outros junto; desligar um deles desliga este
+#   "conflita": ["id_do_mod", ...]  ligar este mod desliga os outros (e o contrario)
+static func relacoes_validas(m: Dictionary) -> String:
+	for k in ["requer", "conflita"]:
+		if not m.has(k):
+			continue
+		if not (m[k] is Array) or m[k].size() > 16:
+			return "'%s' precisa ser uma lista de ate 16 ids" % k
+		for r in m[k]:
+			if not (r is String) or not _id_ok(r) or r == m["id"]:
+				return "'%s' tem um id invalido ou o proprio mod" % k
+	for r in m.get("requer", []):
+		if r in m.get("conflita", []):
+			return "o mesmo mod esta em 'requer' e 'conflita'"
+	return ""
+
+
+static func ativo(m: Dictionary, choices: Dictionary) -> bool:
+	return chosen(m, choices) != m["options"][0]
+
+
+static func _achar(mods: Array, id: String) -> Dictionary:
+	for m in mods:
+		if m["id"] == id:
+			return m
+	return {}
+
+
+static func _nome(mods: Array, id: String) -> String:
+	var m := _achar(mods, id)
+	return String(m.get("name", id)) if not m.is_empty() else id
+
+
+# Troca a opcao de um mod e aplica as relacoes. Devolve {"choices": novas, "avisos": [{"modelo", "a", "b"}], "bloqueado": ""}.
+# "bloqueado" nao vazio = nada muda (ex.: precisa de um mod que nao esta instalado, ou regras que se contradizem).
+static func resolver(mods: Array, choices: Dictionary, mid: String, novo: String) -> Dictionary:
+	var c: Dictionary = choices.duplicate()
+	var avisos: Array = []
+	var alvo := _achar(mods, mid)
+	if alvo.is_empty():
+		return {"choices": c, "avisos": avisos, "bloqueado": ""}
+	c[mid] = novo
+	var liga: bool = chosen(alvo, c) != alvo["options"][0]
+	var fila: Array = [mid]
+	var guarda := 0
+	while not fila.is_empty() and guarda < 64:
+		guarda += 1
+		var atual: String = fila.pop_front()
+		var m := _achar(mods, atual)
+		if ativo(m, c):
+			for r in m.get("requer", []):
+				var rm := _achar(mods, r)
+				if rm.is_empty():
+					return {"choices": choices, "avisos": [], "bloqueado": "REQUER_AUSENTE|%s|%s" % [m["name"], r]}
+				if not ativo(rm, c):
+					c[r] = rm["options"][1]["id"] if rm["options"].size() > 1 else rm["options"][0]["id"]
+					avisos.append({"modelo": "%s ligado junto: %s precisa dele.", "a": rm["name"], "b": m["name"]})
+					fila.append(r)
+			for o in mods:                                   # conflitos nos dois sentidos
+				if o["id"] == atual or not ativo(o, c):
+					continue
+				if o["id"] in m.get("conflita", []) or atual in o.get("conflita", []):
+					if o["id"] in m.get("requer", []):
+						return {"choices": choices, "avisos": [], "bloqueado": "CONTRADIZ|%s|%s" % [m["name"], o["name"]]}
+					c[o["id"]] = o["options"][0]["id"]
+					avisos.append({"modelo": "%s desligado: conflita com %s.", "a": o["name"], "b": m["name"]})
+					fila.append(o["id"])
+		else:
+			for o in mods:                                   # desligou: quem depende dele desliga junto
+				if o["id"] != atual and ativo(o, c) and atual in o.get("requer", []):
+					c[o["id"]] = o["options"][0]["id"]
+					avisos.append({"modelo": "%s desligado: precisa de %s.", "a": o["name"], "b": m["name"]})
+					fila.append(o["id"])
+	if liga and not ativo(alvo, c):
+		return {"choices": choices, "avisos": [], "bloqueado": "CONTRADIZ|%s|%s" % [alvo["name"], alvo["name"]]}
+	return {"choices": c, "avisos": avisos, "bloqueado": ""}
+
+
+# Texto curto para a descricao da linha: "Precisa de: A. Conflita com: B."
+static func relacoes_texto(mods: Array, m: Dictionary, requer_rot: String, conflita_rot: String) -> String:
+	var t := ""
+	var rq: Array = m.get("requer", [])
+	var cf: Array = m.get("conflita", [])
+	for o in mods:                                           # conflito declarado so do outro lado tambem conta
+		if o["id"] != m["id"] and m["id"] in o.get("conflita", []) and not (o["id"] in cf):
+			cf = cf + [o["id"]]
+	if not rq.is_empty():
+		t += " %s %s." % [requer_rot, ", ".join(rq.map(func(i): return _nome(mods, i)))]
+	if not cf.is_empty():
+		t += " %s %s." % [conflita_rot, ", ".join(cf.map(func(i): return _nome(mods, i)))]
+	return t
+
+
 static func chosen(m: Dictionary, choices: Dictionary) -> Dictionary:
 	var want = choices.get(m["id"], "")
 	for o in m["options"]:

@@ -919,7 +919,18 @@ func _browser_rows() -> Array:
 		rows.append(_line("browser_empty","Nenhum arquivo compatível","","info",browser_dir))
 	return rows
 
+# Acrescenta "Precisa de / Conflita com" na descricao das linhas de mods que declaram relacoes.
 func _menu_linhas(tab: String) -> Array:
+	var rows: Array = _menu_linhas_base(tab)
+	for r in rows:
+		var id := String(r.get("id", ""))
+		if id.begins_with("mod:"):
+			var m := Mods._achar(mods, id.trim_prefix("mod:"))
+			if not m.is_empty():
+				r["desc"] = String(r["desc"]) + Mods.relacoes_texto(mods, m, InterfaceLanguage.compose("Precisa de:"), InterfaceLanguage.compose("Conflita com:"))
+	return rows
+
+func _menu_linhas_base(tab: String) -> Array:
 	var rows: Array = []
 	if _game_running() and (not converter.embedded or tab=="jogar"):
 		rows.append(_line("continuar","Retomar partida","","acao","Volta à mesma partida, na mesma janela. Home (teclado ou controle) também retoma." if converter.embedded else "Volta à janela do jogo sem reiniciar."))
@@ -1355,6 +1366,8 @@ func _ui_desliga_dependentes() -> String:
 		nomes.append("Menu de combate compacto")
 	return "" if nomes.is_empty() else " Desligados junto (dependem dela): %s." % ", ".join(nomes)
 
+var _regras_msg := ""
+
 func _menu_mudar(id: String, delta: int) -> void:
 	if id=="tema_visual":
 		if delta==0 or converting or preparing: return
@@ -1546,7 +1559,17 @@ func _menu_mudar(id: String, delta: int) -> void:
 			var opts: Array = m["options"]
 			var cur: Dictionary = Mods.chosen(m,choices)
 			var index := opts.find(cur)
-			choices[mid] = opts[posmod(index+delta,opts.size())]["id"]
+			var res := Mods.resolver(mods,choices,mid,opts[posmod(index+delta,opts.size())]["id"])
+			if String(res["bloqueado"]) != "":
+				var bq := String(res["bloqueado"]).split("|")
+				if bq[0] == "REQUER_AUSENTE":
+					_msg(InterfaceLanguage.compose("Não alterado: %s precisa do mod '%s', que não está instalado.") % [bq[1],bq[2]])
+				else:
+					_msg(InterfaceLanguage.compose("Não alterado: as regras de %s e de %s se contradizem.") % [bq[1],bq[2]])
+				return
+			choices = res["choices"]
+			for av in res["avisos"]:
+				_regras_msg += " " + InterfaceLanguage.compose(String(av["modelo"])) % [av["a"],av["b"]]
 	if native_voxel and (_depth_active() or _voxel_video_conflict()):
 		choices = previous
 		converter.mmpx = previous_mmpx
@@ -1573,7 +1596,8 @@ func _menu_mudar(id: String, delta: int) -> void:
 	if not after.is_empty():
 		_msg("Corrija: "+String(after.values()[0]))
 	else:
-		_msg("Escolhas atualizadas. Valem ao iniciar o jogo.")
+		_msg("Escolhas atualizadas. Valem ao iniciar o jogo." + _regras_msg)
+	_regras_msg = ""
 
 func _choose(kind: String) -> void:
 	browser_kind = kind

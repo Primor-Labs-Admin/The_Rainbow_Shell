@@ -15,5 +15,7 @@ Geral (modo, tema, idioma, outros recursos, restaurar) · Tela (janela, imagem, 
 - Diorama 3D voxel, Crono falante e menu de combate compacto precisam da "Interface moderna no jogo": ligar um deles liga a interface junto; desligar a interface desliga os três (a mensagem diz o que foi desligado).
 - HD-2D e diorama voxel não ficam juntos (o voxel já trocava filtros incompatíveis; o HD-2D recusa ligar com o voxel ativo).
 
+- Mods de pacote: campos opcionais `requer` e `conflita` no `mod.json` (ver docs/MODS.md); o jogo liga/desliga junto e avisa. Provas: `test_mods_relacoes.gd` (19).
+
 ## Provas
 `test_menu_octopath.gd` (45), `test_menu_organizado.gd` (87), `madreperola/test_launcher.gd` (57), `test_global_ui_theme.gd` (só a falha antiga de atualização offline).
