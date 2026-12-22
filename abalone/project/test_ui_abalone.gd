@@ -195,6 +195,19 @@ func run() -> void:
 	grava.call(104)
 	ua.atualizar(dseq, 105)
 	ck(ua.valido() and ua.atual["seq"] == 104, "mais recente <= quadro (104 para o quadro 105)")
+	# tela parada (o menu do Y): o ui vem sempre 1 ou 2 quadros na frente da imagem, a cada leitura. Antes nunca era mostrado.
+	var ub = U.new()
+	var fq := 200
+	for i in 6:
+		grava.call(fq + 1 + i % 2)               # o ui já está um ou dois quadros à frente do quadro mostrado
+		ub.atualizar(dseq, fq)
+		fq += 1
+	ck(ub.valido() and ub.atual["recs"].size() == U.ler(b_menu)["recs"].size(), "tela parada com o ui sempre adiantado: aparece em duas leituras")
+	ck(int(ub.atual["seq"]) <= fq, "o ui adotado leva o número do quadro mostrado (não é apagado como 'do futuro')")
+	var ud = U.new()
+	grava.call(301)
+	ud.atualizar(dseq, 300)
+	ck(not ud.valido(), "uma só leitura adiantada ainda espera o quadro (controle)")
 	# o motor publica o mesmo conteúdo a cada quadro com o número novo: não relê nem redesenha (desempenho)
 	var c0: int = ua._conteudo
 	var recs0: Array = ua.atual["recs"]

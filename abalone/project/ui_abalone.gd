@@ -193,7 +193,18 @@ func atualizar(sessao: String, seq_quadro: int) -> void:
 			prox = {}
 			mudou = true
 		elif seq_quadro < 0 or int(u["seq"]) > seq_quadro:
-			prox = u
+			# O motor publica o "ui" um quadro (às vezes dois) antes da imagem. Numa tela parada (o menu do Y, um diálogo)
+			# cada leitura já traz um número mais novo que o do quadro mostrado, e o registro adiantado era trocado por outro
+			# ainda mais adiantado antes de o quadro alcançá-lo: o menu nunca aparecia. Mesmo conteúdo em duas leituras
+			# seguidas: o quadro de agora tem esse desenho (a imagem alcança em 1 ou 2 quadros); adota com o número do quadro.
+			if seq_quadro >= 0 and not prox.is_empty() and prox.get("conteudo") == u.get("conteudo") \
+					and (atual.is_empty() or atual.get("conteudo") != u.get("conteudo")):
+				var adotado: Dictionary = u.duplicate()
+				adotado["seq"] = seq_quadro
+				mudou = _trocar(adotado) or mudou
+				prox = {}
+			else:
+				prox = u
 		elif atual.is_empty() or int(u["seq"]) >= int(atual["seq"]):
 			mudou = _trocar(u) or mudou
 	if not prox.is_empty() and seq_quadro >= 0 and int(prox["seq"]) <= seq_quadro:
