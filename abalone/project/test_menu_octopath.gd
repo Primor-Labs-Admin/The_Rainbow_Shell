@@ -107,6 +107,45 @@ func _run() -> void:
 	h._menu_mudar("native_depth", 1)
 	ck(h.native_depth == "off", "HD-2D recusa ligar com o diorama voxel ativo")
 	h.native_voxel = false
+	# mods oficiais (simulados): fusão "Sons novos", regras e dependência dos retratos
+	var guardados: Array = h.mods
+	var guard_ch: Dictionary = h.choices
+	var fx := func(id: String, nome: String, chave: String, valor) -> Dictionary:
+		var o1 := {"id": "off", "name": "Desligado", "patches": []}
+		var o2 := {"id": "on", "name": "Ligado", "patches": []}
+		o2[chave] = valor
+		return {"id": id, "name": nome, "options": [o1, o2]}
+	h.mods = [fx.call("golpes_novos", "Sons novos", "audio_externo", "x"), fx.call("orquestra", "Orquestra", "instrumentos", "x"),
+		fx.call("retratos_novos", "Retratos e figuras novos", "retratos", "retratos"), fx.call("magias_rapidas", "Magias rápidas", "tech_rate", "150"),
+		fx.call("temporizacao", "Sincronização", "temporizacao", "instant"), fx.call("apresentacao_widescreen", "Apresentação widescreen", "apresentacao", {"proporcao": "16:9"}),
+		fx.call("menus_amplos", "Menus amplos", "layout_menu", "menus")]
+	h.choices = {}
+	var ids_som: Array = h._menu_linhas("audio").map(func(r): return r.id)
+	ck("sons_novos" in ids_som and not ("mod:golpes_novos" in ids_som) and not ("mod:orquestra" in ids_som), "Som: golpes e orquestra viram uma linha só (sem repetir)")
+	var vistos := {}
+	for r in h._menu_linhas("audio"):
+		if r.id.begins_with("mod:"):
+			ck(not vistos.has(r.id), "Som: %s não repetido" % r.id)
+			vistos[r.id] = true
+	var estados: Array = []
+	for i in 4:
+		h._menu_mudar("sons_novos", 1)
+		estados.append([h.choices.get("golpes_novos", "off"), h.choices.get("orquestra", "off")])
+	ck(estados == [["on", "off"], ["off", "on"], ["on", "on"], ["off", "off"]], "Sons novos percorre Só golpes, Só orquestra, Tudo, Original: %s" % str(estados))
+	h.converter.ui_abalone = false
+	h._menu_mudar("mod:retratos_novos", 1)
+	ck(h.choices.get("retratos_novos") == "on" and h.converter.ui_abalone, "ligar Retratos liga a interface moderna junto")
+	h._menu_mudar("ui_abalone", 1)
+	ck(h.choices.get("retratos_novos") == "off" and not h.converter.ui_abalone, "desligar a interface desliga os Retratos")
+	h._menu_mudar("mod:magias_rapidas", 1)
+	h._menu_mudar("mod:temporizacao", 1)
+	ck(h.choices.get("temporizacao") == "on" and h.choices.get("magias_rapidas") == "off", "Sincronização alternativa desliga as Magias rápidas")
+	h._menu_mudar("mod:menus_amplos", 1)
+	ck(h.choices.get("menus_amplos") == "on" and h.choices.get("apresentacao_widescreen") == "on", "Menus amplos liga a apresentação widescreen junto")
+	h._menu_mudar("mod:apresentacao_widescreen", 1)
+	ck(h.choices.get("apresentacao_widescreen") == "off" and h.choices.get("menus_amplos") == "off", "desligar a apresentação desliga os Menus amplos")
+	h.mods = guardados
+	h.choices = guard_ch
 	# arte que vem no pacote (fundos/*.jpg): 4 imagens, uma por tema e tela
 	for tema in ["abalone", "madreperola", "timeegg"]:
 		m.aplicar_tema(tema)

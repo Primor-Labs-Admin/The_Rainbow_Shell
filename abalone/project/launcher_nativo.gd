@@ -1068,7 +1068,7 @@ func _menu_linhas_base(tab: String) -> Array:
 					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono em inglês" if _uni_ingles_ativo() else (("Uníssono em inglês" if vozes_duplas == "unissono" else "Diálogo em inglês") if (_jogo_em_ingles() and _dialogo_ingles_tem()) else ("Uníssono" if vozes_duplas == "unissono" else "Diálogo")),"info" if _uni_ingles_ativo() else "escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Vale na próxima partida."))
 				rows.append(_line("secao","Música e efeitos","","secao"))
 				_append_audio_rows(rows)
-				_append_extras(rows, 1, "Instrumentos e sincronização")
+				_append_extras(rows, 1, "Sincronização")
 				rows.append(_line("secao","Menu","","secao"))
 				_append_menu_music_row(rows)
 			if option_group==4:
@@ -1237,10 +1237,25 @@ func _sync_menu_music() -> void:
 	if menu_music != null:
 		menu_music.sync(menu_music_enabled and menu != null and menu.visible and get_window().visible and not _busy() and DisplayServer.get_name() != "headless")
 
+# 22/12: "Sons novos" junta os mods golpes_novos (sons de golpes e tecnicas) e orquestra (instrumentos) numa linha so.
+# Sem um dos dois instalados, cada um continua com a sua linha. Para desfazer, apague a funcao _sons_novos_ativo e os usos.
+func _sons_novos_ativo() -> bool:
+	return not Mods._achar(mods,"golpes_novos").is_empty() and not Mods._achar(mods,"orquestra").is_empty()
+
+func _sons_novos_estado() -> int:
+	var g := Mods.ativo(Mods._achar(mods,"golpes_novos"),choices)
+	var o := Mods.ativo(Mods._achar(mods,"orquestra"),choices)
+	return (1 if g else 0) + (2 if o else 0)          # 0 original, 1 so golpes, 2 so orquestra, 3 tudo
+
+const SONS_NOVOS_NOMES := ["Original", "Só golpes", "Só orquestra", "Tudo"]
+
 func _append_audio_rows(rows: Array) -> void:
 	var audio_found := false
+	if _sons_novos_ativo():
+		rows.append(_line("sons_novos","Sons novos",SONS_NOVOS_NOMES[_sons_novos_estado()],"escolha","Golpes e técnicas com sons novos e músicas com instrumentos de verdade (orquestra). Original: o som do chip do jogo. Vale na próxima partida."))
+		audio_found = true
 	for m in mods:
-		if _option_for(m,"audio_externo").is_empty():
+		if _option_for(m,"audio_externo").is_empty() or (m["id"] == "golpes_novos" and _sons_novos_ativo()):
 			continue
 		audio_found = true
 		var audio_opt: Dictionary = Mods.chosen(m,choices)
@@ -1248,7 +1263,7 @@ func _append_audio_rows(rows: Array) -> void:
 	if not audio_found:
 		rows.append(_line("audio_info","Trilhas alternativas","Original","info","Importe um pacote de áudio compatível para escolher trilhas alternativas."))
 	for m in mods:
-		if _option_for(m,"instrumentos").is_empty():
+		if _option_for(m,"instrumentos").is_empty() or (m["id"] == "orquestra" and _sons_novos_ativo()):
 			continue
 		var orq_opt: Dictionary = Mods.chosen(m,choices)
 		rows.append(_line("mod:"+String(m["id"]),"Instrumentos",String(orq_opt["name"]),"escolha","Orquestra: as músicas do jogo tocam com gravações de instrumentos de verdade (cordas, metais, madeiras, piano, harpa e percussão), nas mesmas notas. Original: o som do chip. Vale na próxima partida."))
@@ -1294,7 +1309,9 @@ func _grouped_options() -> Array:
 			continue
 		# 21/12: cada ajuste de mod vai para a aba do seu assunto (3 = Geral, para o que não se encaixa em outra).
 		var category:=3
-		if not _option_for(m,"audio_externo").is_empty() or not _option_for(m,"instrumentos").is_empty() or not _option_for(m,"temporizacao").is_empty():
+		if not _option_for(m,"audio_externo").is_empty() or not _option_for(m,"instrumentos").is_empty():
+			continue                                   # ja tem linha propria em Som (_append_audio_rows): nao repetir como ajuste extra
+		if not _option_for(m,"temporizacao").is_empty():
 			category=1
 		elif not _option_for(m,"tech_rate").is_empty():
 			category=2
@@ -1364,6 +1381,10 @@ func _ui_desliga_dependentes() -> String:
 	if converter.menu_batalha_compacto:
 		converter.menu_batalha_compacto = false
 		nomes.append("Menu de combate compacto")
+	for m in mods:                                    # Retratos e figuras novos: desenhados pela interface moderna
+		if not _option_for(m,"retratos").is_empty() and Mods.ativo(m,choices):
+			choices[m["id"]] = m["options"][0]["id"]
+			nomes.append("Retratos e figuras novos")
 	return "" if nomes.is_empty() else " Desligados junto (dependem dela): %s." % ", ".join(nomes)
 
 var _regras_msg := ""
@@ -1551,6 +1572,12 @@ func _menu_mudar(id: String, delta: int) -> void:
 		page = posmod(page+delta,maxi(1,ceili(float((_grouped_options() if GRUPO_ABA.has(menu.ABAS[menu.aba]["id"]) else _advanced_mods()).size())/PAGE)))
 	elif id == "pacote" and not packages.is_empty():
 		pkg_idx = posmod(pkg_idx+delta,packages.size())
+	elif id == "sons_novos" and _sons_novos_ativo():
+		var prox := posmod(_sons_novos_estado() + (1 if delta >= 0 else -1), 4)
+		var gm := Mods._achar(mods,"golpes_novos")
+		var om := Mods._achar(mods,"orquestra")
+		choices[gm["id"]] = gm["options"][1]["id"] if prox & 1 else gm["options"][0]["id"]
+		choices[om["id"]] = om["options"][1]["id"] if prox & 2 else om["options"][0]["id"]
 	elif id.begins_with("mod:"):
 		var mid := id.trim_prefix("mod:")
 		for m in mods:
@@ -1568,6 +1595,8 @@ func _menu_mudar(id: String, delta: int) -> void:
 					_msg(InterfaceLanguage.compose("Não alterado: as regras de %s e de %s se contradizem.") % [bq[1],bq[2]])
 				return
 			choices = res["choices"]
+			if not _option_for(m,"retratos").is_empty() and Mods.ativo(m,choices):
+				_regras_msg += _req_ui("os retratos novos")
 			for av in res["avisos"]:
 				_regras_msg += " " + InterfaceLanguage.compose(String(av["modelo"])) % [av["a"],av["b"]]
 	if native_voxel and (_depth_active() or _voxel_video_conflict()):

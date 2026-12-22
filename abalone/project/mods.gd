@@ -1103,6 +1103,27 @@ static func relacoes_validas(m: Dictionary) -> String:
 	return ""
 
 
+# Regras dos mods oficiais (os pacotes .trsmod publicados nao trazem os campos; mods de terceiros declaram no mod.json).
+#  - cenario, sequencias, menus amplos e objetos laterais: o jogo recusa iniciar sem a apresentacao widescreen
+#    ("Regras de cenario ... sem widescreen", importar_rom.gd);
+#  - magias rapidas: "incompativel com temporizacao livre ou instantanea" (descricao do proprio mod).
+# Para desfazer: esvazie esta tabela.
+const REGRAS_OFICIAIS := {
+	"menus_amplos": {"requer": ["apresentacao_widescreen"]},
+	"objetos_laterais": {"requer": ["apresentacao_widescreen"]},
+	"regras_cenario": {"requer": ["apresentacao_widescreen"]},
+	"regras_sequencias": {"requer": ["apresentacao_widescreen"]},
+	"magias_rapidas": {"conflita": ["temporizacao"]},
+}
+
+static func _req(m: Dictionary) -> Array:
+	return m.get("requer", []) + REGRAS_OFICIAIS.get(m.get("id", ""), {}).get("requer", [])
+
+
+static func _conf(m: Dictionary) -> Array:
+	return m.get("conflita", []) + REGRAS_OFICIAIS.get(m.get("id", ""), {}).get("conflita", [])
+
+
 static func ativo(m: Dictionary, choices: Dictionary) -> bool:
 	return chosen(m, choices) != m["options"][0]
 
@@ -1136,7 +1157,7 @@ static func resolver(mods: Array, choices: Dictionary, mid: String, novo: String
 		var atual: String = fila.pop_front()
 		var m := _achar(mods, atual)
 		if ativo(m, c):
-			for r in m.get("requer", []):
+			for r in _req(m):
 				var rm := _achar(mods, r)
 				if rm.is_empty():
 					return {"choices": choices, "avisos": [], "bloqueado": "REQUER_AUSENTE|%s|%s" % [m["name"], r]}
@@ -1147,15 +1168,15 @@ static func resolver(mods: Array, choices: Dictionary, mid: String, novo: String
 			for o in mods:                                   # conflitos nos dois sentidos
 				if o["id"] == atual or not ativo(o, c):
 					continue
-				if o["id"] in m.get("conflita", []) or atual in o.get("conflita", []):
-					if o["id"] in m.get("requer", []):
+				if o["id"] in _conf(m) or atual in _conf(o):
+					if o["id"] in _req(m):
 						return {"choices": choices, "avisos": [], "bloqueado": "CONTRADIZ|%s|%s" % [m["name"], o["name"]]}
 					c[o["id"]] = o["options"][0]["id"]
 					avisos.append({"modelo": "%s desligado: conflita com %s.", "a": o["name"], "b": m["name"]})
 					fila.append(o["id"])
 		else:
 			for o in mods:                                   # desligou: quem depende dele desliga junto
-				if o["id"] != atual and ativo(o, c) and atual in o.get("requer", []):
+				if o["id"] != atual and ativo(o, c) and atual in _req(o):
 					c[o["id"]] = o["options"][0]["id"]
 					avisos.append({"modelo": "%s desligado: precisa de %s.", "a": o["name"], "b": m["name"]})
 					fila.append(o["id"])
@@ -1167,10 +1188,10 @@ static func resolver(mods: Array, choices: Dictionary, mid: String, novo: String
 # Texto curto para a descricao da linha: "Precisa de: A. Conflita com: B."
 static func relacoes_texto(mods: Array, m: Dictionary, requer_rot: String, conflita_rot: String) -> String:
 	var t := ""
-	var rq: Array = m.get("requer", [])
-	var cf: Array = m.get("conflita", [])
+	var rq: Array = _req(m)
+	var cf: Array = _conf(m)
 	for o in mods:                                           # conflito declarado so do outro lado tambem conta
-		if o["id"] != m["id"] and m["id"] in o.get("conflita", []) and not (o["id"] in cf):
+		if o["id"] != m["id"] and m["id"] in _conf(o) and not (o["id"] in cf):
 			cf = cf + [o["id"]]
 	if not rq.is_empty():
 		t += " %s %s." % [requer_rot, ", ".join(rq.map(func(i): return _nome(mods, i)))]

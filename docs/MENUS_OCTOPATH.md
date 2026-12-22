@@ -15,7 +15,14 @@ Geral (modo, tema, idioma, outros recursos, restaurar) · Tela (janela, imagem, 
 - Diorama 3D voxel, Crono falante e menu de combate compacto precisam da "Interface moderna no jogo": ligar um deles liga a interface junto; desligar a interface desliga os três (a mensagem diz o que foi desligado).
 - HD-2D e diorama voxel não ficam juntos (o voxel já trocava filtros incompatíveis; o HD-2D recusa ligar com o voxel ativo).
 
-- Mods de pacote: campos opcionais `requer` e `conflita` no `mod.json` (ver docs/MODS.md); o jogo liga/desliga junto e avisa. Provas: `test_mods_relacoes.gd` (19).
+- Mods de pacote: campos opcionais `requer` e `conflita` no `mod.json` (ver docs/MODS.md); o jogo liga/desliga junto e avisa. Provas: `test_mods_relacoes.gd` (23).
+
+## Fusões e regras dos mods oficiais (22/12)
+- **Sons novos** (Som): `golpes_novos` + `orquestra` numa linha: Original / Só golpes / Só orquestra / Tudo. Sem um dos dois instalados, cada um mantém a sua linha. Também deixou de repetir esses dois mods como "ajuste extra" na aba Som.
+- Tabela `REGRAS_OFICIAIS` (`mods.gd`): `menus_amplos`, `objetos_laterais`, `regras_cenario` e `regras_sequencias` **requerem** `apresentacao_widescreen` (o jogo recusa iniciar sem ela: `importar_rom.gd`); `magias_rapidas` **conflita** com `temporizacao` (dito na descrição do mod e em `mods_nativo.gd`). `ajustes_mapas` não depende de nada (a checagem dele é à parte).
+- `retratos_novos` liga a "Interface moderna no jogo" junto; desligar a interface desliga os retratos.
+- Não fundi `magias_rapidas` com `temporizacao`: são incompatíveis entre si, não níveis de uma mesma coisa.
+- **Como desfazer**: esvaziar `REGRAS_OFICIAIS`; para a fusão, `_sons_novos_ativo()` devolver `false` (as linhas antigas voltam).
 
 ## Provas
 `test_menu_octopath.gd` (45), `test_menu_organizado.gd` (87), `madreperola/test_launcher.gd` (57), `test_global_ui_theme.gd` (só a falha antiga de atualização offline).
