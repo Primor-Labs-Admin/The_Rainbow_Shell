@@ -118,6 +118,56 @@ static void vozCarrega(VozSom* s, const char* arq) {
   free(in);   // (drmp3 usa malloc/free por padrão)
 }
 
+// Inimigos (22/12/2026): o mapa usa o personagem "inimigo" e a ação "<grupo>_<a|g|d>": a = ataque comum, g = técnica ou
+// golpe forte, d = dor (levou dano). O grupo sai do id do inimigo (CtVozGrupoInimigo); id sem grupo fica em silêncio.
+static int vozAcaoInimigoOk(const char* a) {
+  size_t n = strlen(a);
+  if (n < 5 || n > 14 || a[n-2] != '_' || !strchr("agd", a[n-1])) return 0;
+  return strspn(a, "abcdefghijklmnopqrstuvwxyz") == n - 2;
+}
+typedef struct { uint8_t id; const char* grupo; } VozGrupoId;
+static const VozGrupoId VOZ_GRUPOS[] = {
+  // chefes e voz-efeito
+  {0xA9,"heckran"},{0x9B,"nizbel"},{0x9C,"nizbel"},{0xBD,"rusttyrant"},{0xD1,"gigagaia"},{0xB3,"zombor"},{0x93,"dragontank"},
+  {0xBC,"blacktyrano"},{0x90,"yakra"},{0xC7,"yakra"},{0x0F,"mudimp"},{0xF6,"sonofsun"},{0x95,"golem"},{0xF3,"golem"},
+  {0xBE,"maecerebro"},{0xF8,"robor"},{0xC0,"robor"},{0x92,"gato"},
+  // aves e morcegos
+  {0x08,"aves"},{0x15,"aves"},{0x16,"aves"},{0x17,"aves"},{0x19,"aves"},{0x50,"aves"},{0x73,"aves"},
+  // feras
+  {0x03,"feras"},{0x1C,"feras"},{0x1D,"feras"},{0x79,"feras"},{0x7A,"feras"},{0xAC,"feras"},{0x7D,"feras"},{0x7E,"feras"},
+  {0x7F,"feras"},{0x86,"feras"},{0x59,"feras"},{0x4A,"feras"},
+  // dinossauros
+  {0x01,"dinos"},{0x3D,"dinos"},{0x02,"dinos"},{0x7B,"dinos"},{0x81,"dinos"},{0x83,"dinos"},{0xAA,"dinos"},
+  // insetos
+  {0x04,"insetos"},{0x8C,"insetos"},{0x8D,"insetos"},{0x46,"insetos"},{0x53,"insetos"},
+  // diabretes
+  {0x0C,"diabretes"},{0x0D,"diabretes"},{0x0E,"diabretes"},{0x1A,"diabretes"},{0x1B,"diabretes"},{0x87,"diabretes"},
+  {0x10,"diabretes"},{0x11,"diabretes"},{0x12,"diabretes"},{0x13,"diabretes"},{0xF2,"diabretes"},
+  // répteis e anfíbios
+  {0x1E,"repteis"},{0x4C,"repteis"},{0x4D,"repteis"},{0x4E,"repteis"},{0x4F,"repteis"},{0x91,"repteis"},{0xAB,"repteis"},
+  {0x63,"repteis"},{0x22,"repteis"},{0x23,"repteis"},{0x24,"repteis"},{0xAF,"repteis"},
+  // mortos-vivos
+  {0x2B,"mortos"},{0x2C,"mortos"},{0x2D,"mortos"},{0x2E,"mortos"},{0x2F,"mortos"},{0x30,"mortos"},{0x8F,"mortos"},{0x51,"mortos"},
+  // plantas
+  {0x26,"plantas"},{0x27,"plantas"},{0x28,"plantas"},{0x5D,"plantas"},{0x5E,"plantas"},{0x70,"plantas"},
+  // pedra
+  {0x5F,"pedra"},{0x5B,"pedra"},{0x5C,"pedra"},{0x61,"pedra"},{0x62,"pedra"},
+  // humanoides comuns
+  {0x05,"humanoides"},{0x4B,"humanoides"},{0x33,"humanoides"},{0x34,"humanoides"},{0x31,"humanoides"},{0x72,"humanoides"},
+  {0x74,"humanoides"},{0x75,"humanoides"},{0x76,"humanoides"},{0x8E,"humanoides"},{0x39,"humanoides"},{0x71,"humanoides"},
+  // grandes bestas
+  {0x6D,"bestas"},{0x88,"bestas"},{0x20,"bestas"},{0x84,"bestas"},
+  // robôs comuns
+  {0x06,"robos"},{0x07,"robos"},{0x09,"robos"},{0x32,"robos"},{0x54,"robos"},{0x55,"robos"},{0x56,"robos"},{0x69,"robos"},
+  {0x6A,"robos"},{0x6B,"robos"},{0x6C,"robos"},{0x89,"robos"},{0x8A,"robos"},{0x8B,"robos"},{0x80,"robos"},{0x94,"robos"},
+  {0x96,"robos"},{0xD5,"robos"},{0xD6,"robos"},{0xD9,"robos"},{0xC1,"robos"},{0xCF,"robos"},{0xD0,"robos"},{0x7C,"robos"},
+  {0x52,"robos"},{0x68,"robos"},{0xF5,"robos"},{0xF4,"robos"},
+};
+const char* CtVozGrupoInimigo(int enemyId) {
+  for (size_t i = 0; i < sizeof VOZ_GRUPOS / sizeof VOZ_GRUPOS[0]; i++) if (VOZ_GRUPOS[i].id == enemyId) return VOZ_GRUPOS[i].grupo;
+  return NULL;
+}
+
 void CtVozInit(int outHz) {
   if (g_ini) return;
   g_ini = 1;
@@ -158,7 +208,8 @@ void CtVozInit(int outHz) {
     }
     if (!*q || strlen(q)>15 || !*a || strlen(a)>15 || !*delay || strlen(delay)>4 || !*arq || strlen(arq)>199 || g_n>=VOZ_MAX_ENTRADAS) {good=0;break;}
     if (strcmp(q,"*") && strspn(q,"abcdefghijklmnopqrstuvwxyz")!=strlen(q)) {good=0;break;}
-    if (strcmp(a,"ataque") && strcmp(a,"critico") && !(a[0]=='t' && a[1]>='1' && a[1]<='9' && strlen(a)<=4 && strspn(a+1,"0123456789")==strlen(a+1))) {good=0;break;}
+    if (!strcmp(q,"inimigo")) { if (!vozAcaoInimigoOk(a)) {good=0;break;} }
+    else if (strcmp(a,"ataque") && strcmp(a,"critico") && !(a[0]=='t' && a[1]>='1' && a[1]<='9' && strlen(a)<=4 && strspn(a+1,"0123456789")==strlen(a+1))) {good=0;break;}
     if (strspn(delay,"0123456789")!=strlen(delay) || !vozArquivoSeguro(arq)) {good=0;break;}
     int at=atoi(delay);
     for (int i=0;i<g_n;++i) if (!strcmp(g_e[i].quem,q) && !strcmp(g_e[i].acao,a) && g_e[i].atraso==at && !strcmp(g_e[i].arq,arq) && g_e[i].fase==fase) good=0;
@@ -260,6 +311,29 @@ void CtVozAcao(int frame, int charId, int techId, int crit) {
 
 void CtVozImpacto(int frame, int charId, int crit) {
   vozAcao(frame, charId, 0, crit, 1, 0);
+}
+
+void CtVozInimigo(int frame, int enemyId, int tipo) {
+  if (!g_ini) CtVozInit(0);
+  if (tipo != 'a' && tipo != 'g' && tipo != 'd') return;
+  const char* grupo = CtVozGrupoInimigo(enemyId);
+  if (!grupo) return;
+  char acao[16]; snprintf(acao, sizeof acao, "%s_%c", grupo, tipo);
+  int n = 0;
+  for (int i = 0; i < g_n; i++) n += vozCasa(&g_e[i], "inimigo", acao) && g_e[i].fase == 0;
+  int lig = CtVozLigado();
+  if (g_log) { fprintf(g_log, "quadro=%d inimigo=%02X grupo=%s acao=%s arquivos=%d %s\n", frame, enemyId, grupo, acao, n, lig ? "toca" : "desligado"); fflush(g_log); }
+  if (!lig || n == 0) return;
+  for (int i = 0; i < g_n; i++) {
+    VozEntrada* e = &g_e[i];
+    if (!vozCasa(e, "inimigo", acao) || e->fase != 0) continue;
+    if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
+    if (e->som.falhou) continue;
+    int k = 0;
+    for (; k < VOZ_MAX_TOCANDO; k++) if (!g_toc[k].som) break;
+    if (k == VOZ_MAX_TOCANDO) break;
+    g_toc[k].som = &e->som; g_toc[k].pos = -(long)e->atraso * g_hz / 60;
+  }
 }
 
 void CtVozFase(int frame, int charId, int techId, int fase) {

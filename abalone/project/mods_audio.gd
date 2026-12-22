@@ -8,9 +8,11 @@ extends RefCounted
 # sozinho quando o jogo está em inglês, e o uníssono em português quando está em português.
 # 1.1.1: o quarto é o das falas das técnicas solo em inglês (Vozes R14.10): com o jogo em inglês, cada personagem diz o nome
 # original da técnica em inglês (Flare, não "Explosão"); em português continua o mapa de sempre.
+# 1.1.5: o sexto e o sétimo são os sons dos inimigos (personagem "inimigo", ação "<grupo>_<a|g|d>"): só golpes fortes e dor
+# (eventos_inimigos.txt) ou também o ataque comum (eventos_inimigos_todos.txt).
 # 1.1.2: o quinto é o diálogo em inglês das duplas e triplas (Vozes R14.12): um chama e o outro responde, com os nomes
 # originais das técnicas; o jogo em inglês oferece as mesmas duas opções do português (uníssono ou diálogo).
-const MAPAS_VOZ := ["eventos_voz.txt", "eventos_voz_unissono.txt", "eventos_voz_unissono_en.txt", "eventos_voz_en.txt", "eventos_voz_dialogo_en.txt"]
+const MAPAS_VOZ := ["eventos_voz.txt", "eventos_voz_unissono.txt", "eventos_voz_unissono_en.txt", "eventos_voz_en.txt", "eventos_voz_dialogo_en.txt", "eventos_inimigos.txt", "eventos_inimigos_todos.txt"]
 const MAPA_DIALOGO_EN := "eventos_voz_dialogo_en.txt"
 const MAPA_SOLO_EN := "eventos_voz_en.txt"
 const MAPA_UNISSONO := "eventos_voz_unissono.txt"
@@ -23,6 +25,8 @@ static func parsear(txt: String) -> Dictionary:
 	var vistos := {}
 	var ev := RegEx.new()
 	ev.compile("^(ataque|critico|t[1-9][0-9]{0,2})$")
+	var ev_inimigo := RegEx.new()
+	ev_inimigo.compile("^[a-z]{3,12}_[agd]$")
 	var person := RegEx.new()
 	person.compile("^(\\*|[a-z]{1,15})$")
 	var path_re := RegEx.new()
@@ -36,7 +40,7 @@ static func parsear(txt: String) -> Dictionary:
 		if l.is_empty() or l.begins_with("#"):
 			continue
 		var p := l.split("\t")
-		if (p.size() != 4 and p.size() != 5) or person.search(p[0]) == null or ev.search(p[1]) == null or delay.search(p[2]) == null or path_re.search(p[3]) == null:
+		if (p.size() != 4 and p.size() != 5) or person.search(p[0]) == null or (ev_inimigo if p[0] == "inimigo" else ev).search(p[1]) == null or delay.search(p[2]) == null or path_re.search(p[3]) == null:
 			return {"ok":false,"linhas":[]}
 		var phase := "abertura" if p.size() == 4 else p[4]
 		if phase not in ["abertura","animacao","efeito","dano0","dano1","dano2","dano3"] or (phase != "abertura" and not p[1].begins_with("t")):
