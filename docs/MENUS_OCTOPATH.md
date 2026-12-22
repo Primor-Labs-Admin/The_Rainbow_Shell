@@ -26,3 +26,6 @@ Geral (modo, tema, idioma, outros recursos, restaurar) · Tela (janela, imagem, 
 
 ## Provas
 `test_menu_octopath.gd` (45), `test_menu_organizado.gd` (87), `madreperola/test_launcher.gd` (57), `test_global_ui_theme.gd` (só a falha antiga de atualização offline).
+
+## Madrepérola com painéis claros (22/12)
+Só o menu (ajustes e tela inicial): painéis creme perolado com texto escuro e bronze, combinando com a arte clara de `fundos/menu_madreperola*.jpg`. As janelas dentro do jogo na Madrepérola seguem como antes. Paleta: constantes `CL_*` em `menu.gd`. Para voltar ao escuro, trocar o mapa de `_tema_cor` e `_tema_caixa` pelas cores `Madre.*` (veja o histórico do PR).
