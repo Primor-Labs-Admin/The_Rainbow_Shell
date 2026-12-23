@@ -42,7 +42,7 @@ R="$out/TheRainbowShell"
 B="$out/compilacao"
 rev="$(git -C "$repo" rev-parse HEAD)"
 dirty="$(git -C "$repo" status --porcelain --untracked-files=no | wc -l)"
-versao="${TRS_VERSAO:-1.1.5}"
+versao="${TRS_VERSAO:-1.1.0}"
 [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "TRS_VERSAO deve ser N.N.N (veio $versao)"; exit 2; }
 rcver() { printf '#define TRS_VERSAO_NUM %s,0\n#define TRS_VERSAO_TXT "%s"\n' "${versao//./,}" "$versao"; }
 tc="$repo/motor/platform/windows/mingw-w64-x86_64.cmake"
