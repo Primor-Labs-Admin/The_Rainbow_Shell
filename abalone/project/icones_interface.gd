@@ -86,6 +86,24 @@ static var _cache: Dictionary = {}
 static var _engrenagem := ""
 
 
+## Arte pronta que vem no pacote (res://molduras/<nome>.png) ou na pasta do jogador (user://molduras/<nome>.png, que
+## troca a do pacote). Lida como bytes, sem importar no editor. null = sem arquivo: quem chama usa o desenho de sempre.
+static var _arte_cache := {}
+static func arte(nome: String) -> Texture2D:
+	if _arte_cache.has(nome):
+		return _arte_cache[nome]
+	var tex: Texture2D = null
+	for raiz in ["user://", "res://"]:
+		var f: String = raiz + "molduras/" + nome + ".png"
+		if tex == null and FileAccess.file_exists(f):
+			var im := Image.new()
+			if im.load_png_from_buffer(FileAccess.get_file_as_bytes(f)) == OK:
+				im.generate_mipmaps()
+				tex = ImageTexture.create_from_image(im)
+	_arte_cache[nome] = tex
+	return tex
+
+
 ## O código tem desenho próprio aqui?
 static func conhece(codigo: int) -> bool:
 	return GLIFOS.has(_base(codigo))
@@ -110,6 +128,12 @@ static func _base(codigo: int) -> int:
 
 ## Desenha o ícone `codigo` na caixa `r` (pixels da tela) com a cara de `estilo`. false = código desconhecido.
 static func desenhar(ci: CanvasItem, codigo: int, r: Rect2, estilo: String, ativo: bool = false) -> bool:
+	if estilo == "madreperola_claro" and _base(codigo) == FITA + 3:    # Ajustes: a engrenagem de latão (arte do Alysson)
+		var eng := arte("engrenagem")
+		if eng != null:
+			var l := minf(r.size.x, r.size.y)
+			ci.draw_texture_rect(eng, Rect2(r.position + (r.size - Vector2(l, l)) * 0.5, Vector2(l, l)), false)
+			return true
 	var tex := textura(codigo, estilo, int(round(r.size.y)), int(round(r.size.x)), ativo)
 	if tex == null:
 		return false

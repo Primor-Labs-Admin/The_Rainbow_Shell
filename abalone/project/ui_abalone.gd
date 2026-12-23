@@ -599,6 +599,8 @@ func _painel_y(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float, raio
 		st.shadow_color = Color(0, 0, 0, 0.22)
 		st.shadow_size = int(u * 2.0)
 	st.draw(ci.get_canvas_item(), rect)
+	if not selecionado and y_claro():
+		_pergaminho(ci, rect.grow(-2.0), 0.55)
 	if not selecionado and rect.size.x >= 24.0 and rect.size.y >= 24.0:    # fio interno: o acabamento das janelas do launcher
 		var fio := Color(Menu.CL_BRONZE, 0.28) if y_claro() else Color(Menu.EGG_CEU, 0.22)
 		ci.draw_rect(rect.grow(-maxf(u * 1.6, 3.0)), fio, false, 1.0)
@@ -614,21 +616,8 @@ func _cores_moldura() -> Dictionary:
 		return {"fundo": Color(Madre.OBSIDIAN, 0.94), "borda": Color(Madre.GOLD, 0.95), "ench": Madre.GOLD, "perola": Madre.PEARL}
 	return {"fundo": Color(FUNDO_ESCURO, 0.92), "borda": Color(TURQ, 0.85), "ench": TURQ, "perola": Color("dff7f1")}
 
-# Arte de moldura que vem no pacote (molduras/canto_dourado.png) ou na pasta do jogador (user://molduras/). Sem arquivo: pérolas desenhadas.
-static var _canto_cache: Texture2D = null
-static var _canto_tentou := false
-static func _canto_dourado() -> Texture2D:
-	if _canto_tentou:
-		return _canto_cache
-	_canto_tentou = true
-	for raiz in ["user://", "res://"]:
-		var f: String = raiz + "molduras/canto_dourado.png"
-		if _canto_cache == null and FileAccess.file_exists(f):
-			var im := Image.new()
-			if im.load_png_from_buffer(FileAccess.get_file_as_bytes(f)) == OK:
-				im.generate_mipmaps()
-				_canto_cache = ImageTexture.create_from_image(im)
-	return _canto_cache
+func _canto_dourado() -> Texture2D:
+	return Icones.arte("canto_dourado")
 
 func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	var c := _cores_moldura()
@@ -638,6 +627,7 @@ func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	st.shadow_size = int(u * 2.5)
 	st.draw(ci.get_canvas_item(), rect)
 	var ench: Color = c["ench"]
+	_pergaminho(ci, rect.grow(-3.0), 0.85)
 	ci.draw_rect(rect.grow(-maxf(u * 2.0, 3.0)), Color(ench, 0.40), false, maxf(u * 0.3, 1.0))
 	var canto := _canto_dourado() if (y_claro() or madre_ativa()) else null
 	if canto != null:    # arte do Alysson: canto de latão com pérola, espelhado nos quatro cantos (Madrepérola)
@@ -653,9 +643,14 @@ func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 			ci.draw_circle(p, rp, c["perola"])
 			ci.draw_arc(p, rp, 0.0, TAU, 24, ench, maxf(u * 0.45, 1.2), true)
 	var xc := Vector2(rect.end.x - u * 11.0, rect.position.y + u * 11.0)
+	var botao := Icones.arte("botao_x") if canto != null else null
 	if canto != null:    # o canto de arte ocupa o ponto de sempre: o X desce para dentro do arco
 		var lc := clampf(minf(rect.size.x, rect.size.y) * 0.20, 44.0, 260.0)
 		xc = Vector2(rect.end.x - lc * 0.62, rect.position.y + lc * 0.30)
+		if botao != null:    # arte do Alysson: botão X redondo de latão com pérolas
+			var lb := clampf(lc * 0.40, 28.0, 96.0)
+			ci.draw_texture_rect(botao, Rect2(xc - Vector2(lb, lb) * 0.5, Vector2(lb, lb)), false)
+			return
 	var xr := clampf(u * 5.0, 6.0, 30.0)
 	ci.draw_circle(xc, xr, Color(c["fundo"], 1.0).lerp(ench, 0.18))
 	ci.draw_arc(xc, xr, 0.0, TAU, 28, ench, maxf(u * 0.5, 1.2), true)
@@ -663,9 +658,21 @@ func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	ci.draw_line(xc + Vector2(-k, -k), xc + Vector2(k, k), ench, maxf(u * 0.6, 1.5), true)
 	ci.draw_line(xc + Vector2(-k, k), xc + Vector2(k, -k), ench, maxf(u * 0.6, 1.5), true)
 
+# Pergaminho (arte do Alysson, ladrilho sem emenda) sob a moldura e os cartões da Madrepérola clara; sem arquivo, nada.
+func _pergaminho(ci: CanvasItem, rect: Rect2, alfa: float) -> void:
+	var t := Icones.arte("pergaminho") if y_claro() else null
+	if t != null and rect.size.x > 8.0 and rect.size.y > 8.0:
+		ci.draw_texture_rect(t, rect, true, Color(1, 1, 1, alfa))
+
 func _divisor(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	var c := _cores_moldura()
 	var y := rect.position.y + rect.size.y * 0.5
+	var arte := Icones.arte("divisor") if (y_claro() or madre_ativa()) else null
+	if arte != null:    # arte do Alysson: fio de latão ornamentado com pérola no meio
+		var h := minf(rect.size.x * 85.0 / 900.0, maxf(u * 10.0, 12.0))
+		var w := h * 900.0 / 85.0
+		ci.draw_texture_rect(arte, Rect2(Vector2(rect.position.x + (rect.size.x - w) * 0.5, y - h * 0.5), Vector2(w, h)), false)
+		return
 	var ench: Color = c["ench"]
 	ci.draw_line(Vector2(rect.position.x, y), Vector2(rect.end.x, y), Color(ench, 0.55), maxf(u * 0.4, 1.0), true)
 	var d := clampf(u * 0.9, 2.0, 6.0)   # um losango no meio, como os filetes da referência
