@@ -25,8 +25,7 @@ const AJUSTES := ["geral","opcoes","visual","interface","combate","audio","contr
 # Onde cada opção mora agora (uma aba só).
 const CASA_DA_OPCAO := {
 	"game_mode":"geral","recommended":"geral","tema_visual":"geral","interface_language":"geral","idioma":"geral","crono_falante":"geral",
-	"display_mode":"opcoes","display_ratio":"opcoes","display_vsync":"opcoes","video_style":"opcoes","video_dedither":"opcoes","video_scale":"opcoes","video_motion":"opcoes","video_crop":"opcoes",
-	"native_voxel":"visual","adaptive_render":"visual",
+	"display_mode":"opcoes","display_ratio":"opcoes","display_vsync":"opcoes","video_style":"opcoes","video_crop":"opcoes",
 	"ui_abalone":"interface","menu_batalha":"interface","map_history":"interface",
 	"cursor_segue":"combate","ataque_auto":"combate","balance_info":"combate",
 	"vozes":"audio","menu_music":"audio","gain:music":"audio","gain:effects":"audio","gain:voice":"audio",
@@ -80,7 +79,7 @@ func _run() -> void:
 	for id in CASA_DA_OPCAO:
 		ck(onde.get(id, "") == CASA_DA_OPCAO[id], "%s em %s (achado em '%s')" % [id, CASA_DA_OPCAO[id], onde.get(id, "")])
 	ck(onde.get("native_wide", onde.get("widescreen", "")) == "visual", "tela ampla em Efeitos visuais")
-	ck(onde.get("native_depth", "visual") == "visual", "2.5D em Efeitos visuais")
+	ck(not onde.has("native_depth") and not onde.has("native_voxel") and not onde.has("video_scale"), "recursos pesados removidos (2.5D, voxel, resolução interna)")
 	ck(onde.get("retratos_info", "interface") == "interface", "retratos em Interface")
 	# ---- títulos de grupo ------------------------------------------------------------------------------------------
 	m.ir_aba("estados")

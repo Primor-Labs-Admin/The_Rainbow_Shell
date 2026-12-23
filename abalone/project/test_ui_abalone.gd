@@ -283,7 +283,7 @@ func run() -> void:
 		var nn := magentas(neg)
 		ck(nn > 10000, "controle negativo: sem a chave aparecem %d pixels magenta" % nn)
 		(h.view.material as ShaderMaterial).set_shader_parameter("chave", true)
-		for filtro in ["suave", "scanlines", "crt_mask", "lcd_mask", "xbr", "ntsc", "cinema"]:
+		for filtro in ["suave", "scanlines"]:
 			await mostrar("menu", filtro)
 			var mi := await captura("menu-" + filtro)
 			var m := magentas(mi)
@@ -567,88 +567,10 @@ func run() -> void:
 
 	# ---- 7. filtros num quadro real do jogo (salvo pelo te_host; só na pasta de testes) ---------------------------
 	if tela and DirAccess.dir_exists_absolute(sess.path_join("mundo")):
-		for filtro in ["nitido", "suave", "scanlines", "crt_mask", "lcd_mask", "xbr", "ntsc", "cinema"]:
+		for filtro in ["nitido", "suave", "scanlines"]:
 			await mostrar("mundo", filtro)
 			ck(not h.ui_abalone.valido(), "quadro real sem ui: nada por cima")
 			await captura("filtro-" + filtro)
-
-	# ---- 7b. filtros novos (xBR e TV analógica) na carta sintética (tools/te_ui_teste.py, cena_filtros) --------------
-	if tela:
-		# média de 3 pixels da tela na horizontal (um período da máscara RGB): a cor do ponto lógico sem o viés da máscara
-		var media3 := func(im: Image, lx: float, ly: float) -> Color:
-			var xf: Transform2D = root.get_final_transform() * h.view.get_global_transform_with_canvas()
-			var q := Vector2i(xf * Vector2(h.view.size.x * lx / 256.0, h.view.size.y * ly / 224.0))
-			var c := Color(0, 0, 0)
-			for dx in range(-1, 2):
-				var pc := im.get_pixel(clampi(q.x + dx, 0, im.get_width() - 1), clampi(q.y, 0, im.get_height() - 1))
-				c += Color(pc.r / 3.0, pc.g / 3.0, pc.b / 3.0, 0.0)
-			return Color(c.r, c.g, c.b, 1.0)
-		# um pixel da tela no ponto lógico (para o xBR, que não tem máscara)
-		var px1 := func(im: Image, lx: float, ly: float) -> Color:
-			var xf: Transform2D = root.get_final_transform() * h.view.get_global_transform_with_canvas()
-			var q := Vector2i(xf * Vector2(h.view.size.x * lx / 256.0, h.view.size.y * ly / 224.0))
-			return im.get_pixel(clampi(q.x, 0, im.get_width() - 1), clampi(q.y, 0, im.get_height() - 1))
-		var carta := {}
-		for filtro in ["nitido", "xbr", "ntsc", "scanlines", "cinema"]:
-			await mostrar("filtros", filtro)
-			ck(not h.ui_abalone.valido(), "carta dos filtros sem ui (%s)" % filtro)
-			carta[filtro] = await captura("carta-" + filtro)
-		var cn: Image = carta["nitido"]
-		var cx: Image = carta["xbr"]
-		var ct: Image = carta["ntsc"]
-		var cs: Image = carta["scanlines"]
-		# xBR no degrau deitado 2:1 (claro onde x - 80 > 2 (y - 10)): o pixel escuro (102,21) ganha claro no alto à direita
-		# e o claro (101,20) ganha escuro embaixo à esquerda, como a reta que o degrau desenha; no nítido não
-		var e_n: float = px1.call(cn, 102.8, 21.2).get_luminance()
-		var e_x: float = px1.call(cx, 102.8, 21.2).get_luminance()
-		var c_n: float = px1.call(cn, 101.2, 20.8).get_luminance()
-		var c_x: float = px1.call(cx, 101.2, 20.8).get_luminance()
-		ck(e_n < 0.4 and c_n > 0.6 and e_x > e_n + 0.3 and c_x < c_n - 0.25, "xBR alisa o degrau 2:1: escuro %.2f -> %.2f, claro %.2f -> %.2f" % [e_n, e_x, c_n, c_x])
-		# degrau a 45°: o canto do pixel escuro (40,40) clareia (centro do triângulo do canto)
-		var d_n: float = px1.call(cn, 40.8, 40.2).get_luminance()
-		var d_x: float = px1.call(cx, 40.8, 40.2).get_luminance()
-		ck(d_x > d_n + 0.2, "xBR arredonda o degrau a 45°: canto %.2f -> %.2f" % [d_n, d_x])
-		# controle: borda reta (vertical) e fundo liso ficam iguais ao nítido
-		var dif := 0.0
-		for pt in [Vector2(129.5, 115.5), Vector2(130.5, 115.5), Vector2(5.5, 5.5), Vector2(200.5, 120.5)]:
-			var a: Color = px1.call(cn, pt.x, pt.y)
-			var b: Color = px1.call(cx, pt.x, pt.y)
-			dif = maxf(dif, maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))))
-		ck(dif < 0.03, "controle: xBR não mexe em borda reta nem em área lisa (maior diferença %.3f)" % dif)
-		ck(magentas(cx) == 0 and magentas(ct) == 0, "xBR e TV: nenhum pixel da cor-chave na carta (%d, %d)" % [magentas(cx), magentas(ct)])
-		await mostrar("filtros", "xbr")
-		(h.view.material as ShaderMaterial).set_shader_parameter("chave", false)
-		await process_frame
-		var neg_x := magentas(await captura("carta-xbr-sem-chave"))
-		ck(neg_x > 10000, "controle negativo: xBR sem tratar a chave mostra %d pixels magenta" % neg_x)
-		(h.view.material as ShaderMaterial).set_shader_parameter("chave", true)
-		# TV: o vermelho da faixa (x 140..143) escorre para o cinza ao lado (croma largo); nítido e varredura não
-		var sangra := func(im: Image) -> float:
-			var c: Color = media3.call(im, 145.5, 115.5)
-			return c.r - c.g
-		var s_n: float = sangra.call(cn)
-		var s_s: float = sangra.call(cs)
-		var s_t: float = sangra.call(ct)
-		ck(s_t > 0.05 and absf(s_n) < 0.02 and absf(s_s) < 0.02, "TV analógica: a cor escorre 1,5 pixel (vermelho-verde %.3f; nítido %.3f, varredura %.3f)" % [s_t, s_n, s_s])
-		# TV: o pontilhado de 1 pixel quase se funde (luma com filtro curto); no nítido o contraste é cheio
-		var contraste := func(im: Image) -> float:
-			return absf(media3.call(im, 50.5, 180.5).get_luminance() - media3.call(im, 51.5, 180.5).get_luminance())
-		var k_n: float = contraste.call(cn)
-		var k_t: float = contraste.call(ct)
-		ck(k_n > 0.4 and k_t < 0.45 * k_n, "TV analógica: pontilhado funde (contraste %.2f -> %.2f)" % [k_n, k_t])
-		# Cinematográfico: a luz do degrau claro vaza para o escuro ao lado (pixel escuro (39,40), vizinho do degrau
-		# clara a 1,4 pixel), a vinheta escurece o canto e o centro da área lisa fica perto do nítido (controle)
-		var cc: Image = carta["cinema"]
-		var b_n: float = px1.call(cn, 39.5, 40.5).get_luminance()
-		var b_c: float = px1.call(cc, 39.5, 40.5).get_luminance()
-		var v_n: float = px1.call(cn, 252.5, 220.5).get_luminance()
-		var v_c: float = px1.call(cc, 252.5, 220.5).get_luminance()
-		var m_n: Color = px1.call(cn, 200.5, 120.5)
-		var m_c: Color = px1.call(cc, 200.5, 120.5)
-		ck(b_c > b_n + 0.03, "Cinematográfico: luz vaza para o lado escuro (%.3f -> %.3f)" % [b_n, b_c])
-		ck(v_c < v_n - 0.02, "Cinematográfico: vinheta no canto (%.3f -> %.3f)" % [v_n, v_c])
-		ck(absf(m_c.get_luminance() - m_n.get_luminance()) < 0.08, "controle: cinza do meio quase igual (%.3f x %.3f)" % [m_n.get_luminance(), m_c.get_luminance()])
-		ck(magentas(cc) == 0, "Cinematográfico: nenhum pixel da cor-chave na carta (%d)" % magentas(cc))
 
 	# ---- 7b2. F12 (TE-07): a captura é o que o jogador vê (filtro + janelas do Abalone), na pasta de saves -----------
 	if tela:
@@ -684,97 +606,44 @@ func run() -> void:
 		h.data = guarda_data
 		h.captura_aviso.hide()
 
-	# ---- 7c. menu de vídeo: xBR e TV são do Abalone, o motor fica no perfil original; preferência gravada ------------
-	var guarda_video := [h.native_effect, h.converter.mmpx, h.filtro_abalone]
-	h.converter.mmpx = false
-	h.filtro_abalone = ""
-	h.native_effect = "v2_100"                      # v<escala>_<suave><movimento><recorte>: suavizado 2x
-	var tem_modulo: bool = not h._video_choice().is_empty()
-	ck(String(h._video_state()[0]) == "suave", "estado inicial do teste: suavizado 2x")
-	h._video_change("video_style", h.VIDEO_STYLES.find("xbr") - h.VIDEO_STYLES.find("suave"))
-	ck(String(h._video_state()[0]) == "xbr" and h.filtro_abalone == "xbr" and (tem_modulo or h.native_effect == "original"), "xBR escolhido: motor no perfil original (%s)" % h.native_effect)
-	h._save_choices()
-	var salvo_v = JSON.parse_string(FileAccess.get_file_as_string(h._choice_path()))
-	ck(salvo_v is Dictionary and salvo_v.get(".filtro_abalone", "") == "xbr", "grava .filtro_abalone = xbr")
-	h.filtro_abalone = ""
-	h._load_choices()
-	ck(h.filtro_abalone == "xbr" and String(h._video_state()[0]) == "xbr", "preferência do filtro relida do arquivo")
-	h._video_change("video_style", 1)
-	ck(String(h._video_state()[0]) == "ntsc" and h.filtro_abalone == "ntsc", "→ TV analógica")
-	h._video_change("video_style", 1)
-	ck(String(h._video_state()[0]) == "cinema" and h.filtro_abalone == "cinema", "→ Cinematográfico")
-	h._video_change("video_style", 1)
-	ck(h.converter.mmpx and h.filtro_abalone == "", "→ MMPX: o filtro do Abalone sai")
-	h._video_change("video_style", 1)
-	ck(not h.converter.mmpx and String(h._video_state()[0]) == "nitido" and h.filtro_abalone == "", "→ volta ao nítido")
-	if not tem_modulo:
-		h.filtro_abalone = "xbr"
-		h.native_effect = "crt_mask"
-		ck(String(h._video_state()[0]) == "crt_mask", "controle: com outro perfil do motor, o filtro do Abalone não vale")
-	ck(FiltrosVideoT.MODOS.get("xbr", -1) == 5 and FiltrosVideoT.MODOS.get("ntsc", -1) == 6 and FiltrosVideoT.MODOS.get("cinema", -1) == 7 and h.VIDEO_LABELS.has("xbr") and h.VIDEO_LABELS.has("ntsc") and h.VIDEO_LABELS.has("cinema"), "modos 5, 6 e 7 no shader e nomes no menu")
-	h.native_effect = guarda_video[0]
-	h.converter.mmpx = guarda_video[1]
-	h.filtro_abalone = guarda_video[2]
-	h._save_choices()
 
-	# TE-16: opção do diorama, persistência e exclusão de perfis incompatíveis.
-	var voxel_guard := [h.native_voxel,h.native_depth,h.native_effect,h.converter.mmpx,h.filtro_abalone,h.choices.duplicate()]
-	h.native_voxel = false
-	var voxel_rows: Array = h._menu_linhas("visual")
-	var voxel_i := -1
-	for i in range(voxel_rows.size()):
-		if voxel_rows[i]["id"] == "native_voxel": voxel_i = i
-	ck(voxel_i > 0 and voxel_rows[voxel_i-1]["nome"] == "Modo profundidade" and voxel_rows[voxel_i]["valor"] == "Desligado", "voxel após HD-2D, desligado")
-	h.converter.mmpx = true
-	h._menu_mudar("native_voxel",1)
-	ck(h.native_voxel and not h.converter.mmpx and String(h._video_state()[0]) == "nitido", "voxel desliga MMPX e troca para Nítido")
-	var salvo_voxel = JSON.parse_string(FileAccess.get_file_as_string(h._choice_path()))
-	ck(salvo_voxel is Dictionary and salvo_voxel.get(".native_visual",{}).get("voxel",false)==true, "grava .native_visual.voxel")
-	h.native_voxel=false
+	# ---- 7c. desempenho: só Nítido, Suavizado e Varredura; nada pesado no motor nem no shader -------------------------
+	var guarda_video := [h.native_effect, h.converter.mmpx, h.filtro_abalone, h.native_voxel, h.native_depth, h.choices.duplicate()]
+	ck(h.VIDEO_STYLES == ["nitido","suave","scanlines"] and h.FILTROS_ABALONE.is_empty(), "estilos de imagem: só nítido, suavizado e varredura")
+	ck(FiltrosVideoT.MODOS.size() == 3 and not FiltrosVideoT.SHADER.contains("xbr") and not FiltrosVideoT.SHADER.contains("dedither"), "shader enxuto: sem xBR, TV, cinema, CRT, LCD nem dedither")
+	var ids_visual: Array = []
+	for grupo in ["opcoes","visual"]:
+		for l in h._menu_linhas(grupo): ids_visual.append(l["id"])
+	for removido in ["video_scale","video_motion","video_dedither","native_depth","native_voxel","adaptive_render"]:
+		ck(not ids_visual.has(removido), "opção removida não aparece: " + removido)
+	# escolhas gravadas por versões antigas voltam para o perfil leve
+	h.native_voxel = true; h.native_depth = "luz"; h.native_effect = "v2_110"; h.converter.mmpx = true; h.filtro_abalone = "xbr"
+	h._menu_mudar("native_voxel", 1); h._menu_mudar("native_depth", 1); h._menu_mudar("video_scale", 1)
+	h._save_choices()
+	var env_leve: Dictionary = h.converter.native_visual_env(false,false,{})
+	ck(env_leve.get("CT_TE_NATIVE_VOXEL","0")!="1" and env_leve.get("CT_TE_MMPX","0")!="1" and env_leve.get("CT_TE_NATIVE_DEPTH","")in["","off"], "motor nunca recebe voxel, MMPX nem 2.5D")
+	ck(env_leve.get("CT_TE_NATIVE_EFFECT","") in ["","original","scanlines","v1_000","v1_001","v1_100","v1_101"], "motor só em 1x")
 	h._load_choices()
-	ck(h.native_voxel, "relê preferência voxel")
-	h._menu_mudar("native_voxel",1)
-	h.native_effect="original"
-	h.choices.erase("efeitos_video")
-	h.filtro_abalone="xbr"
-	h._menu_mudar("native_voxel",1)
-	ck(h.native_voxel and h.filtro_abalone=="" and String(h._video_state()[0])=="nitido", "voxel troca xBR para Nítido")
-	h._menu_mudar("native_voxel",1)
-	if not tem_modulo:
-		h.native_effect="v2_110"
-		h.native_depth="leve"
-		h._menu_mudar("native_voxel",1)
-		ck(h.native_voxel and h.native_depth=="off" and not h._video_state()[2] and String(h._video_state()[0])=="nitido", "voxel desliga HD-2D e suavização/interpolação")
-	else:
-		h._menu_mudar("native_voxel",1)
-	h.native_effect="original"
-	h.choices.erase("efeitos_video")
-	h.filtro_abalone="cinema"
-	ck(not h._voxel_normalize() and h.filtro_abalone=="cinema", "Cinematográfico preservado no voxel")
-	h.converter.ui_abalone=true
+	ck(not h.native_voxel and h.native_depth=="off" and not h.converter.mmpx and h.filtro_abalone=="" and not h.converter.adaptive_render, "ao abrir, preferências antigas pesadas são zeradas")
+	# R07: fim inesperado do motor com efeitos ligados (tela ampla) -> uma sessão em modo visual seguro, escolhas intactas
+	var guarda_wide: String = h.native_wide
+	h.native_wide = "16:9"
 	h._native_visual_prepare()
-	ck(h.converter.native_visual_env(false,false,{}).get("CT_TE_NATIVE_VOXEL")=="1", "sessão recebe voxel ligado")
-	ck(h.converter.native_visual_env(true,false,{}).get("CT_TE_NATIVE_VOXEL")=="0" and h.converter.native_visual_env(false,true,{}).get("CT_TE_NATIVE_VOXEL")=="0", "clássico e recuperação sem voxel")
-	# R07: fim inesperado do motor com efeitos ligados -> uma sessão em modo visual seguro, escolhas intactas
 	h.visual_seguro_proxima=false; h.converter.visual_seguro=false
 	for c in [0,73,74,75]:
 		h._fim_motor(c,false)
 	ck(not h.visual_seguro_proxima, "fim normal e recusas explicadas (0, 73, 74, 75) não armam o modo seguro")
 	var fim_msg: String = h._fim_motor(139,false)
-	ck(h.visual_seguro_proxima and fim_msg.contains("modo visual seguro") and fim_msg.contains("139"), "fim inesperado (139) com voxel ligado arma uma sessão segura e avisa")
-	ck(h.native_voxel and h.converter.native_voxel, "modo seguro não muda a escolha gravada do voxel")
+	ck(h.visual_seguro_proxima and fim_msg.contains("modo visual seguro") and fim_msg.contains("139"), "fim inesperado (139) com tela ampla arma uma sessão segura e avisa")
 	h.converter.visual_seguro=true
 	var seg: Dictionary = h.converter.native_visual_env(false,false,{})
-	ck(seg["CT_TE_NATIVE_VOXEL"]=="0" and seg["CT_TE_MMPX"]=="0" and seg["CT_TE_NATIVE_WIDE"]=="" and seg["CT_TE_NATIVE_DEPTH"]=="" and seg["CT_TE_NATIVE_EFFECT"]=="", "sessão segura sem voxel, MMPX, widescreen, 2.5D e efeito")
+	ck(seg["CT_TE_NATIVE_VOXEL"]=="0" and seg["CT_TE_MMPX"]=="0" and seg["CT_TE_NATIVE_WIDE"]=="" and seg["CT_TE_NATIVE_DEPTH"]=="" and seg["CT_TE_NATIVE_EFFECT"]=="", "sessão segura sem tela ampla nem filtros do motor")
 	h.visual_seguro_proxima=false
 	h._fim_motor(139,false)
 	ck(not h.visual_seguro_proxima and not h.converter.visual_seguro, "sessão segura que cai não arma outra e devolve as escolhas na seguinte")
-	ck(h.converter.native_visual_env(false,false,{}).get("CT_TE_NATIVE_VOXEL")=="1", "depois da sessão segura o voxel escolhido volta")
-	h.converter.ui_abalone=false
-	ck(h.converter.native_visual_env(false,false,{}).get("CT_TE_NATIVE_VOXEL")=="0", "sem interface Abalone, fallback 2D")
-	h.converter.ui_abalone=opcoes_ui
-	h.native_voxel=voxel_guard[0]; h.native_depth=voxel_guard[1]; h.native_effect=voxel_guard[2]
-	h.converter.mmpx=voxel_guard[3]; h.filtro_abalone=voxel_guard[4]; h.choices=voxel_guard[5]
+	h.native_wide = guarda_wide
+	h.native_effect=guarda_video[0]; h.converter.mmpx=guarda_video[1]; h.filtro_abalone=guarda_video[2]
+	h.native_voxel=guarda_video[3]; h.native_depth=guarda_video[4]; h.choices=guarda_video[5]
 	h._native_visual_prepare()
 	h._save_choices()
 

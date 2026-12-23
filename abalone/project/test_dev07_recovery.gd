@@ -23,7 +23,7 @@ func run():
 	ck(h._group_on("mapa_voz"),"combat voice selected")
 	ck(h._wide_complete(),"widescreen and wide menus selected")
 	ck(h.choices.get("janelas_transparentes","")=="medio","window opacity selected")
-	ck(h._video_choice()=="v2_010","video preset selected")
+	ck(h._video_choice()=="original","video preset 1x selected (v2_010 removido)")
 	ck(h.errors.is_empty(),"valid manifests")
 	ck(h.Bridge.conflitos_escolha(h.mods,h.choices).is_empty(),"no conflicts")
 	var saved=h.choices.duplicate()

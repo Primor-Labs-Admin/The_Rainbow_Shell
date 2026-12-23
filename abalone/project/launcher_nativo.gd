@@ -326,8 +326,8 @@ func _play_first_run() -> void:
 		if not status_raw.begins_with("Pacote instalado"):
 			return
 	_configuracao_recomendada()
-	# 2x crisp pixels and optional interpolation, not MMPX or xBRZ.
-	choices["efeitos_video"] = "v2_010"
+	# 1x native crisp pixels without CPU interpolation for maximum performance.
+	choices["efeitos_video"] = "original"
 	choices["janelas_transparentes"] = "medio"
 	converter.map_history=true
 	_save_choices()
@@ -478,11 +478,10 @@ func _load_choices() -> void:
 	converter.auto_checkpoint = v.get(".auto_checkpoint",false)==true
 	converter.quick_checkpoint = v.get(".quick_checkpoint",false)==true
 	converter.map_history = v.get(".map_history",false)==true
-	converter.adaptive_render = v.get(".adaptive_render",true)==true
-	converter.mmpx = v.get(".mmpx",false)==true
-	dedither_on = v.get(".dedither",false)==true
-	var fa = v.get(".filtro_abalone","")
-	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
+	converter.adaptive_render = false
+	converter.mmpx = false
+	dedither_on = false
+	filtro_abalone = ""
 	converter.interface_language = "en" if v.get(".interface_language","pt") == "en" else "pt"
 	converter.ui_abalone = v.get(".ui_abalone",true)!=false   # DEV09: padrão ligado
 	converter.menu_batalha_compacto = v.get(".menu_batalha","compacto") != "classico"   # 13/12/2026: padrão compacto
@@ -491,15 +490,16 @@ func _load_choices() -> void:
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
 	vozes_duplas = "dialogo" if v.get(".vozes_duplas","unissono") == "dialogo" else "unissono"   # 1.0.6: padrão Uníssono
 	native_voxel = false
+	native_depth = "off"
 	var native = v.get(".native_visual",{})
 	if native is Dictionary:
 		var effect = native.get("effect","original")
 		var wide = native.get("wide","off")
-		var depth = native.get("depth","off")
-		if effect is String and _native_effect_valid(effect): native_effect=effect
+		if effect is String and _native_effect_valid(effect):
+			native_effect = effect
+		else:
+			native_effect = "original"
 		if wide in NATIVE_WIDE: native_wide=wide
-		if depth in NATIVE_DEPTH: native_depth=depth
-		native_voxel = native.get("voxel",false)==true
 	menu_music_enabled = v.get(".menu_music",true) != false
 	var saved_gains = v.get(".audio_gains",{})
 	if saved_gains is Dictionary:
@@ -515,7 +515,9 @@ func _load_choices() -> void:
 	# Voices on: the duo/trio module follows the "Falas das técnicas em dupla e trio" preference, so a choices file
 	# from 1.0.4 (no preference yet, duo module on "ligado") moves to the new default; voices off stay off.
 	_vozes_duplas_atualiza()
-	if native_voxel: _voxel_normalize()
+	_group_set("profundidade",false)
+	if choices.has("efeitos_video") and not _native_effect_valid(String(choices["efeitos_video"])):
+		choices["efeitos_video"] = "original"
 
 func _save_choices() -> void:
 	if not Mods.native_root_safe(root):
@@ -1052,18 +1054,6 @@ func _menu_linhas_base(tab: String) -> Array:
 					rows.append(_line("native_wide","Tela ampla", "Original" if native_wide=="off" else native_wide,"escolha","Amplia a câmera nos cenários compatíveis sem margens Steam. Não altera colisões. Vale na próxima partida."))
 				else:
 					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima partida."))
-				rows.append(_line("secao","Profundidade","","secao"))
-				if not _has_depth_module():
-					rows.append(_line("native_depth","Modo profundidade",NATIVE_DEPTH_LABELS[native_depth],"escolha","Simula profundidade, sombras e luz no cenário. Perfil nativo experimental, sem mods. Incompatível com MMPX e interpolação. Não é geometria voxel."))
-				else:
-					for m in mods:
-						if not _option_for(m,"profundidade").is_empty():
-							var opt: Dictionary = Mods.chosen(m,choices)
-							rows.append(_line("mod:"+String(m["id"]),"Modo profundidade",String(opt.get("name",opt["id"])),"escolha","Perfil externo de luz e profundidade, incompatível com diorama voxel."))
-				rows.append(_line("native_voxel","Diorama 3D voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Maquete 3D com sol e sombras, no campo e nas lutas. Requer a interface moderna; cenas incompatíveis voltam ao 2D. Vale na próxima partida."))
-				rows.append(_line("secao","Desempenho","","secao"))
-				rows.append(_line("adaptive_render","Ajuste automático de desempenho","Ligado" if converter.adaptive_render else "Desligado","escolha","Reduz a escala do modo profundidade (sem interpolação) e do voxel quando o computador não acompanha, sem mudar a lógica do jogo. Vale na próxima partida."))
-				rows.append(_line("info","Combinações pesadas","","info","Tela ampla, 2.5D e voxel juntos exigem mais do computador. Se a imagem travar, ligue o ajuste automático ou desligue um deles."))
 			if option_group==6:
 				rows.append(_line("secao","Janelas do jogo","","secao"))
 				rows.append(_line("ui_abalone","Interface moderna no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do tema escolhido, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
@@ -1139,42 +1129,33 @@ func _feature_description(id: String, blocked: bool) -> Array:
 	return [id.capitalize(),"Recurso adicional instalado. Consulte a documentação do pacote antes de alterar; vale na próxima partida."]
 
 const NATIVE_WIDE := ["off","16:9","16:10","21:9"]
-const NATIVE_DEPTH := ["off","leve","luz"]
-const NATIVE_DEPTH_LABELS := {"off":"Desligado","leve":"Leve","luz":"Luz e profundidade"}
-var native_effect := "v2_000"
+const NATIVE_DEPTH := ["off"]
+const NATIVE_DEPTH_LABELS := {"off":"Desligado"}
+var native_effect := "original"
 var native_wide := "16:9"
 var native_depth := "off"
 var native_voxel := false
 func _native_effect_valid(token: String) -> bool:
-	if token in ["original","scanlines","crt_mask","lcd_mask"]: return true
-	return token.length()==6 and token[0]=="v" and token[1] in ["1","2","3","4"] and token[2]=="_" and token[3] in ["0","1"] and token[4] in ["0","1"] and token[5] in ["0","1"]
+	return token in ["original","scanlines","v1_000","v1_001","v1_100","v1_101"]
 func _has_depth_module() -> bool:
-	for m in mods:
-		if not _option_for(m,"profundidade").is_empty(): return true
 	return false
 func _depth_active() -> bool:
-	return _option_present("profundidade") or (not _has_depth_module() and native_depth!="off")
-# Uma única preferência espacial. Quando o jogador liga o voxel, o perfil
-# incompatível sai sem exigir que ele procure outras opções.
+	return false
 func _voxel_video_conflict() -> bool:
-	var v := _video_state()
-	return converter.mmpx or String(v[0]) in ["suave","xbr","mmpx"] or bool(v[2])
+	return false
 func _voxel_normalize() -> bool:
-	var changed := _depth_active() or _voxel_video_conflict()
 	native_depth = "off"
+	native_voxel = false
+	converter.mmpx = false
 	_group_set("profundidade",false)
-	if changed:
-		converter.mmpx = false
-		native_effect = "original"
-		choices.erase("efeitos_video")
-		filtro_abalone = ""
-		video_candidate = ""
-	return changed
+	return false
 func _native_visual_prepare() -> void:
-	converter.native_voxel = native_voxel
-	converter.native_effect = ("mmpx" if converter.mmpx else native_effect) if _video_choice().is_empty() else ""
+	converter.native_voxel = false
+	converter.mmpx = false
+	converter.adaptive_render = false
+	converter.native_effect = native_effect if _video_choice().is_empty() else ""
 	converter.native_wide = native_wide if _wide_options().is_empty() else ""
-	converter.native_depth = native_depth if not _has_depth_module() else ""
+	converter.native_depth = ""
 func _video_choice() -> String:
 	for m in mods:
 		if m["id"] == "efeitos_video":
@@ -1182,65 +1163,43 @@ func _video_choice() -> String:
 	return ""
 
 func _video_state() -> Array:
-	if converter.mmpx:
-		return ["mmpx",2,false,false]
 	var id := _video_choice()
-	if id.is_empty(): id=native_effect
-	# DEV09: xBR, TV analógica e Cinematográfico são só do Abalone (shader sobre o quadro nativo); o motor fica no perfil original.
-	# Se outro perfil do motor foi escolhido depois (ex.: pela linha do módulo), ele vale e o filtro do Abalone cai.
-	if filtro_abalone in FILTROS_ABALONE and id in ["original","v1_000"]:
-		return [filtro_abalone,1,false,false]
-	if id in ["scanlines","crt_mask","lcd_mask"]:
-		return [id,1 if id=="scanlines" else 3,false,false]
-	if id.begins_with("v") and id.length()==6:
-		return ["suave" if id[3]=="1" else "nitido",int(id[1]),id[4]=="1",id[5]=="1"]
+	if id.is_empty(): id = native_effect
+	if id == "scanlines":
+		return ["scanlines",1,false,false]
+	if id in ["v1_000","v1_001","v1_100","v1_101"]:
+		return ["suave" if id[3]=="1" else "nitido",1,false,id[5]=="1"]
 	return ["nitido",1,false,false]
 
 func _append_video_rows(rows: Array) -> void:
 	var v := _video_state()
 	var special: bool = v[0] in VIDEO_FIXOS
-	var shown_style:=video_candidate if not video_candidate.is_empty() else String(v[0])
-	rows.append(_line("video_style","Estilo da imagem",String(VIDEO_LABELS[shown_style])+(" (prévia)" if shown_style!=v[0] else " (ativo)"),"escolha","← → troca o filtro na hora (vale também na partida em pausa). MMPX requer reinício: A aplica."))
-	rows.append(_line("video_dedither","Fundir pontilhado (dedither)","Ligado" if dedither_on else "Desligado","escolha","Funde o xadrez e as listras de 1 pixel que o Super Nintendo usava para simular transparência e degradê (água, sombras, névoa, sprites) em cores lisas. Vale na hora, com qualquer estilo da imagem. Desligado, a imagem é a original."))
-	rows.append(_line("video_scale","Resolução interna","%dx" % v[1],"info" if special else "escolha","Aumenta a resolução de apresentação de 1x a 4x, com maior custo de processamento. CRT/LCD/varredura/xBR/TV/cinema/MMPX usam perfil fixo."))
-	rows.append(_line("video_motion","Movimentos suaves","Ligado" if v[2] else "Desligado","info" if special or native_voxel else "escolha","Interpola a apresentação entre quadros, sem acelerar o jogo. Perfis de tela antigos não permitem esta combinação."))
+	var shown_style: String = video_candidate if not video_candidate.is_empty() else String(v[0])
+	if not VIDEO_LABELS.has(shown_style): shown_style = "nitido"
+	rows.append(_line("video_style","Estilo da imagem",String(VIDEO_LABELS[shown_style]),"escolha","← → troca o filtro na hora (vale também na partida em pausa). Roda em 1x nativo para máximo desempenho."))
 	rows.append(_line("video_crop","Recorte de bordas (overscan)","Ligado" if v[3] else "Desligado","info" if special else "escolha","Recorta as bordas excedentes da imagem original. Desligue se algum elemento ficar cortado."))
 
 func _video_change(id: String, delta: int) -> void:
 	var v := _video_state()
 	var special: bool = v[0] in VIDEO_FIXOS
-	if native_voxel and id=="video_motion": return
 	match id:
 		"video_style":
 			v[0] = VIDEO_STYLES[posmod(VIDEO_STYLES.find(v[0])+delta,VIDEO_STYLES.size())]
-		"video_scale":
-			if special: return
-			v[1] = posmod(int(v[1])-1+delta,4)+1
-		"video_motion":
-			if special: return
-			v[2] = not v[2]
 		"video_crop":
 			if special: return
 			v[3] = not v[3]
-	if native_voxel and (String(v[0]) in ["mmpx","suave","xbr"] or bool(v[2])): return
-	converter.mmpx = v[0] == "mmpx"
-	if converter.mmpx:
-		filtro_abalone = ""
-		if not _video_choice().is_empty(): choices["efeitos_video"] = "original"
-		return
-	var abalone: String = String(v[0]) if v[0] in FILTROS_ABALONE else ""
-	var next: String = String(v[0]) if v[0] in ["scanlines","crt_mask","lcd_mask"] else "v%d_%d%d%d" % [v[1],int(v[0]=="suave"),int(v[2]),int(v[3])]
-	if next == "v1_000" or not abalone.is_empty(): next = "original"
+	converter.mmpx = false
+	filtro_abalone = ""
+	var next: String = "scanlines" if v[0] == "scanlines" else "v1_%d0%d" % [int(v[0]=="suave"),int(v[3])]
+	if next == "v1_000": next = "original"
 	if _video_choice().is_empty():
-		native_effect=next
-		filtro_abalone=abalone
+		native_effect = next
 		return
 	for m in mods:
 		if m["id"] == "efeitos_video":
 			for opt in m["options"]:
 				if opt["id"] == next:
 					choices[m["id"]] = next
-					filtro_abalone=abalone
 					return
 
 func _append_menu_music_row(rows: Array) -> void:
@@ -1342,7 +1301,7 @@ func _grouped_options() -> Array:
 func _configuracao_recomendada() -> void:
 	# Explicit player action; never silently remove a selection.
 	choices.clear()
-	native_effect="v2_000"; native_wide="16:9"; native_depth="off"; native_voxel=false
+	native_effect="original"; native_wide="16:9"; native_depth="off"; native_voxel=false
 	converter.mmpx = false
 	filtro_abalone = ""
 	_language_set(true)
@@ -1436,46 +1395,21 @@ func _menu_mudar(id: String, delta: int) -> void:
 	if id in ["display_mode","display_ratio","display_vsync"]:
 		_display_change(id,delta)
 		return
-	if id=="video_dedither":
-		dedither_on = not dedither_on
-		_save_choices()
-		if _game_running(): _video_set_live(String(_video_state()[0]))
-		_msg("Pontilhado fundido." if dedither_on else "Pontilhado original.")
-		return
+	if id in ["video_dedither","video_scale","video_motion"]:
+		return   # removidos (desempenho): o motor roda sempre em 1x, sem interpolação
 	if id=="video_style":
-		var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
-		var next_index := posmod(VIDEO_STYLES.find(style)+delta,VIDEO_STYLES.size())
-		if native_voxel:
-			for i in range(VIDEO_STYLES.size()):
-				if VIDEO_STYLES[next_index] not in ["suave","xbr","mmpx"]: break
-				next_index = posmod(next_index+(1 if delta>=0 else -1),VIDEO_STYLES.size())
-		video_candidate=VIDEO_STYLES[next_index]
-		# DEV09: o filtro escolhido vale na hora (o produtor trocava para CRT, saía e o filtro não ficava: a escolha
-		# era só prévia até um A que passava despercebido). MMPX, que exige outra sessão, segue pedindo o A.
-		if video_candidate!="mmpx" and not live_mmpx:
-			_video_apply_candidate()
-			return
-		_msg("Seleção: "+VIDEO_LABELS[video_candidate]+" · MMPX vale ao iniciar outra sessão: A aplica, B cancela.")
+		var style: String = video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
+		var idx_cur: int = maxi(0, VIDEO_STYLES.find(style))
+		video_candidate = VIDEO_STYLES[posmod(idx_cur + delta, VIDEO_STYLES.size())]
+		_video_apply_candidate()
 		return
 	if _busy():
 		return
-	if id=="native_voxel":
-		native_voxel = not native_voxel
-		var changed := _voxel_normalize() if native_voxel else false
-		var junto := _req_ui("o diorama") if native_voxel else ""
-		_save_choices()
-		_msg(("Diorama ligado: efeitos incompatíveis trocados para Nítido. Vale na próxima partida." if changed else "Diorama voxel: preferência gravada. Vale na próxima partida.") + junto)
-		return
-	if id=="native_depth" and native_voxel:
-		_msg("Desative o diorama voxel antes de escolher o modo profundidade."); return
+	if id in ["native_voxel","native_depth","adaptive_render"]:
+		return   # removidos (desempenho): sem 2.5D, voxel nem ajuste automático
 	if id in ["native_wide","native_depth"]:
 		if _game_running(): return
 		if id=="native_wide" and _wide_options().is_empty(): native_wide=NATIVE_WIDE[posmod(NATIVE_WIDE.find(native_wide)+delta,NATIVE_WIDE.size())]
-		elif id=="native_depth" and not _has_depth_module():
-			var next: String=NATIVE_DEPTH[posmod(NATIVE_DEPTH.find(native_depth)+delta,NATIVE_DEPTH.size())]
-			if next!="off" and (converter.mmpx or _video_state()[2]):
-				_msg("Desative MMPX e movimentos suaves antes de ativar o modo profundidade.");return
-			native_depth=next
 		_save_choices();_msg("Preferência nativa atualizada. Vale ao iniciar o jogo.");return
 	if id=="browser_page":
 		browser_page = posmod(browser_page+delta,maxi(1,ceili(float(_browser_entries().size())/PAGE)))
@@ -2961,10 +2895,10 @@ var video_candidate := ""
 var live_filter := "nitido"
 var live_mmpx := false
 var live_original := false
-const VIDEO_STYLES := ["nitido","suave","scanlines","crt_mask","lcd_mask","xbr","ntsc","cinema","mmpx"]
-const VIDEO_LABELS := {"nitido":"Original — pixels nítidos","suave":"Suavizado","scanlines":"Varredura suave","crt_mask":"CRT suave","lcd_mask":"LCD suave","xbr":"Contornos suaves (xBR)","ntsc":"TV analógica (cabo composto)","cinema":"Cinematográfico","mmpx":"MMPX (Pixel HD 2x)"}
-const FILTROS_ABALONE := ["xbr","ntsc","cinema"]          # só shader do Abalone; o motor fica no perfil original
-const VIDEO_FIXOS := ["scanlines","crt_mask","lcd_mask","xbr","ntsc","cinema","mmpx"]
+const VIDEO_STYLES := ["nitido","suave","scanlines"]
+const VIDEO_LABELS := {"nitido":"Original — pixels nítidos","suave":"Suavizado","scanlines":"Varredura suave"}
+const FILTROS_ABALONE := []
+const VIDEO_FIXOS := ["scanlines"]
 var filtro_abalone := ""
 var dedither_on := false          # 22/12: funde o pontilhado de 1 pixel do SNES (shader, vale com qualquer estilo)
 const VIDEO_SHADER := """
@@ -2982,16 +2916,16 @@ void fragment(){
 """
 var filter_shader: Shader
 func _video_material(style: String) -> Material:
-	if style not in ["scanlines","crt_mask","lcd_mask"]: return null
+	if style != "scanlines": return null
 	if filter_shader==null:
 		filter_shader=Shader.new();filter_shader.code=VIDEO_SHADER
 	var mat:=ShaderMaterial.new();mat.shader=filter_shader
-	mat.set_shader_parameter("mode",["scanlines","crt_mask","lcd_mask"].find(style)+1)
+	mat.set_shader_parameter("mode",1)
 	return mat
 func _video_set_live(style: String) -> void:
 	live_filter=style
 	# DEV09: filtros reais sobre o quadro nativo; o shader antigo só valia para o quadro já ampliado (TAF1).
-	view.material=FiltrosVideo.material(style,embed_logico if embed_logico.x>0 else Vector2(256,224),dedither_on and not live_original and game_mode!="original")
+	view.material=FiltrosVideo.material(style,embed_logico if embed_logico.x>0 else Vector2(256,224),false)
 	view.texture_filter=FiltrosVideo.filtro_textura(style)
 func _video_preview_filter() -> int:
 	var style:=video_candidate if not video_candidate.is_empty() else String(_video_state()[0])
@@ -3016,7 +2950,7 @@ func _video_apply_candidate() -> void:
 		choices=old;converter.mmpx=old_mmpx;native_effect=old_native;filtro_abalone=old_filtro;_msg("Perfil indisponível ou em conflito. Nenhuma mudança aplicada.");return
 	_save_choices()
 	if _game_running(): _video_set_live(target)
-	_msg("Filtro aplicado na apresentação. Escala interna e efeitos nativos que exigem reinício valem na próxima sessão.")
+	_msg("Filtro aplicado na apresentação.")
 var preview_chart: ImageTexture
 var preview_scanlines: ImageTexture
 func _menu_previa(id: String) -> Texture2D:
@@ -3468,6 +3402,7 @@ func _embed_poll_input() -> void:
 ## Ritmo da imagem (registrado a cada minuto em inicializacao.log): quadros mostrados, repetidos (nenhum novo no
 ## refresco), mostrados da fila (um atrás do mais novo) e pulados, e refrescos do Godot que levaram mais de 20 ms.
 var embed_ritmo := {"t0":0,"ultimo_us":0,"mostrados":0,"repetidos":0,"fila":0,"pulados":0,"lentos":0}
+var _embed_aux_ms := 0
 func _embed_ritmo_conta(chave: String) -> void:
 	embed_ritmo[chave]=int(embed_ritmo[chave])+1
 	var agora:=Time.get_ticks_msec()
@@ -3540,11 +3475,15 @@ func _embed_tick() -> void:
 	_estado_tick()
 	if embed_exit_pending: return
 	var paused := converter.sessao_pausada()
-	var speed := FileAccess.get_file_as_string(converter.session_dir.path_join("fast-status")) if FileAccess.file_exists(converter.session_dir.path_join("fast-status")) else "1"
-	fast_status.visible=not paused and speed in ["2","R"] and not live_original
-	fast_status.text=InterfaceLanguage.compose("2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9")
-	# 1.1.1: com a aba Missões no menu do Y (interfaces Abalone e Madrepérola) o atalho do canto não aparece.
-	journal_button.visible=converter.MISSOES_ABA_PRONTA and not paused and not converter.missoes_na_fita and FileAccess.file_exists(converter.session_dir.path_join("journal-ready"))
+	var agora_aux: int = Time.get_ticks_msec()
+	if paused or agora_aux - _embed_aux_ms >= 150:
+		_embed_aux_ms = agora_aux
+		var fsf: FileAccess = FileAccess.open(converter.session_dir.path_join("fast-status"), FileAccess.READ)
+		var speed: String = fsf.get_as_text() if fsf != null else "1"
+		fast_status.visible = not paused and speed in ["2","R"] and not live_original
+		if fast_status.visible:
+			fast_status.text = InterfaceLanguage.compose("2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9")
+	journal_button.visible = converter.MISSOES_ABA_PRONTA and not paused and not converter.missoes_na_fita and FileAccess.file_exists(converter.session_dir.path_join("journal-ready"))
 	if paused:
 		battle_hud.hide()
 		if embed_active:
