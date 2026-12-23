@@ -11,6 +11,7 @@ extends Control
 
 const Nome := preload("res://nome.gd")
 const Madre = preload("res://madreperola/design.gd")
+const Icones = preload("res://icones_interface.gd")
 const BASE := Vector2(1280, 720)           # o desenho e feito nesta medida e escalado para a janela (16:9 ou 4:3)
 # Paleta "Abalone" (aprovada pelo produtor em 2026-12-06)
 const FUNDO_ESCURO := Color("081419")
@@ -859,6 +860,7 @@ func atualizar() -> void:
 			no["caixa"].queue_redraw()
 			no["rotulo"].add_theme_color_override("font_color", TEXTO if sel else AZUL)
 			no["icone"].cor = TURQ if sel else AZUL
+			no["icone"].sel = sel
 			no["icone"].queue_redraw()
 		casa_nos[0]["rotulo"].text = "Retomar partida" if host._game_running() else "Jogar"
 		casa_nos[2]["rotulo"].text = "Sair da partida" if host._game_running() else "Sair"
@@ -907,6 +909,7 @@ func atualizar() -> void:
 		no["caixa"].add_theme_stylebox_override("panel", estilo_aba_sel if sel else _estilo_aba(false))
 		no["rotulo"].add_theme_color_override("font_color", TEXTO if sel else AZUL)
 		no["icone"].cor = TURQ if sel else AZUL
+		no["icone"].sel = sel
 		no["icone"].queue_redraw()
 		no["caixa"].queue_redraw()
 	for i in linhas_nos.size():
@@ -1300,6 +1303,8 @@ func aplicar_tema(id: String) -> void:
 			n.add_theme_stylebox_override("panel", _tema_caixa(entry["style"]))
 		if n is Icone or n is Concha:
 			n.madre = target == "madreperola"
+			if n is Icone:
+				n.egg = target == "timeegg"
 		n.queue_redraw()
 	definir_cena_visivel(cena_visivel)
 	atualizar()
@@ -1568,41 +1573,13 @@ class Luzes extends Control:
 # Icones simples das abas (desenho proprio, formas basicas).
 class Icone extends Control:
 	var madre := false
+	var egg := false
+	var sel := false
 	var tipo := ""
 	var cor := Color.WHITE
 
+	# 1.1.5: os ícones do lançador usam o mesmo desenho vetorial das interfaces do jogo (icones_interface.gd).
 	func _draw() -> void:
-		if madre:
-			var id: String = {"jogar":"play", "mods":"diamond", "tela":"settings", "controles":"settings", "estado":"save", "sair":"back", "rom":"item"}.get(tipo, "diamond")
-			var tex := Madre.icon_texture(id, 32, cor)
-			if tex != null:
-				draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false)
-				return
-		var s := size
-		var c := s / 2.0
-		match tipo:
-			"jogar":
-				draw_colored_polygon(PackedVector2Array([Vector2(5, 3), Vector2(19, 11), Vector2(5, 19)]), cor)
-			"mods":
-				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -10), c + Vector2(3, -3), c + Vector2(10, 0), c + Vector2(3, 3), c + Vector2(0, 10), c + Vector2(-3, 3), c + Vector2(-10, 0), c + Vector2(-3, -3)]), cor)
-			"tela":
-				draw_rect(Rect2(2, 4, 18, 12), cor, false, 2.0)
-				draw_line(Vector2(7, 19), Vector2(15, 19), cor, 2.0)
-			"controles":
-				draw_rect(Rect2(1, 6, 20, 11), cor, false, 2.0)
-				draw_line(Vector2(5, 11.5), Vector2(10, 11.5), cor, 2.0)
-				draw_line(Vector2(7.5, 9), Vector2(7.5, 14), cor, 2.0)
-				draw_circle(Vector2(15, 10), 1.6, cor)
-				draw_circle(Vector2(17.5, 13), 1.6, cor)
-			"estado":
-				draw_rect(Rect2(3, 3, 16, 16), cor, false, 2.0)
-				draw_rect(Rect2(6, 3, 10, 6), cor, true)
-				draw_rect(Rect2(6, 12, 10, 7), cor, false, 1.5)
-			"sair":
-				draw_arc(c, 8.0, -PI / 2.0 + 0.6, 1.5 * PI - 0.6, 24, cor, 2.0, true)
-				draw_line(Vector2(c.x, 1), Vector2(c.x, 11), cor, 2.0)
-			"rom":
-				draw_rect(Rect2(4, 2, 14, 18), cor, false, 2.0)
-				for k in 4:
-					draw_line(Vector2(7 + k * 2.7, 16), Vector2(7 + k * 2.7, 19), cor, 1.5)
-				draw_rect(Rect2(7, 5, 8, 6), cor, true)
+		var cod: int = {"jogar": 0x60, "mods": 0x61, "tela": 0x62, "controles": 0x63, "estado": 0x64, "sair": 0x65, "rom": 0x66}.get(tipo, 0x61)
+		var est := "madreperola_claro" if madre else ("timeegg" if egg else "abalone")
+		Icones.desenhar(self, cod, Rect2(Vector2.ZERO, size), est, sel)
