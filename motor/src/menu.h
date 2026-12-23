@@ -116,6 +116,7 @@ void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt);
 void CtMenuSetRibbonMissoes(int aba);
 // 1.1.1: the chapter and era names the Missões hover shows (NULL = none): set around the ribbon's render, in the player's language.
 void CtMenuSetMissoesInfo(const char* chapter, const char* era);
+int  CtMenuItemIconCode(int id);   // an item's type icon (0x20..0x29), 0 = none
 const char* CtMenuMissoesCapitulo(void);
 const char* CtMenuMissoesEra(void);
 

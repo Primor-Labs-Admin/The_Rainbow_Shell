@@ -18,6 +18,11 @@ const Icones = preload("res://icones_interface.gd")
 const Retratos = preload("res://retratos.gd")
 const MADRE_CORES := {0:Madre.PEARL, 1:Madre.SILVER, 2:Madre.GOLD, 3:Madre.JADE, 4:Madre.GOLD, 5:Madre.WARNING, 6:Color("D5A5D9")}
 
+# 23/12: o menu do Y (tela 1) usa a paleta da interface escolhida, a mesma do launcher: Madrepérola = creme perolado com letra
+# escura e bronze (menu.gd CL_*); Time Egg = noite índigo com âmbar (EGG_*); Abalone = o turquesa de sempre.
+const Y_CLARO := {0: Color("2f241b"), 1: Color("6f5d4d"), 2: Color("8a5a1c"), 3: Color("3d6d86"), 4: Color("7a5320"), 5: Color("a3321f"), 6: Color("8a3f84")}
+const Y_EGG := {0: Color("f7f0e0"), 1: Color("a9a5cc"), 2: Color("ffd98a"), 3: Color("8fa6ea"), 4: Color("f0b84a"), 5: Color("ff9a8a"), 6: Color("e595c5")}
+
 const TELA_CAMPO := 0
 const TELA_MENU := 1
 const TELA_COMBATE := 2
@@ -149,6 +154,14 @@ func aplicar_escala_texto(escala: float) -> void:
 		escala_texto = target
 		_redesenhar()
 
+## Menu do Y na Madrepérola: painéis claros, letra escura (como o launcher dessa interface).
+func y_claro() -> bool:
+	return tema_visual == "madreperola" and tela() == TELA_MENU
+
+## Menu do Y no Time Egg: noite índigo e âmbar (as janelas do jogo seguem as do Abalone nas outras telas).
+func y_egg() -> bool:
+	return tema_arte == "timeegg" and tela() == TELA_MENU and tema_visual != "madreperola"
+
 func madre_menu() -> bool:
 	return tema_visual == "madreperola" and tela() == TELA_MENU
 
@@ -162,6 +175,8 @@ func madre_ativa() -> bool:
 	return madre_menu() or madre_combate() or madre_exploracao()
 
 func cor_texto(id: int) -> Color:
+	if y_claro(): return Y_CLARO.get(id, Y_CLARO[0])
+	if y_egg(): return Y_EGG.get(id, Y_EGG[0])
 	return MADRE_CORES.get(id, Madre.PEARL) if madre_ativa() else CORES.get(id, TEXTO)
 
 func limpar() -> void:
@@ -292,6 +307,7 @@ static func ler(b: PackedByteArray) -> Dictionary:
 		return {}
 	_marcar_folga(recs)
 	_marcar_apertados(recs)
+	_marcar_janela(recs)
 	# byte 16: brilho + 1 (1-16); 0 = arquivo sem o campo = tela cheia
 	var brilho := clampi(int(b[16]) - 1, 0, 15) if b[16] > 0 else 15
 	return {"seq": int(b.decode_u32(4)), "w": sw, "h": sh, "tela": tela_, "recs": recs, "brilho": brilho}
@@ -337,6 +353,25 @@ static func _extensao(r: Dictionary) -> float:
 
 
 ## A classe (tamanho) de um texto: 8 quando o registro não diz.
+## 23/12: cada texto de uma linha guarda a menor janela (painel que não seja a barra de seleção) que contém o seu centro:
+## é o limite em que a letra lisa tem de caber, em largura e altura (_texto).
+static func _marcar_janela(recs: Array) -> void:
+	var paineis: Array = []
+	for o in recs:
+		if int(o["t"]) == 1 and int(o["a"]) != 4 and int(o["w"]) >= 12 and int(o["h"]) >= 10: paineis.append(o)
+	if paineis.is_empty(): return
+	for r in recs:
+		if int(r["t"]) != 2: continue
+		var cx := float(r["x"]) + 2.0
+		var cy := float(r["y"]) + _classe(r) * 0.5
+		var area := INF
+		for o in paineis:
+			var px := float(o["x"]); var py := float(o["y"]); var pw := float(o["w"]); var ph := float(o["h"])
+			if cx >= px and cx < px + pw and cy >= py and cy < py + ph and pw * ph < area:
+				area = pw * ph
+				r["pn"] = Rect2(px, py, pw, ph)
+
+
 static func _classe(r: Dictionary) -> float:
 	return float(int(r["a"])) if int(r["a"]) > 0 else 8.0
 
@@ -453,6 +488,9 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 	var op := clampf(float(r["b"]) / 255.0, 0.35, 1.0)
 	var base := 0.78 if sob_quadro else 0.90 * op  # no menu cheio, translúcido sobre o degradê, como o launcher
 	var raio := clampf(u * 2.4, 3.0, minf(rect.size.x, rect.size.y) * 0.5)
+	if y_claro() or y_egg():
+		_painel_y(ci, rect, int(r["a"]), op, u, raio)
+		return
 	if madre_ativa():
 		_painel_madre(ci, rect, int(r["a"]), op, u)
 		return
@@ -494,6 +532,29 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 			st.shadow_size = int(u * 2.5)
 			st.draw(ci.get_canvas_item(), rect)
 
+
+# Painéis do menu do Y nas interfaces de paleta própria (creme perolado / índigo): mesmo retângulo do registro.
+func _painel_y(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float, raio: float) -> void:
+	var selecionado := kind == 4
+	var bg: Color
+	var borda: Color
+	var larg := maxf(u * 0.45, 1.0)
+	if y_claro():
+		bg = Color("ead9b0", 0.96) if selecionado else Color(Menu.CL_FUNDO, 0.94 * op)
+		borda = Color(Menu.CL_BRONZE, 0.95 if selecionado else 0.75)
+		if selecionado: larg = maxf(u * 0.7, 1.5)
+	else:
+		bg = Color(Menu.EGG_AMBAR, 0.20) if selecionado else Color(Menu.EGG_NOITE, 0.90 * op)
+		borda = Color(Menu.EGG_AMBAR, 0.85) if selecionado else Color(Menu.EGG_CEU, 0.55)
+		if selecionado: larg = maxf(u * 0.7, 1.5)
+	var st := _caixa(bg, borda, larg, raio)
+	if not selecionado:
+		st.shadow_color = Color(0, 0, 0, 0.22)
+		st.shadow_size = int(u * 2.0)
+	st.draw(ci.get_canvas_item(), rect)
+	if not selecionado and rect.size.x >= 24.0 and rect.size.y >= 24.0:    # fio interno: o acabamento das janelas do launcher
+		var fio := Color(Menu.CL_BRONZE, 0.28) if y_claro() else Color(Menu.EGG_CEU, 0.22)
+		ci.draw_rect(rect.grow(-maxf(u * 1.6, 3.0)), fio, false, 1.0)
 
 # Keep the same record rectangle and layering. No shadows/ornaments outside it.
 func _painel_madre(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float) -> void:
@@ -574,7 +635,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var classe := int(r["a"]) if int(r["a"]) > 0 else 8
 	var linhas := txt.split("\n")
 	var cor: Color = cor_texto(int(r["b"]))
-	var arco := int(r["b"]) == 4 and not madre_ativa()
+	var arco := int(r["b"]) == 4 and not madre_ativa() and not y_egg()
 	# v1 bit 0: título pequeno dos menus do Abalone ("MENU PRINCIPAL"): maiúsculas, letras espaçadas
 	var caps := (int(r.get("v1", 0)) & 1) != 0
 	# Serif only on explicit, large, non-spaced headings; dense cells retain the existing font.
@@ -613,13 +674,41 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		if caixa > 0.0:
 			if int(r["c"]) == 1: x = (float(r["x"]) + float(r["w"])) * s.x - largura
 			elif int(r["c"]) == 2: x = (float(r["x"]) + float(r["w"]) * 0.5) * s.x - largura * 0.5
+		# 23/12: a letra lisa é maior que a do jogo; dentro da janela que a contém ela não passa das bordas (largura nem altura):
+		# encolhe até caber e, se ainda sobrar, desliza para dentro.
+		var pn: Rect2 = r.get("pn", Rect2())
+		var janela := pn.size.x > 0.0
+		var margem := maxf(s.y * 1.0, 2.0)
+		if janela:
+			var jx0 := pn.position.x * s.x + margem
+			var jx1 := pn.end.x * s.x - margem
+			if largura > jx1 - jx0 and jx1 > jx0:
+				tam = maxi(int(floorf(float(tam) * (jx1 - jx0) / largura)), 6)
+				largura = _largura_linha(fonte, linha, tam, caps)
+				if caixa > 0.0 and int(r["c"]) == 1: x = (float(r["x"]) + float(r["w"])) * s.x - largura
+			if x + largura > jx1: x = jx1 - largura
+			if x < jx0: x = jx0
+			if linhas.size() == 1:
+				var cima := pn.position.y * s.y + margem
+				var baixo := pn.end.y * s.y - margem
+				var alto := (fonte.get_ascent(tam) * 0.85 + fonte.get_descent(tam) * 0.7)
+				if alto > baixo - cima and baixo > cima:
+					tam = maxi(int(floorf(float(tam) * (baixo - cima) / alto)), 6)
 		# linha de base: as maiúsculas centradas na célula do jogo
 		var y := (float(r["y"]) + entre * i + float(classe) * 0.5) * s.y + float(tam) * 0.36
+		if janela and linhas.size() == 1:
+			var topo_l := y - fonte.get_ascent(tam) * 0.85
+			var base_l := y + fonte.get_descent(tam) * 0.7
+			var cima2 := pn.position.y * s.y + margem
+			var baixo2 := pn.end.y * s.y - margem
+			if topo_l < cima2: y += cima2 - topo_l
+			elif base_l > baixo2: y -= base_l - baixo2
 		var sombra := Vector2(maxf(s.y * 0.30, 1.0), maxf(s.y * 0.30, 1.0))
 		if caps:
 			_texto_espacado(ci, fonte, Vector2(x, y), linha, tam, largura, cor, arco, sombra)
 			continue
-		ci.draw_string(fonte, Vector2(x, y) + sombra, linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0, 0, 0, 0.62))
+		if not y_claro():
+			ci.draw_string(fonte, Vector2(x, y) + sombra, linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0, 0, 0, 0.62))
 		if arco:
 			_texto_arco(ci, fonte, Vector2(x, y), linha, tam, largura)
 		else:
@@ -679,12 +768,16 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	for p in pts: sp.append(p + sombra)
 	ci.draw_colored_polygon(sp, Color(0, 0, 0, 0.55))
 	var cores := PackedColorArray([TURQ, AZUL_VIVO, MAGENTA, AZUL_VIVO]) if tipo != 2 else PackedColorArray([OURO, Color("fff1c9"), OURO, OURO])
-	if madre_ativa():
+	if y_claro():
+		cores = PackedColorArray([Menu.CL_BRONZE, Color("c99a4a"), Menu.CL_BRONZE, Menu.CL_TITULO])
+	elif y_egg():
+		cores = PackedColorArray([Menu.EGG_AMBAR, Menu.EGG_OURO, Menu.EGG_AMBAR, Menu.EGG_OURO])
+	elif madre_ativa():
 		cores = PackedColorArray([Madre.JADE, Madre.GOLD, Madre.VIOLET, Madre.GOLD])
 	ci.draw_polygon(pts, cores)
 	var contorno := pts.duplicate()
 	contorno.append(pts[0])
-	ci.draw_polyline(contorno, Color(Madre.PEARL if madre_ativa() else TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
+	ci.draw_polyline(contorno, Color(Menu.CL_FUNDO if y_claro() else (Madre.PEARL if madre_ativa() else TEXTO), 0.85), maxf(s.y * 0.18, 1.0), true)
 	if tipo == 2:   # alvo: anel em volta da ponta
 		ci.draw_arc(o + Vector2(3.4, 4.0) * s, 5.2 * s.y, 0.0, TAU, 32, Color(OURO, 0.75), maxf(s.y * 0.25, 1.0), true)
 
@@ -739,11 +832,22 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var h := float(r["h"]) if int(r["h"]) > 0 and int(r["h"]) <= 8 else 2.0
 	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxf(float(r["w"]), 1.0) * s.x, maxf(h * s.y, 3.0)))
 	var raio := rect.size.y * 0.5
-	_caixa(Color(Madre.SILVER if madre_ativa() else AZUL, 0.16), Color(0, 0, 0, 0.35), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
+	if y_claro():
+		_caixa(Color(Menu.CL_BRONZE, 0.20), Color(Menu.CL_BRONZE, 0.45), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
+	else:
+		_caixa(Color(Madre.SILVER if madre_ativa() else AZUL, 0.16), Color(0, 0, 0, 0.35), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
 	var maximo := int(r["v2"])
 	var k := clampf(float(r["v1"]) / float(maximo), 0.0, 1.0) if maximo > 0 else 0.0
 	if k <= 0.0: return
 	var cor: Color
+	if y_claro():
+		match int(r["a"]):
+			1: cor = Color("3f78b0")
+			2: cor = Color("b5842c")
+			_: cor = Color("a3321f") if k < 0.25 else Color("3f8f5f")
+		var cheio_c := Rect2(rect.position, Vector2(maxf(rect.size.x * k, rect.size.y), rect.size.y))
+		_caixa(cor, Color(0, 0, 0, 0), 0, raio).draw(ci.get_canvas_item(), cheio_c)
+		return
 	match int(r["a"]):
 		1: cor = AZUL_VIVO
 		2: cor = OURO if k >= 1.0 else MAGENTA

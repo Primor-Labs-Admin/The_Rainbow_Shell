@@ -929,6 +929,14 @@ static int mMapName(const uint8_t* rom, long romLen, size_t off, char* out, int 
   return w;
 }
 
+// The type-icon code (0x20 sword .. 0x29 accessory) of an item's name record, 0 = none: the baked table, so it also
+// works with no ROM image (the data-free engine).
+int CtMenuItemIconCode(int id) {
+  if (id <= 0 || id > 255) return 0;
+  int t = mnuRom((long)CTROMCC_BASE + (long)id * 11);
+  return t >= 0x20 && t <= 0x29 ? t : 0;
+}
+
 int CtMenuItemName(const uint8_t* rom, long romLen, int id, char* out, int cap) {
   if (out && cap > 0) out[0] = 0;
   if (id < 0 || id > 255) return 0;

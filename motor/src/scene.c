@@ -330,6 +330,7 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
           if (py < 0 || (gClipRow && !gClipRow[py])) continue;
           if (fastX) {
             const uint8_t* trow = tile + (c->fy ? 7 - y : y) * 8;
+            { uint64_t any8; memcpy(&any8, trow, 8); if (!any8) continue; }   // (a row of eight zeros draws nothing)
             const size_t row0 = (size_t)py * W + xb;
             const uint8_t* const cc = gClipCol ? gClipCol + xb : NULL;
             const uint8_t* const skip = gDrawSkip ? gDrawSkip + row0 : NULL;
@@ -815,6 +816,7 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
     static const uint8_t BLACK[3] = { 0, 0, 0 };
     FOR_CLIP(i) {
       int o = i * 3, mc = main_cov[i], sc = sub_cov[i];
+      if (!sc) continue;                                 // (no sub pixel: neither branch below takes it)
       const uint8_t* inp = sc ? (sub_px + o) : BLACK;
       if ((mc & blend_en) && sc) {
         for (int k = 0; k < 3; k++) {

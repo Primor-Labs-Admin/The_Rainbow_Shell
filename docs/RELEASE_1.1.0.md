@@ -88,3 +88,16 @@ Mods dentro dos pacotes (pasta `mods`, instalados na primeira abertura):
 
 O produtor testa os pacotes (H01–H13), roda `bash diagnostico/MEDIR.sh` na Arc B570 e na J4125 e decide a
 publicação: juntar o ramo na `main` e criar a página `v1.1.0` (passos prontos na pasta de entrega).
+
+## Atualizações na main depois da publicação (23/12/2026), sem mudar o número da versão
+
+O número continua 1.1.0. A `main` recebeu, desde a publicação, os PRs #55 a #84; os que mais pesam:
+
+| PR | O que muda |
+|---|---|
+| #80 | Removidos os recursos que deixavam o jogo lento: interpolação, resolução interna 2x a 4x, xBR, TV analógica, Cinematográfico, CRT, LCD, dedither, MMPX, Modo profundidade (2.5D), diorama voxel e ajuste automático. Ficam Nítido, Suavizado, Varredura suave, Tela ampla e Recorte de bordas, sempre em 1x. Escolhas antigas voltam sozinhas para o original. Medidas: `docs/DESEMPENHO_RECURSOS_REMOVIDOS.md` |
+| #81 | Laboratório de sprites (Configurações > Mods > Criar) |
+| #82, #83 | Menu do Y em lista à esquerda com cartões do grupo (estilo Octopath), na paleta de cada interface |
+| #84 | Motor: composição do mapa mais leve na neve e névoa, quadros idênticos, cerca de 8% menos CPU do motor |
+
+Pacotes feitos com `TRS_VERSAO=1.1.0` levam essas mudanças; a release publicada no GitHub só muda quando o produtor substituir os arquivos dela.
