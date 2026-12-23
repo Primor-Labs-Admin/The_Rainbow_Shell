@@ -13,3 +13,13 @@ Ficam: Original (nítido), Suavizado, Varredura suave, Tela ampla e Recorte de b
 - O motor em C não foi alterado: o quadro 2x com interpolação (o maior custo de transporte) já deixa de ser pedido.
 - Lista `ui` reescrita a cada quadro, cópia dupla no Windows e cache de camadas na neve: propostas NÃO aplicadas (sem medição; o
   arquivo `ui` leva o número do quadro e o host o pareia com a imagem, então pular a escrita exige mexer nos dois lados).
+
+## Neve e névoa no motor (23/12/2026)
+
+Perfil gprof do motor (Pico da Morte, 16:9, 1x): o mapa é refeito quase todo quadro (1621 refeituras em 1470 quadros) e isso
+leva cerca de 55% da CPU; o arquivo `ui` e a entrega do quadro custam ~0 no Linux. Duas mudanças exatas em `scene.c`:
+a linha de 8 pixels zerados de um tile não é desenhada, e a mistura de cores salta o pixel sem pixel da sub-tela
+(nenhum dos dois ramos o usava). Prova: `tools/te_quadros_prova.py`, 10 salas (Pico da Morte, Monte Woe, pré-história,
+Zeal, Black Omen, Palácio do Oceano...) em 16:9, 940 quadros cada, hashes iguais ao motor anterior; um mutante (pular
+linha errada) é detectado. CPU do motor na rota do Pico (mediana de 6 execuções alternadas): 15,8 s para 14,5 s (-8%;
+a nuvem varia ±10%, o ganho é pequeno).
