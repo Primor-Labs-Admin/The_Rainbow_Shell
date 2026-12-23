@@ -614,6 +614,22 @@ func _cores_moldura() -> Dictionary:
 		return {"fundo": Color(Madre.OBSIDIAN, 0.94), "borda": Color(Madre.GOLD, 0.95), "ench": Madre.GOLD, "perola": Madre.PEARL}
 	return {"fundo": Color(FUNDO_ESCURO, 0.92), "borda": Color(TURQ, 0.85), "ench": TURQ, "perola": Color("dff7f1")}
 
+# Arte de moldura que vem no pacote (molduras/canto_dourado.png) ou na pasta do jogador (user://molduras/). Sem arquivo: pérolas desenhadas.
+static var _canto_cache: Texture2D = null
+static var _canto_tentou := false
+static func _canto_dourado() -> Texture2D:
+	if _canto_tentou:
+		return _canto_cache
+	_canto_tentou = true
+	for raiz in ["user://", "res://"]:
+		var f: String = raiz + "molduras/canto_dourado.png"
+		if _canto_cache == null and FileAccess.file_exists(f):
+			var im := Image.new()
+			if im.load_png_from_buffer(FileAccess.get_file_as_bytes(f)) == OK:
+				im.generate_mipmaps()
+				_canto_cache = ImageTexture.create_from_image(im)
+	return _canto_cache
+
 func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	var c := _cores_moldura()
 	var larg := maxf(u * 0.7, 1.5)
@@ -623,11 +639,23 @@ func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	st.draw(ci.get_canvas_item(), rect)
 	var ench: Color = c["ench"]
 	ci.draw_rect(rect.grow(-maxf(u * 2.0, 3.0)), Color(ench, 0.40), false, maxf(u * 0.3, 1.0))
-	var rp := clampf(u * 2.2, 3.0, 14.0)
-	for p in [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
-		ci.draw_circle(p, rp, c["perola"])
-		ci.draw_arc(p, rp, 0.0, TAU, 24, ench, maxf(u * 0.45, 1.2), true)
+	var canto := _canto_dourado() if (y_claro() or madre_ativa()) else null
+	if canto != null:    # arte do Alysson: canto de latão com pérola, espelhado nos quatro cantos (Madrepérola)
+		var l := clampf(minf(rect.size.x, rect.size.y) * 0.20, 44.0, 260.0)
+		for q in [[rect.position, 1.0, 1.0], [Vector2(rect.end.x, rect.position.y), -1.0, 1.0],
+				[rect.end, -1.0, -1.0], [Vector2(rect.position.x, rect.end.y), 1.0, -1.0]]:
+			ci.draw_set_transform(q[0] - Vector2(q[1], q[2]) * l * 0.02, 0.0, Vector2(q[1], q[2]))
+			ci.draw_texture_rect(canto, Rect2(Vector2.ZERO, Vector2(l, l)), false)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		var rp := clampf(u * 2.2, 3.0, 14.0)
+		for p in [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
+			ci.draw_circle(p, rp, c["perola"])
+			ci.draw_arc(p, rp, 0.0, TAU, 24, ench, maxf(u * 0.45, 1.2), true)
 	var xc := Vector2(rect.end.x - u * 11.0, rect.position.y + u * 11.0)
+	if canto != null:    # o canto de arte ocupa o ponto de sempre: o X desce para dentro do arco
+		var lc := clampf(minf(rect.size.x, rect.size.y) * 0.20, 44.0, 260.0)
+		xc = Vector2(rect.end.x - lc * 0.62, rect.position.y + lc * 0.30)
 	var xr := clampf(u * 5.0, 6.0, 30.0)
 	ci.draw_circle(xc, xr, Color(c["fundo"], 1.0).lerp(ench, 0.18))
 	ci.draw_arc(xc, xr, 0.0, TAU, 28, ench, maxf(u * 0.5, 1.2), true)
