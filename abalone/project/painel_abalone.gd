@@ -17,7 +17,7 @@ class Veu extends Control:
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		if get_meta("start_madre",false):
-			draw_rect(r, Color(Madre.OBSIDIAN, opacidade))
+			draw_rect(r, Color(Menu.CL_FUNDO, minf(opacidade,0.80)))
 			return
 		if get_meta("start_egg",false):
 			draw_rect(r, Color(Menu.EGG_NOITE, opacidade))
@@ -47,9 +47,17 @@ class Estilo:
 	## Contorno arco-íris do painel (o realce do Abalone), desenhado por cima do estilo.
 	static func contorno_arco(c: Control) -> void:
 		c.draw.connect(func():
-			if c.get_meta("start_madre",false): Madre.draw_frame(c,Rect2(Vector2.ZERO,c.size),true)
+			if c.get_meta("start_madre",false): moldura_clara(c,c.size)
 			elif c.get_meta("start_egg",false): moldura_egg(c,c.size)
 			else: Menu.Desenho.borda_arco(c, Rect2(Vector2.ZERO, c.size), 8.0, 2.0, 0.0, 0.9))
+
+	## Madrepérola (igual ao menu do Y): fundo creme, borda dupla de bronze e uma pérola em cada canto.
+	static func moldura_clara(c: CanvasItem, tam: Vector2) -> void:
+		c.draw_rect(Rect2(0, 0, tam.x, tam.y), Color(Menu.CL_BRONZE, 0.95), false, 1.5)
+		c.draw_rect(Rect2(5, 5, tam.x - 10, tam.y - 10), Color(Menu.CL_BRONZE, 0.40), false, 1.0)
+		for p in [Vector2(2, 2), Vector2(tam.x - 2, 2), Vector2(2, tam.y - 2), Vector2(tam.x - 2, tam.y - 2)]:
+			c.draw_circle(p, 4.5, Color("fbf6ea"))
+			c.draw_arc(p, 4.5, 0.0, TAU, 16, Color(Menu.CL_BRONZE, 0.95), 1.2, true)
 
 	## Time Egg: filete duplo âmbar com losangos nos cantos (o mesmo aro do menu).
 	static func moldura_egg(c: CanvasItem, tam: Vector2) -> void:
@@ -78,7 +86,7 @@ class Estilo:
 		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
 		b.draw.connect(func():
 			if b.has_focus() or b.get_meta("escolhido", false):
-				var colors := PackedColorArray([Madre.GOLD, Madre.JADE]) if b.get_meta("start_madre",false) else (PackedColorArray([Menu.EGG_AMBAR, Menu.EGG_OURO]) if b.get_meta("start_egg",false) else PackedColorArray([Menu.TURQ, Menu.MAGENTA]))
+				var colors := PackedColorArray([Menu.CL_BRONZE, Menu.CL_TITULO]) if b.get_meta("start_madre",false) else (PackedColorArray([Menu.EGG_AMBAR, Menu.EGG_OURO]) if b.get_meta("start_egg",false) else PackedColorArray([Menu.TURQ, Menu.MAGENTA]))
 				b.draw_polyline_colors(PackedVector2Array([Vector2(2.0, 6), Vector2(2.0, b.size.y - 6)]), colors, 4.0, true))
 		b.focus_entered.connect(b.queue_redraw)
 		b.focus_exited.connect(b.queue_redraw)
@@ -125,8 +133,8 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 		if madre:
 			style=original.duplicate() as StyleBox if original is StyleBoxFlat else Madre.panel_style(true)
 			var flat := style as StyleBoxFlat
-			flat.bg_color=Madre.OBSIDIAN
-			flat.border_color=Madre.BRONZE
+			flat.bg_color=Color(Menu.CL_FUNDO,0.97)
+			flat.border_color=Color(Menu.CL_BRONZE,0.4)
 			flat.set_corner_radius_all(2)
 		elif egg and original is StyleBoxFlat:
 			style=original.duplicate() as StyleBoxFlat
@@ -138,7 +146,7 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 		if not n.has_meta("start_separator_base"):
 			n.set_meta("start_separator_base",n.get_theme_stylebox("separator"))
 		var line:=StyleBoxLine.new()
-		line.color=Menu.EGG_AMBAR if egg else Madre.BRONZE
+		line.color=Menu.EGG_AMBAR if egg else Color(Menu.CL_BRONZE,0.6)
 		line.thickness=1
 		n.add_theme_stylebox_override("separator",line if madre else n.get_meta("start_separator_base"))
 	if n is Label or n is Button:
@@ -154,10 +162,10 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 			if n.has_meta("start_title_base"):
 				n.material=null if (madre or egg) else n.get_meta("start_title_base")
 				n.add_theme_font_override("font",Madre.heading_font() if madre else n.get_meta("start_title_font"))
-				n.add_theme_color_override("font_color",Madre.GOLD if madre else (Menu.EGG_AMBAR if egg else n.get_meta("start_color_base")))
+				n.add_theme_color_override("font_color",Menu.CL_TITULO if madre else (Menu.EGG_AMBAR if egg else n.get_meta("start_color_base")))
 				if n.material is ShaderMaterial: n.material.set_shader_parameter("largura",n.get_minimum_size().x)
 			else:
-				n.add_theme_color_override("font_color",Madre.SILVER if madre else (Menu.EGG_AZUL if egg else n.get_meta("start_color_base")))
+				n.add_theme_color_override("font_color",Menu.CL_SUAVE if madre else (Menu.EGG_AZUL if egg else n.get_meta("start_color_base")))
 		else:
 			if not n.has_meta("start_button_base"):
 				var styles: Dictionary={}
@@ -175,8 +183,8 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 				if madre:
 					var flat := st.duplicate() as StyleBoxFlat if st is StyleBoxFlat else Madre.box_style(Color.TRANSPARENT,Color.TRANSPARENT)
 					if k not in ["normal","disabled"]:
-						flat.bg_color=Madre.ABYSS
-						flat.border_color=Madre.GOLD
+						flat.bg_color=Color("ead9b0",0.96)
+						flat.border_color=Color(Menu.CL_BRONZE,0.9)
 						flat.set_border_width_all(1)
 						flat.set_corner_radius_all(2)
 					else:
@@ -185,12 +193,12 @@ static func aplicar_start(n: Control, tema: String, escala: int) -> void:
 					st=flat
 				elif egg and st is StyleBoxFlat and k not in ["normal","disabled"]:
 					var fe := st.duplicate() as StyleBoxFlat
-					fe.bg_color=Color(Menu.EGG_AMBAR,0.14)
+					fe.bg_color=Color(Menu.EGG_AMBAR,0.22)
 					st=fe
 				n.add_theme_stylebox_override(k,st)
 			for k in colors:
 				var color: Color=colors[k]
-				if madre: color=Color(Madre.SILVER,0.42) if k=="font_disabled_color" else (Madre.SILVER if k=="font_color" else Madre.PEARL)
+				if madre: color=Color(Menu.CL_SUAVE,0.5) if k=="font_disabled_color" else (Menu.CL_SUAVE if k=="font_color" else Menu.CL_TEXTO)
 				elif egg: color=Color(Menu.EGG_AZUL,0.42) if k=="font_disabled_color" else (Menu.EGG_AZUL if k=="font_color" else Menu.EGG_TEXTO)
 				n.add_theme_color_override(k,color)
 	for child in n.get_children():
@@ -205,7 +213,7 @@ class Fio extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
 		if get_meta("start_madre",false):
-			draw_line(Vector2(0,size.y*0.5),Vector2(size.x,size.y*0.5),Madre.BRONZE,1.0,true)
+			draw_line(Vector2(0,size.y*0.5),Vector2(size.x,size.y*0.5),Color(Menu.CL_BRONZE,0.6),1.0,true)
 			return
 		if get_meta("start_egg",false):
 			draw_line(Vector2(0,size.y*0.5),Vector2(size.x,size.y*0.5),Color(Menu.EGG_AMBAR,0.6),1.5,true)
@@ -351,7 +359,7 @@ class Confirmacao extends Control:
 		for k in botoes.size():
 			botoes[k].set_meta("escolhido", k == foco)
 			botoes[k].add_theme_stylebox_override("normal", botoes[k].get_theme_stylebox("focus") if k == foco else botoes[k].get_theme_stylebox("disabled"))
-			botoes[k].add_theme_color_override("font_color", (Madre.PEARL if k == foco else Madre.SILVER) if botoes[k].get_meta("start_madre",false) else ((Menu.EGG_TEXTO if k == foco else Menu.EGG_AZUL) if botoes[k].get_meta("start_egg",false) else (Menu.TEXTO if k == foco else Menu.AZUL)))
+			botoes[k].add_theme_color_override("font_color", (Menu.CL_TEXTO if k == foco else Menu.CL_SUAVE) if botoes[k].get_meta("start_madre",false) else ((Menu.EGG_TEXTO if k == foco else Menu.EGG_AZUL) if botoes[k].get_meta("start_egg",false) else (Menu.TEXTO if k == foco else Menu.AZUL)))
 			botoes[k].queue_redraw()
 
 	func _ativar() -> void:
