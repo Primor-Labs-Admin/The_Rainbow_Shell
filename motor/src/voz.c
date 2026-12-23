@@ -122,7 +122,7 @@ static void vozCarrega(VozSom* s, const char* arq) {
 // golpe forte, d = dor (levou dano). O grupo sai do id do inimigo (CtVozGrupoInimigo); id sem grupo fica em silêncio.
 static int vozAcaoInimigoOk(const char* a) {
   size_t n = strlen(a);
-  if (n < 5 || n > 14 || a[n-2] != '_' || !strchr("agd", a[n-1])) return 0;
+  if (n < 5 || n > 14 || a[n-2] != '_' || !strchr("agdm", a[n-1])) return 0;
   return strspn(a, "abcdefghijklmnopqrstuvwxyz") == n - 2;
 }
 typedef struct { uint8_t id; const char* grupo; } VozGrupoId;
@@ -131,6 +131,10 @@ static const VozGrupoId VOZ_GRUPOS[] = {
   {0xA9,"heckran"},{0x9B,"nizbel"},{0x9C,"nizbel"},{0xBD,"rusttyrant"},{0xD1,"gigagaia"},{0xB3,"zombor"},{0x93,"dragontank"},
   {0xBC,"blacktyrano"},{0x90,"yakra"},{0xC7,"yakra"},{0x0F,"mudimp"},{0xF6,"sonofsun"},{0x95,"golem"},{0xF3,"golem"},
   {0xBE,"maecerebro"},{0xF8,"robor"},{0xC0,"robor"},{0x92,"gato"},
+  // chefes com fala (23/12/2026): Magus, Ozzie, Slash, Flea, Azala, Zeal, Dalton (ids conferidos no inventário de inimigos)
+  {0xF9,"magus"},{0xFA,"magus"},{0xA6,"ozzie"},{0xA7,"ozzie"},{0xA8,"ozzie"},
+  {0x9D,"slash"},{0x9E,"slash"},{0xA5,"slash"},{0xBA,"slash"},{0x9F,"flea"},{0xA0,"flea"},{0xBB,"flea"},{0xF0,"flea"},
+  {0x9A,"azala"},{0x25,"zeal"},{0xB0,"zeal"},{0xA1,"dalton"},{0xA2,"dalton"},
   // aves e morcegos
   {0x08,"aves"},{0x15,"aves"},{0x16,"aves"},{0x17,"aves"},{0x19,"aves"},{0x50,"aves"},{0x73,"aves"},
   // feras
@@ -315,7 +319,7 @@ void CtVozImpacto(int frame, int charId, int crit) {
 
 void CtVozInimigo(int frame, int enemyId, int tipo) {
   if (!g_ini) CtVozInit(0);
-  if (tipo != 'a' && tipo != 'g' && tipo != 'd') return;
+  if (tipo != 'a' && tipo != 'g' && tipo != 'd' && tipo != 'm') return;
   const char* grupo = CtVozGrupoInimigo(enemyId);
   if (!grupo) return;
   char acao[16]; snprintf(acao, sizeof acao, "%s_%c", grupo, tipo);
@@ -324,9 +328,16 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
   int lig = CtVozLigado();
   if (g_log) { fprintf(g_log, "quadro=%d inimigo=%02X grupo=%s acao=%s arquivos=%d %s\n", frame, enemyId, grupo, acao, n, lig ? "toca" : "desligado"); fflush(g_log); }
   if (!lig || n == 0) return;
+  // Mais de uma fala para a mesma ação (chefes): toca uma só por vez, em rodízio, para não falarem todas juntas.
+  static unsigned rod[64]; static char rodAcao[64][16]; int ri = 0;
+  for (; ri < 63 && rodAcao[ri][0] && strcmp(rodAcao[ri], acao); ri++) {}
+  if (!rodAcao[ri][0]) snprintf(rodAcao[ri], sizeof rodAcao[ri], "%s", acao);
+  int vez = n > 1 ? (int)(rod[ri]++ % (unsigned)n) : -1, visto = 0;
   for (int i = 0; i < g_n; i++) {
     VozEntrada* e = &g_e[i];
     if (!vozCasa(e, "inimigo", acao) || e->fase != 0) continue;
+    if (vez >= 0 && visto++ != vez) continue;
+    if (g_log) { fprintf(g_log, "  fala=%s\n", e->arq); fflush(g_log); }
     if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
     if (e->som.falhou) continue;
     int k = 0;

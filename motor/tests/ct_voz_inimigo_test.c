@@ -6,6 +6,17 @@
 #include <stdlib.h>
 #include <string.h>
 int main(int argc, char** argv) {
+  if (argc == 5) {                      // rodízio: ARGV4 chamadas; imprime o pico de cada uma (sons com volumes diferentes)
+    int id = (int)strtol(argv[1], NULL, 16), tipo = argv[2][0], rep = atoi(argv[4]);
+    CtVozInit(48000); CtVozOpcao(1);
+    for (int r = 0; r < rep; ++r) {
+      static int16_t b[2 * 6000]; memset(b, 0, sizeof b);
+      CtVozInimigo(r, id, tipo); CtVozMix(b, 6000);
+      int pico = 0; for (int i = 0; i < 2 * 6000; ++i) if (abs(b[i]) > pico) pico = abs(b[i]);
+      printf("PICO %d\n", pico);
+    }
+    return 0;
+  }
   assert(argc == 4);
   int id = (int)strtol(argv[1], NULL, 16), tipo = argv[2][0], espera = atoi(argv[3]);
   CtVozInit(48000); CtVozOpcao(1);

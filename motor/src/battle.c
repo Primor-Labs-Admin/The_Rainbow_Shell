@@ -15283,6 +15283,7 @@ static void battleDeathSfxTick(CtBattleHost* h) {
       continue;
     }
     uint8_t pan = h->mvInited ? (uint8_t)BT_LIVEX(h, cmb) : s[0x1D0C + cmb];   // $1D0C[$CD00]
+    CtVozInimigo(h->frames, s[battleBlock(cmb) + 0], 'm');       // a fala de derrota do chefe (voz.c, só lê)
     if (gBattleSndOn && gDeathSfxN < 8) gDeathSfxQ[gDeathSfxN++].pan = pan;   // CD/3B71: $1E01=95, $1E00=$18, $1E02=pan --
                                                                  //   after this frame's menu pass (battleDeathSfxFlush)
     // CD/00A0 `$CD01 = 7`, then CD/00A5: with `$99D2 == 0` the death's fade record -- CE:EFE1-EFE9 into $CCD9..$CCE1
