@@ -1,6 +1,7 @@
 extends Control
 ## Presentation-only view of the native battle state; never drives combat logic.
 const Madre = preload("res://madreperola/design.gd")
+const Menu = preload("res://menu.gd")
 var tema_visual := "abalone"
 const BG := Color(0.035,0.075,0.12,0.86)
 const CYAN := Color("7ce2df")
@@ -14,13 +15,17 @@ func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
+var egg := false
 func aplicar_tema(id: String) -> void:
 	var target := "madreperola" if id == "madreperola" else "abalone"
-	if target != tema_visual:
+	var novo_egg := id == "timeegg"
+	if target != tema_visual or novo_egg != egg:
 		tema_visual = target
+		egg = novo_egg
 		queue_redraw()
 
 func cor_tema(c: Color) -> Color:
+	if egg: return {TXT:Menu.EGG_TEXTO, DIM:Menu.EGG_AZUL, CYAN:Menu.EGG_AMBAR, PURPLE:Menu.EGG_CEU}.get(c,c)
 	if tema_visual != "madreperola": return c
 	var colors := {TXT:Madre.PEARL, DIM:Madre.SILVER, CYAN:Madre.GOLD, PURPLE:Madre.VIOLET}
 	return colors.get(c,c)
@@ -46,6 +51,12 @@ func panel_at(r: Rect2, accent: Color) -> void:
 		Madre.draw_frame(self,r,true)
 		return
 	var x:=r.position.x;var y:=r.position.y;var w:=r.size.x;var h:=r.size.y
+	if egg:
+		draw_rect(r,Color(Menu.EGG_NOITE,0.92))
+		draw_rect(r,Color(Menu.EGG_AMBAR,0.7),false,1.5)
+		draw_rect(r.grow(-4),Color(Menu.EGG_OURO,0.18),false,1.0)
+		draw_line(Vector2(x,y+4),Vector2(x,y+h-4),Menu.EGG_AMBAR,3.0,true)
+		return
 	var points:=PackedVector2Array([Vector2(x+10,y),Vector2(x+w-10,y),Vector2(x+w,y+10),Vector2(x+w,y+h-10),Vector2(x+w-10,y+h),Vector2(x+10,y+h),Vector2(x,y+h-10),Vector2(x,y+10)])
 	draw_colored_polygon(points,BG)
 	for i in points.size():
@@ -104,7 +115,7 @@ func _draw() -> void:
 		label_at("COMANDOS",49,550,15,CYAN)
 		for i in range(3):
 			var y:=560+i*40
-			if i==row: draw_rect(Rect2(40,y,248,37),Color(Madre.ABYSS,0.95) if tema_visual=="madreperola" else Color(0.13,0.43,0.55,0.8))
+			if i==row: draw_rect(Rect2(40,y,248,37),Color(Madre.ABYSS,0.95) if tema_visual=="madreperola" else (Color(Menu.EGG_AMBAR,0.22) if egg else Color(0.13,0.43,0.55,0.8)))
 			label_at(("›  " if i==row else "    ")+tr(CMDS[i]),53,y+26,23,TXT,225.0)
 		panel_at(Rect2(314,630,592,58),PURPLE)
 		label_at(tr(HELP[row]),332,665,19,TXT,556.0)

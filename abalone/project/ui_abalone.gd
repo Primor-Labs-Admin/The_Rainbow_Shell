@@ -161,9 +161,9 @@ func aplicar_escala_texto(escala: float) -> void:
 func y_claro() -> bool:
 	return tema_visual == "madreperola" and tela() == TELA_MENU
 
-## Menu do Y no Time Egg: noite índigo e âmbar (as janelas do jogo seguem as do Abalone nas outras telas).
+## Time Egg: noite índigo e âmbar em todas as janelas do jogo (menu do Y, diálogos, combate, títulos).
 func y_egg() -> bool:
-	return tema_arte == "timeegg" and tela() == TELA_MENU and tema_visual != "madreperola"
+	return tema_arte == "timeegg" and tema_visual != "madreperola"
 
 func madre_menu() -> bool:
 	return tema_visual == "madreperola" and tela() == TELA_MENU
