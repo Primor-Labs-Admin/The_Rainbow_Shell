@@ -14,3 +14,13 @@ Trocas na mesma folha se somam em ordem. A paleta ainda não muda por mod, por i
 Também em linha de comando: `usar`, `trocas`, `desfazer`, `folhas`. Só biblioteca padrão do Python. Só o motor nativo recebe a troca.
 Nada do jogo vai para o repositório. Teste sintético: `python3 -I tests/test_sprite_lab.py` (10 casos, sem arte do jogo).
 Não testado: o carregamento do mod pelo Godot/motor com dados reais (precisa da ROM do jogador).
+
+## Ver a animação (vários sprites, originais e alterados)
+Na parte de baixo da página, **Ver a animação**: filtre pelo nome, marque quantos sprites quiser do banco e cada um ganha um
+cartão com o movimento (parado, andando, correndo, outros), a direção (frente, costas, esquerda, direita) e dois quadros
+lado a lado: **original** e **com suas trocas** (✎ marca os alterados; "só os alterados" filtra). Os quadros vêm da montagem
+real do jogo (a mesma de `CtComposeSprite`) e tocam na ordem e com as esperas do próprio jogo (60 por segundo; um controle
+de velocidade e um botão Pausar). Depois de "Usar novo sprite" ou "Desfazer" os cartões se refazem. Os quadros ficam
+só na tela do navegador; nada é gravado. Limite: toca as animações que o jogo define para o sprite, não uma ordem livre.
+Conferido com a ROM real: os blocos do sprite no jogo são iguais aos da folha extraída (5 sprites testados) e o ciclo de
+andar do Crono e da Marle sai com 6 quadros de 7 esperas.
