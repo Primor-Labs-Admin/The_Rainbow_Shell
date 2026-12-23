@@ -710,8 +710,29 @@ static void renderMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWide
   timeGold(h, fb, boxOf(&L.tempo, W));
 }
 
+// The Items screen's top bar in the list-style Y menu: the option's icon and name, the clock and the gold (no ribbon).
+static void headerItemOcto(const CtMenuHost* h, uint8_t* fb, int W) {
+  Box b = boxOf(&L.opcoes, W);
+  panel(fb, b, 0, 0);
+  int cy = (b.y0 + b.y1) / 2, x = b.x0 + 10;
+  if (L.icon[1]) { icon(fb, 1, x, cy - L.iconH[1] / 2); x += L.iconW[1] + 6; }
+  txt(fb, L.rotulo[1], 0, x, cy - 4, L.cor[C_OURO], b.x1 / 2);
+  const uint8_t* m = h->mem;
+  int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];
+  if (m[0x406]) { hh = 99; mm = 59; }
+  int gold = m[0x2C53] | (m[0x2C54] << 8) | (m[0x2C55] << 16);
+  char lt[48], lg[48], v[48], hm[16]; gameLabel(h, 0x02, 0, "TIME", lt, sizeof lt); gameLabel(h, 0x02, 1, "G", lg, sizeof lg);
+  if (CtIdioma() == CT_IDIOMA_PT && !strcmp(lt, "TIME")) snprintf(lt, sizeof lt, "Tempo");
+  int gw = txtWidth(lg, 1); snprintf(v, sizeof v, "%d", gold);
+  int xg = b.x1 - 10 - gw; txt(fb, lg, 1, xg, cy - 4, L.cor[C_OURO], 0);
+  int xn = xg - 5 - txtWidth(v, 0); txt(fb, v, 0, xn, cy - 4, L.cor[C_TEXTO], 0);
+  snprintf(hm, sizeof hm, "%02d:%02d", hh, mm);
+  int xt = xn - 18 - txtWidth(hm, 0); txt(fb, hm, 0, xt, cy - 4, L.cor[C_TEXTO], 0);
+  txt(fb, lt, 1, xt - 4 - txtWidth(lt, 1), cy - 4, L.cor[C_FRACO], 0);
+}
+
 static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
-  optionsBar(fb, W, 1, s->missoesAba ? 1 : 0);
+  if (s->missoesAba == 0) headerItemOcto(h, fb, W); else optionsBar(fb, W, 1, 1);
   int tgt = s->target && s->cell >= 0x0C && s->cell < 0x0F ? s->cell - 0x0C : -1;
   partyCards(h, fb, boxOf(&L.iGrupo, W), -1, tgt);
   Box b = boxOf(&L.iLista, W); panel(fb, b, 0, 0);
