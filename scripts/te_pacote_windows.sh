@@ -31,6 +31,8 @@ run_logged() {
 [[ $# -ge 3 ]] || { sed -n 2,15p "$0"; exit 2; }
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 out="$1"; deps="$(cd -- "$2" && pwd -P)"; mods_dir="$3"; rom="${4:-}"
+# Trava (23/12/2026): a pasta mods do pacote tem que instalar os quatro obrigatórios e ligar as vozes na primeira abertura.
+bash "$repo/tests/play_primeira_abertura.sh" "$mods_dir" "$2/runtime/godot" | tee /dev/stderr | grep -q 'failures=0' || { echo "primeira abertura com os mods do pacote FALHOU"; exit 4; }
 [[ ! -e "$out" ]] || { echo "SAIDA já existe: $out"; exit 2; }
 for f in sdl/bin/SDL2.dll runtime/godot runtime/windows_release_x86_64.exe runtime/LICENSE.Godot.txt python-3.13.17-embed-amd64.zip; do
   [[ -f "$deps/$f" ]] || { echo "falta $deps/$f (rode scripts/te_dependencias_windows.sh)"; exit 2; }

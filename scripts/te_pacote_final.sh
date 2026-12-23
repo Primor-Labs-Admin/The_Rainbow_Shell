@@ -23,6 +23,8 @@ out="$1"; motor_bin="$2"; sdl="$3"; godot_dir="$4"; mods_dir="$5"; rom="${6:-}"
 for so in libpulse.so.0 libasound.so.2; do
   grep -aq "$so" "$sdl" || { echo "SDL2 sem o back-end de som $so: instale os pacotes de desenvolvimento (libsdl2-dev) e refaça scripts/te_dependencias.sh"; exit 3; }
 done
+# Trava (23/12/2026): a pasta mods do pacote tem que instalar os quatro obrigatórios e ligar as vozes na primeira abertura.
+bash "$repo/tests/play_primeira_abertura.sh" "$mods_dir" "$godot_dir/godot" | tee /dev/stderr | grep -q 'failures=0' || { echo "primeira abertura com os mods do pacote FALHOU"; exit 4; }
 mkdir -p "$out"
 out="$(cd -- "$out" && pwd -P)"
 R="$out/TheRainbowShell"
