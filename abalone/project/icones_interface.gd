@@ -23,6 +23,7 @@ const CAIXA := 0x4A
 const CAIXA_ON := 0x4B
 const VELOZ := 0x4C         # pontas da régua de velocidade (caixa 16×8)
 const LENTO := 0x4D
+const LANC := 0x60          # 1.1.5: ícones do lançador (jogar, mods, tela, controles, estado, sair, rom): 60–66
 const LIMITE_CACHE := 256
 
 ## Cada desenho: "d" = traço principal, "d2" = traço de realce (opcional), numa prancheta de 24×24 (24×12 nas pontas).
@@ -44,6 +45,26 @@ const GLIFOS := {
 		"d2": "M12 16.2 V8.6 M8.7 11.8 L12 8.4 L15.3 11.8"},
 	0x4E: {"d": "M9.2 8 A2.8 2.8 0 1 0 14.8 8 A2.8 2.8 0 1 0 9.2 8 Z M7.2 19.8 C7.2 15.6 9.2 14 12 14 C14.8 14 16.8 15.6 16.8 19.8",
 		"d2": "M3.4 10.2 A2 2 0 1 0 7.4 10.2 A2 2 0 1 0 3.4 10.2 Z M2 18.8 C2 16 3.3 14.8 5.2 14.8 M16.6 10.2 A2 2 0 1 0 20.6 10.2 A2 2 0 1 0 16.6 10.2 Z M22 18.8 C22 16 20.7 14.8 18.8 14.8"},
+	# 1.1.5 — ícones de tipo de item/equipamento (20–29, 2F), numa caixa de 8×8 do jogo
+	0x20: {"d": "M19.5 4.5 L9 15 M7 13 L11 17 M8.2 15.8 L5 19", "d2": "M3.8 19.8 A1.1 1.1 0 1 0 5.9 21 A1.1 1.1 0 1 0 3.8 19.8 Z"},
+	0x21: {"d": "M6.5 3.5 C16.5 6.5 16.5 17.5 6.5 20.5", "d2": "M6.5 3.5 V20.5 M6.5 12 H20 M17 9 L20 12 L17 15"},
+	0x22: {"d": "M3.5 8 H19 V12 H11.5 L10.3 17.5 H6.8 L8 12 H3.5 Z", "d2": "M19 10 H21.5"},
+	0x23: {"d": "M3.5 8.5 H14 V15.5 H3.5 Z M14 10 H20 V14 H14", "d2": "M7 8.5 V15.5 M10.4 8.5 V15.5"},
+	0x24: {"d": "M19.5 4.5 C14 7 10 11 7.5 16.5", "d2": "M5 14.5 L9.5 19 M6.2 17.8 L3.5 20.5"},
+	0x25: {"d": "M6 9 H17 C19 9 19.5 11 19.5 13 V17 H7.5 C6 17 5 15.5 5 14 Z", "d2": "M9 9 V12.5 M12 9 V12.5 M15 9 V12.5"},
+	0x26: {"d": "M8 21 L14 4", "d2": "M14 4 C9 3 5 6 4.5 11 C7 8 10 7.5 13.5 8.5"},
+	0x27: {"d": "M4.5 17.5 V12 C4.5 7.5 8 4.5 12 4.5 C16 4.5 19.5 7.5 19.5 12 V17.5 Z", "d2": "M12 4.5 V9 M8.5 12.5 H15.5"},
+	0x28: {"d": "M7.5 4 L4 7 L6 10.5 L7.5 10 V20 H16.5 V10 L18 10.5 L20 7 L16.5 4 C15.5 6 8.5 6 7.5 4 Z", "d2": "M12 10.5 V16.5"},
+	0x29: {"d": "M6.5 15 A5.5 5.5 0 1 0 17.5 15 A5.5 5.5 0 1 0 6.5 15 Z", "d2": "M12 9.5 L9.5 6.5 L10.5 3.8 H13.5 L14.5 6.5 Z"},
+	0x2F: {"d": "M12 3 L14.2 9.8 L21 12 L14.2 14.2 L12 21 L9.8 14.2 L3 12 L9.8 9.8 Z"},
+	# 1.1.5 — ícones do lançador (60–66): peças soltas, sem medalhão; ativo = escolhido
+	0x60: {"d": "M8 4.5 L19 12 L8 19.5 Z"},
+	0x61: {"d": "M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z", "d2": "M4 7.5 L12 12 L20 7.5 M12 12 V21"},
+	0x62: {"d": "M3.5 5 H20.5 V16 H3.5 Z", "d2": "M8.5 20 H15.5 M12 16 V20"},
+	0x63: {"d": "M3 6.5 H21 A0 0 0 0 1 21 6.5 V17.5 H3 Z", "d2": "M7.5 9.5 V14.5 M5 12 H10 M15.5 11 A0.9 0.9 0 1 0 17.3 11 A0.9 0.9 0 1 0 15.5 11 Z M17.8 13.5 A0.9 0.9 0 1 0 19.6 13.5 A0.9 0.9 0 1 0 17.8 13.5 Z"},
+	0x64: {"d": "M4.5 4 H17 L20 7 V20 H4.5 Z", "d2": "M8 4 V9 H15 V4 M8 20 V14 H16 V20"},
+	0x65: {"d": "M10 4 H5 V20 H10", "d2": "M10 12 H20 M16.5 8.5 L20 12 L16.5 15.5"},
+	0x66: {"d": "M6 3.5 H18 V20.5 H6 Z", "d2": "M9 6.5 H15 V11 H9 Z M9.5 16.5 V19 M12 16.5 V19 M14.5 16.5 V19"},
 	0x40: {"d": "M3.5 9.5 H7.5 L12.5 5.5 V18.5 L7.5 14.5 H3.5 Z",
 		"d2": "M15.5 9 C17 10.6 17 13.4 15.5 15 M18 6.2 C21.2 9.4 21.2 14.6 18 17.8"},
 	0x41: {"d": "M6 3 H18 M6 21 H18 M7.5 3 C7.5 8 10 10 12 12 C14 14 16.5 16 16.5 21 M16.5 3 C16.5 8 14 10 12 12 C10 14 7.5 16 7.5 21",
@@ -77,6 +98,8 @@ static func conhece(codigo: int) -> bool:
 
 ## A caixa do código, em pixels do jogo (16×16; as pontas da régua, 16×8).
 static func caixa(codigo: int) -> Vector2:
+	if codigo < FITA:
+		return Vector2(8, 8)           # ícones de tipo de item (20–2F)
 	return Vector2(16, 8) if codigo == VELOZ or codigo == LENTO else Vector2(16, 16)
 
 
@@ -91,8 +114,8 @@ static func _base(codigo: int) -> int:
 
 
 ## Desenha o ícone `codigo` na caixa `r` (pixels da tela) com a cara de `estilo`. false = código desconhecido.
-static func desenhar(ci: CanvasItem, codigo: int, r: Rect2, estilo: String) -> bool:
-	var tex := textura(codigo, estilo, int(round(r.size.y)), int(round(r.size.x)))
+static func desenhar(ci: CanvasItem, codigo: int, r: Rect2, estilo: String, ativo: bool = false) -> bool:
+	var tex := textura(codigo, estilo, int(round(r.size.y)), int(round(r.size.x)), ativo)
 	if tex == null:
 		return false
 	ci.draw_texture_rect(tex, r, false)
@@ -100,7 +123,7 @@ static func desenhar(ci: CanvasItem, codigo: int, r: Rect2, estilo: String) -> b
 
 
 ## A textura do ícone na altura pedida (px), guardada por (código, estilo, tamanho).
-static func textura(codigo: int, estilo: String, alto_px: int, largo_px: int = 0) -> Texture2D:
+static func textura(codigo: int, estilo: String, alto_px: int, largo_px: int = 0, ativo: bool = false) -> Texture2D:
 	if not GLIFOS.has(_base(codigo)):
 		return null
 	if estilo not in ESTILOS:
@@ -108,10 +131,10 @@ static func textura(codigo: int, estilo: String, alto_px: int, largo_px: int = 0
 	var g: Dictionary = GLIFOS[_base(codigo)]
 	var alto := clampi(alto_px, 8, 256)
 	var largo := clampi(largo_px, 8, 512) if largo_px > 0 else int(round(alto * 24.0 / int(g.get("alto", 24))))
-	var chave := "%d:%s:%d:%d" % [codigo, estilo, largo, alto]
+	var chave := "%d:%s:%d:%d:%d" % [codigo, estilo, largo, alto, int(ativo)]
 	if _cache.has(chave):
 		return _cache[chave]
-	var im := imagem(codigo, estilo, alto, largo)
+	var im := imagem(codigo, estilo, alto, largo, ativo)
 	if im == null:
 		return null
 	var tex := ImageTexture.create_from_image(im)
@@ -122,7 +145,7 @@ static func textura(codigo: int, estilo: String, alto_px: int, largo_px: int = 0
 
 
 ## A imagem do ícone (sem cache): `alto` px de altura; `largo` 0 = proporção do desenho. null = código desconhecido.
-static func imagem(codigo: int, estilo: String, alto_px: int, largo_px: int = 0) -> Image:
+static func imagem(codigo: int, estilo: String, alto_px: int, largo_px: int = 0, ativo: bool = false) -> Image:
 	var b := _base(codigo)
 	if not GLIFOS.has(b):
 		return null
@@ -131,6 +154,8 @@ static func imagem(codigo: int, estilo: String, alto_px: int, largo_px: int = 0)
 	var g: Dictionary = GLIFOS[b]
 	var alto := clampi(alto_px, 8, 256)
 	var largo := clampi(largo_px, 8, 512) if largo_px > 0 else int(round(alto * 24.0 / int(g.get("alto", 24))))
+	if codigo >= LANC:
+		return _solto(g, estilo, largo, alto, ativo)
 	return _retro(codigo, g, largo, alto) if estilo == "retro" else _vetor(codigo, g, estilo, largo, alto)
 
 
@@ -182,7 +207,8 @@ static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto:
 	var d := String(g["d"])
 	var d2 := String(g.get("d2", ""))
 	var fita := _fita(codigo) or sel
-	var pequeno := vb_alto != 24 or _pequeno_cod(codigo)
+	var item := codigo < FITA
+	var pequeno := vb_alto != 24 or _pequeno_cod(codigo) or item
 	var corpo := ""
 	var cx := '<g transform="translate(12 12) scale(%s) translate(-12 -12)">'
 	match estilo:
@@ -196,7 +222,7 @@ static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto:
 					corpo += '<circle cx="12" cy="12" r="10.2" fill="#202F42" fill-opacity="0.92" stroke="#9C784B" stroke-width="1.1"/>'
 				corpo += (cx % "0.64") + _traco(d, "#10151E" if sel else "#E6DFD1", 2.3) + _traco(d2, "#5E4F8A" if sel else "#D4B77C", 2.3) + '</g>'
 			else:
-				corpo += _traco(d, "#A9B3C1" if vb_alto != 24 else "#E6DFD1", 1.7) + _traco(d2, "#D4B77C", 2.1 if codigo == CAIXA_ON else 1.7)
+				corpo += _traco(d, "#A9B3C1" if vb_alto != 24 else "#E6DFD1", 2.0 if item else 1.7) + _traco(d2, "#D4B77C", 2.1 if codigo == CAIXA_ON or item else 1.7)
 		"madreperola_claro":
 			if not pequeno:
 				corpo += '<defs><radialGradient id="p" cx="9" cy="7" r="17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFDF7"/><stop offset="0.6" stop-color="#EFE4CC"/><stop offset="1" stop-color="#C9B88F"/></radialGradient></defs>'
@@ -207,7 +233,8 @@ static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto:
 				else:
 					corpo += (cx % "0.84") + _traco(d, "#8A5A1C", 1.9, 1.0, "#D9BE7E", 0.4) + _traco(d2, "#2F7F76", 1.9) + '</g>'
 			else:
-				corpo += _traco(d, "#8A5A1C", 1.6) + _traco(d2, "#2F7F76", 2.1 if codigo == CAIXA_ON else 1.6)
+				var gr := 2.1 if item else 1.6
+				corpo += _traco(d, "#8A5A1C", gr, 1.0, "#D9BE7E" if item else "none", 0.4 if item else 0.0) + _traco(d2, "#2F7F76", 2.1 if codigo == CAIXA_ON else gr)
 		"timeegg":
 			if not pequeno:
 				if sel:
@@ -216,7 +243,10 @@ static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto:
 				else:
 					corpo += (cx % "0.84") + _traco(d, "#F0B84A", 1.9, 1.0, "#F0B84A", 0.16) + _traco(d2, "#C6C2E2", 1.9) + '</g>'
 			else:
-				corpo += _traco(d, "#C6C2E2", 1.6) + _traco(d2, "#F0B84A", 2.1 if codigo == CAIXA_ON else 1.6)
+				if item:
+					corpo += _traco(d, "#F0B84A", 2.0, 1.0, "#F0B84A", 0.16) + _traco(d2, "#C6C2E2", 2.0)
+				else:
+					corpo += _traco(d, "#C6C2E2", 1.6) + _traco(d2, "#F0B84A", 2.1 if codigo == CAIXA_ON else 1.6)
 		_:
 			corpo += '<defs><linearGradient id="g" x1="2" y1="3" x2="22" y2="%d" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#53d5b6"/><stop offset="0.5" stop-color="#79bfe8"/><stop offset="1" stop-color="#e595c5"/></linearGradient></defs>' % (vb_alto - 3)
 			if sel:
@@ -226,9 +256,30 @@ static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto:
 				corpo += (cx % "0.84") + _traco(d, "#b9d8d6", 1.9, 0.95, "#79bfe8", 0.12) + _traco(d2, "#b9d8d6", 1.9, 0.95) + '</g>'
 			elif _pequeno_cod(codigo):
 				corpo += _traco(d, "#b9d8d6", 1.5, 0.85) + _traco(d2, "url(#g)", 2.4)
+			elif item:
+				corpo += _traco(d, "url(#g)", 2.1, 1.0, "#79bfe8", 0.14) + _traco(d2, "#e4c58b", 2.1)
 			else:
 				corpo += _traco(d, "url(#g)", 1.8) + _traco(d2, "#e4c58b", 1.8)
 	return _svg(largo, alto, vb_alto, corpo)
+
+
+# Ícones do lançador: peças soltas (sem medalhão). `ativo` = a aba/comando escolhido.
+static func _solto(g: Dictionary, estilo: String, largo: int, alto: int, ativo: bool) -> Image:
+	var d := String(g["d"])
+	var d2 := String(g.get("d2", ""))
+	var corpo := ""
+	match estilo:
+		"madreperola_claro", "madreperola":
+			corpo = _traco(d, "#7A5320" if ativo else "#8A5A1C", 1.9, 1.0 if ativo else 0.8, "#D9BE7E", 0.45 if ativo else 0.2) + _traco(d2, "#2F7F76", 1.9, 1.0 if ativo else 0.8)
+		"timeegg":
+			corpo = _traco(d, "#F0B84A" if ativo else "#C6C2E2", 1.9, 1.0, "#F0B84A" if ativo else "none", 0.18 if ativo else 0.0) + _traco(d2, "#C6C2E2" if ativo else "#8FA6EA", 1.9)
+		_:
+			corpo = '<defs><linearGradient id="g" x1="2" y1="3" x2="22" y2="21" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#53d5b6"/><stop offset="0.5" stop-color="#79bfe8"/><stop offset="1" stop-color="#e595c5"/></linearGradient></defs>'
+			if ativo:
+				corpo += _traco(d, "url(#g)", 1.9, 1.0, "#53d5b6", 0.14) + _traco(d2, "#e4c58b", 1.9)
+			else:
+				corpo += _traco(d, "#9fb8d8", 1.8, 0.9) + _traco(d2, "#9fb8d8", 1.8, 0.9)
+	return _svg(largo, alto, 24, corpo)
 
 
 # Retro: o mesmo desenho numa grade de 16 (ou 16×8), sem meio-tom, num azulejo azul de borda clara.

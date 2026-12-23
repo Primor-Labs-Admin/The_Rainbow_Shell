@@ -973,64 +973,14 @@ func _arte_rosto(ci: CanvasItem, tex: Texture2D, caixa: Rect2) -> void:
 # Ícones do jogo (20–2F), desenho vetorial próprio numa célula 8×8.
 func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var o := Vector2(r["x"], r["y"]) * s
-	var lw := maxf(s.y * 0.75, 1.5)
 	var c: int = int(r["v1"])
 	# 1.1.0: os ícones-figura dos menus (30–4D) têm desenho próprio em cada interface (icones_interface.gd)
-	if c >= Icones.FITA:
+	if c >= Icones.FITA or Icones.conhece(c):
 		if Icones.conhece(c):
 			Icones.desenhar(ci, c, Rect2(o, Icones.caixa(c) * s), estilo_icones_menu())
-			icones_novos += 1
+			if c >= Icones.FITA:
+				icones_novos += 1
 		return                       # código desconhecido: nada, nunca um desenho trocado
-	var cor := TURQ if c <= 0x26 else (AZUL_VIVO if c <= 0x28 else (MAGENTA if c == 0x29 else OURO))
-	var metal := OURO
-	var secondary := AZUL
-	var bright := AZUL_VIVO
-	if madre_ativa():
-		cor = Madre.JADE if c <= 0x26 else (Madre.SILVER if c <= 0x28 else Madre.GOLD)
-		metal = Madre.GOLD
-		secondary = Madre.SILVER
-		bright = Madre.JADE
+	# outros ícones do jogo (sem desenho próprio): losango discreto
 	var P := func(x: float, y: float) -> Vector2: return o + Vector2(x, y) * s
-	var sombra := Color(0, 0, 0, 0.5)
-	match c:
-		0x20:  # espada
-			ci.draw_line(P.call(1.6, 6.4), P.call(6.6, 1.4), cor, lw, true)
-			ci.draw_line(P.call(1.2, 4.6), P.call(3.4, 6.8), metal, lw, true)
-			ci.draw_circle(P.call(1.1, 6.9), lw * 0.6, metal)
-		0x21:  # arco
-			ci.draw_arc(P.call(1.2, 4.0), 3.6 * s.y, -PI * 0.42, PI * 0.42, 16, cor, lw, true)
-			ci.draw_line(P.call(2.2, 0.8), P.call(2.2, 7.2), secondary, lw * 0.5, true)
-		0x22:  # arma de fogo
-			ci.draw_colored_polygon(PackedVector2Array([P.call(0.8, 2.2), P.call(7.2, 2.2), P.call(7.2, 4.0), P.call(3.6, 4.0), P.call(3.0, 6.8), P.call(1.4, 6.8), P.call(1.8, 4.0), P.call(0.8, 4.0)]), cor)
-		0x23:  # braço (luva mecânica)
-			ci.draw_rect(Rect2(P.call(1.0, 3.0), Vector2(4.2, 3.8) * s), cor)
-			ci.draw_rect(Rect2(P.call(5.2, 3.8), Vector2(2.0, 2.2) * s), bright)
-			ci.draw_line(P.call(1.0, 4.4), P.call(5.2, 4.4), sombra, lw * 0.4)
-		0x24:  # katana
-			ci.draw_polyline(PackedVector2Array([P.call(1.8, 6.2), P.call(4.0, 3.6), P.call(5.6, 2.2), P.call(7.0, 1.2)]), cor, lw * 0.85, true)
-			ci.draw_circle(P.call(2.2, 5.8), lw * 0.75, metal)
-			ci.draw_line(P.call(0.8, 7.4), P.call(2.0, 6.0), secondary, lw, true)
-		0x25:  # punho
-			ci.draw_rect(Rect2(P.call(1.4, 2.2), Vector2(5.2, 4.6) * s), cor)
-			for k in 3: ci.draw_line(P.call(2.9 + k * 1.3, 2.2), P.call(2.9 + k * 1.3, 4.2), sombra, lw * 0.4)
-		0x26:  # foice
-			ci.draw_line(P.call(2.2, 7.4), P.call(4.4, 0.8), secondary, lw * 0.7, true)
-			ci.draw_arc(P.call(2.6, 3.0), 3.0 * s.y, -PI * 0.95, -PI * 0.15, 14, cor, lw, true)
-		0x27:  # elmo
-			ci.draw_arc(P.call(4.0, 5.0), 3.0 * s.y, PI, TAU, 16, cor, lw, true)
-			ci.draw_line(P.call(0.8, 5.0), P.call(7.2, 5.0), cor, lw, true)
-			ci.draw_line(P.call(4.0, 2.0), P.call(4.0, 5.0), secondary, lw * 0.5, true)
-		0x28:  # armadura
-			ci.draw_colored_polygon(PackedVector2Array([P.call(1.0, 1.6), P.call(3.0, 1.6), P.call(4.0, 2.6), P.call(5.0, 1.6), P.call(7.0, 1.6), P.call(6.4, 4.2), P.call(6.0, 7.0), P.call(2.0, 7.0), P.call(1.6, 4.2)]), cor)
-		0x29:  # acessório (anel com pedra)
-			ci.draw_arc(P.call(4.0, 4.8), 2.4 * s.y, 0.0, TAU, 20, cor, lw, true)
-			ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 0.6), P.call(5.2, 1.8), P.call(4.0, 3.0), P.call(2.8, 1.8)]), metal)
-		0x2F:  # estrela (magia)
-			var pts := PackedVector2Array()
-			for k in 10:
-				var ang := -PI * 0.5 + k * PI / 5.0
-				var rr := (3.6 if k % 2 == 0 else 1.5) * s.y
-				pts.append(P.call(4.0, 4.2) + Vector2(cos(ang), sin(ang)) * rr)
-			ci.draw_colored_polygon(pts, metal)
-		_:     # outros ícones do jogo: losango discreto
-			ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 1.6), P.call(6.4, 4.0), P.call(4.0, 6.4), P.call(1.6, 4.0)]), Color(secondary, 0.9))
+	ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 1.6), P.call(6.4, 4.0), P.call(4.0, 6.4), P.call(1.6, 4.0)]), Color(AZUL, 0.9))
