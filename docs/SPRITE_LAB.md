@@ -27,3 +27,13 @@ O mod gerado fica na pasta de mods do launcher, chega desligado e é ligado na m
 - `Mods.scan` + `sprites_mods` do Godot 4.7.2: mod aceito sem erros; opção Original devolve vazio, Ligado devolve a pasta.
 - Não rodado: clique real no launcher (janela) e abrir o navegador. A folha inteira esticada vira uma mancha: escolha a
   região do quadro do personagem (blocos de 8x8) e envie um sprite do tamanho dela.
+
+## Ver a animação (vários sprites, originais e alterados)
+Na parte de baixo da página, **Ver a animação**: filtre pelo nome, marque quantos sprites quiser do banco e cada um ganha um
+cartão com o movimento (parado, andando, correndo, outros), a direção (frente, costas, esquerda, direita) e dois quadros
+lado a lado: **original** e **com suas trocas** (✎ marca os alterados; "só os alterados" filtra). Os quadros vêm da montagem
+real do jogo (a mesma de `CtComposeSprite`) e tocam na ordem e com as esperas do próprio jogo (60 por segundo; um controle
+de velocidade e um botão Pausar). Depois de "Usar novo sprite" ou "Desfazer" os cartões se refazem. Os quadros ficam
+só na tela do navegador; nada é gravado. Limite: toca as animações que o jogo define para o sprite, não uma ordem livre.
+Conferido com a ROM real: os blocos do sprite no jogo são iguais aos da folha extraída (5 sprites testados) e o ciclo de
+andar do Crono e da Marle sai com 6 quadros de 7 esperas.
