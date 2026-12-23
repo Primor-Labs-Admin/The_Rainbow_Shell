@@ -318,6 +318,135 @@ def rgba_png(w, h, px, pal):
     return codifica_png_rgba(w, h, b''.join(bytes(tab[v]) for v in px))
 
 
+# ---- sprites do banco e animação ----------------------------------------------------------------------------------
+
+_CACHE = {}
+
+
+def _manifesto(dados):
+    p = os.path.join(dados, 'sprites', 'manifesto.json')
+    try:
+        with open(p, encoding='utf-8') as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        raise Recusa('faltam os sprites extraídos (%s): importe a ROM antes.' % p)
+
+
+def _conteiner(dados):
+    k = ('ct', os.path.abspath(dados))
+    if k not in _CACHE:
+        dat = os.path.join(dados, 'ct_assets.dat')
+        if not os.path.isfile(dat):
+            raise Recusa('falta %s: importe a ROM antes.' % dat)
+        _CACHE[k] = cs.Conteiner(dat)
+    return _CACHE[k]
+
+
+def lista_sprites(dados):
+    """Os sprites do banco (um por personagem/figurante), com a folha, as animações e se a folha tem troca sua."""
+    m = _manifesto(dados)
+    trocadas = {t['folha'] for t in le_registro(dados)['trocas']}
+    return [{'id': s['id'], 'nome': s['nome'], 'folha': s['folha'], 'quadros': s['quadros'],
+             'animacoes': [len(a) for a in s['animacoes']], 'alterado': s['folha'] in trocadas}
+            for s in m['sprites']]
+
+
+NOMES_ANIM = {0: 'parado', 1: 'andando', 6: 'correndo'}
+DIRS = {'U': 'costas (cima)', 'D': 'frente (baixo)', 'L': 'esquerda', 'R': 'direita'}
+
+
+def compoe_quadro(blob, quadro, tiles):
+    """Um quadro de montagem (CtComposeSprite do motor): (indices por pixel num dict, caixa) ou None.
+    `tiles(k)` devolve os 64 índices do bloco k (da folha original ou da folha com as trocas)."""
+    tam, nq = blob[0] & 3, blob[1]
+    nt = blob[2] | (blob[3] << 8)
+    units = (4, 8, 12, 24)[tam]
+    if quadro >= nq:
+        return None
+    fsz = units * 10
+    base = 4 + 48 + nt * 64 + quadro * fsz
+    if len(blob) < base + fsz:
+        return None
+    fr = blob[base:base + fsz]
+    offs = fr[units * 8:]
+    out = {}
+    for k in range(units * 4):
+        chip = fr[k * 2] | (fr[k * 2 + 1] << 8)
+        src = chip & 0x7FF
+        if src >= nt:
+            continue
+        fx, fy = chip & 0x4000, chip & 0x8000
+        lx, ly = (8 if k & 1 else 0), (8 if k & 2 else 0)
+        u = k // 4
+        ox = offs[u * 2] - 256 if offs[u * 2] > 127 else offs[u * 2]
+        oy = offs[u * 2 + 1] - 256 if offs[u * 2 + 1] > 127 else offs[u * 2 + 1]
+        t = tiles(src)
+        for y in range(8):
+            for x in range(8):
+                v = t[(7 - y if fy else y) * 8 + (7 - x if fx else x)]
+                if v:
+                    out.setdefault((ox + lx + x, oy + ly + y), v)        # o primeiro bloco fica na frente
+    return out
+
+
+def animacao(dados, sid, anim, direcao, estado='atual'):
+    """Os quadros de uma animação do sprite `sid`, cada um em PNG RGBA do mesmo tamanho, com a espera do jogo.
+    estado: 'original' (folha como o jogo) ou 'atual' (com as suas trocas)."""
+    if direcao not in DIRS or estado not in ('original', 'atual'):
+        raise Recusa('pedido inválido.')
+    m = _manifesto(dados)
+    spr = next((s for s in m['sprites'] if s['id'] == sid), None)
+    if spr is None:
+        raise Recusa('sprite %s não existe.' % sid)
+    if not 0 <= anim < len(spr['animacoes']) or not spr['animacoes'][anim]:
+        raise Recusa('esse sprite não tem a animação %d.' % anim)
+    blob = _conteiner(dados).blob(cs.T_SPRITE, sid)
+    w, h, px0, pal = carrega_folha(dados, spr['folha'])
+    px = px0 if estado == 'original' else refaz_folha(dados, spr['folha'], le_registro(dados)['trocas'], w, h, px0, pal)
+    nt = blob[2] | (blob[3] << 8)
+    blob_pal = [tuple(blob[4 + 3 * i:7 + 3 * i]) for i in range(16)]
+
+    def tiles(k):
+        bx, by = (k % 16) * 8, (k // 16) * 8
+        if by + 8 > h:                                   # fora da folha: usa o bloco do próprio jogo
+            return blob[52 + k * 64:52 + k * 64 + 64]
+        return bytes(px[(by + y) * w + bx + x] for y in range(8) for x in range(8))
+    passos = spr['animacoes'][anim]
+    quadros, ids = [], {}
+    for p in passos:
+        q = p[direcao]
+        if q not in ids:
+            ids[q] = compoe_quadro(blob, q, tiles) or {}
+        quadros.append((q, max(1, int(p['espera']))))
+    xs = [x for f in ids.values() for (x, y) in f]
+    ys = [y for f in ids.values() for (x, y) in f]
+    if not xs:
+        raise Recusa('essa animação não desenha nada.')
+    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+    lw, lh = x1 - x0 + 1, y1 - y0 + 1
+    cor = [(0, 0, 0, 0)] + [tuple(blob_pal[i]) + (255,) for i in range(1, 16)]
+    imagens = {}
+    for q, f in ids.items():
+        rgba = bytearray(lw * lh * 4)
+        for (x, y), v in f.items():
+            o = ((y - y0) * lw + (x - x0)) * 4
+            rgba[o:o + 4] = bytes(cor[v])
+        imagens[q] = base64.b64encode(codifica_png_rgba(lw, lh, bytes(rgba))).decode()
+    return {'sprite': sid, 'nome': spr['nome'], 'animacao': anim, 'direcao': direcao, 'estado': estado,
+            'largura': lw, 'altura': lh, 'ancora': [-x0, -y0],
+            'quadros': [{'quadro': q, 'espera': e, 'png': imagens[q]} for q, e in quadros],
+            'ticks_por_segundo': 60}
+
+
+def info_animacoes(dados, sid):
+    m = _manifesto(dados)
+    spr = next((s for s in m['sprites'] if s['id'] == sid), None)
+    if spr is None:
+        raise Recusa('sprite %s não existe.' % sid)
+    return [{'indice': i, 'nome': NOMES_ANIM.get(i, 'movimento %d' % i), 'passos': len(a)}
+            for i, a in enumerate(spr['animacoes']) if a]
+
+
 # ---- registrar e regravar o mod -----------------------------------------------------------------------------------
 
 def regrava_mod(dados, mods=None):
@@ -404,7 +533,7 @@ button:disabled{background:#566}canvas,img{image-rendering:pixelated;background:
 <h1>Laboratório de sprites</h1>
 <div class="linha"><div class="painel"><b>1. Imagem oficial do banco</b><br>
 <select id="folha"></select> <span id="dim"></span><br>
-<div style="position:relative;display:inline-block;margin-top:6px"><canvas id="tela"></canvas></div><br>
+<div style="position:relative;display:block;margin-top:6px;max-height:480px;overflow:auto"><canvas id="tela"></canvas></div><br>
 <small>Arraste sobre a folha para escolher a região (blocos de 8x8). Sem arrastar = folha toda.</small><br>
 Região: <span id="regiao">folha toda</span> <button id="limpar">Folha toda</button></div>
 <div class="painel"><b>2. Seu sprite</b><br><input type="file" id="arq" accept="image/png"><br>
@@ -413,6 +542,12 @@ Ajuste: <select id="modo"><option value="caber">caber (mantém proporção)</opt
 <b>3. Prévia</b><br><small>antes</small><br><img id="antes"><br><small>depois</small><br><img id="depois"><div id="rel"></div>
 <button id="usar" disabled>Usar novo sprite</button></div>
 <div class="painel"><b>Trocas registradas</b> (valem quando o mod "Meus sprites" estiver ligado)<table id="lista"></table></div></div>
+<div class="painel" style="margin-top:16px"><b>Ver a animação</b> — marque vários sprites do banco; cada um mostra
+<i>original</i> e <i>com suas trocas</i> lado a lado, com a ordem dos quadros e as esperas do jogo (60 por segundo).<br>
+<input id="filtro" placeholder="filtrar por nome (crono, marle, spr_020...)"> <label><input type="checkbox" id="soalt"> só os alterados</label>
+<label>velocidade <input type="range" id="vel" min="25" max="200" value="100"></label> <button id="pausa">Pausar</button>
+<div id="banco" style="max-height:150px;overflow:auto;margin:6px 0"></div>
+<div id="cartoes" class="linha"></div></div>
 <div id="msg"></div><button id="fechar">Fechar laboratório</button>
 <script>
 const TOKEN="__TOKEN__",$=id=>document.getElementById(id);let reg=null,dim=[0,0],env=null,ES=4,ini=null;
@@ -442,12 +577,46 @@ async function prev(){$("usar").disabled=true;$("antes").src="";$("depois").src=
  $("antes").style.width=$("depois").style.width=dim[0]*3+"px";
  $("rel").textContent=j.relatorio.pixels_novos+" pixels mudam; "+j.relatorio.cores_aproximadas+" cor(es) ajustada(s) à paleta (erro médio "+j.relatorio.erro_medio_cor+").";$("usar").disabled=false}
 $("usar").onclick=async()=>{$("usar").disabled=true;const r=await api("/api/usar"+q(),{method:"POST",body:env});const j=await r.json();
- if(!r.ok){msg(j.erro,"erro");$("usar").disabled=false;return}msg("Troca registrada. Ligue o mod \"Meus sprites\" (opção Ligado) na aba Mods para ver no jogo.","ok");lista();carrega()};
+ if(!r.ok){msg(j.erro,"erro");$("usar").disabled=false;return}SEL.forEach(st=>st.sa.onchange());banco();msg("Troca registrada. Ligue o mod \"Meus sprites\" (opção Ligado) na aba Mods para ver no jogo.","ok");lista();carrega()};
 async function lista(){const j=await (await api("/api/trocas")).json();const t=$("lista");t.innerHTML="";
  j.trocas.forEach(x=>{const tr=document.createElement("tr");tr.innerHTML="<td>"+x.folha+"</td><td>"+x.regiao.join(",")+"</td><td>"+x.pixels_novos+" px</td><td>"+x.criado.replace("T"," ")+"</td>";
- const td=document.createElement("td"),b=document.createElement("button");b.textContent="Desfazer";b.onclick=async()=>{await api("/api/desfazer?id="+x.id,{method:"POST"});lista();folhas()};td.appendChild(b);tr.appendChild(td);t.appendChild(tr)})}
+ const td=document.createElement("td"),b=document.createElement("button");b.textContent="Desfazer";b.onclick=async()=>{await api("/api/desfazer?id="+x.id,{method:"POST"});lista();folhas();SEL.forEach(st=>st.sa.onchange());banco()};td.appendChild(b);tr.appendChild(td);t.appendChild(tr)})}
 $("fechar").onclick=async()=>{await api("/api/fechar",{method:"POST",body:""});document.body.innerHTML="<p>Laboratório fechado. Pode fechar esta aba.</p>"};
-folhas();lista();
+
+let SPR=[],SEL=new Map(),PAUSA=false,VEL=1;
+async function banco(){const j=await (await api("/api/sprites")).json();SPR=j.sprites;DIRN=j.direcoes;pintaBanco()}
+let DIRN={};
+function pintaBanco(){const f=$("filtro").value.toLowerCase(),so=$("soalt").checked,b=$("banco");b.innerHTML="";
+ SPR.filter(s=>(!f||s.nome.includes(f)||s.folha.includes(f))&&(!so||s.alterado)).slice(0,300).forEach(s=>{
+  const l=document.createElement("label");l.style.cssText="display:inline-block;width:170px";const c=document.createElement("input");c.type="checkbox";c.checked=SEL.has(s.id);
+  c.onchange=()=>{c.checked?abreCartao(s):fechaCartao(s.id)};l.appendChild(c);l.append(" "+s.nome+(s.alterado?" ✎":""));b.appendChild(l)})}
+$("filtro").oninput=pintaBanco;$("soalt").onchange=pintaBanco;$("vel").oninput=()=>{VEL=$("vel").value/100};
+$("pausa").onclick=()=>{PAUSA=!PAUSA;$("pausa").textContent=PAUSA?"Continuar":"Pausar"};
+async function abreCartao(s){const j=await (await api("/api/animacoes?sprite="+s.id)).json();
+ const el=document.createElement("div");el.className="painel";el.style.minWidth="260px";
+ el.innerHTML="<b>"+s.nome+"</b> <small>("+s.folha+")</small><br>";
+ const sa=document.createElement("select");j.animacoes.forEach(a=>{const o=document.createElement("option");o.value=a.indice;o.textContent=a.nome+" ("+a.passos+" quadros)";sa.appendChild(o)});
+ if(j.animacoes.some(a=>a.indice==1))sa.value=1;
+ const sd=document.createElement("select");Object.entries(DIRN).forEach(([k,v])=>{const o=document.createElement("option");o.value=k;o.textContent=v;sd.appendChild(o)});sd.value="D";
+ const cv=document.createElement("div");cv.style.cssText="display:flex;gap:8px;margin-top:6px";
+ const mk=t=>{const w=document.createElement("div");w.innerHTML="<small>"+t+"</small><br>";const c=document.createElement("canvas");w.appendChild(c);cv.appendChild(w);return c};
+ const co=mk("original"),ca=mk("com suas trocas");const info=document.createElement("div");info.style.fontSize="12px";
+ el.append(sa,sd,cv,info);$("cartoes").appendChild(el);
+ const st={id:s.id,el,co,ca,info,sa,sd,o:null,a:null,t:0,i:0};SEL.set(s.id,st);
+ const carrega=async()=>{const q="/api/animacao?sprite="+s.id+"&anim="+sa.value+"&dir="+sd.value;
+  const [o,a]=await Promise.all(["original","atual"].map(async e=>{const r=await api(q+"&estado="+e);const j=await r.json();if(!r.ok){info.textContent=j.erro;return null}
+   j.imgs=await Promise.all(j.quadros.map(async f=>{const im=new Image();im.src="data:image/png;base64,"+f.png;await im.decode();return im}));return j}));
+  st.o=o;st.a=a;st.t=0;st.i=0;info.textContent=o?"quadros "+o.quadros.map(f=>f.quadro+"×"+f.espera).join(" → "):""};
+ sa.onchange=sd.onchange=carrega;await carrega()}
+function fechaCartao(id){const s=SEL.get(id);if(s){s.el.remove();SEL.delete(id)}}
+let ult=performance.now();
+function tick(agora){const dt=(agora-ult)/1000;ult=agora;if(!PAUSA)SEL.forEach(st=>{
+ [["o",st.co],["a",st.ca]].forEach(([k,c])=>{const j=st[k];if(!j)return;const Z=4;if(c.width!=j.largura*Z){c.width=j.largura*Z;c.height=j.altura*Z}
+  const x=c.getContext("2d");x.imageSmoothingEnabled=false;x.clearRect(0,0,c.width,c.height);x.drawImage(j.imgs[st.i%j.imgs.length],0,0,c.width,c.height)});
+ const j=st.a||st.o;if(j){st.t+=dt*60*VEL;let e=j.quadros[st.i%j.quadros.length].espera;while(st.t>=e){st.t-=e;st.i=(st.i+1)%j.quadros.length;e=j.quadros[st.i].espera}}});
+ requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+folhas();lista();banco();
 </script></html>'''
 
 
@@ -500,6 +669,15 @@ def faz_handler(dados, mods, token, porta, srv=None):
                     self._json(200, {'folhas': [{'nome': n, 'trocas': cont.get(n, 0)} for n in nomes_folhas(dados)]})
                 elif u.path == '/api/trocas':
                     self._json(200, {'trocas': le_registro(dados)['trocas']})
+                elif u.path == '/api/sprites':
+                    self._json(200, {'sprites': lista_sprites(dados), 'direcoes': DIRS})
+                elif u.path == '/api/animacoes':
+                    q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                    self._json(200, {'animacoes': info_animacoes(dados, int(q.get('sprite', '-1')))})
+                elif u.path == '/api/animacao':
+                    q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                    self._json(200, animacao(dados, int(q.get('sprite', '-1')), int(q.get('anim', '0')),
+                                             q.get('dir', 'D'), q.get('estado', 'atual')))
                 elif u.path.startswith('/folha/') and u.path.endswith('.png'):
                     n = u.path[7:-4]
                     w, h, px0, pal = carrega_folha(dados, n)

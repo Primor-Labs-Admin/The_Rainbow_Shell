@@ -102,6 +102,53 @@ class LabTest(unittest.TestCase):
         with self.assertRaises(lab.Recusa):
             lab.decodifica_png(bytes(b))
 
+    def _cria_sprite_sintetico(self):
+        """Um sprite inventado (nada do jogo): 2 blocos na folha, 2 quadros, 1 animação de 2 passos."""
+        import struct
+        d = Path(self.dados)
+        px = bytearray(128 * 8)
+        for y in range(8):
+            for x in range(8):
+                px[y * 128 + x] = 3                         # bloco 0: cor 3
+                px[y * 128 + 8 + x] = 5 if x < 4 else 0     # bloco 1: cor 5 na metade esquerda
+        cs.png_escreve(str(d / "sprites/folhas/sint.png"), 128, 8, bytes(px), PAL)
+        pal = b"".join(bytes(c) for c in PAL)
+        tiles = bytes([3] * 64) + bytes((5 if x < 4 else 0) for y in range(8) for x in range(8))
+        quadros = b""
+        for q in range(2):
+            chips = [0 if q == 0 else 1] + [0x7FF] * 15      # só a primeira peça desenha (as outras estão fora)
+            quadros += struct.pack("<16H", *chips) + bytes([0, 0, 16, 0, 0, 16, 16, 16])
+        blob = bytes([0, 2]) + struct.pack("<H", 2) + pal + tiles + quadros
+        entradas = [(cs.T_SPRITE, 0, blob)]
+        off = 12 + 16 * len(entradas)
+        cab = b"CTAS" + struct.pack("<II", 1, len(entradas))
+        corpo = b""
+        for t, i, b in entradas:
+            cab += struct.pack("<IIII", t, i, off + len(corpo), len(b))
+            corpo += b
+        (d / "ct_assets.dat").write_bytes(cab + corpo)
+        man = {"versao": 1, "folhas": [], "sprites": [{"id": 0, "nome": "sint", "folha": "sint", "quadros": 2,
+               "animacoes": [[{"U": 0, "D": 0, "L": 0, "R": 0, "espera": 3}, {"U": 1, "D": 1, "L": 1, "R": 1, "espera": 5}]]}]}
+        (d / "sprites/manifesto.json").write_text(json.dumps(man))
+
+    def test_animacao_original_e_alterada(self):
+        self._cria_sprite_sintetico()
+        self.assertEqual(lab.lista_sprites(self.dados)[0]["alterado"], False)
+        a = lab.animacao(self.dados, 0, 0, "D", "original")
+        self.assertEqual([(q["quadro"], q["espera"]) for q in a["quadros"]], [(0, 3), (1, 5)])
+        w, h, rgba = lab.decodifica_png(__import__("base64").b64decode(a["quadros"][0]["png"]))
+        self.assertEqual((w, h), (a["largura"], a["altura"]))
+        self.assertEqual(tuple(rgba[0:4]), PAL[3] + (255,))          # quadro 0 = bloco cor 3
+        lab.usar(self.dados, "sint", self.meu((8, 8), (PAL[7][0], PAL[7][1], PAL[7][2], 255)), (0, 0, 8, 8))
+        self.assertTrue(lab.lista_sprites(self.dados)[0]["alterado"])
+        o = lab.animacao(self.dados, 0, 0, "D", "original")["quadros"][0]["png"]
+        n = lab.animacao(self.dados, 0, 0, "D", "atual")["quadros"][0]["png"]
+        self.assertEqual(o, a["quadros"][0]["png"])                  # o original não muda
+        self.assertNotEqual(o, n)                                    # a troca aparece na animação
+        for ruim in [(9, 0, "D", "atual"), (0, 5, "D", "atual"), (0, 0, "X", "atual"), (0, 0, "D", "outro")]:
+            with self.assertRaises(lab.Recusa):
+                lab.animacao(self.dados, *ruim)
+
     def test_recusas(self):
         casos = [(b"nao e png", (0, 0, 16, 16), "caber", "PNG"),
                  (self.meu(), (3, 0, 16, 16), "caber", "8x8"),
