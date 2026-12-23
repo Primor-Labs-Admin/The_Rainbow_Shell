@@ -157,9 +157,9 @@ func aplicar_escala_texto(escala: float) -> void:
 		escala_texto = target
 		_redesenhar()
 
-## Menu do Y na Madrepérola: painéis claros, letra escura (como o launcher dessa interface).
+## Madrepérola: painéis claros e letra escura em todas as janelas do jogo (menu do Y, diálogos, combate, títulos).
 func y_claro() -> bool:
-	return tema_visual == "madreperola" and tela() == TELA_MENU
+	return tema_visual == "madreperola"
 
 ## Time Egg: noite índigo e âmbar em todas as janelas do jogo (menu do Y, diálogos, combate, títulos).
 func y_egg() -> bool:
