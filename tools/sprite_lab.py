@@ -17,7 +17,7 @@ Fluxo da tela (servir abre http://127.0.0.1:PORTA/ no seu computador, nada sai d
 O sprite enviado é convertido para a paleta da folha (16 cores, a cor 0 é transparente): pixels com menos de 50% de
 opacidade viram transparentes e os demais vão para a cor mais próxima da paleta oficial. A arte enviada fica só na
 pasta de dados do jogador; nada do jogo vai para o repositório. Usa o mesmo formato de mod de tools/ctsprites.py.
-Precisa de Pillow (pip install pillow). Códigos de saída: 0 ok; 1 erro; 5 uso errado ou recusado.
+Só biblioteca padrão do Python (sem Pillow). Códigos de saída: 0 ok; 1 erro; 5 uso errado ou recusado.
 """
 import argparse
 import base64
@@ -27,12 +27,13 @@ import io
 import json
 import os
 import secrets
+import struct
 import sys
+import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
-
-from PIL import Image
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location('ctsprites_lab_base', os.path.join(AQUI, 'ctsprites.py'))
@@ -94,20 +95,108 @@ def grava_registro(dados, reg):
 
 # ---- conversão ----------------------------------------------------------------------------------------------------
 
+def _paeth(a, b, c):
+    pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+    return a if pa <= pb and pa <= pc else b if pb <= pc else c
+
+
+def decodifica_png(d):
+    """PNG qualquer sem entrelaçamento (cinza, RGB, paleta, com alfa; 1 a 16 bits) -> (l, a, RGBA bytes)."""
+    if d[:8] != b'\x89PNG\r\n\x1a\n':
+        raise Recusa('envie um arquivo PNG.')
+    p, idat, pal, trns, ihdr = 8, [], [], b'', None
+    while p + 8 <= len(d):
+        ln, = struct.unpack_from('>I', d, p)
+        tipo, corpo = d[p + 4:p + 8], d[p + 8:p + 8 + ln]
+        p += 12 + ln
+        if tipo == b'IHDR':
+            ihdr = struct.unpack('>IIBBBBB', corpo)
+        elif tipo == b'PLTE':
+            pal = [tuple(corpo[i:i + 3]) for i in range(0, len(corpo) - 2, 3)]
+        elif tipo == b'tRNS':
+            trns = corpo
+        elif tipo == b'IDAT':
+            idat.append(corpo)
+        elif tipo == b'IEND':
+            break
+    if ihdr is None or not idat:
+        raise Recusa('não consegui ler a imagem: PNG incompleto.')
+    w, h, prof, cor, _, _, entrel = ihdr
+    if w < 1 or h < 1 or w * h > MAX_PIXELS:
+        raise Recusa('imagem grande demais (máximo 4096x4096).')
+    if entrel:
+        raise Recusa('PNG entrelaçado: salve de novo sem entrelaçamento.')
+    canais = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(cor)
+    if canais is None or prof not in (1, 2, 4, 8, 16) or (cor == 3 and (prof == 16 or not pal)):
+        raise Recusa('tipo de PNG não suportado.')
+    try:
+        raw = zlib.decompress(b''.join(idat))
+    except zlib.error:
+        raise Recusa('não consegui ler a imagem: dados corrompidos.')
+    bits = canais * prof
+    bpl, bpp = (w * bits + 7) // 8, max(1, bits // 8)
+    if len(raw) < (bpl + 1) * h:
+        raise Recusa('não consegui ler a imagem: dados incompletos.')
+    linhas, ant, q = [], bytearray(bpl), 0
+    for _ in range(h):
+        f, lin = raw[q], bytearray(raw[q + 1:q + 1 + bpl])
+        q += 1 + bpl
+        if f > 4:
+            raise Recusa('não consegui ler a imagem: filtro inválido.')
+        for i in range(bpl):
+            a = lin[i - bpp] if i >= bpp else 0
+            b = ant[i]
+            c = ant[i - bpp] if i >= bpp else 0
+            if f == 1: lin[i] = (lin[i] + a) & 255
+            elif f == 2: lin[i] = (lin[i] + b) & 255
+            elif f == 3: lin[i] = (lin[i] + ((a + b) >> 1)) & 255
+            elif f == 4: lin[i] = (lin[i] + _paeth(a, b, c)) & 255
+        linhas.append(lin)
+        ant = lin
+    out = bytearray()
+    chave = None
+    if cor == 0 and len(trns) >= 2:
+        chave = (struct.unpack('>H', trns[:2])[0],)
+    elif cor == 2 and len(trns) >= 6:
+        chave = struct.unpack('>HHH', trns[:6])
+    mx = (1 << prof) - 1
+    for lin in linhas:
+        for x in range(w):
+            if prof == 8:
+                v = tuple(lin[x * canais:(x + 1) * canais])
+            elif prof == 16:
+                v = tuple((lin[(x * canais + k) * 2] << 8) | lin[(x * canais + k) * 2 + 1] for k in range(canais))
+            else:
+                bit = x * prof
+                v = ((lin[bit >> 3] >> (8 - prof - (bit & 7))) & mx,)
+            if cor == 3:
+                r, g, b = pal[v[0]] if v[0] < len(pal) else (0, 0, 0)
+                al = trns[v[0]] if v[0] < len(trns) else 255
+            else:
+                esc = 255 // mx if prof < 8 else 1
+                n8 = [(c * esc if prof < 8 else (c >> 8 if prof == 16 else c)) for c in v]
+                if cor in (0, 4):
+                    r = g = b = n8[0]
+                    al = n8[1] if cor == 4 else 255
+                else:
+                    r, g, b = n8[:3]
+                    al = n8[3] if cor == 6 else 255
+                if chave is not None and tuple(v[:len(chave)]) == chave:
+                    al = 0
+            out += bytes((r, g, b, al))
+    return w, h, bytes(out)
+
+
+def codifica_png_rgba(w, h, rgba):
+    linhas = b''.join(b'\0' + rgba[y * w * 4:(y + 1) * w * 4] for y in range(h))
+    return (b'\x89PNG\r\n\x1a\n' + cs._chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0))
+            + cs._chunk(b'IDAT', zlib.compress(linhas, 6)) + cs._chunk(b'IEND', b''))
+
+
 def abre_envio(dados_png):
     if len(dados_png) > MAX_BYTES:
         raise Recusa('o arquivo passa de 8 MiB.')
-    try:
-        im = Image.open(io.BytesIO(dados_png))
-        if im.format != 'PNG':
-            raise Recusa('envie um arquivo PNG.')
-        if im.width * im.height > MAX_PIXELS or im.width < 1 or im.height < 1:
-            raise Recusa('imagem grande demais (máximo 4096x4096).')
-        return im.convert('RGBA')
-    except Recusa:
-        raise
-    except Exception:
-        raise Recusa('não consegui ler a imagem: use um PNG válido.')
+    return decodifica_png(dados_png)
 
 
 def regiao_valida(regiao, w, h):
@@ -121,30 +210,56 @@ def regiao_valida(regiao, w, h):
     return (x, y, rw, rh)
 
 
+def _redimensiona(im, nw, nh, suave):
+    """Vizinho mais próximo; ao reduzir (suave), média da caixa com alfa ponderado."""
+    w, h, px = im
+    out = bytearray()
+    for y in range(nh):
+        y0, y1 = y * h // nh, max(y * h // nh + 1, (y + 1) * h // nh)
+        for x in range(nw):
+            x0, x1 = x * w // nw, max(x * w // nw + 1, (x + 1) * w // nw)
+            if not suave:
+                i = ((y0 + y1 - 1) // 2 * w + (x0 + x1 - 1) // 2) * 4
+                out += px[i:i + 4]
+                continue
+            sr = sg = sb = sa = n = 0
+            for yy in range(y0, y1):
+                for xx in range(x0, x1):
+                    i = (yy * w + xx) * 4
+                    a = px[i + 3]
+                    sr += px[i] * a; sg += px[i + 1] * a; sb += px[i + 2] * a; sa += a; n += 1
+            out += bytes((sr // sa, sg // sa, sb // sa, sa // n)) if sa else b'\0\0\0\0'
+    return (nw, nh, bytes(out))
+
+
 def ajusta(im, rw, rh, modo):
-    """A imagem do jogador no tamanho exato da região (RGBA)."""
+    """A imagem do jogador no tamanho exato da região: (rw, rh, RGBA)."""
     if modo not in MODOS:
         raise Recusa('modo inválido: use %s.' % ', '.join(MODOS))
-    if im.size == (rw, rh):
+    w, h, _ = im
+    if (w, h) == (rw, rh):
         return im
     if modo == 'exato':
-        raise Recusa('a imagem tem %dx%d e a região %dx%d (modo exato não redimensiona).' % (im.width, im.height, rw, rh))
+        raise Recusa('a imagem tem %dx%d e a região %dx%d (modo exato não redimensiona).' % (w, h, rw, rh))
     if modo == 'esticar':
-        return im.resize((rw, rh), Image.Resampling.NEAREST)
-    k = min(rw / im.width, rh / im.height)
-    nw, nh = max(1, round(im.width * k)), max(1, round(im.height * k))
-    metodo = Image.Resampling.NEAREST if k >= 1 else Image.Resampling.BOX
-    pequeno = im.resize((nw, nh), metodo)
-    tela = Image.new('RGBA', (rw, rh), (0, 0, 0, 0))
-    tela.paste(pequeno, ((rw - nw) // 2, rh - nh if nh < rh and nw == rw else (rh - nh) // 2))
-    return tela
+        return _redimensiona(im, rw, rh, rw < w or rh < h)
+    k = min(rw / w, rh / h)
+    nw, nh = max(1, round(w * k)), max(1, round(h * k))
+    _, _, pq = _redimensiona(im, nw, nh, k < 1)
+    ox, oy = (rw - nw) // 2, (rh - nh) // 2
+    tela = bytearray(rw * rh * 4)
+    for y in range(nh):
+        tela[((oy + y) * rw + ox) * 4:((oy + y) * rw + ox + nw) * 4] = pq[y * nw * 4:(y + 1) * nw * 4]
+    return (rw, rh, bytes(tela))
 
 
 def quantiza(im, pal):
     """(índices, cores aproximadas, erro médio) com a paleta da folha: 0 = transparente, 1..12 = cores do jogo."""
     cores = [(i, tuple(pal[i])) for i in range(1, 13) if i < len(pal)]
     cache, out, aprox, soma, n = {}, bytearray(), set(), 0, 0
-    for r, g, b, a in im.getdata():
+    px = im[2]
+    for o in range(0, len(px), 4):
+        r, g, b, a = px[o:o + 4]
         if a < 128:
             out.append(0)
             continue
@@ -199,12 +314,8 @@ def previa(dados, nome, dados_png, regiao=None, modo='caber'):
 
 
 def rgba_png(w, h, px, pal):
-    im = Image.new('RGBA', (w, h))
     tab = [(0, 0, 0, 0)] + [tuple(pal[i]) + (255,) if i < len(pal) else (0, 0, 0, 255) for i in range(1, 16)]
-    im.putdata([tab[v] for v in px])
-    b = io.BytesIO()
-    im.save(b, 'PNG')
-    return b.getvalue()
+    return codifica_png_rgba(w, h, b''.join(bytes(tab[v]) for v in px))
 
 
 # ---- registrar e regravar o mod -----------------------------------------------------------------------------------
@@ -302,7 +413,7 @@ Ajuste: <select id="modo"><option value="caber">caber (mantém proporção)</opt
 <b>3. Prévia</b><br><small>antes</small><br><img id="antes"><br><small>depois</small><br><img id="depois"><div id="rel"></div>
 <button id="usar" disabled>Usar novo sprite</button></div>
 <div class="painel"><b>Trocas registradas</b> (valem quando o mod "Meus sprites" estiver ligado)<table id="lista"></table></div></div>
-<div id="msg"></div>
+<div id="msg"></div><button id="fechar">Fechar laboratório</button>
 <script>
 const TOKEN="__TOKEN__",$=id=>document.getElementById(id);let reg=null,dim=[0,0],env=null,ES=4,ini=null;
 async function api(u,o={}){o.headers=Object.assign({"X-Token":TOKEN},o.headers||{});const r=await fetch(u,o);return r}
@@ -335,11 +446,12 @@ $("usar").onclick=async()=>{$("usar").disabled=true;const r=await api("/api/usar
 async function lista(){const j=await (await api("/api/trocas")).json();const t=$("lista");t.innerHTML="";
  j.trocas.forEach(x=>{const tr=document.createElement("tr");tr.innerHTML="<td>"+x.folha+"</td><td>"+x.regiao.join(",")+"</td><td>"+x.pixels_novos+" px</td><td>"+x.criado.replace("T"," ")+"</td>";
  const td=document.createElement("td"),b=document.createElement("button");b.textContent="Desfazer";b.onclick=async()=>{await api("/api/desfazer?id="+x.id,{method:"POST"});lista();folhas()};td.appendChild(b);tr.appendChild(td);t.appendChild(tr)})}
+$("fechar").onclick=async()=>{await api("/api/fechar",{method:"POST",body:""});document.body.innerHTML="<p>Laboratório fechado. Pode fechar esta aba.</p>"};
 folhas();lista();
 </script></html>'''
 
 
-def faz_handler(dados, mods, token, porta):
+def faz_handler(dados, mods, token, porta, srv=None):
     hosts = {'127.0.0.1:%d' % porta, 'localhost:%d' % porta}
 
     class H(BaseHTTPRequestHandler):
@@ -424,6 +536,10 @@ def faz_handler(dados, mods, token, porta):
                     self._json(200, {'antes': base64.b64encode(a).decode(), 'depois': base64.b64encode(d).decode(), 'relatorio': rel})
                 elif u.path == '/api/usar':
                     self._json(200, {'troca': usar(dados, q.get('folha', ''), corpo, reg, modo, mods)})
+                elif u.path == '/api/fechar':
+                    self._json(200, {'ok': True})
+                    if srv is not None:
+                        threading.Thread(target=srv.shutdown, daemon=True).start()
                 elif u.path == '/api/desfazer':
                     desfazer(dados, q.get('id', ''), mods)
                     self._json(200, {'ok': True})
@@ -438,11 +554,25 @@ def faz_handler(dados, mods, token, porta):
     return H
 
 
-def servir(dados, mods, porta):
+def servir(dados, mods, porta, abrir=False):
     nomes_folhas(dados)
     token = secrets.token_urlsafe(16)
-    srv = ThreadingHTTPServer(('127.0.0.1', porta), faz_handler(dados, mods, token, porta))
-    print('Laboratório de sprites em http://127.0.0.1:%d/ (Ctrl+C para fechar)' % porta, flush=True)
+    srv = None
+    for p in range(porta, porta + 11):                     # a porta pedida; se ocupada, as 10 seguintes
+        try:
+            srv = ThreadingHTTPServer(('127.0.0.1', p), faz_handler(dados, mods, token, p))
+            porta = p
+            break
+        except OSError:
+            continue
+    if srv is None:
+        raise OSError('nenhuma porta livre entre %d e %d' % (porta, porta + 10))
+    srv.RequestHandlerClass = faz_handler(dados, mods, token, porta, srv)
+    url = 'http://127.0.0.1:%d/' % porta
+    print('Laboratório de sprites em %s (Ctrl+C ou o botão Fechar para encerrar)' % url, flush=True)
+    if abrir:
+        import webbrowser
+        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -459,6 +589,7 @@ def main():
         s.add_argument('--mods')
         if nome == 'servir':
             s.add_argument('--porta', type=int, default=8765)
+            s.add_argument('--abrir', action='store_true', help='abre o navegador na página')
         if nome == 'usar':
             s.add_argument('--folha', required=True)
             s.add_argument('--png', required=True)
@@ -469,7 +600,7 @@ def main():
     a = ap.parse_args()
     try:
         if a.cmd == 'servir':
-            return servir(a.dados, a.mods, a.porta)
+            return servir(a.dados, a.mods, a.porta, a.abrir)
         if a.cmd == 'folhas':
             print('\n'.join(nomes_folhas(a.dados)))
         elif a.cmd == 'usar':

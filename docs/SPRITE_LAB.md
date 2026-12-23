@@ -11,6 +11,6 @@
    Ligue-o na aba Mods (opção "Ligado"); desligado, o jogo fica como o original. "Desfazer" remove uma troca.
 
 Trocas na mesma folha se somam em ordem. A paleta ainda não muda por mod, por isso as cores do seu sprite são aproximadas.
-Também em linha de comando: `usar`, `trocas`, `desfazer`, `folhas`. Precisa de Pillow. Só o motor nativo recebe a troca.
-Nada do jogo vai para o repositório. Teste sintético: `python3 -I tests/test_sprite_lab.py` (8 casos, sem arte do jogo).
+Também em linha de comando: `usar`, `trocas`, `desfazer`, `folhas`. Só biblioteca padrão do Python. Só o motor nativo recebe a troca.
+Nada do jogo vai para o repositório. Teste sintético: `python3 -I tests/test_sprite_lab.py` (10 casos, sem arte do jogo).
 Não testado: o carregamento do mod pelo Godot/motor com dados reais (precisa da ROM do jogador).

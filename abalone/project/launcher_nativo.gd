@@ -87,6 +87,7 @@ var converter = Converter.new()
 var menu
 var data := ""
 var root := ""
+var sprite_lab_pid := -1
 var rom := ""
 var play_ready := false
 var launch_after_prepare := false
@@ -971,6 +972,8 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("secao","Remover","","secao"))
 				rows.append(_line("pacote","Mod instalado",str(packages[pkg_idx]),"escolha","Escolha o mod que deseja remover."))
 				rows.append(_line("remover","Remover o mod escolhido","","acao","Pede confirmação antes de remover; não apaga partidas."))
+			rows.append(_line("secao","Criar","","secao"))
+			rows.append(_line("sprite_lab","Laboratório de sprites","Abrir","acao","Troque um sprite oficial por um sprite seu: escolha a imagem do jogo, envie o seu PNG, veja a prévia e clique em Usar novo sprite. Depois ligue o mod Meus sprites aqui na lista. Abre uma página no seu navegador, só neste computador."))
 			rows.append(_line("secao","Ajuda","","secao"))
 			rows.append(_line("info","Onde ficam os arquivos","","info",_rom_guidance()))
 			rows.append(_line("info","A ROM não se instala aqui","","info","A preparação da ROM acontece ao escolher Jogar. Esta aba cuida só dos mods."))
@@ -2500,8 +2503,33 @@ func _menu_ativar(id: String) -> void:
 		"open_save_folder":
 			if Converter.preparar_pasta_save(data):
 				OS.shell_open(Converter.pasta_save(data))
+		"sprite_lab": _sprite_lab_open()
 		"remover": _remove_confirm()
 		"sair": _embed_close_window()
+
+
+# Laboratório de sprites: tools/sprite_lab.py (mesma pasta do extrator) serve uma página local e abre o navegador.
+func _sprite_lab_open() -> void:
+	if sprite_lab_pid > 0 and OS.is_process_running(sprite_lab_pid):
+		OS.shell_open("http://127.0.0.1:8765/")
+		_msg("Laboratório de sprites já aberto. Se a página não apareceu, abra http://127.0.0.1:8765/ no navegador.")
+		return
+	var ex: Dictionary = Converter.extrator()
+	if ex.is_empty() or not FileAccess.file_exists(String(ex["script"]).get_base_dir().path_join("sprite_lab.py")):
+		_msg("Laboratório de sprites indisponível nesta instalação.")
+		return
+	if not FileAccess.file_exists(data.path_join("sprites/indice.txt")):
+		_msg("Importe a ROM antes (Jogar): o laboratório usa as imagens extraídas do seu jogo.")
+		return
+	if not Mods.native_root_safe(root):
+		_msg("Pasta de mods indisponível.")
+		return
+	var script: String = String(ex["script"]).get_base_dir().path_join("sprite_lab.py")
+	sprite_lab_pid = OS.create_process(String(ex["python"]), PackedStringArray(["-I", script, "servir", "--dados", data, "--mods", root, "--abrir"]))
+	if sprite_lab_pid > 0:
+		_msg("Laboratório de sprites aberto no navegador. Depois de usar um sprite, ligue o mod Meus sprites em Mods (reinicie o jogo se ele estiver aberto).")
+	else:
+		_msg("Não consegui abrir o laboratório de sprites.")
 
 # Exact SNES SRAM slot checksum; no game data or save bytes leave this machine.
 func _save_bytes(path: String) -> PackedByteArray:
@@ -3055,6 +3083,8 @@ func _resume_game() -> void:
 	_msg("Volte à janela do jogo com Alt+Tab ou pela barra de tarefas. A partida não foi reiniciada.")
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and sprite_lab_pid > 0 and OS.is_process_running(sprite_lab_pid):
+		OS.kill(sprite_lab_pid)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and display_pad_cursor:
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 		display_pad_cursor=false

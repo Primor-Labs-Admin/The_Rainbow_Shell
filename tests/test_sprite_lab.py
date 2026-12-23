@@ -8,7 +8,6 @@ import urllib.request
 import urllib.error
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from PIL import Image
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 spec = importlib.util.spec_from_file_location("lab", TOOLS / "sprite_lab.py")
@@ -20,10 +19,12 @@ cs = lab.cs
 PAL = [(0, 0, 0)] + [(20 * i, 255 - 20 * i, 40 * (i % 5)) for i in range(1, 13)] + [(0, 0, 0)] * 3
 
 
+def rgba(w, h, cor=(0, 0, 0, 0)):
+    return [w, h, bytearray(bytes(cor) * (w * h))]
+
+
 def png_bytes(im):
-    b = io.BytesIO()
-    im.save(b, "PNG")
-    return b.getvalue()
+    return lab.codifica_png_rgba(im[0], im[1], bytes(im[2]))
 
 
 class LabTest(unittest.TestCase):
@@ -38,7 +39,7 @@ class LabTest(unittest.TestCase):
         self.px0 = px
 
     def meu(self, size=(16, 16), cor=(20, 235, 0, 255)):
-        return png_bytes(Image.new("RGBA", size, cor))
+        return png_bytes(rgba(size[0], size[1], cor))
 
     def test_usar_registra_e_gera_mod(self):
         troca = lab.usar(self.dados, "teste", self.meu(), (8, 8, 16, 16))
@@ -78,9 +79,9 @@ class LabTest(unittest.TestCase):
         self.assertNotEqual(px[32], cs.MANTER)
 
     def test_cor_mais_proxima_e_transparencia(self):
-        im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-        im.putpixel((0, 0), (PAL[3][0], PAL[3][1], PAL[3][2], 255))
-        idx, _, _ = lab.quantiza(im, PAL)
+        im = rgba(16, 16)
+        im[2][0:4] = bytes((PAL[3][0], PAL[3][1], PAL[3][2], 255))
+        idx, _, _ = lab.quantiza((16, 16, bytes(im[2])), PAL)
         self.assertEqual(idx[0], 3)
         self.assertEqual(sum(1 for v in idx if v), 1)
 
@@ -88,6 +89,18 @@ class LabTest(unittest.TestCase):
         lab.usar(self.dados, "teste", self.meu(size=(64, 64)), (0, 0, 16, 16))
         a, d, rel = lab.previa(self.dados, "teste", self.meu(size=(5, 9)), (0, 0, 16, 16))
         self.assertEqual(rel["tamanho_folha"], [128, 32])
+
+    def test_decodifica_png_indexado_e_cinza(self):
+        w, h, px = lab.decodifica_png(open(str(Path(self.dados) / "sprites/folhas/teste.png"), "rb").read())
+        self.assertEqual((w, h), (128, 32))
+        self.assertEqual(px[3], 0)                          # índice 0 é transparente (tRNS)
+        self.assertEqual(tuple(px[4 * 8:4 * 8 + 4]), PAL[1] + (255,))
+
+    def test_recusa_entrelacado(self):
+        b = bytearray(self.meu())
+        b[28] = 1                                           # IHDR: método de entrelaçamento
+        with self.assertRaises(lab.Recusa):
+            lab.decodifica_png(bytes(b))
 
     def test_recusas(self):
         casos = [(b"nao e png", (0, 0, 16, 16), "caber", "PNG"),
