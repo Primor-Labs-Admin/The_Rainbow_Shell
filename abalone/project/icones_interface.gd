@@ -9,11 +9,14 @@ extends RefCounted
 ##   retro        azulejo de pixels (grade de 16), para a terceira interface.
 ## Desenhos próprios (caminhos escritos para este projeto): nenhum pixel do jogo. Um código desconhecido = nada
 ## desenhado aqui (quem chama cai no losango de sempre).
-const ESTILOS: Array[String] = ["abalone", "madreperola", "retro"]
+const ESTILOS: Array[String] = ["abalone", "madreperola", "retro", "madreperola_claro", "timeegg"]
 const FITA := 0x30          # +0 personagem, +1 itens, +2 técnicas, +3 ajustes, +4 troca, +5 salvar, +6 missões (1.1.1)
 const FITA_SEL := 0x38      # os mesmos sete, escolhidos
 const MISSOES := 0x36       # 1.1.1: a aba Missões do menu do Y, entre Grupo e Salvar (motor/src/ct_ui_missoes.h)
-const FITA_N := 7
+const FITA_N := 8           # 1.1.5: +7 = Equipar (o escudo), usado na lista do menu do Y
+const EQUIPAR := 0x37
+const GRUPO := 0x4E         # 1.1.5: três cabeças, o comando Grupo da lista do menu do Y
+const GRUPO_SEL := 0x4F
 const AJUSTE := 0x40        # +0..9: som, modo de batalha, cursor do menu, cursor da batalha, cursor de técnica/item,
                             #        velocidade, cor da janela, barra de batalha, controle, ajuda das técnicas
 const CAIXA := 0x4A
@@ -36,6 +39,11 @@ const GLIFOS := {
 	# 1.1.1 missões: o pergaminho do diário de aventura (rolos em cima e embaixo, duas linhas escritas)
 	0x36: {"d": "M8 3.5 H17.5 A2.2 2.2 0 0 1 17.5 7.9 M8 3.5 A2.2 2.2 0 0 0 8 7.9 V18 M17.5 7.9 V16.1 M8 18 A2.2 2.2 0 1 0 10.2 20.5 H18.8 A2.2 2.2 0 0 0 18.8 16.1 H10.2 A2.2 2.2 0 0 0 8 18",
 		"d2": "M11 10.5 H15 M11 13.4 H14"},
+	# 1.1.5: Equipar = escudo com a seta para cima; Grupo = três pessoas
+	0x37: {"d": "M12 2.6 L19.8 5.4 V11.4 C19.8 16.3 16.5 19.7 12 21.4 C7.5 19.7 4.2 16.3 4.2 11.4 V5.4 Z",
+		"d2": "M12 16.2 V8.6 M8.7 11.8 L12 8.4 L15.3 11.8"},
+	0x4E: {"d": "M9.2 8 A2.8 2.8 0 1 0 14.8 8 A2.8 2.8 0 1 0 9.2 8 Z M7.2 19.8 C7.2 15.6 9.2 14 12 14 C14.8 14 16.8 15.6 16.8 19.8",
+		"d2": "M3.4 10.2 A2 2 0 1 0 7.4 10.2 A2 2 0 1 0 3.4 10.2 Z M2 18.8 C2 16 3.3 14.8 5.2 14.8 M16.6 10.2 A2 2 0 1 0 20.6 10.2 A2 2 0 1 0 16.6 10.2 Z M22 18.8 C22 16 20.7 14.8 18.8 14.8"},
 	0x40: {"d": "M3.5 9.5 H7.5 L12.5 5.5 V18.5 L7.5 14.5 H3.5 Z",
 		"d2": "M15.5 9 C17 10.6 17 13.4 15.5 15 M18 6.2 C21.2 9.4 21.2 14.6 18 17.8"},
 	0x41: {"d": "M6 3 H18 M6 21 H18 M7.5 3 C7.5 8 10 10 12 12 C14 14 16.5 16 16.5 21 M16.5 3 C16.5 8 14 10 12 12 C10 14 7.5 16 7.5 21",
@@ -73,10 +81,12 @@ static func caixa(codigo: int) -> Vector2:
 
 
 static func escolhido(codigo: int) -> bool:
-	return codigo >= FITA_SEL and codigo < FITA_SEL + FITA_N
+	return (codigo >= FITA_SEL and codigo < FITA_SEL + FITA_N) or codigo == GRUPO_SEL
 
 
 static func _base(codigo: int) -> int:
+	if codigo == GRUPO_SEL:
+		return GRUPO
 	return codigo - 8 if escolhido(codigo) else codigo
 
 
@@ -147,46 +157,77 @@ static func _svg(largo: int, alto: int, vb_alto: int, corpo: String) -> Image:
 	return im
 
 
-static func _traco(d: String, cor: String, larg: float, opacidade: float = 1.0) -> String:
+static func _traco(d: String, cor: String, larg: float, opacidade: float = 1.0, preenche: String = "none", op_preenche: float = 0.0) -> String:
 	if d.is_empty():
 		return ""
-	return '<path d="%s" fill="none" stroke="%s" stroke-opacity="%.2f" stroke-width="%.2f" stroke-linecap="round" stroke-linejoin="round"/>' % [_caminho(d), cor, opacidade, larg]
+	return '<path d="%s" fill="%s" fill-opacity="%.2f" stroke="%s" stroke-opacity="%.2f" stroke-width="%.2f" stroke-linecap="round" stroke-linejoin="round"/>' % [_caminho(d), preenche, op_preenche, cor, opacidade, larg]
 
 
-# Abalone e Madrepérola: vetor liso no tamanho da tela.
+static func _fita(codigo: int) -> bool:
+	return (codigo >= FITA and codigo < FITA + FITA_N) or codigo == GRUPO
+
+
+static func _pequeno_cod(codigo: int) -> bool:
+	return codigo == CAIXA or codigo == CAIXA_ON
+
+
+# Vetor liso no tamanho da tela, uma cara por interface:
+#   abalone           traço no arco turquesa → azul → magenta com um véu de cor por dentro; escolhido = pastilha escura de borda em arco;
+#   madreperola       medalhão escuro de traço pérola (painéis escuros); escolhido = pérola com aro de ouro;
+#   madreperola_claro traço bronze com véu de pergaminho e realce jade, sobre o creme do menu do Y; escolhido = medalhão pérola com aro de ouro;
+#   timeegg           traço âmbar com realce lilás sobre a noite índigo; escolhido = placa âmbar com traço índigo.
 static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto: int) -> Image:
 	var vb_alto := int(g.get("alto", 24))
 	var sel := escolhido(codigo)
 	var d := String(g["d"])
 	var d2 := String(g.get("d2", ""))
+	var fita := _fita(codigo) or sel
+	var pequeno := vb_alto != 24 or _pequeno_cod(codigo)
 	var corpo := ""
-	if estilo == "madreperola":
-		var pequeno := vb_alto != 24
-		if not pequeno and codigo != CAIXA and codigo != CAIXA_ON:
-			corpo += '<defs><radialGradient id="p" cx="9" cy="7.5" r="17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FBF7EE"/><stop offset="0.55" stop-color="#E6DFD1"/><stop offset="1" stop-color="#A9B3C1"/></radialGradient></defs>'
-			if sel:
-				corpo += '<circle cx="12" cy="12" r="11.3" fill="none" stroke="#60B5AB" stroke-width="0.9"/>'
-				corpo += '<circle cx="12" cy="12" r="9.9" fill="url(#p)" stroke="#D4B77C" stroke-width="1.3"/>'
+	var cx := '<g transform="translate(12 12) scale(%s) translate(-12 -12)">'
+	match estilo:
+		"madreperola":
+			if not pequeno:
+				corpo += '<defs><radialGradient id="p" cx="9" cy="7.5" r="17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FBF7EE"/><stop offset="0.55" stop-color="#E6DFD1"/><stop offset="1" stop-color="#A9B3C1"/></radialGradient></defs>'
+				if sel:
+					corpo += '<circle cx="12" cy="12" r="11.3" fill="none" stroke="#60B5AB" stroke-width="0.9"/>'
+					corpo += '<circle cx="12" cy="12" r="9.9" fill="url(#p)" stroke="#D4B77C" stroke-width="1.3"/>'
+				else:
+					corpo += '<circle cx="12" cy="12" r="10.2" fill="#202F42" fill-opacity="0.92" stroke="#9C784B" stroke-width="1.1"/>'
+				corpo += (cx % "0.64") + _traco(d, "#10151E" if sel else "#E6DFD1", 2.3) + _traco(d2, "#5E4F8A" if sel else "#D4B77C", 2.3) + '</g>'
 			else:
-				corpo += '<circle cx="12" cy="12" r="10.2" fill="#202F42" fill-opacity="0.92" stroke="#9C784B" stroke-width="1.1"/>'
-			corpo += '<g transform="translate(12 12) scale(0.64) translate(-12 -12)">'
-			corpo += _traco(d, "#10151E" if sel else "#E6DFD1", 2.3)
-			corpo += _traco(d2, "#5E4F8A" if sel else "#D4B77C", 2.3)
-			corpo += '</g>'
-		else:
-			corpo += _traco(d, "#A9B3C1" if not pequeno else "#E6DFD1", 1.7)
-			corpo += _traco(d2, "#D4B77C", 2.1 if codigo == CAIXA_ON else 1.7)
-	else:
-		corpo += '<defs><linearGradient id="g" x1="2" y1="3" x2="22" y2="%d" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#53d5b6"/><stop offset="0.5" stop-color="#79bfe8"/><stop offset="1" stop-color="#e595c5"/></linearGradient></defs>' % (vb_alto - 3)
-		if sel:
-			corpo += '<rect x="1" y="1" width="22" height="22" rx="6" fill="#10352f" fill-opacity="0.9" stroke="url(#g)" stroke-width="1.3"/>'
-			corpo += '<g transform="translate(12 12) scale(0.8) translate(-12 -12)">' + _traco(d, "url(#g)", 2.2) + _traco(d2, "#e4c58b", 2.2) + '</g>'
-		elif codigo >= FITA and codigo < FITA + FITA_N:
-			corpo += '<g transform="translate(12 12) scale(0.8) translate(-12 -12)">' + _traco(d, "#b9d8d6", 1.9, 0.9) + _traco(d2, "#b9d8d6", 1.9, 0.9) + '</g>'
-		elif codigo == CAIXA or codigo == CAIXA_ON:
-			corpo += _traco(d, "#b9d8d6", 1.5, 0.85) + _traco(d2, "url(#g)", 2.4)
-		else:
-			corpo += _traco(d, "url(#g)", 1.8) + _traco(d2, "#e4c58b", 1.8)
+				corpo += _traco(d, "#A9B3C1" if vb_alto != 24 else "#E6DFD1", 1.7) + _traco(d2, "#D4B77C", 2.1 if codigo == CAIXA_ON else 1.7)
+		"madreperola_claro":
+			if not pequeno:
+				corpo += '<defs><radialGradient id="p" cx="9" cy="7" r="17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFDF7"/><stop offset="0.6" stop-color="#EFE4CC"/><stop offset="1" stop-color="#C9B88F"/></radialGradient></defs>'
+				if sel:
+					corpo += '<circle cx="12" cy="12" r="11.3" fill="none" stroke="#4F9C92" stroke-width="0.9"/>'
+					corpo += '<circle cx="12" cy="12" r="9.9" fill="url(#p)" stroke="#B88A33" stroke-width="1.4"/>'
+					corpo += (cx % "0.62") + _traco(d, "#5A3A12", 2.3, 1.0, "#B88A33", 0.18) + _traco(d2, "#2F7F76", 2.3) + '</g>'
+				else:
+					corpo += (cx % "0.84") + _traco(d, "#8A5A1C", 1.9, 1.0, "#D9BE7E", 0.4) + _traco(d2, "#2F7F76", 1.9) + '</g>'
+			else:
+				corpo += _traco(d, "#8A5A1C", 1.6) + _traco(d2, "#2F7F76", 2.1 if codigo == CAIXA_ON else 1.6)
+		"timeegg":
+			if not pequeno:
+				if sel:
+					corpo += '<rect x="1" y="1" width="22" height="22" rx="6" fill="#F0B84A" stroke="#FFD98A" stroke-width="1.1"/>'
+					corpo += (cx % "0.78") + _traco(d, "#0A0D24", 2.2) + _traco(d2, "#261B4E", 2.2) + '</g>'
+				else:
+					corpo += (cx % "0.84") + _traco(d, "#F0B84A", 1.9, 1.0, "#F0B84A", 0.16) + _traco(d2, "#C6C2E2", 1.9) + '</g>'
+			else:
+				corpo += _traco(d, "#C6C2E2", 1.6) + _traco(d2, "#F0B84A", 2.1 if codigo == CAIXA_ON else 1.6)
+		_:
+			corpo += '<defs><linearGradient id="g" x1="2" y1="3" x2="22" y2="%d" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#53d5b6"/><stop offset="0.5" stop-color="#79bfe8"/><stop offset="1" stop-color="#e595c5"/></linearGradient></defs>' % (vb_alto - 3)
+			if sel:
+				corpo += '<rect x="1" y="1" width="22" height="22" rx="6" fill="#10352f" fill-opacity="0.9" stroke="url(#g)" stroke-width="1.3"/>'
+				corpo += (cx % "0.8") + _traco(d, "url(#g)", 2.2) + _traco(d2, "#e4c58b", 2.2) + '</g>'
+			elif fita:
+				corpo += (cx % "0.84") + _traco(d, "#b9d8d6", 1.9, 0.95, "#79bfe8", 0.12) + _traco(d2, "#b9d8d6", 1.9, 0.95) + '</g>'
+			elif _pequeno_cod(codigo):
+				corpo += _traco(d, "#b9d8d6", 1.5, 0.85) + _traco(d2, "url(#g)", 2.4)
+			else:
+				corpo += _traco(d, "url(#g)", 1.8) + _traco(d2, "#e4c58b", 1.8)
 	return _svg(largo, alto, vb_alto, corpo)
 
 

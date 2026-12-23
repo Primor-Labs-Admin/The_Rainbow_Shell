@@ -420,8 +420,19 @@ static void gameGlyph(const CtMenuHost* h, uint8_t* fb, int code, int x, int y) 
     for (int xx = 0; xx < 8; xx++) { int bit = 7 - xx, v = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1);
       if (v) px(fb, x + xx, y + yy, v == 1 ? L.cor[C_TEXTO] : v == 2 ? L.cor[C_FRACO] : L.cor[C_SOMBRA]); } }
 }
+// The list/ribbon icons of the layout: with TRS_UI_ICONES the new interfaces draw them as vectors (icon records, 16x16,
+// the code per option below; gIconOn = the option under the cursor), otherwise the layout's own pixel icons.
+static int gIconOn;
+static int vecIcon(void) { return gUi && CtUiIconesNovos(); }
+#define IC_OK(i) (vecIcon() || L.icon[i])
+#define IC_W(i) (vecIcon() ? 16 : L.iconW[i])
+#define IC_H(i) (vecIcon() ? 16 : L.iconH[i])
+static void iconRec(int code, int x, int y) { CtUiMBreak(); CtUiMIcon(x, y, code); CtUiMBreak(); }
 static void icon(uint8_t* fb, int i, int x, int y) {
-  if (i < 0 || i > 5 || !L.icon[i]) return;
+  static const uint8_t kOpt[6] = { CT_UI_I_EQUIPAR, CT_UI_I_FITA + 1, CT_UI_I_FITA + 2, CT_UI_I_FITA + 3, CT_UI_I_GRUPO, CT_UI_I_FITA + 5 };
+  if (i < 0 || i > 5) return;
+  if (vecIcon()) { int c = kOpt[i]; if (gIconOn) c = c == CT_UI_I_GRUPO ? CT_UI_I_GRUPO_SEL : c + 8; iconRec(c, x, y); return; }
+  if (!L.icon[i]) return;
   for (int yy = 0; yy < L.iconH[i]; yy++) for (int xx = 0; xx < L.iconW[i]; xx++) {
     int v = L.icon[i][yy * L.iconW[i] + xx]; if (v) px(fb, x + xx, y + yy, &L.iconPal[i][v * 3]); }
 }
@@ -486,6 +497,7 @@ static const char* missoesDica(void) {
                                                                          : "A: quests and adventure journal");
 }
 static void missoesIcone(uint8_t* fb, int x, int y) {
+  if (vecIcon()) { iconRec(gIconOn ? CT_UI_I_MISSOES_SEL : CT_UI_I_MISSOES, x, y); return; }
   const uint8_t* m = L.nArco > 2 ? L.arco[2] : L.cor[C_USAVEL];
   for (int yy = 0; yy < 16; yy++) for (int xx = 0; xx < 16; xx++) {
     char c = kMissoesIcone[yy][xx];
@@ -504,21 +516,21 @@ static void optionsBar(uint8_t* fb, int W, int sel, int missoesAba) {
     int i = missoesAba ? CtMissoesOpcao(k) : k;      // the option this tab stands for (-1 = Missões)
     int on = i < 0 ? missoesAba == 2 : (i == sel && missoesAba != 2);
     Box t = { b.x0 + k * (tw + gap), b.y0, b.x0 + k * (tw + gap) + tw, b.y1 };
-    panel(fb, t, on, on);
+    panel(fb, t, on, on); gIconOn = on;
     // the icon above, the name below (a tall bar), or side by side when the bar is short
     const char* rot = i < 0 ? missoesRotulo() : L.rotulo[i];
-    int temIcone = i < 0 || L.icon[i], iw0 = i < 0 ? 16 : temIcone ? L.iconW[i] : 0, ih0 = i < 0 ? 16 : temIcone ? L.iconH[i] : 0;
+    int temIcone = i < 0 || IC_OK(i), iw0 = i < 0 ? 16 : temIcone ? IC_W(i) : 0, ih0 = i < 0 ? 16 : temIcone ? IC_H(i) : 0;
     int lw = txtWidth(rot, 0), ih = ih0, cx = (t.x0 + t.x1) / 2;
     const uint8_t* col = on ? L.cor[C_OURO] : L.cor[C_TEXTO];
     if (t.y1 - t.y0 >= ih + 16) {
       int y = t.y0 + (t.y1 - t.y0 - ih - 11) / 2;
-      if (i < 0) missoesIcone(fb, cx - 8, y); else if (L.icon[i]) icon(fb, i, cx - L.iconW[i] / 2, y);
+      if (i < 0) missoesIcone(fb, cx - 8, y); else if (IC_OK(i)) icon(fb, i, cx - IC_W(i) / 2, y);
       int x = cx - lw / 2; if (x < t.x0 + 3) x = t.x0 + 3;
       txt(fb, rot, 0, x, y + ih + 3, col, t.x1 - 2);
     } else {
       int iw = temIcone ? iw0 + 3 : 0, x = (t.x0 + t.x1 - lw - iw) / 2, cy = (t.y0 + t.y1) / 2;
       if (x < t.x0 + 3) x = t.x0 + 3;
-      if (i < 0) missoesIcone(fb, x, cy - ih / 2); else if (L.icon[i]) icon(fb, i, x, cy - ih / 2);
+      if (i < 0) missoesIcone(fb, x, cy - ih / 2); else if (IC_OK(i)) icon(fb, i, x, cy - ih / 2);
       txt(fb, rot, 0, x + iw, cy - 4, col, t.x1 - 2);
     }
   }
@@ -686,9 +698,10 @@ static void renderMainOcto(const CtMenuHost* h, uint8_t* fb, int W, const CtMenu
     int y = list.y0 + 5 + i * rh, on = i == s->opt;
     Box r = { list.x0 + 4, y, list.x1 - 4, y + rh - 1 };
     if (on) panel(fb, r, 1, 1);
-    int ih = L.icon[i] ? L.iconH[i] : 0, cy = y + (rh - 1) / 2;
-    if (L.icon[i]) icon(fb, i, r.x0 + 7, cy - ih / 2);
-    txt(fb, L.rotulo[i], 0, r.x0 + 7 + (L.icon[i] ? L.iconW[i] + 5 : 0), cy - 4, on ? L.cor[C_OURO] : L.cor[C_TEXTO], r.x1 - 3);
+    int ih = IC_OK(i) ? IC_H(i) : 0, cy = y + (rh - 1) / 2;
+    gIconOn = on;
+    if (IC_OK(i)) icon(fb, i, r.x0 + 7, cy - ih / 2);
+    txt(fb, L.rotulo[i], 0, r.x0 + 7 + (IC_OK(i) ? IC_W(i) + 5 : 0), cy - 4, on ? L.cor[C_OURO] : L.cor[C_TEXTO], r.x1 - 3);
     if (on) marker(fb, r.x0 + 2, cy, L.cor[C_OURO]);
   }
   // the header: the hint of the option under the cursor, the clock and the gold
@@ -746,7 +759,7 @@ static void headerItemOcto(const CtMenuHost* h, uint8_t* fb, int W) {
   Box b = boxOf(&L.opcoes, W);
   panel(fb, b, 0, 0);
   int cy = (b.y0 + b.y1) / 2, x = b.x0 + 10;
-  if (L.icon[1]) { icon(fb, 1, x, cy - L.iconH[1] / 2); x += L.iconW[1] + 6; }
+  if (IC_OK(1)) { gIconOn = 1; icon(fb, 1, x, cy - IC_H(1) / 2); x += IC_W(1) + 6; }
   txt(fb, L.rotulo[1], 0, x, cy - 4, L.cor[C_OURO], b.x1 / 2);
   const uint8_t* m = h->mem;
   int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];

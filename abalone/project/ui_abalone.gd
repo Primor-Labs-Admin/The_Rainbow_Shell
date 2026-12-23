@@ -867,7 +867,16 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 
 ## 1.1.0 — o estilo dos ícones-figura segue a interface escolhida ("retro" fica pronto para a terceira interface).
 func estilo_icones() -> String:
-	return tema_visual if tema_visual in Icones.ESTILOS else "abalone"
+	return tema_visual if tema_visual in ["abalone", "madreperola", "retro"] else "abalone"
+
+
+## 1.1.5 — a cara dos ícones dos menus: Madrepérola no menu do Y (painéis creme) e Time Egg têm a própria.
+func estilo_icones_menu() -> String:
+	if y_claro():
+		return "madreperola_claro"
+	if y_egg():
+		return "timeegg"
+	return estilo_icones()
 
 
 ## 1.1.0 — troca a arte dos personagens (Retratos.carregar: {"rosto:0": Image, …}); {} = sem arte nova.
@@ -969,7 +978,7 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	# 1.1.0: os ícones-figura dos menus (30–4D) têm desenho próprio em cada interface (icones_interface.gd)
 	if c >= Icones.FITA:
 		if Icones.conhece(c):
-			Icones.desenhar(ci, c, Rect2(o, Icones.caixa(c) * s), estilo_icones())
+			Icones.desenhar(ci, c, Rect2(o, Icones.caixa(c) * s), estilo_icones_menu())
 			icones_novos += 1
 		return                       # código desconhecido: nada, nunca um desenho trocado
 	var cor := TURQ if c <= 0x26 else (AZUL_VIVO if c <= 0x28 else (MAGENTA if c == 0x29 else OURO))
