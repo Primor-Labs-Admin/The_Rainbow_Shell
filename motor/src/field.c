@@ -21660,6 +21660,11 @@ int main(int argc, char** argv) {
     // costs its own iteration: the render returns the code and draws nothing, and the next iteration's head (215B) steps
     // $0131 and clears the line buffer before it types. The end of a window costs one too: the render meets the code
     // that ends it (0 / a page code / a line code on a full window) and 21C2-21D8 leave for state 7.
+    // The Rainbow Shell: TRS_TEXTO_VELOC=2..4 runs the typewriter's iteration (and the NMI's line upload after it) that many
+    // times per frame, so the text builds faster; unset / 1 = the cartridge's one character per frame.
+    static int twRate = -1;
+    if (twRate < 0) { const char* e = getenv("TRS_TEXTO_VELOC"); twRate = e ? atoi(e) : 1; if (twRate < 1) twRate = 1; if (twRate > 4) twRate = 4; }
+    for (int twRep = 0; twRep < twRate; twRep++) {
     if (tbActive && f.vm && tbStr && tbReveal <= tbLimit && mlBody) {
       uint8_t* tw = CtSceneMem7E(f.vm);
       if (tw && tw[0x0129] == 6 && !CtSceneTextboxResumeArmed(f.vm)) {   // (a pause's end, 2096, types from the next frame)
@@ -21720,6 +21725,7 @@ int main(int argc, char** argv) {
         int k = nb[0x0131] & 3;
         tbSlotPos[k] = tbBufPos; tbSlotN[k] = tbBufN;
       }
+    }
     }
     // (needs CT_DUMPWRAM=<path> too: the flat 128 KB image, $7E then the whole of bank $7F. fopen(NULL) aborts the
     //  MSVC CRT with no output, so the path is required.)
