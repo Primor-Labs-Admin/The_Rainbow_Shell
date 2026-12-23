@@ -14,3 +14,16 @@ Trocas na mesma folha se somam em ordem. A paleta ainda não muda por mod, por i
 Também em linha de comando: `usar`, `trocas`, `desfazer`, `folhas`. Só biblioteca padrão do Python. Só o motor nativo recebe a troca.
 Nada do jogo vai para o repositório. Teste sintético: `python3 -I tests/test_sprite_lab.py` (10 casos, sem arte do jogo).
 Não testado: o carregamento do mod pelo Godot/motor com dados reais (precisa da ROM do jogador).
+
+## No aplicativo
+Em **Configurações > Mods > Criar > Laboratório de sprites** o launcher inicia `sprite_lab.py servir --abrir` (fica
+no kit ao lado de `primeira_execucao.py`) e abre o navegador. Precisa dos sprites já extraídos (importar a ROM antes).
+O mod gerado fica na pasta de mods do launcher, chega desligado e é ligado na mesma lista de Mods.
+
+## Prova com dados reais (nuvem, ROM do repositório privado, nada do jogo no repositório)
+- Importação da ROM e motor compilado (CT_DATAFREE+CT_SO_JOGO); save "futuro" do repositório privado, 700 quadros.
+- Troca da folha `crono` pelo laboratório (xadrez de teste): `aplicadas ... 1 de mods, 88008 bytes diferentes`;
+  o quadro muda em 968 px, só na área do Crono (208,95)-(223,158). Sem `CT_SPRITES_MODS` o quadro é o mesmo do jogo sem mod.
+- `Mods.scan` + `sprites_mods` do Godot 4.7.2: mod aceito sem erros; opção Original devolve vazio, Ligado devolve a pasta.
+- Não rodado: clique real no launcher (janela) e abrir o navegador. A folha inteira esticada vira uma mancha: escolha a
+  região do quadro do personagem (blocos de 8x8) e envie um sprite do tamanho dela.
