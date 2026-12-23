@@ -616,8 +616,11 @@ func _cores_moldura() -> Dictionary:
 		return {"fundo": Color(Madre.OBSIDIAN, 0.94), "borda": Color(Madre.GOLD, 0.95), "ench": Madre.GOLD, "perola": Madre.PEARL}
 	return {"fundo": Color(FUNDO_ESCURO, 0.92), "borda": Color(TURQ, 0.85), "ench": TURQ, "perola": Color("dff7f1")}
 
+# O canto de cada interface (arte do Alysson): Madrepérola = latão com pérola; Time Egg = bronze com âmbar; Abalone = prata com pérola.
 func _canto_dourado() -> Texture2D:
-	return Icones.arte("canto_dourado")
+	if y_claro() or madre_ativa():
+		return Icones.arte("canto_dourado")
+	return Icones.arte("canto_timeegg" if y_egg() else "canto_abalone")
 
 func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	var c := _cores_moldura()
@@ -629,7 +632,7 @@ func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	var ench: Color = c["ench"]
 	_pergaminho(ci, rect.grow(-3.0), 0.85)
 	ci.draw_rect(rect.grow(-maxf(u * 2.0, 3.0)), Color(ench, 0.40), false, maxf(u * 0.3, 1.0))
-	var canto := _canto_dourado() if (y_claro() or madre_ativa()) else null
+	var canto := _canto_dourado()
 	if canto != null:    # arte do Alysson: canto de latão com pérola, espelhado nos quatro cantos (Madrepérola)
 		var l := clampf(minf(rect.size.x, rect.size.y) * 0.20, 44.0, 260.0)
 		for q in [[rect.position, 1.0, 1.0], [Vector2(rect.end.x, rect.position.y), -1.0, 1.0],
@@ -643,7 +646,7 @@ func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 			ci.draw_circle(p, rp, c["perola"])
 			ci.draw_arc(p, rp, 0.0, TAU, 24, ench, maxf(u * 0.45, 1.2), true)
 	var xc := Vector2(rect.end.x - u * 11.0, rect.position.y + u * 11.0)
-	var botao := Icones.arte("botao_x") if canto != null else null
+	var botao := Icones.arte("botao_x") if (canto != null and (y_claro() or madre_ativa())) else null
 	if canto != null:    # o canto de arte ocupa o ponto de sempre: o X desce para dentro do arco
 		var lc := clampf(minf(rect.size.x, rect.size.y) * 0.20, 44.0, 260.0)
 		xc = Vector2(rect.end.x - lc * 0.62, rect.position.y + lc * 0.30)
