@@ -371,7 +371,7 @@ var auto_checkpoint := false
 var quick_checkpoint := false
 var map_history := false
 var tema_visual := "abalone"
-var adaptive_render := true
+var adaptive_render := false
 var mmpx := false
 var interface_language := "pt"   # native launcher interface language, separate from content
 var personagens := ""     # personagens com figura no mod retratos_novos, um algarismo cada (rebirth/personagens.gd)
@@ -395,19 +395,15 @@ var native_voxel := false
 var visual_seguro := false
 
 # Native options are separate from the external mod whitelist.
+# Lightweight build: locks off 2.5D depth, voxel diorama, MMPX and >1x/interpolated CPU effects.
 func native_visual_env(classic: bool, recovery: bool, env: Dictionary) -> Dictionary:
 	var out := {"CT_TE_NATIVE_EFFECT":"", "CT_TE_NATIVE_WIDE":"", "CT_TE_NATIVE_DEPTH":"", "CT_TE_MMPX":"0", "CT_TE_NATIVE_VOXEL":"0"}
 	if classic or recovery or visual_seguro: return out
 	if String(env.get("CT_EFFECT_MOD", "")).is_empty() and String(env.get("CT_EFFECT_PROFILE", "")).is_empty():
-		out["CT_TE_NATIVE_EFFECT"] = native_effect
+		var eff: String = native_effect if native_effect in ["", "original", "scanlines", "v1_000", "v1_001", "v1_100", "v1_101"] else "original"
+		out["CT_TE_NATIVE_EFFECT"] = eff
 	if String(env.get("CT_PRESENT_MOD", "")).is_empty() and String(env.get("CT_PRESENT_PROFILE", "")).is_empty():
 		out["CT_TE_NATIVE_WIDE"] = native_wide
-	if String(env.get("CT_DEPTH_MOD", "")).is_empty() and String(env.get("CT_DEPTH_PROFILE", "")).is_empty():
-		out["CT_TE_NATIVE_DEPTH"] = native_depth
-	out["CT_TE_MMPX"] = "1" if mmpx else "0"
-	# O launcher normaliza os efeitos. A fronteira do processo recusa uma combinação incoerente.
-	if native_voxel and ui_abalone and not mmpx and native_depth in ["","off"] and String(env.get("CT_DEPTH_MOD","")).is_empty() and String(env.get("CT_DEPTH_PROFILE","")).is_empty():
-		out["CT_TE_NATIVE_VOXEL"] = "1"
 	return out
 
 # Reopen already validated local data without requiring a ROM on every launch.
@@ -629,7 +625,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["CT_TE_QUICKSAVE"] = "1" if quick_checkpoint and not recovery and not classic else "0"
 	env["CT_TE_MAP_PERSIST"] = "1" if map_history and not recovery and not mod_env.is_empty() else "0"
 	env.merge(native_visual_env(classic,recovery,env),true)
-	env["CT_TE_ADAPTIVE"] = "1" if adaptive_render and not recovery and not classic else "0"
+	env["CT_TE_ADAPTIVE"] = "0"
 	# Set only for the child, after the mod environment whitelist.
 	env["TRS_ABALONE_SESSION"] = "1"
 	env["TRS_BOOT_PICK"] = boot_pick
