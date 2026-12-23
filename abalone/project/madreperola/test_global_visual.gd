@@ -62,9 +62,6 @@ func run() -> void:
 			await pair(h,"recovery_"+key,dims)
 			ck(root.get_visible_rect().encloses(modal.painel.get_global_rect()),"modal fits "+key)
 			h._modal_fechar(modal)
-			h.journal_panel.show_packet(PackedByteArray())
-			await pair(h,"journal_"+key,dims)
-			h.journal_panel.hide()
 	h.set_process(false)
 	h.menu_music.stop()
 	h.menu_music.stream=null

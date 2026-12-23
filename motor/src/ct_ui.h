@@ -28,9 +28,8 @@ enum { CT_UI_K_HAND = 0, CT_UI_K_ARROW = 1, CT_UI_K_TARGET = 2, CT_UI_K_SCROLL_U
 // 1.1.0 -- the new interfaces' own art (docs/TUI1.md, "Arte própria das interfaces"). Icon codes past the game's 20-2F:
 // the six commands of the main menu's ribbon (plain, and +8 = the selected one), the ten Config settings, the check
 // box (empty / checked) and the two ends of the speed strip. A 16x16 box at x, y (the strip ends: 16x8).
-// 1.1.1: the seventh, Missões (the adventure diary, ct_ui_missoes.h), at FITA + 6 (plain) / FITA_SEL + 6 (selected).
 enum { CT_UI_I_FITA = 0x30, CT_UI_I_FITA_SEL = 0x38, CT_UI_I_AJUSTE = 0x40, CT_UI_I_CAIXA = 0x4A, CT_UI_I_CAIXA_ON = 0x4B,
-       CT_UI_I_VELOZ = 0x4C, CT_UI_I_LENTO = 0x4D, CT_UI_I_MISSOES = 0x36, CT_UI_I_MISSOES_SEL = 0x3E,
+       CT_UI_I_VELOZ = 0x4C, CT_UI_I_LENTO = 0x4D,
        CT_UI_I_EQUIPAR = 0x37, CT_UI_I_EQUIPAR_SEL = 0x3F,   // 1.1.5: Equipar (the shield) and Grupo (three heads) of the list-style Y menu
        CT_UI_I_GRUPO = 0x4E, CT_UI_I_GRUPO_SEL = 0x4F };
 // Character art (record type 6): the face (the 48x48 portrait, the 16x16 head of the save screens) or the whole
@@ -73,7 +72,6 @@ void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind);
 // The host asks for its own art (never on by default; both need CtUiOn()):
 int  CtUiIconesNovos(void);     // TRS_UI_ICONES=1: the menus' picture icons go as icon records (CT_UI_I_*), not pixels
 int  CtUiRetratosNovos(void);   // TRS_UI_RETRATOS=1: portraits and standing figures go as character-art records
-int  CtUiMissoesAba(void);      // TRS_UI_MISSOES=1: the Y menu's ribbon gets the Missões tab (ct_ui_missoes.h)
 void CtUiArte(int x, int y, int w, int h, int kind, int charId, int flags);   // record type 6 (CT_UI_ARTE_*)
 void CtUiIcon(int x, int y, int icon);          // the game's icon code (20-2F: weapon/armour/helmet/accessory/star...)
 // Decode helpers (UTF-8 out, NUL-terminated; return length).

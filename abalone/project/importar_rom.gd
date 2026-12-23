@@ -351,7 +351,7 @@ var embedded := false
 func fechar_sessao() -> void:
 	if session_dir.is_empty():
 		return
-	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","journal-ready","journal-ready.tmp","journal-open","journal-view","journal-view.tmp","journal-chapters","journal-chapters.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp"]:
+	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp"]:
 		DirAccess.remove_absolute(session_dir.path_join(marker))
 	DirAccess.remove_absolute(session_dir)
 	session_dir = ""
@@ -383,9 +383,6 @@ var ataque_auto := false   # 1.1.4: na luta, quem fica pronto e não é tocado a
 # 1.1.0: imagens dos retratos e figuras novos da última partida aberta (Retratos.carregar); {} = arte do jogo.
 # O launcher entrega estas imagens à interface Abalone; o motor só deixa o lugar livre com TRS_UI_RETRATOS=1.
 var retratos_imagens: Dictionary = {}
-# 1.1.1: a última partida aberta tem a aba Missões no menu do Y (TRS_UI_MISSOES=1): o botão "↓ Missões" do canto sai.
-var missoes_na_fita := false
-const MISSOES_ABA_PRONTA := false   # aba Missões do menu do Y desligada por padrão (código mantido)
 var native_effect := ""
 var native_wide := ""
 var native_depth := ""
@@ -667,11 +664,6 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# módulo de retratos ligado e carregado, retratos e figuras novos no lugar da arte dos personagens (docs/TUI1.md).
 	env["TRS_UI_ICONES"]="1" if env["TRS_UI_ABALONE"]=="1" else ""
 	env["TRS_UI_RETRATOS"]="1" if env["TRS_UI_ABALONE"]=="1" and not retratos_imagens.is_empty() else ""
-	# 1.1.1: Missões (o diário de aventura) como aba do menu do Y, entre Grupo e Salvar, nas interfaces Abalone e
-	# Madrepérola (motor/src/ct_ui_missoes.h). Interface original ou modo clássico: a fita de seis, como antes.
-	# 22/12: aba escondida até o menu de Missões ficar pronto. Para religar: MISSOES_ABA_PRONTA := true.
-	env["TRS_UI_MISSOES"]="1" if (MISSOES_ABA_PRONTA and env["TRS_UI_ABALONE"]=="1") else ""
-	missoes_na_fita = env["TRS_UI_MISSOES"]=="1"
 	if env["TRS_UI_RETRATOS"]!="1":
 		retratos_imagens = {}
 	# 1.0.7: na luta, a barra de um personagem enche e o cursor está parado no card de outro em que o jogador ainda não

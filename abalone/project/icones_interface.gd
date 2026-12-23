@@ -10,9 +10,8 @@ extends RefCounted
 ## Desenhos próprios (caminhos escritos para este projeto): nenhum pixel do jogo. Um código desconhecido = nada
 ## desenhado aqui (quem chama cai no losango de sempre).
 const ESTILOS: Array[String] = ["abalone", "madreperola", "retro", "madreperola_claro", "timeegg"]
-const FITA := 0x30          # +0 personagem, +1 itens, +2 técnicas, +3 ajustes, +4 troca, +5 salvar, +6 missões (1.1.1)
-const FITA_SEL := 0x38      # os mesmos sete, escolhidos
-const MISSOES := 0x36       # 1.1.1: a aba Missões do menu do Y, entre Grupo e Salvar (motor/src/ct_ui_missoes.h)
+const FITA := 0x30          # +0 personagem, +1 itens, +2 técnicas, +3 ajustes, +4 troca, +5 salvar, +7 equipar
+const FITA_SEL := 0x38      # os mesmos, escolhidos
 const FITA_N := 8           # 1.1.5: +7 = Equipar (o escudo), usado na lista do menu do Y
 const EQUIPAR := 0x37
 const GRUPO := 0x4E         # 1.1.5: três cabeças, o comando Grupo da lista do menu do Y
@@ -37,10 +36,6 @@ const GLIFOS := {
 	0x34: {"d": "M4 8.5 H19 M15.5 5 L19 8.5 L15.5 12", "d2": "M20 15.5 H5 M8.5 12 L5 15.5 L8.5 19"},
 	0x35: {"d": "M20.5 3 C14 3.8 8.5 8 6.2 15.2 L5.2 18.8 L8.8 17.8 C16 15.5 20 10 20.5 3 Z M5.2 18.8 L3 21",
 		"d2": "M9.5 12.2 L13.2 13.4 M11 21 H21"},
-	# 1.1.1 missões: o pergaminho do diário de aventura (rolos em cima e embaixo, duas linhas escritas)
-	0x36: {"d": "M8 3.5 H17.5 A2.2 2.2 0 0 1 17.5 7.9 M8 3.5 A2.2 2.2 0 0 0 8 7.9 V18 M17.5 7.9 V16.1 M8 18 A2.2 2.2 0 1 0 10.2 20.5 H18.8 A2.2 2.2 0 0 0 18.8 16.1 H10.2 A2.2 2.2 0 0 0 8 18",
-		"d2": "M11 10.5 H15 M11 13.4 H14"},
-	# 1.1.5: Equipar = escudo com a seta para cima; Grupo = três pessoas
 	0x37: {"d": "M12 2.6 L19.8 5.4 V11.4 C19.8 16.3 16.5 19.7 12 21.4 C7.5 19.7 4.2 16.3 4.2 11.4 V5.4 Z",
 		"d2": "M12 16.2 V8.6 M8.7 11.8 L12 8.4 L15.3 11.8"},
 	0x4E: {"d": "M9.2 8 A2.8 2.8 0 1 0 14.8 8 A2.8 2.8 0 1 0 9.2 8 Z M7.2 19.8 C7.2 15.6 9.2 14 12 14 C14.8 14 16.8 15.6 16.8 19.8",

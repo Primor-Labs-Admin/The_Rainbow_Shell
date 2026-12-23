@@ -44,12 +44,10 @@ func run() -> void:
 	ck(h.menu._casa_count()==3 and h.menu.casa_cursor==0 and not h.menu.casa_nos[3]["caixa"].visible,"update disappears safely")
 
 	var pause_base:=panel_color(h.start_pause_panel)
-	var journal_base:=panel_color(h.journal_panel)
 	h._menu_mudar("tema_visual",1)
 	ck(h.tema_visual=="madreperola","selector switches")
 	ck(h.converter.tema_visual==h.tema_visual and h.menu.tema_visual==h.tema_visual and h.ui_abalone.tema_visual==h.tema_visual and h.battle_hud.tema_visual==h.tema_visual,"launcher TUI1 TBH1 propagation")
 	ck(panel_color(h.start_pause_panel)==Madre.OBSIDIAN and h.start_pause_veu.get_meta("start_madre",false),"pause panel and veil")
-	ck(panel_color(h.journal_panel)==Madre.OBSIDIAN and h.journal_button.get_meta("start_madre",false),"journal and button")
 	h._embed_confirm_exit(false)
 	var exit_dialog=h.embed_dialog
 	ck(exit_dialog!=null,"actual exit opens")
@@ -60,7 +58,7 @@ func run() -> void:
 	exit_dialog.escolher(1)
 	h._menu_mudar("tema_visual",-1)
 	ck(panel_color(exit_dialog.painel)==pause_base and exit_dialog.foco==1,"live reversal retains focus")
-	ck(panel_color(h.journal_panel)==journal_base and panel_color(h.start_pause_panel)==pause_base,"reversible panels")
+	ck(panel_color(h.start_pause_panel)==pause_base,"reversible panels")
 	h._menu_mudar("tema_visual",1)
 	ck(panel_color(exit_dialog.painel)==Madre.OBSIDIAN and exit_dialog.foco==1,"second live switch")
 	exit_dialog.canceled.emit()

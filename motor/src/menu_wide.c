@@ -1,12 +1,12 @@
 #include "texto_jogo.h"
 #include "idioma.h"
 #include "ct_abalone_window.h"
-#include "ct_ui_missoes.h"
 // menu_wide.c -- see menu_wide.h. The Rainbow Shell, "menus_amplos": the X menu across the whole widescreen picture.
 // Everything drawn here is the layout's own (panels, bars, the font, the icons) except what the game itself shows in
 // its menu at run time: the party's field sprites, the item names, categories and descriptions, the menu's own labels
 // (all read from the player's data, so a translation mod reaches them), and the item-type glyphs of the menu font.
 #include "menu_wide.h"
+#include "menu_wide_builtin.h"
 #include "sprite_png.h"
 #include "ct_ui.h"
 #include "ct_ui_m.h"
@@ -33,7 +33,7 @@ static const char* kCorNome[C_N] = { "fundo1", "fundo2", "painel", "borda", "tex
                                      "sombra", "barra_pv", "barra_pm", "barra_fundo" };
 
 static struct {
-  int tried, ready;
+  int tried, ready, builtin;   // builtin: the layout built into the engine (no mod folder)
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
   uint8_t loadedText[32];
 #endif
@@ -123,6 +123,15 @@ static uint8_t* readFile(const char* path, long* n) {
 }
 
 static int loadFont(void) {
+  if (L.builtin) {
+    for (int c = 0; c < 256; c++) {
+      int last = -1;
+      for (int y = 0; y < 8; y++) { uint8_t m = kMenuBuiltinFont[c * 8 + y]; L.font[c][y] = m;
+        for (int x = 0; x < 8; x++) if ((m & (0x80 >> x)) && x > last) last = x; }
+      L.adv[c] = (uint8_t)(last < 0 ? 4 : last + 1);
+    }
+    return 1;
+  }
   char p[1200]; snprintf(p, sizeof p, "%s/fonte.png", L.dir);
   int w, h, np; uint8_t* idx = NULL; uint8_t pal[768];
   if (!CtPngReadIndexed(p, &w, &h, &idx, pal, &np) || w != 128 || h != 128) { free(idx); return 0; }
@@ -136,6 +145,15 @@ static int loadFont(void) {
   free(idx); return 1;
 }
 static void loadIcons(void) {
+  if (L.builtin) {
+    for (int i = 0; i < 6; i++) {
+      const CtMenuBuiltinIcon* b = &kMenuBuiltinIcons[i];
+      L.iconW[i] = b->w; L.iconH[i] = b->h; L.icon[i] = (uint8_t*)malloc((size_t)b->w * b->h);
+      if (L.icon[i]) memcpy(L.icon[i], b->idx, (size_t)b->w * b->h);
+      memcpy(L.iconPal[i], b->pal, 768);
+    }
+    return;
+  }
   for (int i = 0; i < 6; i++) {
     char p[1200]; snprintf(p, sizeof p, "%s/icones/opcao%d.png", L.dir, i);
     int np; if (!CtPngReadIndexed(p, &L.iconW[i], &L.iconH[i], &L.icon[i], L.iconPal[i], &np)) L.icon[i] = NULL;
@@ -168,7 +186,9 @@ static const char* ptEn(const char* pt) {
 
 static int loadLayout(void) {
   char p[1200]; snprintf(p, sizeof p, "%s/menus.txt", L.dir);
-  long n = 0; uint8_t* txt = readFile(p, &n);
+  long n = 0; uint8_t* txt = NULL;
+  if (L.builtin) { n = (long)strlen(kMenuBuiltinTxt); txt = (uint8_t*)malloc((size_t)n + 1); if (txt) memcpy(txt, kMenuBuiltinTxt, (size_t)n + 1); }
+  else txt = readFile(p, &n);
   if (!txt) { fprintf(stderr, "menus_amplos: sem %s\n", p); return 0; }
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
   CtTeSha256(txt,(size_t)n,L.loadedText);
@@ -235,8 +255,12 @@ void CtMenuWideSetDir(const char* dir) {
   if (dir && *dir && strlen(dir) < sizeof L.dir) memcpy(L.dir, dir, strlen(dir)+1);
 }
 int CtMenuWideReady(void) {
-  if (!L.tried) { L.tried = 1; L.ready = L.dir[0] && loadLayout(); }
+  if (!L.tried) { L.tried = 1; L.ready = (L.dir[0] || L.builtin) && loadLayout(); }
   return L.ready;
+}
+void CtMenuWideUseBuiltin(int on) {   // the layout built into the engine, when no mod folder is set
+  if (L.dir[0] || L.tried) return;
+  L.builtin = on ? 1 : 0;
 }
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Only loaded resources: no call to the lazy loader or filesystem. Hash text
@@ -244,7 +268,7 @@ int CtMenuWideReady(void) {
 int CtMenuWideResourceDigest(uint8_t out[32]){
   if(!out)return 0;memset(out,0,32);
   uint8_t b[12+32+32+32+6*76]={0};memcpy(b,"TRSMNU01",8);
-  if(!L.dir[0]){CtTeSha256(b,12,out);return 1;}
+  if(!L.dir[0]&&!L.builtin){CtTeSha256(b,12,out);return 1;}
   if(!L.tried||!L.ready)return 0;
   CtTeStatePut32(b+8,1);memcpy(b+12,L.loadedText,32);
   CtTeSha256(&L.font[0][0],sizeof L.font,b+44);CtTeSha256(L.adv,sizeof L.adv,b+76);
@@ -467,74 +491,6 @@ static void marker(uint8_t* fb, int x, int y, const uint8_t* c) {   // the curso
   for (int j = -3; j <= 3; j++) px(fb, x - 1, y + j, c);
 }
 
-// ---------------------------------------------------------------- Missões (1.1.1)
-// The seventh tab (ct_ui_missoes.h): its name and hint in the player's language (the Idioma catalogue's, else these),
-// and its icon, a scroll -- own art written for this project, in the layout's own colours (k = sombra, w = texto,
-// g = ouro, m = the rainbow's third colour, as the six icons of the published layout are drawn), so a layout with
-// other colours recolours it too. The layout format is unchanged (six labels, six icons).
-static const char* const kMissoesIcone[16] = {
-  "................",
-  ".kkkkkkkkkkkkkk.",
-  "kwwwwwwwwwwwwwwk",
-  "kwkkkkkkkkkkkkwk",
-  ".kkggggggggggkk.",
-  "..kggkkkkkkggk..",
-  "..kggggggggggk..",
-  "..kggkkkkkgggk..",
-  "..kggggggggggk..",
-  "..kggkkkkggmmk..",
-  "..kggggggggmmk..",
-  ".kkggggggggggkk.",
-  "kwkkkkkkkkkkkkwk",
-  "kwwwwwwwwwwwwwwk",
-  ".kkkkkkkkkkkkkk.",
-  "................" };
-static const char* missoesRotulo(void) {
-  return CtTextoSistema("menu.missoes", CtIdioma() == CT_IDIOMA_PT ? "Missões" : "Quests");
-}
-static const char* missoesDica(void) {
-  return CtTextoSistema("menu.missoes.dica", CtIdioma() == CT_IDIOMA_PT ? "A: missões e diário de aventura"
-                                                                         : "A: quests and adventure journal");
-}
-static void missoesIcone(uint8_t* fb, int x, int y) {
-  if (vecIcon()) { iconRec(gIconOn ? CT_UI_I_MISSOES_SEL : CT_UI_I_MISSOES, x, y); return; }
-  const uint8_t* m = L.nArco > 2 ? L.arco[2] : L.cor[C_USAVEL];
-  for (int yy = 0; yy < 16; yy++) for (int xx = 0; xx < 16; xx++) {
-    char c = kMissoesIcone[yy][xx];
-    const uint8_t* col = c == 'k' ? L.cor[C_SOMBRA] : c == 'w' ? L.cor[C_TEXTO] : c == 'g' ? L.cor[C_OURO] : c == 'm' ? m : NULL;
-    if (col) px(fb, x + xx, y + yy, col);
-  }
-}
-
-// ---------------------------------------------------------------- the screens
-// The ribbon's bar: the six options, or seven with Missões (missoesAba 1, or 2 = the cursor on it) between Grupo and
-// Salvar. sel = the ROM's option.
-static void optionsBar(uint8_t* fb, int W, int sel, int missoesAba) {
-  Box b = boxOf(&L.opcoes, W);
-  int n = missoesAba ? CT_MISSOES_N : 6, gap = 4, tw = (b.x1 - b.x0 - gap * (n - 1)) / n;
-  for (int k = 0; k < n; k++) {
-    int i = missoesAba ? CtMissoesOpcao(k) : k;      // the option this tab stands for (-1 = Missões)
-    int on = i < 0 ? missoesAba == 2 : (i == sel && missoesAba != 2);
-    Box t = { b.x0 + k * (tw + gap), b.y0, b.x0 + k * (tw + gap) + tw, b.y1 };
-    panel(fb, t, on, on); gIconOn = on;
-    // the icon above, the name below (a tall bar), or side by side when the bar is short
-    const char* rot = i < 0 ? missoesRotulo() : L.rotulo[i];
-    int temIcone = i < 0 || IC_OK(i), iw0 = i < 0 ? 16 : temIcone ? IC_W(i) : 0, ih0 = i < 0 ? 16 : temIcone ? IC_H(i) : 0;
-    int lw = txtWidth(rot, 0), ih = ih0, cx = (t.x0 + t.x1) / 2;
-    const uint8_t* col = on ? L.cor[C_OURO] : L.cor[C_TEXTO];
-    if (t.y1 - t.y0 >= ih + 16) {
-      int y = t.y0 + (t.y1 - t.y0 - ih - 11) / 2;
-      if (i < 0) missoesIcone(fb, cx - 8, y); else if (IC_OK(i)) icon(fb, i, cx - IC_W(i) / 2, y);
-      int x = cx - lw / 2; if (x < t.x0 + 3) x = t.x0 + 3;
-      txt(fb, rot, 0, x, y + ih + 3, col, t.x1 - 2);
-    } else {
-      int iw = temIcone ? iw0 + 3 : 0, x = (t.x0 + t.x1 - lw - iw) / 2, cy = (t.y0 + t.y1) / 2;
-      if (x < t.x0 + 3) x = t.x0 + 3;
-      if (i < 0) missoesIcone(fb, x, cy - ih / 2); else if (IC_OK(i)) icon(fb, i, x, cy - ih / 2);
-      txt(fb, rot, 0, x + iw, cy - 4, col, t.x1 - 2);
-    }
-  }
-}
 static void partyCards(const CtMenuHost* h, uint8_t* fb, Box b, int hiChar, int hiSlot) {
   int gap = 4, ch = (b.y1 - b.y0 - 2 * gap) / 3;
   for (int s = 0; s < 3; s++) {
@@ -565,22 +521,6 @@ static void partyCards(const CtMenuHost* h, uint8_t* fb, Box b, int hiChar, int 
     if (hi && hiSlot >= 0) marker(fb, c.x0 - 2, (c.y0 + c.y1) / 2, L.cor[C_OURO]);
   }
 }
-static void timeGold(const CtMenuHost* h, uint8_t* fb, Box b) {
-  panel(fb, b, 0, 0);
-  const uint8_t* m = h->mem; if (!m) return;
-  int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];
-  if (m[0x406]) { hh = 99; mm = 59; }
-  int gold = m[0x2C53] | (m[0x2C54] << 8) | (m[0x2C55] << 16);
-  char lt[48], lg[48], v[48]; gameLabel(h, 0x02, 0, "TIME", lt, sizeof lt); gameLabel(h, 0x02, 1, "G", lg, sizeof lg);
-  // DEV08: the game's own label is "TIME"; with the Portuguese catalogue selected, say it in Portuguese.
-  if (CtIdioma() == CT_IDIOMA_PT && !strcmp(lt, "TIME")) snprintf(lt, sizeof lt, "Tempo");
-  int cy = (b.y0 + b.y1) / 2 - 4;
-  int x = b.x0 + 8; x += txt(fb, lt, 1, x, cy, L.cor[C_FRACO], 0) + 6;
-  snprintf(v, sizeof v, "%02d:%02d", hh, mm); txt(fb, v, 0, x, cy, L.cor[C_TEXTO], 0);
-  snprintf(v, sizeof v, "%d", gold);
-  int gw = txtWidth(lg, 1); txt(fb, lg, 1, b.x1 - 8 - gw, cy, L.cor[C_OURO], 0);
-  txtR(fb, v, 0, b.x1 - 12 - gw, cy, L.cor[C_TEXTO]);
-}
 // One list row: the type glyph, the name (usable = the layout's colour), the category, the count.
 static void itemRow(const CtMenuHost* h, uint8_t* fb, int id, int cnt, int x0, int x1, int y) {
   if (!id) return;
@@ -593,21 +533,6 @@ static void itemRow(const CtMenuHost* h, uint8_t* fb, int id, int cnt, int x0, i
   if (vitrine()) txtR(fb, "Tipo", 0, x1 - 24, y, L.cor[C_FRACO]);
   else if (CtMenuItemCatName(h->rom, h->romLen, id, cat, sizeof cat)) txtR(fb, cat, 1, x1 - 24, y, L.cor[C_FRACO]);
 }
-static void previewItems(const CtMenuHost* h, uint8_t* fb, Box b, int scroll) {
-  int ids[0xF2], cnts[0xF2]; CtMenuInventory(h->mem, ids, cnts, 0xF2);
-  int rh = 12, rows = (b.y1 - b.y0 - 26) / rh;
-  for (int r = 0; r < rows && scroll + r < 0xF2; r++) itemRow(h, fb, ids[scroll + r], cnts[scroll + r], b.x0 + 10, b.x1 - 10, b.y0 + 22 + r * rh);
-}
-static void previewStats(const CtMenuHost* h, uint8_t* fb, Box b, int charId) {
-  if (!h->mem || charId < 0) return;
-  const uint8_t* sh = h->mem + 0x2600 + (size_t)(charId & 7) * 0x50;
-  int colW = (b.x1 - b.x0 - 20) / 2;
-  for (int i = 0; i < 7; i++) {
-    int x = b.x0 + 10 + (i % 2) * colW, y = b.y0 + 22 + (i / 2) * 13;
-    txt(fb, L.atrib[i], 0, x, y, L.cor[C_FRACO], x + colW - 30);
-    char v[8]; snprintf(v, sizeof v, "%d", sh[0x36 + i]); txtR(fb, v, 0, x + colW - 12, y, L.cor[C_TEXTO]);
-  }
-}
 
 
 // ---------------------------------------------------------------- the Y menu, list on the left (23/12)
@@ -615,144 +540,163 @@ static void previewStats(const CtMenuHost* h, uint8_t* fb, Box b, int charId) {
 // (hint, clock, gold) over one card per party member (figure, name, level, EXP, equipped items, HP, MP) -- the same
 // frame the other new interfaces use. Only the picture: the cursor, the options and the RAM are the game's. The
 // colours are the interface's own (with the Abalone drawing, panels and text classes are painted by the host's theme).
-static void cardOcto(const CtMenuHost* h, uint8_t* fb, Box c, const CtMenuPanel* p, int lead) {
-  panel(fb, c, 0, 0);
-  const uint8_t* sh = h->mem + 0x2600 + (size_t)(p->charId & 7) * 0x50;
-  int cw = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2, x0 = c.x0 + 6, x1 = c.x1 - 6;
-  // the figure: the new portrait when asked for, else the field sprite (standing on the line under it)
-  int fy0 = c.y0 + 5, fy1 = c.y0 + 60;
-  if (gUi && p->charId < 7 && CtUiRetratosNovos()) CtUiMArte(cx - 24, fy0 + 3, 48, 48, CT_UI_ARTE_ROSTO, p->charId, 0);
-  else sprite(h, fb, p->charId, cx, fy1 - 6);
-  int y = fy1 + 4;
-  const char* lNv = gUi ? CtTextoSistema("menu.grupo.nivel", L.nv) : L.nv;
-  char s1[32]; snprintf(s1, sizeof s1, "%s %d", lNv, p->lv);
-  int lw = txtWidth(s1, 0);
-  txt(fb, p->name ? p->name : "", 1, x0, y, lead ? L.cor[C_OURO] : L.cor[C_TEXTO], x1 - lw - 3);
-  txtR(fb, s1, 0, x1, y, L.cor[C_FRACO]);
-  y += 13;
-  // EXP: the total, then what is missing for the next level
-  int xp = sh[0x13] | (sh[0x14] << 8) | (sh[0x15] << 16), nx = sh[0x2B] | (sh[0x2C] << 8);
-  char nb[24];
-  txt(fb, "EXP", 0, x0, y, L.cor[C_FRACO], 0);
-  snprintf(nb, sizeof nb, "%d", xp); txtR(fb, nb, 0, x1, y, L.cor[C_TEXTO]); y += 10;
-  txt(fb, ptEn("Próx."), 0, x0, y, L.cor[C_FRACO], 0);
-  snprintf(nb, sizeof nb, "%d", nx); txtR(fb, nb, 0, x1, y, L.cor[C_TEXTO]); y += 13;
-  // the four equipped items (weapon, helm, armour, accessory): the type icon and the name
-  int ids[4] = { sh[0x29], sh[0x27], sh[0x28], sh[0x2A] };
-  for (int k = 0; k < 4; k++, y += 10) {
-    int ic = CtMenuItemIconCode(ids[k]);
-    if (ic) gameGlyph(h, fb, ic, x0, y);
-    char nm[32]; nm[0] = 0;
-    if (ids[k]) CtMenuItemName(h->rom, h->romLen, ids[k], nm, sizeof nm);
-    if (nm[0]) txt(fb, nm, 1, x0 + 11, y, L.cor[C_TEXTO], x1);
-    else txt(fb, "-", 0, x0 + 11, y, L.cor[C_FRACO], x1);
+// ---- the list-style Y menu (1.1.5): the reference's frame, the list at the left with a divider and an icon per option,
+// the header (era, clock, gold) and one tall card per party member (portrait, name, level, class, equipment, HP, MP).
+enum { KIND_FRAME = 6, KIND_DIVIDER = 7 };       // TUI1 panel kinds: the ornamented frame (corners, X) and a divider line
+static void framePanel(uint8_t* fb, Box b) {
+  if (gUi) { CtUiMPanel(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, KIND_FRAME); return; }
+  panel(fb, b, 1, 0);
+}
+static void divider(uint8_t* fb, int x, int y, int w) {
+  if (w < 2) return;
+  if (gUi) { CtUiMPanel(x, y, w, 1, KIND_DIVIDER); return; }
+  fillA(fb, x, y, x + w, y + 1, L.cor[C_BORDA], 110);
+}
+static void disc(uint8_t* fb, int cx, int cy, int r, const uint8_t* c) {
+  for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) if (x * x + y * y <= r * r + r / 2) px(fb, cx + x, cy + y, c);
+}
+static void ring(uint8_t* fb, int cx, int cy, int r, const uint8_t* c) {
+  for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) { int d = x * x + y * y; if (d <= r * r + r / 2 && d >= (r - 1) * (r - 1)) px(fb, cx + x, cy + y, c); }
+}
+// The two header icons keep their own warm colours (the picture's pixels, not the theme's), so they read on the light
+// and on the dark interfaces alike.
+static const uint8_t kIcOuro[3] = { 214, 168, 64 }, kIcRim[3] = { 96, 62, 20 }, kIcClock[3] = { 168, 122, 52 };
+static void clockIcon(uint8_t* fb, int cx, int cy) {   // a small clock: ring, hour and minute hands
+  ring(fb, cx, cy, 4, kIcClock); px(fb, cx, cy - 1, kIcClock); px(fb, cx, cy - 2, kIcClock); px(fb, cx + 1, cy, kIcClock); px(fb, cx + 2, cy, kIcClock);
+}
+static void coinIcon(uint8_t* fb, int cx, int cy) {    // a small coin: gold disc, darker rim and mark
+  disc(fb, cx, cy, 4, kIcOuro); ring(fb, cx, cy, 4, kIcRim); px(fb, cx, cy - 1, kIcRim); px(fb, cx, cy, kIcRim); px(fb, cx, cy + 1, kIcRim);
+}
+// The character's class line (the reference's "Espadachim"); the game has none, so these words are the menu's own.
+static const char* classeDe(int id) {
+  const int pt = CtIdioma() == CT_IDIOMA_PT;
+  static const char* const kPt[7] = { "Espadachim", "Curandeira", "Inventora", "Autômato", "Cavaleiro", "Guerreira", "Mago" };
+  static const char* const kEn[7] = { "Swordsman", "Healer", "Inventor", "Automaton", "Knight", "Warrior", "Mage" };
+  return id >= 0 && id < 7 ? (pt ? kPt[id] : kEn[id]) : "";
+}
+// EXP between this level and the next, from the ROM's level table (CC/2632). Needs the ROM image: without it 0 (the card
+// then shows the EXP number; the bar waits for the importer to carry the table into the player's data).
+static int expSpan(const CtMenuHost* h, int lv) {
+  if (!h->rom || h->romLen < 0x0C2632L + 200 || lv < 1 || lv > 98) return 0;
+  const uint8_t* t = h->rom + 0x0C2632L + lv * 2;
+  return t[0] | (t[1] << 8);
+}
+static void equipSlots(const CtMenuHost* h, uint8_t* fb, int x0, int x1, int y, const int ids[4]) {
+  const int bs = 17, gap = (x1 - x0 - 4 * bs) / 3 > 1 ? (x1 - x0 - 4 * bs) / 3 : 1;
+  for (int k = 0; k < 4; k++) {
+    Box bx = { x0 + k * (bs + gap), y, x0 + k * (bs + gap) + bs, y + bs };
+    panel(fb, bx, 0, 0);
+    int ic = ids[k] ? CtMenuItemIconCode(ids[k]) : 0;
+    if (ic) gameGlyph(h, fb, ic, bx.x0 + (bs - 8) / 2, bx.y0 + (bs - 8) / 2);
   }
-  y += 3;
-  // HP and MP: label and numbers, the bar under them
+}
+static void hpmpRows(const CtMenuHost* h, uint8_t* fb, const CtMenuPanel* p, int x0, int x1, int y, int step) {
+  (void)h;
   const char* lPv = gUi ? CtTextoSistema("menu.grupo.hp", L.pv) : L.pv;
   const char* lPm = gUi ? CtTextoSistema("menu.grupo.mp", L.pm) : L.pm;
-  for (int k = 0; k < 2; k++) {
+  char nb[24];
+  for (int k = 0; k < 2; k++, y += step) {
     int v = k ? p->mp : p->hp, vm = k ? p->mpMax : p->hpMax;
     txt(fb, k ? lPm : lPv, 0, x0, y, L.cor[C_FRACO], 0);
     snprintf(nb, sizeof nb, "%d/%d", v, vm); txtR(fb, nb, 0, x1, y, L.cor[C_TEXTO]);
-    bar(fb, x0, y + 10, x1 - x0, v, vm, k ? L.cor[C_BARRA_PM] : L.cor[C_BARRA_PV]);
-    y += 18;
+    bar(fb, x0, y + 9, x1 - x0, v, vm, k ? L.cor[C_BARRA_PM] : L.cor[C_BARRA_PV]);
   }
 }
-// The 4:3 picture (256 wide): the list is narrower and each party member is a row (the figure at the left, the name,
-// level, EXP, HP and MP at the right); the equipment is in Equip. Same colours, same records as the wide cards.
-static void cardOctoRow(const CtMenuHost* h, uint8_t* fb, Box c, const CtMenuPanel* p, int lead) {
+static void portrait(const CtMenuHost* h, uint8_t* fb, int charId, Box b) {
+  if (gUi && charId < 7 && CtUiRetratosNovos()) { CtUiMArte(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, CT_UI_ARTE_ROSTO, charId, 0); return; }
+  panel(fb, b, 0, 0);                                   // no new art: the game's own figure in a slot
+  sprite(h, fb, charId, (b.x0 + b.x1) / 2, b.y1 - 6);
+}
+static void cardOcto(const CtMenuHost* h, uint8_t* fb, Box c, const CtMenuPanel* p, int lead) {
   panel(fb, c, 0, 0);
   const uint8_t* sh = h->mem + 0x2600 + (size_t)(p->charId & 7) * 0x50;
-  int x0 = c.x0 + 40, x1 = c.x1 - 6, y = c.y0 + 5, fx = c.x0 + 21;
-  if (gUi && p->charId < 7 && CtUiRetratosNovos()) CtUiMArte(fx - 16, c.y0 + 8, 32, 32, CT_UI_ARTE_ROSTO, p->charId, 0);
-  else sprite(h, fb, p->charId, fx, c.y1 - 10);
+  int cw = c.x1 - c.x0, x0 = c.x0 + 5, x1 = c.x1 - 5;
+  int ps = cw - 10 < 74 ? cw - 10 : 74;
+  Box pb = { c.x0 + (cw - ps) / 2, c.y0 + 4, c.x0 + (cw - ps) / 2 + ps, c.y0 + 4 + ps };
+  portrait(h, fb, p->charId, pb);
+  int y = pb.y1 + 8;
   const char* lNv = gUi ? CtTextoSistema("menu.grupo.nivel", L.nv) : L.nv;
   char s1[32], nb[24]; snprintf(s1, sizeof s1, "%s %d", lNv, p->lv);
   int lw = txtWidth(s1, 0);
   txt(fb, p->name ? p->name : "", 1, x0, y, lead ? L.cor[C_OURO] : L.cor[C_TEXTO], x1 - lw - 3);
   txtR(fb, s1, 0, x1, y, L.cor[C_FRACO]);
   y += 11;
-  int xp = sh[0x13] | (sh[0x14] << 8) | (sh[0x15] << 16);
+  txt(fb, classeDe(p->charId), 0, x0, y, L.cor[C_FRACO], x1);
+  y += 11;
+  int xp = sh[0x13] | (sh[0x14] << 8) | (sh[0x15] << 16), nx = sh[0x2B] | (sh[0x2C] << 8), span = expSpan(h, p->lv);
   txt(fb, "EXP", 0, x0, y, L.cor[C_FRACO], 0);
-  snprintf(nb, sizeof nb, "%d", xp); txtR(fb, nb, 0, x1, y, L.cor[C_TEXTO]); y += 11;
-  const char* lPv = gUi ? CtTextoSistema("menu.grupo.hp", L.pv) : L.pv;
-  const char* lPm = gUi ? CtTextoSistema("menu.grupo.mp", L.pm) : L.pm;
-  for (int k = 0; k < 2; k++) {
-    int v = k ? p->mp : p->hp, vm = k ? p->mpMax : p->hpMax;
-    txt(fb, k ? lPm : lPv, 0, x0, y, L.cor[C_FRACO], 0);
-    snprintf(nb, sizeof nb, "%d/%d", v, vm); txtR(fb, nb, 0, x1, y, L.cor[C_TEXTO]);
-    bar(fb, x0, y + 9, x1 - x0, v, vm, k ? L.cor[C_BARRA_PM] : L.cor[C_BARRA_PV]);
-    y += 15;
-  }
+  if (span > 0 && nx <= span) bar(fb, x0 + 24, y + 3, x1 - x0 - 24, span - nx, span, L.cor[C_OURO]);
+  else { snprintf(nb, sizeof nb, "%d", xp); txtR(fb, nb, 0, x1, y, L.cor[C_TEXTO]); }
+  y += 12;
+  int ids[4] = { sh[0x29], sh[0x27], sh[0x28], sh[0x2A] };
+  equipSlots(h, fb, x0, x1, y, ids);
+  y += 17 + 5;
+  hpmpRows(h, fb, p, x0, x1, y, 17);
+}
+// The 4:3 picture (256 wide): the list is narrower and each party member is a row (the portrait at the left; the name,
+// level, class, HP and MP at the right); EXP and the equipment are in Equip there.
+static void cardOctoRow(const CtMenuHost* h, uint8_t* fb, Box c, const CtMenuPanel* p, int lead) {
+  panel(fb, c, 0, 0);
+  int ps = c.y1 - c.y0 - 8;
+  Box pb = { c.x0 + 4, c.y0 + 4, c.x0 + 4 + ps, c.y0 + 4 + ps };
+  portrait(h, fb, p->charId, pb);
+  int x0 = pb.x1 + 6, x1 = c.x1 - 6, y = c.y0 + 4;
+  const char* lNv = gUi ? CtTextoSistema("menu.grupo.nivel", L.nv) : L.nv;
+  char s1[32]; snprintf(s1, sizeof s1, "%s %d", lNv, p->lv);
+  int lw = txtWidth(s1, 0);
+  txt(fb, p->name ? p->name : "", 1, x0, y, lead ? L.cor[C_OURO] : L.cor[C_TEXTO], x1 - lw - 3);
+  txtR(fb, s1, 0, x1, y, L.cor[C_FRACO]);
+  y += 10;
+  txt(fb, classeDe(p->charId), 0, x0, y, L.cor[C_FRACO], x1);
+  y += 11;
+  hpmpRows(h, fb, p, x0, x1, y, 14);
 }
 static void renderMainOcto(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
+  const int narrow = W < 320, pad = 9;
   int lead = h->mem ? (h->mem[0x2980] & 7) : 0;
-  const int narrow = W < 320;
-  int lw = W * 22 / 100; if (lw < 84) lw = 84; if (lw > 112) lw = 112;
-  if (narrow) lw = 70;
-  Box list = { 6, 6, 6 + lw, WH - 6 };
-  panel(fb, list, 0, 0);
-  int rh = (list.y1 - list.y0 - 10) / 6;
+  Box F = { 3, 3, W - 3, WH - 3 };
+  framePanel(fb, F);
+  int lw = narrow ? 64 : W * 21 / 100; if (!narrow) { if (lw < 78) lw = 78; if (lw > 92) lw = 92; }
+  Box list = { F.x0 + pad, F.y0 + pad, F.x0 + pad + lw, F.y1 - pad };
+  int rh = (list.y1 - list.y0) / 6;
   for (int i = 0; i < 6; i++) {
-    int y = list.y0 + 5 + i * rh, on = i == s->opt;
-    Box r = { list.x0 + 4, y, list.x1 - 4, y + rh - 1 };
+    int y = list.y0 + i * rh, on = i == s->opt;
+    Box r = { list.x0, y + 1, list.x1, y + rh - 1 };
     if (on) panel(fb, r, 1, 1);
-    int ih = IC_OK(i) ? IC_H(i) : 0, cy = y + (rh - 1) / 2;
+    int ih = IC_OK(i) ? IC_H(i) : 0, cy = y + rh / 2;
     gIconOn = on;
     if (IC_OK(i)) icon(fb, i, r.x0 + 7, cy - ih / 2);
     txt(fb, L.rotulo[i], 0, r.x0 + 7 + (IC_OK(i) ? IC_W(i) + 5 : 0), cy - 4, on ? L.cor[C_OURO] : L.cor[C_TEXTO], r.x1 - 3);
-    if (on) marker(fb, r.x0 + 2, cy, L.cor[C_OURO]);
+    if (on) marker(fb, r.x0 + 1, cy, L.cor[C_OURO]);
+    if (i < 5) divider(fb, list.x0 + 4, y + rh, lw - 8);
   }
-  // the header: the hint of the option under the cursor, the clock and the gold
-  Box hd = { list.x1 + 4, 6, W - 6, 30 };
-  panel(fb, hd, 0, 0);
+  // the header: the era at the left; the clock and the gold at the right (the frame's X button sits at the corner)
+  int hx0 = list.x1 + 8, hx1 = F.x1 - pad - 12, hy = F.y0 + pad + 3;
   const uint8_t* m = h->mem;
   int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];
   if (m[0x406]) { hh = 99; mm = 59; }
   int gold = m[0x2C53] | (m[0x2C54] << 8) | (m[0x2C55] << 16);
-  char lt[48], lg[48], v[48]; gameLabel(h, 0x02, 0, "TIME", lt, sizeof lt); gameLabel(h, 0x02, 1, "G", lg, sizeof lg);
-  if (CtIdioma() == CT_IDIOMA_PT && !strcmp(lt, "TIME")) snprintf(lt, sizeof lt, "Tempo");
-  int cy = (hd.y0 + hd.y1) / 2 - 4, gw = txtWidth(lg, 1);
-  snprintf(v, sizeof v, "%d", gold);
-  int xg = hd.x1 - 10 - gw; txt(fb, lg, 1, xg, cy, L.cor[C_OURO], 0);
-  int xn = xg - 5 - txtWidth(v, 0); txt(fb, v, 0, xn, cy, L.cor[C_TEXTO], 0);
-  char hm[16]; snprintf(hm, sizeof hm, "%02d:%02d", hh, mm);
-  int xt = xn - 18 - txtWidth(hm, 0); txt(fb, hm, 0, xt, cy, L.cor[C_TEXTO], 0);
-  int xl = xt - 4 - txtWidth(lt, 1); if (!narrow) txt(fb, lt, 1, xl, cy, L.cor[C_FRACO], 0);
-  if (!narrow && L.dica[s->opt][0]) txt(fb, L.dica[s->opt], 0, hd.x0 + 10, cy, L.cor[C_FRACO], xl - 8);
+  char v[32], hm[16]; snprintf(v, sizeof v, "%d", gold); snprintf(hm, sizeof hm, "%02d:%02d", hh, mm);
+  int xg = hx1 - 8 - txtWidth(v, 0); txt(fb, v, 0, xg, hy, L.cor[C_TEXTO], 0); coinIcon(fb, xg - 7, hy + 4);
+  int xt = xg - 22 - txtWidth(hm, 0); txt(fb, hm, 0, xt, hy, L.cor[C_TEXTO], 0); clockIcon(fb, xt - 7, hy + 4);
+  // (the host's letters are wider than this font's: the era is drawn only where it fits with a margin)
+  if (s->era && *s->era && (!narrow || txtWidth(s->era, 1) * 13 / 10 <= xt - 14 - hx0)) txt(fb, s->era, 1, hx0, hy, L.cor[C_OURO], xt - 14);
+  else if (!narrow && L.dica[s->opt][0]) txt(fb, L.dica[s->opt], 0, hx0, hy, L.cor[C_FRACO], xt - 14);
+  int dy = F.y0 + pad + 17;
+  divider(fb, hx0, dy, F.x1 - pad - hx0);
   // one card per party member
-  int ax0 = list.x1 + 4, ax1 = W - 6, gap = 4, cw = (ax1 - ax0 - 2 * gap) / 3;
-  const int rowH = (WH - 6 - 34 - 2 * gap) / 3;
+  int ax0 = hx0, ax1 = F.x1 - pad, gap = 5, cy0 = dy + 5, cy1 = F.y1 - pad;
+  int cw = (ax1 - ax0 - 2 * gap) / 3, rowH = (cy1 - cy0 - 2 * gap) / 3;
   for (int k = 0; k < 3; k++) {
     CtMenuPanel p;
-    Box c = narrow ? (Box){ ax0, 34 + k * (rowH + gap), ax1, 34 + k * (rowH + gap) + rowH }
-                   : (Box){ ax0 + k * (cw + gap), 34, ax0 + k * (cw + gap) + cw, WH - 6 };
+    Box c = narrow ? (Box){ ax0, cy0 + k * (rowH + gap), ax1, cy0 + k * (rowH + gap) + rowH }
+                   : (Box){ ax0 + k * (cw + gap), cy0, ax0 + k * (cw + gap) + cw, cy1 };
     if (!CtMenuPanelData(h->mem, k, &p)) { panel(fb, c, 0, 0); continue; }
     if (narrow) cardOctoRow(h, fb, c, &p, p.charId == lead); else cardOcto(h, fb, c, &p, p.charId == lead);
   }
 }
 
-static void renderMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
-  if (s->missoesAba == 0) { renderMainOcto(h, fb, W, s); return; }
-  int lead = h->mem ? (h->mem[0x2980] & 7) : 0, sel = s->selChar >= 0 ? s->selChar : lead;
-  optionsBar(fb, W, s->opt, s->missoesAba);
-  partyCards(h, fb, boxOf(&L.grupo, W), s->opt == 0 && s->missoesAba != 2 ? sel : -1, -1);
-  Box pv = boxOf(&L.previa, W); panel(fb, pv, 0, 0);
-  if (s->missoesAba == 2) {                            // Missões: its name and what A does (the diary is the host's)
-    txt(fb, missoesRotulo(), 0, pv.x0 + 10, pv.y0 + 7, L.cor[C_OURO], pv.x1 - 8);
-    if (CtMenuMissoesCapitulo()) txt(fb, CtMenuMissoesCapitulo(), 0, pv.x0 + 10, pv.y0 + 27, L.cor[C_TEXTO], pv.x1 - 8);
-    if (CtMenuMissoesEra()) txt(fb, CtMenuMissoesEra(), 0, pv.x0 + 10, pv.y0 + 39, L.cor[C_FRACO], pv.x1 - 8);
-    txt(fb, missoesDica(), 0, pv.x0 + 10, pv.y1 - 14, L.cor[C_FRACO], pv.x1 - 8);
-    timeGold(h, fb, boxOf(&L.tempo, W));
-    return;
-  }
-  txt(fb, L.rotulo[s->opt], 0, pv.x0 + 10, pv.y0 + 7, L.cor[C_OURO], pv.x1 - 8);
-  if (s->opt == 1) previewItems(h, fb, pv, s->scroll);
-  else if (s->opt == 0) previewStats(h, fb, pv, sel);
-  if (L.dica[s->opt][0]) txt(fb, L.dica[s->opt], 0, pv.x0 + 10, pv.y1 - 14, L.cor[C_FRACO], pv.x1 - 8);
-  timeGold(h, fb, boxOf(&L.tempo, W));
-}
+static void renderMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) { renderMainOcto(h, fb, W, s); }
 
 // The Items screen's top bar in the list-style Y menu: the option's icon and name, the clock and the gold (no ribbon).
 static void headerItemOcto(const CtMenuHost* h, uint8_t* fb, int W) {
@@ -776,7 +720,7 @@ static void headerItemOcto(const CtMenuHost* h, uint8_t* fb, int W) {
 }
 
 static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
-  if (s->missoesAba == 0) headerItemOcto(h, fb, W); else optionsBar(fb, W, 1, 1);
+  headerItemOcto(h, fb, W);
   int tgt = s->target && s->cell >= 0x0C && s->cell < 0x0F ? s->cell - 0x0C : -1;
   partyCards(h, fb, boxOf(&L.iGrupo, W), -1, tgt);
   Box b = boxOf(&L.iLista, W); panel(fb, b, 0, 0);
@@ -818,8 +762,7 @@ static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWide
 }
 
 int CtMenuWideRender(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
-  if (!h || !h->mem || !fb || !s || !CtMenuWideWidth(W) || s->opt < 0 || s->opt > 5 || s->scroll < 0 || s->scroll > 232 || s->descId < 0 || s->descId > 255
-      || s->missoesAba < 0 || s->missoesAba > 2) return 0;
+  if (!h || !h->mem || !fb || !s || !CtMenuWideWidth(W) || s->opt < 0 || s->opt > 5 || s->scroll < 0 || s->scroll > 232 || s->descId < 0 || s->descId > 255) return 0;
   if (s->screen != 0 && s->screen != 2) return 0;
   gW = W; gUi = CtUiMOn();
   if (gUi) CtUiMTarget(fb);
