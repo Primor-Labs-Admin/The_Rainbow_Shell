@@ -187,11 +187,11 @@ func _initialize() -> void:
 			if vistos.has(dado):
 				diferentes = false
 			vistos.append(dado)
-	ck(todos and codigos.size() == 28, "28 ícones desenhados nos três estilos (Abalone, Madrepérola, retrô), com o pergaminho de Missões (36 e 3E)")
+	ck(todos and codigos.size() == 26, "26 ícones desenhados nos três estilos (Abalone, Madrepérola, retrô)")
 	ck(diferentes, "cada estilo tem a sua cara (nenhum ícone igual entre os estilos)")
 	var sel := Icones.imagem(Icones.FITA + 1, "abalone", 48, 48).get_data() != Icones.imagem(Icones.FITA_SEL + 1, "abalone", 48, 48).get_data()
 	ck(sel, "ícone escolhido diferente do normal")
-	ck(Icones.conhece(0x36) and Icones.conhece(0x3E) and Icones.escolhido(0x3E) and not Icones.escolhido(0x36) and Icones.FITA_N == 7, "1.1.1: Missões é o 7º da fita (36 normal, 3E escolhido)")
+	ck(not Icones.conhece(0x36) and not Icones.conhece(0x3E) and Icones.FITA_N == 6, "a fita tem seis ícones (sem Missões: 36 e 3E não existem)")
 	var nenhum := true
 	for c in [0x2F, 0x37, 0x3F, 0x4E, 0xFF]:
 		if Icones.conhece(c) or Icones.imagem(c, "abalone", 48) != null:

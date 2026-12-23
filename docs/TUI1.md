@@ -28,8 +28,6 @@ os painéis e a fonte lisa do Abalone. Nenhuma letra do jogo original deve resta
      da régua da tela de ajustes) deixam de ser pintados no quadro e viram registros 5 com os códigos 30–4D. O Abalone
      desenha cada um no estilo da interface escolhida (`abalone/project/icones_interface.gd`: Abalone, Madrepérola e
      o estilo retrô pronto para a terceira interface). O launcher pede sempre que a interface Abalone está ligada.
-     1.1.1: o sétimo ícone da fita, Missões (pergaminho), são os códigos 36 (normal) e 3E (escolhido) —
-     `docs/MISSOES_NO_MENU_Y.md`.
    - `TRS_UI_RETRATOS=1`: o retrato 48×48 (status, equipar, tela do nome), os bonecos (técnicas, formação, loja,
      alvo de item) e os rostinhos 16×16 (salvar e carregar) deixam de ser pintados e viram registros 6. O launcher só
      pede com a opção "Retratos e figuras novos" ligada e as 15 imagens do módulo carregadas (`retratos.gd`).

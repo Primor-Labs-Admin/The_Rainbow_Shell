@@ -155,11 +155,11 @@ def ui_menu():
 
 
 def ui_menu_arte():
-    """1.1.0: menu com os ícones próprios das interfaces novas (30–4D) e a arte dos personagens (registro 6): fita de sete
-    ícones (um escolhido; o sétimo é o pergaminho de Missões, 1.1.1), dez ícones de ajustes, as duas caixas, as pontas da régua, um retrato, três figuras (uma
+    """1.1.0: menu com os ícones próprios das interfaces novas (30–4D) e a arte dos personagens (registro 6): fita de seis
+    ícones (um escolhido), dez ícones de ajustes, as duas caixas, as pontas da régua, um retrato, três figuras (uma
     apagada) e três rostinhos. Mais um código desconhecido (4E), que o Abalone não pode desenhar."""
     recs = [painel(8, 8, 112, 152, 0), painel(128, 8, 120, 152, 0), painel(8, 168, 240, 48, 3)]
-    recs += [icone(16 + 16 * k, 176, (0x38 if k == 2 else 0x30) + k) for k in range(7)]
+    recs += [icone(16 + 16 * k, 176, (0x38 if k == 2 else 0x30) + k) for k in range(6)]
     recs += [icone(136 + 56 * (k % 2), 70 + 16 * (k // 2), 0x40 + k) for k in range(10)]
     recs += [icone(152, 70, 0x4A), icone(208, 70, 0x4B), icone(136, 152, 0x4C), icone(216, 152, 0x4D), icone(232, 176, 0x4E)]
     recs += [arte(144, 16, 48, 48, 0, 0)]

@@ -30,14 +30,23 @@ Geral (modo, tema, idioma, outros recursos, restaurar) · Tela (janela, imagem, 
 ## Madrepérola com painéis claros (22/12)
 Só o menu (ajustes e tela inicial): painéis creme perolado com texto escuro e bronze, combinando com a arte clara de `fundos/menu_madreperola*.jpg`. As janelas dentro do jogo na Madrepérola seguem como antes. Paleta: constantes `CL_*` em `menu.gd`. Para voltar ao escuro, trocar o mapa de `_tema_cor` e `_tema_caixa` pelas cores `Madre.*` (veja o histórico do PR).
 
-## Menu do Y em lista lateral (23/12)
-- Com a tela larga e o layout `menus_amplos`, o Y abre a lista das seis opções à esquerda, o cabeçalho (dica da opção,
-  tempo e ouro) e um cartão por personagem (figura, nome, nível, EXP e quanto falta, os quatro equipamentos com ícone e
-  nome, HP e MP com barras). Desenhado em `motor/src/menu_wide.c` (`renderMainOcto`, `cardOcto`, `headerItemOcto`); as
-  posições são do próprio motor, o `menus.txt` do mod só dá as palavras, os ícones e a fonte.
-- Missões não aparece (`MISSOES_ABA_PRONTA=false`): o desenho novo só vale com `missoesAba == 0`.
-- Cores de cada interface no menu do Y (`ui_abalone.gd`, `y_claro()` / `y_egg()`): Madrepérola = creme perolado, letra
-  escura e bronze (as mesmas do launcher); Time Egg = noite índigo e âmbar; Abalone = turquesa de sempre.
-- Letras dentro das janelas: cada texto guarda a menor janela que o contém (`_marcar_janela`); a letra lisa encolhe
-  até caber em largura e altura e desliza para dentro se ainda passar da borda (`_texto`).
-- Sem tela larga (4:3) o Y continua o da ROM, só com as cores novas.
+## Menu do Y em lista lateral (23/12, 1.1.5)
+
+Referência do Alysson ("Menu principal (botão Y)"), elemento por elemento:
+
+| Elemento da referência | Como está |
+|---|---|
+| Moldura ornamentada, pérolas nos cantos, botão X | Painel de tipo 6 (TUI1): o Abalone desenha a moldura com as cores de cada interface (Abalone turquesa, Madrepérola creme/bronze, Time Egg índigo/âmbar). O X é enfeite (B fecha). |
+| Lista à esquerda, ícone por item, separadores | Seis opções do jogo (Equipar, Itens, Técnicas, Ajustes, Grupo, Salvar) com o ícone de cada uma e divisores (painel tipo 7). |
+| Barra de cima: local, relógio, ouro | Época do jogo (nome da época em português/inglês), relógio e moeda com o ouro. |
+| Três cartões com retrato grande | Retrato ilustrado (módulo `retratos_novos`) ou, sem ele, o boneco do jogo numa moldura. |
+| Nome, LV, classe | Nome do jogo, Nv, classe própria do menu (Espadachim, Curandeira, Inventora, Autômato, Cavaleiro, Guerreira, Mago). |
+| Barra de EXP | Só quando a tabela de níveis do jogo está disponível ao motor; sem ela, o número do EXP. |
+| Fileira de ícones de equipamento | Quatro caixas (arma, elmo, armadura, acessório) com o ícone do tipo. |
+| Barras de HP e MP | Como na referência. |
+| Diário / Mapa-múndi / Atributos | Não existem no jogo e não foram inventados; Missões e o Diário de Aventura foram **removidos do código**. |
+
+O layout (texto, fonte própria e seis ícones) está **embutido no motor** (`menu_wide_builtin.c`, gerado por
+`tools/gen_menu_builtin.py`), então vale sem nenhum mod, com a interface Abalone ligada; `TRS_MENU_OCTO=0` volta ao menu
+da ROM. Em 4:3 (256 px) os cartões viram três linhas (retrato à esquerda; nome, nível, classe, HP e MP); EXP e
+equipamento ficam em Equipar. Letras maiores que a janela encolhem para caber (`_marcar_janela` em `ui_abalone.gd`).

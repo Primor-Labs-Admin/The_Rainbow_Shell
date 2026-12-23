@@ -10,10 +10,9 @@ extends RefCounted
 ## Desenhos próprios (caminhos escritos para este projeto): nenhum pixel do jogo. Um código desconhecido = nada
 ## desenhado aqui (quem chama cai no losango de sempre).
 const ESTILOS: Array[String] = ["abalone", "madreperola", "retro"]
-const FITA := 0x30          # +0 personagem, +1 itens, +2 técnicas, +3 ajustes, +4 troca, +5 salvar, +6 missões (1.1.1)
-const FITA_SEL := 0x38      # os mesmos sete, escolhidos
-const MISSOES := 0x36       # 1.1.1: a aba Missões do menu do Y, entre Grupo e Salvar (motor/src/ct_ui_missoes.h)
-const FITA_N := 7
+const FITA := 0x30          # +0 personagem, +1 itens, +2 técnicas, +3 ajustes, +4 troca, +5 salvar
+const FITA_SEL := 0x38      # os mesmos seis, escolhidos
+const FITA_N := 6
 const AJUSTE := 0x40        # +0..9: som, modo de batalha, cursor do menu, cursor da batalha, cursor de técnica/item,
                             #        velocidade, cor da janela, barra de batalha, controle, ajuda das técnicas
 const CAIXA := 0x4A
@@ -33,9 +32,6 @@ const GLIFOS := {
 	0x34: {"d": "M4 8.5 H19 M15.5 5 L19 8.5 L15.5 12", "d2": "M20 15.5 H5 M8.5 12 L5 15.5 L8.5 19"},
 	0x35: {"d": "M20.5 3 C14 3.8 8.5 8 6.2 15.2 L5.2 18.8 L8.8 17.8 C16 15.5 20 10 20.5 3 Z M5.2 18.8 L3 21",
 		"d2": "M9.5 12.2 L13.2 13.4 M11 21 H21"},
-	# 1.1.1 missões: o pergaminho do diário de aventura (rolos em cima e embaixo, duas linhas escritas)
-	0x36: {"d": "M8 3.5 H17.5 A2.2 2.2 0 0 1 17.5 7.9 M8 3.5 A2.2 2.2 0 0 0 8 7.9 V18 M17.5 7.9 V16.1 M8 18 A2.2 2.2 0 1 0 10.2 20.5 H18.8 A2.2 2.2 0 0 0 18.8 16.1 H10.2 A2.2 2.2 0 0 0 8 18",
-		"d2": "M11 10.5 H15 M11 13.4 H14"},
 	0x40: {"d": "M3.5 9.5 H7.5 L12.5 5.5 V18.5 L7.5 14.5 H3.5 Z",
 		"d2": "M15.5 9 C17 10.6 17 13.4 15.5 15 M18 6.2 C21.2 9.4 21.2 14.6 18 17.8"},
 	0x41: {"d": "M6 3 H18 M6 21 H18 M7.5 3 C7.5 8 10 10 12 12 C14 14 16.5 16 16.5 21 M16.5 3 C16.5 8 14 10 12 12 C10 14 7.5 16 7.5 21",

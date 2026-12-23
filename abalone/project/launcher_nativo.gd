@@ -144,7 +144,6 @@ var embed_last_frame_ms := 0
 var embed_keys: Dictionary = {}
 var embed_pads: Dictionary = {}
 var embed_stick := true
-var journal_panel
 var play_mode := "main"
 var save_settings_flow := false
 var rsave_selected := false
@@ -156,7 +155,6 @@ var srm_dest := -1
 var srm_dest_digest := ""
 var srm_dest_desc := ""
 var srm_overwrite := false
-var journal_button: Button
 var start_pause_panel: PanelContainer
 var start_pause_veu: Control
 var ui_abalone: Control
@@ -251,7 +249,6 @@ func _ready() -> void:
 	menu_music.aplicar_tema(tema_visual)
 	_sync_menu_music()
 	_start_pause_build()
-	_journal_build()
 	_tema_aplicar_global()
 	resized.connect(_display_aperture)
 	_display_apply()
@@ -3118,7 +3115,7 @@ func _input(event: InputEvent) -> void:
 	if converter.embedded and _game_running() and embed_dialog==null:
 		var home: bool = (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_GUIDE) or (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_HOME,KEY_F1])
 		if home:
-			if (start_pause_panel.visible or journal_panel.visible) and converter.sessao_pausada():
+			if start_pause_panel.visible and converter.sessao_pausada():
 				_start_pause_abrir_menu()
 			elif converter.sessao_pausada():
 				_resume_game()
@@ -3128,22 +3125,12 @@ func _input(event: InputEvent) -> void:
 				_embed_send(0)
 			get_viewport().set_input_as_handled()
 			return
-		if journal_panel.visible:
-			if _start_pause_action(event,"start"):
-				journal_panel.hide();view.visible=embed_texture!=null;_start_pause_show();get_viewport().set_input_as_handled()
-			elif _start_pause_action(event,"b") or (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE):
-				_resume_game();get_viewport().set_input_as_handled()
-			elif _start_pause_action(event,"a"):
-				journal_panel.toggle_hint();get_viewport().set_input_as_handled()
-			return
 		if start_pause_panel.visible:
 			if _start_pause_input(event): get_viewport().set_input_as_handled()
 			return
 		if embed_active:
 			if not embed_pause_pending and not embed_neutral and _start_pause_action(event,"start"):
 				_embed_marker("start-pause") # native context decides whether to pause or leave Start as raw input
-			if event is InputEventMouseButton and journal_button.visible and journal_button.get_global_rect().has_point(get_global_mouse_position()):
-				return # Let the actual Godot button receive its click.
 			if not embed_pause_pending and event is InputEventKey and event.pressed and not event.echo:
 				var commands := {KEY_F6:"f6",KEY_F7:"f7",KEY_F10:"f10"}
 				if commands.has(event.physical_keycode): _embed_marker(commands[event.physical_keycode])
@@ -3326,8 +3313,6 @@ func _embed_end() -> void:
 	fast_status.hide()
 	battle_hud.hide()
 	video_candidate=""
-	journal_panel.hide()
-	journal_button.hide()
 	start_pause_panel.hide()
 	embed_active=false
 	embed_pause_pending=false
@@ -3513,7 +3498,6 @@ func _embed_tick() -> void:
 		fast_status.visible = not paused and speed in ["2","R"] and not live_original
 		if fast_status.visible:
 			fast_status.text = InterfaceLanguage.compose("2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9")
-	journal_button.visible = converter.MISSOES_ABA_PRONTA and not paused and not converter.missoes_na_fita and FileAccess.file_exists(converter.session_dir.path_join("journal-ready"))
 	if paused:
 		battle_hud.hide()
 		if embed_active:
@@ -3526,16 +3510,7 @@ func _embed_tick() -> void:
 			embed_loading.hide()
 			menu.definir_cena_visivel(view.visible)
 			var kind_path: String = converter.session_dir.path_join("pause-kind")
-			if FileAccess.file_exists(kind_path) and FileAccess.get_file_as_string(kind_path)=="M":
-				menu.hide()
-				# 1.1.1: o diário (painel translúcido) aberto a partir do menu do Y cobre o menu: o quadro parado e os
-				# registros do Abalone ficam escondidos, senão o menu aparecia por baixo, texto sobre texto.
-				view.hide()
-				var jf := FileAccess.open(converter.session_dir.path_join("journal-view"),FileAccess.READ)
-				journal_panel.show_packet(jf.get_buffer(624) if jf!=null and jf.get_length()==624 else PackedByteArray())
-				var cp: String = converter.session_dir.path_join("journal-chapters")
-				journal_panel.set_chapters(FileAccess.get_file_as_bytes(cp) if FileAccess.file_exists(cp) else PackedByteArray())
-			elif FileAccess.file_exists(kind_path) and FileAccess.get_file_as_string(kind_path)=="S":
+			if FileAccess.file_exists(kind_path) and FileAccess.get_file_as_string(kind_path)=="S":
 				_start_pause_show()
 			else:
 				menu.abrir_inicio()
@@ -3546,7 +3521,6 @@ func _embed_tick() -> void:
 			_embed_confirm_exit(close_app)
 		return
 	if not embed_active:
-		journal_panel.hide()
 		start_pause_panel.hide()
 		embed_active=true
 		embed_resume_pending=false
@@ -3652,23 +3626,6 @@ func _dialogo_controles(d: AcceptDialog, cancelar: String = "Cancelar") -> void:
 
 # DEV05: independent Start overlay in the same viewport. The save-state actions
 # are deliberately unavailable until the native full-state backend is validated.
-func _journal_build() -> void:
-	journal_button=Button.new()
-	journal_button.text=InterfaceLanguage.compose("↓  Missões")
-	journal_button.focus_mode=Control.FOCUS_NONE
-	journal_button.custom_minimum_size=Vector2(118,24)
-	journal_button.add_theme_font_size_override("font_size",14)
-	add_child(journal_button)
-	journal_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	# DEV08: bottom edge, below the wide menu's TIME/G box (the old spot covered the gold).
-	journal_button.offset_left=-130; journal_button.offset_right=-12
-	journal_button.offset_top=-27; journal_button.offset_bottom=-3
-	journal_button.pressed.connect(func(): _embed_marker("journal-open"))
-	journal_button.hide()
-	journal_panel=preload("res://diario_aventura.gd").new()
-	add_child(journal_panel)
-	journal_panel.voltar.connect(_resume_game)
-
 func _start_pause_build() -> void:
 	# DEV09: pausa no estilo Abalone — véu de tela inteira (o menu do jogo fica calmo por trás, sem disputar com o painel),
 	# painel opaco com o contorno arco-íris, título em degradê, linhas como as do launcher (realce turquesa + filete).
@@ -3746,7 +3703,6 @@ func _start_pause_show() -> void:
 func _start_pause_abrir_menu() -> void:
 	if not converter.sessao_pausada():
 		return
-	journal_panel.hide()
 	start_pause_panel.hide()
 	view.visible=embed_texture!=null
 	menu.definir_cena_visivel(view.visible)
@@ -4055,7 +4011,7 @@ func _tema_aplicar_paineis() -> void:
 	_start_pause_aplicar_tema()
 	for dialog in [embed_dialog,modal_abalone]:
 		if is_instance_valid(dialog): dialog.aplicar_tema(tema_visual,acess_escala)
-	for panel in [journal_panel,captura_aviso,journal_button,embed_loading,fast_status]:
+	for panel in [captura_aviso,embed_loading,fast_status]:
 		if is_instance_valid(panel): PainelAbalone.aplicar_start(panel,tema_visual,acess_escala)
 
 # Visual theme is a local host preference; separate from mod choices and saves.

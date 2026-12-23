@@ -483,6 +483,12 @@ func _filete(ci: CanvasItem, r: Rect2, largura: float) -> void:
 
 func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> void:
 	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxi(int(r["w"]), 1), maxi(int(r["h"]), 1)) * s)
+	if int(r["a"]) == 6:    # 1.1.5: a moldura do menu do Y (cantos, fio interno e o botão X)
+		_moldura(ci, rect, s.y)
+		return
+	if int(r["a"]) == 7:    # 1.1.5: o divisor do menu do Y (um fio na cor da interface)
+		_divisor(ci, rect, s.y)
+		return
 	if rect.size.x < 2.0 or rect.size.y < 2.0: return
 	var u := s.y                                   # unidades da tela por pixel do jogo
 	var op := clampf(float(r["b"]) / 255.0, 0.35, 1.0)
@@ -555,6 +561,47 @@ func _painel_y(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float, raio
 	if not selecionado and rect.size.x >= 24.0 and rect.size.y >= 24.0:    # fio interno: o acabamento das janelas do launcher
 		var fio := Color(Menu.CL_BRONZE, 0.28) if y_claro() else Color(Menu.EGG_CEU, 0.22)
 		ci.draw_rect(rect.grow(-maxf(u * 1.6, 3.0)), fio, false, 1.0)
+
+# 1.1.5 (menu do Y da referência): as cores de cada interface, o mesmo desenho. Moldura = fundo, borda dupla, uma pérola
+# em cada canto e o botão X no canto de cima à direita (enfeite: o B fecha o menu).
+func _cores_moldura() -> Dictionary:
+	if y_claro():
+		return {"fundo": Color(Menu.CL_FUNDO, 0.97), "borda": Color(Menu.CL_BRONZE, 0.95), "ench": Menu.CL_BRONZE, "perola": Color("fbf6ea")}
+	if y_egg():
+		return {"fundo": Color(Menu.EGG_NOITE, 0.95), "borda": Color(Menu.EGG_AMBAR, 0.9), "ench": Menu.EGG_AMBAR, "perola": Menu.EGG_CEU}
+	if madre_ativa():
+		return {"fundo": Color(Madre.OBSIDIAN, 0.94), "borda": Color(Madre.GOLD, 0.95), "ench": Madre.GOLD, "perola": Madre.PEARL}
+	return {"fundo": Color(FUNDO_ESCURO, 0.92), "borda": Color(TURQ, 0.85), "ench": TURQ, "perola": Color("dff7f1")}
+
+func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
+	var c := _cores_moldura()
+	var larg := maxf(u * 0.7, 1.5)
+	var st := _caixa(c["fundo"], c["borda"], larg, clampf(u * 3.0, 4.0, 24.0))
+	st.shadow_color = Color(0, 0, 0, 0.30)
+	st.shadow_size = int(u * 2.5)
+	st.draw(ci.get_canvas_item(), rect)
+	var ench: Color = c["ench"]
+	ci.draw_rect(rect.grow(-maxf(u * 2.0, 3.0)), Color(ench, 0.40), false, maxf(u * 0.3, 1.0))
+	var rp := clampf(u * 2.2, 3.0, 14.0)
+	for p in [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
+		ci.draw_circle(p, rp, c["perola"])
+		ci.draw_arc(p, rp, 0.0, TAU, 24, ench, maxf(u * 0.45, 1.2), true)
+	var xc := Vector2(rect.end.x - u * 11.0, rect.position.y + u * 11.0)
+	var xr := clampf(u * 5.0, 6.0, 30.0)
+	ci.draw_circle(xc, xr, Color(c["fundo"], 1.0).lerp(ench, 0.18))
+	ci.draw_arc(xc, xr, 0.0, TAU, 28, ench, maxf(u * 0.5, 1.2), true)
+	var k := xr * 0.42
+	ci.draw_line(xc + Vector2(-k, -k), xc + Vector2(k, k), ench, maxf(u * 0.6, 1.5), true)
+	ci.draw_line(xc + Vector2(-k, k), xc + Vector2(k, -k), ench, maxf(u * 0.6, 1.5), true)
+
+func _divisor(ci: CanvasItem, rect: Rect2, u: float) -> void:
+	var c := _cores_moldura()
+	var y := rect.position.y + rect.size.y * 0.5
+	var ench: Color = c["ench"]
+	ci.draw_line(Vector2(rect.position.x, y), Vector2(rect.end.x, y), Color(ench, 0.55), maxf(u * 0.4, 1.0), true)
+	var d := clampf(u * 0.9, 2.0, 6.0)   # um losango no meio, como os filetes da referência
+	var m := Vector2(rect.position.x + rect.size.x * 0.5, y)
+	ci.draw_colored_polygon(PackedVector2Array([m + Vector2(-d, 0), m + Vector2(0, -d), m + Vector2(d, 0), m + Vector2(0, d)]), Color(ench, 0.85))
 
 # Keep the same record rectangle and layering. No shadows/ornaments outside it.
 func _painel_madre(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float) -> void:

@@ -294,7 +294,7 @@ func run() -> void:
 	var recs_arte: Array = h.ui_abalone.atual.get("recs", [])
 	var n6 := recs_arte.filter(func(r): return int(r["t"]) == 6).size()
 	var n5 := recs_arte.filter(func(r): return int(r["t"]) == 5 and int(r["v1"]) >= 0x30).size()
-	ck(h.ui_abalone.valido() and n6 == 7 and n5 == 22, "menu com arte: 7 registros de arte e 22 ícones novos lidos (%d, %d)" % [n6, n5])
+	ck(h.ui_abalone.valido() and n6 == 7 and n5 == 21, "menu com arte: 7 registros de arte e 21 ícones novos lidos (%d, %d)" % [n6, n5])
 	if tela:
 		var sinteticos := {}
 		for i in 8:
@@ -319,7 +319,7 @@ func run() -> void:
 			h.ui_abalone.aplicar_tema(tema_arte)
 			h.ui_abalone.definir_retratos(sinteticos)
 			var ia := await captura("menu-arte-" + tema_arte)
-			ck(h.ui_abalone.artes_desenhadas == 7 and h.ui_abalone.icones_novos == 21, "%s: 7 artes e 21 ícones novos desenhados, o código desconhecido 4E não (%d, %d)" % [tema_arte, h.ui_abalone.artes_desenhadas, h.ui_abalone.icones_novos])
+			ck(h.ui_abalone.artes_desenhadas == 7 and h.ui_abalone.icones_novos == 20, "%s: 7 artes e 20 ícones novos desenhados, o código desconhecido 4E não (%d, %d)" % [tema_arte, h.ui_abalone.artes_desenhadas, h.ui_abalone.icones_novos])
 			var cr: Color = ponto_retrato.call(ia)
 			ck(dist.call(cr, cor_crono) < 0.12, "%s: o retrato novo ocupa a caixa do retrato (%s)" % [tema_arte, str(cr)])
 		h.ui_abalone.definir_retratos({})
@@ -327,49 +327,6 @@ func run() -> void:
 		var cb: Color = ponto_retrato.call(ib)
 		ck(h.ui_abalone.artes_desenhadas == 0 and dist.call(cb, cor_crono) > 0.5, "controle negativo: sem imagens nenhuma arte é desenhada (%d, %s)" % [h.ui_abalone.artes_desenhadas, str(cb)])
 		h.ui_abalone.aplicar_tema(h.tema_visual)
-
-	# ---- 2b. 1.1.1: com a aba Missões no menu do Y o botão do canto ("↓ Missões") não aparece; sem ela, aparece -----
-	var dj := await mostrar("menu")
-	gravar_bytes(dj.path_join("journal-ready"), PackedByteArray([49]))
-	h.embed_active = true
-	var conv_missoes: bool = h.converter.missoes_na_fita
-	for com_aba in [true, false]:
-		h.converter.missoes_na_fita = com_aba
-		h._embed_tick()
-		await process_frame
-		ck(h.journal_button.visible == ((not com_aba) and h.converter.MISSOES_ABA_PRONTA), "1.1.1: botão do diário no canto %s com a aba Missões %s (Missões fica escondida enquanto MISSOES_ABA_PRONTA=false)" % ["escondido" if (com_aba or not h.converter.MISSOES_ABA_PRONTA) else "visível (controle negativo)", "na fita" if com_aba else "ausente"])
-	h.converter.missoes_na_fita = conv_missoes
-	DirAccess.remove_absolute(dj.path_join("journal-ready"))
-
-	# ---- 2c. 1.1.1: o diário aberto a partir do menu do Y cobre o menu (painel translúcido): nada do quadro parado nem dos
-	# registros do Abalone aparece por baixo. Mesmo diário sobre dois quadros diferentes = a mesma imagem; com o quadro
-	# à mostra (controle negativo) as duas imagens diferem.
-	if tela:
-		var pac := PackedByteArray(); pac.resize(624); pac.fill(0)
-		pac.encode_u32(0, 0x32524A54); pac.encode_u32(4, 300); pac.encode_u32(8, 250); pac.encode_u32(12, 512); pac[112] = 250
-		var tit := "Além das Ruínas".to_utf8_buffer()
-		for i in tit.size(): pac[16 + i] = tit[i]
-		var sob := {}
-		for nome_s in ["menu", "dialogo"]:
-			var ds := await mostrar(nome_s)
-			gravar_bytes(ds.path_join("paused"), PackedByteArray([49]))
-			gravar_bytes(ds.path_join("pause-kind"), "M".to_utf8_buffer())
-			gravar_bytes(ds.path_join("journal-view"), pac)
-			h.embed_active = true
-			h._embed_tick()
-			await process_frame
-			await process_frame
-			sob[nome_s] = await captura("diario-sobre-" + nome_s)
-			if nome_s == "menu": ck(h.journal_panel.visible and not h.view.visible, "1.1.1: diário aberto, quadro e menu escondidos por baixo")
-			for f_s in ["paused", "pause-kind", "journal-view"]: DirAccess.remove_absolute(ds.path_join(f_s))
-			h.embed_active = false
-		ck(sob["menu"] != null and sob["dialogo"] != null and sob["menu"].get_data() == sob["dialogo"].get_data(), "1.1.1: o mesmo diário sobre o menu e sobre o diálogo é a mesma imagem (nada aparece por baixo)")
-		var contr := {}
-		for nome_s in ["menu", "dialogo"]:
-			await mostrar(nome_s)                     # (o diário segue aberto: agora o quadro está à mostra)
-			contr[nome_s] = await captura("diario-quadro-a-mostra-" + nome_s)
-		ck(contr["menu"].get_data() != contr["dialogo"].get_data(), "controle negativo: com o quadro à mostra o menu aparece por baixo do diário (as imagens diferem)")
-		h.journal_panel.hide()
 
 	# ---- 3. combate: com TUI1 válido o painel antigo (TBH1) não aparece; sem ui, aparece (controle negativo) -----
 	var dc := await mostrar("combate")
@@ -784,7 +741,6 @@ func run() -> void:
 		ck(ok and env.get("TRS_ATAQUE_AUTO", "?") == ("" if c[0] == "desligada (controle negativo)" else "1"), "ataque automático: ambiente %s TRS_ATAQUE_AUTO=%s" % [c[0], env.get("TRS_ATAQUE_AUTO", "?")])
 		ck(ok and env.get("TRS_CURSOR_SEGUE", "?") == c[10], "cursor segue: ambiente %s = %s (%s)" % [c[0], c[10], env.get("TRS_CURSOR_SEGUE", "?")])
 		ck(ok and env.get("TRS_UI_ICONES", "?") == c[3] and env.get("TRS_UI_RETRATOS", "?") == "", "1.1.0 ícones novos: ambiente %s TRS_UI_ICONES=%s, sem retratos sem o módulo (%s)" % [c[0], c[3], str([env.get("TRS_UI_ICONES", "?"), env.get("TRS_UI_RETRATOS", "?")])])
-		ck(ok and env.get("TRS_UI_MISSOES", "?") == "" and not conv.missoes_na_fita, "Missões escondida (MISSOES_ABA_PRONTA=false): ambiente %s TRS_UI_MISSOES vazio, missoes_na_fita=%s (%s)" % [c[0], "false", str([env.get("TRS_UI_MISSOES", "?"), conv.missoes_na_fita])])
 		ck(not sessao.is_empty() and not DirAccess.dir_exists_absolute(sessao), "sessão apagada, inclusive o arquivo ui")
 	# 1.1.0: retratos novos de um módulo sintético. Com a interface Abalone o motor recebe TRS_UI_RETRATOS=1 e o launcher
 	# fica com as 23 imagens; com ela desligada, nada; com o módulo incompleto a partida é recusada (controle negativo).

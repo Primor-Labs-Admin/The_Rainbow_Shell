@@ -23,14 +23,14 @@ typedef struct CtMenuWideState {
   int pickBlink; // Item: the lifted slot's marker phase (1 = shown)
   int target;    // Item: the target select is up
   int descId, descN;   // Item: the description line (item, characters typed so far)
-  int missoesAba;      // 1.1.1 (ct_ui_missoes.h): 0 = six tabs; 1 = seven, Missões between Grupo and Salvar; 2 = the
-                       //   cursor on Missões (`opt` stays the ROM's option)
+  const char* era;     // 1.1.5: the era's name for the Y menu's header (NULL = none)
 } CtMenuWideState;
 
 void CtMenuWideSetDir(const char* dir);   // the mod bridge: the layout folder of an applied mod
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
 int CtMenuWideResourceDigest(uint8_t out[32]);
 #endif
+void CtMenuWideUseBuiltin(int on);       // 1.1.5: use the layout built into the engine when no mod folder is set (call before the first use)
 int  CtMenuWideReady(void);               // 1 = a layout was read (lazily, on the first call)
 // The picture width the wide menu draws at for a host picture `hostW` wide: hostW when wider than 256 and a layout is
 // ready and valid at that width; else 0 = original menu.
