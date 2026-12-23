@@ -557,8 +557,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 				erro_jogo = "Retratos novos inválidos ou removidos."
 				return false
 	if env["CT_MENU_MOD"] != "":
-		if (String(env["CT_PRESENT_PROFILE"]).begins_with("off,") or (env["CT_PRESENT_MOD"] == "" and env["CT_WIDE_MOD"] == "")) or not preload("res://mods.gd").menus_instalados(String(env["CT_MODS_DIR"]),String(env["CT_MENU_MOD"])):
-			erro_jogo = "Layout de menu inválido, alterado ou sem widescreen."
+		if not preload("res://mods.gd").menus_instalados(String(env["CT_MODS_DIR"]),String(env["CT_MENU_MOD"])):
+			erro_jogo = "Layout de menu inválido ou alterado."
 			return false
 	if env["CT_SIDE_MOD"] != "" or env["CT_SIDE_PROFILE"] != "":
 		if (String(env["CT_PRESENT_PROFILE"]).begins_with("off,") or (env["CT_PRESENT_MOD"] == "" and env["CT_WIDE_MOD"] == "")) or not preload("res://mods.gd").laterais_instaladas(String(env["CT_MODS_DIR"]),String(env["CT_SIDE_MOD"]),String(env["CT_SIDE_PROFILE"])):

@@ -292,6 +292,13 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 			continue
 		manifestos[id] = FileAccess.get_sha256(manifest)
 		selecao.append(id + "=" + want)
+	# 1.1.5: o menu do Y em lista lateral (estilo Octopath) vale sempre, também em 4:3 e sem ligar opção alguma: o layout
+	# do pacote Widescreen entra sozinho quando está instalado e íntegro; sem ele o menu continua o da ROM.
+	if env["CT_MENU_MOD"] == "" and conhecidos.has("menus_amplos"):
+		for m in mods:
+			if m["id"] == "menus_amplos" and String(m.get("_dir", "")).simplify_path() == raiz.path_join("menus_amplos").simplify_path() \
+					and ModFormat.menus_instalados(raiz, "menus_amplos=amplo"):
+				env["CT_MENU_MOD"] = "menus_amplos=amplo"
 	for id in escolhas:
 		if not conhecidos.has(id):
 			return recusar("Seleção de mod ausente: " + String(id))
@@ -303,8 +310,6 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 		return recusar("Profundidade e interpolação de quadros ainda incompatíveis")
 	if env["CT_WIDE_MOD"] != "" and String(env["CT_PRESENT_PROFILE"]).begins_with("off,"):
 		return recusar("Margens exigem uma apresentação widescreen")
-	if env["CT_MENU_MOD"] != "" and (String(env["CT_PRESENT_PROFILE"]).begins_with("off,") or (env["CT_PRESENT_MOD"] == "" and env["CT_WIDE_MOD"] == "")):
-		return recusar("Layout de menu exige widescreen")
 	if env["CT_SIDE_MOD"] != "" and (String(env["CT_PRESENT_PROFILE"]).begins_with("off,") or (env["CT_PRESENT_MOD"] == "" and env["CT_WIDE_MOD"] == "")):
 		return recusar("Objetos laterais exigem widescreen")
 	if env["CT_SCENE_MOD"] != "" and (String(env["CT_PRESENT_PROFILE"]).begins_with("off,") or (env["CT_PRESENT_MOD"] == "" and env["CT_WIDE_MOD"] == "")):

@@ -266,7 +266,7 @@ static int geometryOK(int W) {
   return 1;
 }
 int CtMenuWideWidth(int hostW) {
-  return hostW > 256 && hostW <= WMAXW && CtMenuWideReady() && geometryOK(hostW) ? hostW : 0;
+  return hostW >= 256 && hostW <= WMAXW && CtMenuWideReady() && geometryOK(hostW) ? hostW : 0;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -647,9 +647,38 @@ static void cardOcto(const CtMenuHost* h, uint8_t* fb, Box c, const CtMenuPanel*
     y += 18;
   }
 }
+// The 4:3 picture (256 wide): the list is narrower and each party member is a row (the figure at the left, the name,
+// level, EXP, HP and MP at the right); the equipment is in Equip. Same colours, same records as the wide cards.
+static void cardOctoRow(const CtMenuHost* h, uint8_t* fb, Box c, const CtMenuPanel* p, int lead) {
+  panel(fb, c, 0, 0);
+  const uint8_t* sh = h->mem + 0x2600 + (size_t)(p->charId & 7) * 0x50;
+  int x0 = c.x0 + 40, x1 = c.x1 - 6, y = c.y0 + 5, fx = c.x0 + 21;
+  if (gUi && p->charId < 7 && CtUiRetratosNovos()) CtUiMArte(fx - 16, c.y0 + 8, 32, 32, CT_UI_ARTE_ROSTO, p->charId, 0);
+  else sprite(h, fb, p->charId, fx, c.y1 - 10);
+  const char* lNv = gUi ? CtTextoSistema("menu.grupo.nivel", L.nv) : L.nv;
+  char s1[32], nb[24]; snprintf(s1, sizeof s1, "%s %d", lNv, p->lv);
+  int lw = txtWidth(s1, 0);
+  txt(fb, p->name ? p->name : "", 1, x0, y, lead ? L.cor[C_OURO] : L.cor[C_TEXTO], x1 - lw - 3);
+  txtR(fb, s1, 0, x1, y, L.cor[C_FRACO]);
+  y += 11;
+  int xp = sh[0x13] | (sh[0x14] << 8) | (sh[0x15] << 16);
+  txt(fb, "EXP", 0, x0, y, L.cor[C_FRACO], 0);
+  snprintf(nb, sizeof nb, "%d", xp); txtR(fb, nb, 0, x1, y, L.cor[C_TEXTO]); y += 11;
+  const char* lPv = gUi ? CtTextoSistema("menu.grupo.hp", L.pv) : L.pv;
+  const char* lPm = gUi ? CtTextoSistema("menu.grupo.mp", L.pm) : L.pm;
+  for (int k = 0; k < 2; k++) {
+    int v = k ? p->mp : p->hp, vm = k ? p->mpMax : p->hpMax;
+    txt(fb, k ? lPm : lPv, 0, x0, y, L.cor[C_FRACO], 0);
+    snprintf(nb, sizeof nb, "%d/%d", v, vm); txtR(fb, nb, 0, x1, y, L.cor[C_TEXTO]);
+    bar(fb, x0, y + 9, x1 - x0, v, vm, k ? L.cor[C_BARRA_PM] : L.cor[C_BARRA_PV]);
+    y += 15;
+  }
+}
 static void renderMainOcto(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   int lead = h->mem ? (h->mem[0x2980] & 7) : 0;
+  const int narrow = W < 320;
   int lw = W * 22 / 100; if (lw < 84) lw = 84; if (lw > 112) lw = 112;
+  if (narrow) lw = 70;
   Box list = { 6, 6, 6 + lw, WH - 6 };
   panel(fb, list, 0, 0);
   int rh = (list.y1 - list.y0 - 10) / 6;
@@ -677,15 +706,17 @@ static void renderMainOcto(const CtMenuHost* h, uint8_t* fb, int W, const CtMenu
   int xn = xg - 5 - txtWidth(v, 0); txt(fb, v, 0, xn, cy, L.cor[C_TEXTO], 0);
   char hm[16]; snprintf(hm, sizeof hm, "%02d:%02d", hh, mm);
   int xt = xn - 18 - txtWidth(hm, 0); txt(fb, hm, 0, xt, cy, L.cor[C_TEXTO], 0);
-  int xl = xt - 4 - txtWidth(lt, 1); txt(fb, lt, 1, xl, cy, L.cor[C_FRACO], 0);
-  if (L.dica[s->opt][0]) txt(fb, L.dica[s->opt], 0, hd.x0 + 10, cy, L.cor[C_FRACO], xl - 8);
+  int xl = xt - 4 - txtWidth(lt, 1); if (!narrow) txt(fb, lt, 1, xl, cy, L.cor[C_FRACO], 0);
+  if (!narrow && L.dica[s->opt][0]) txt(fb, L.dica[s->opt], 0, hd.x0 + 10, cy, L.cor[C_FRACO], xl - 8);
   // one card per party member
   int ax0 = list.x1 + 4, ax1 = W - 6, gap = 4, cw = (ax1 - ax0 - 2 * gap) / 3;
+  const int rowH = (WH - 6 - 34 - 2 * gap) / 3;
   for (int k = 0; k < 3; k++) {
     CtMenuPanel p;
-    Box c = { ax0 + k * (cw + gap), 34, ax0 + k * (cw + gap) + cw, WH - 6 };
+    Box c = narrow ? (Box){ ax0, 34 + k * (rowH + gap), ax1, 34 + k * (rowH + gap) + rowH }
+                   : (Box){ ax0 + k * (cw + gap), 34, ax0 + k * (cw + gap) + cw, WH - 6 };
     if (!CtMenuPanelData(h->mem, k, &p)) { panel(fb, c, 0, 0); continue; }
-    cardOcto(h, fb, c, &p, p.charId == lead);
+    if (narrow) cardOctoRow(h, fb, c, &p, p.charId == lead); else cardOcto(h, fb, c, &p, p.charId == lead);
   }
 }
 
