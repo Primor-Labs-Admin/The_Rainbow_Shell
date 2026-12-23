@@ -17934,6 +17934,9 @@ int main(int argc, char** argv) {
           } else
           if (menuScreen == 0) {                             // ---- Ribbon (screen 0): L/R nav, A opens, B closes
             int ribDir = (rHeld && !prevRBtn) ? +1 : (lHeld && !prevLBtn) ? -1 : 0;
+            // The list-style Y menu (Abalone interfaces) stacks the six commands in a column: Down/Up step it like
+            // Right/Left. The ROM's own ribbon (no host UI) keeps Up/Down inert.
+            if (!ribDir && CtUiOn()) ribDir = (dHeld && !prevDBtn) ? +1 : (uHeld && !prevUBtn) ? -1 : 0;
             if (ribDir) {                                    // L/R tab nav (C2/E9E5 -> $0411, wrap 0<->5)
               int optWas = menuOpt;                          // C2/9A2C LDA $54 / CMP $0411 -- the pre-move tab
               menuOpt = CtMenuRibbonStep(menuOpt, ribDir);
