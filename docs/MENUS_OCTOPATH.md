@@ -29,3 +29,15 @@ Geral (modo, tema, idioma, outros recursos, restaurar) · Tela (janela, imagem, 
 
 ## Madrepérola com painéis claros (22/12)
 Só o menu (ajustes e tela inicial): painéis creme perolado com texto escuro e bronze, combinando com a arte clara de `fundos/menu_madreperola*.jpg`. As janelas dentro do jogo na Madrepérola seguem como antes. Paleta: constantes `CL_*` em `menu.gd`. Para voltar ao escuro, trocar o mapa de `_tema_cor` e `_tema_caixa` pelas cores `Madre.*` (veja o histórico do PR).
+
+## Menu do Y em lista lateral (23/12)
+- Com a tela larga e o layout `menus_amplos`, o Y abre a lista das seis opções à esquerda, o cabeçalho (dica da opção,
+  tempo e ouro) e um cartão por personagem (figura, nome, nível, EXP e quanto falta, os quatro equipamentos com ícone e
+  nome, HP e MP com barras). Desenhado em `motor/src/menu_wide.c` (`renderMainOcto`, `cardOcto`, `headerItemOcto`); as
+  posições são do próprio motor, o `menus.txt` do mod só dá as palavras, os ícones e a fonte.
+- Missões não aparece (`MISSOES_ABA_PRONTA=false`): o desenho novo só vale com `missoesAba == 0`.
+- Cores de cada interface no menu do Y (`ui_abalone.gd`, `y_claro()` / `y_egg()`): Madrepérola = creme perolado, letra
+  escura e bronze (as mesmas do launcher); Time Egg = noite índigo e âmbar; Abalone = turquesa de sempre.
+- Letras dentro das janelas: cada texto guarda a menor janela que o contém (`_marcar_janela`); a letra lisa encolhe
+  até caber em largura e altura e desliza para dentro se ainda passar da borda (`_texto`).
+- Sem tela larga (4:3) o Y continua o da ROM, só com as cores novas.

@@ -337,7 +337,7 @@ func run() -> void:
 		h.converter.missoes_na_fita = com_aba
 		h._embed_tick()
 		await process_frame
-		ck(h.journal_button.visible == (not com_aba), "1.1.1: botão do diário no canto %s com a aba Missões %s" % ["escondido" if com_aba else "visível (controle negativo)", "na fita" if com_aba else "ausente"])
+		ck(h.journal_button.visible == ((not com_aba) and h.converter.MISSOES_ABA_PRONTA), "1.1.1: botão do diário no canto %s com a aba Missões %s (Missões fica escondida enquanto MISSOES_ABA_PRONTA=false)" % ["escondido" if (com_aba or not h.converter.MISSOES_ABA_PRONTA) else "visível (controle negativo)", "na fita" if com_aba else "ausente"])
 	h.converter.missoes_na_fita = conv_missoes
 	DirAccess.remove_absolute(dj.path_join("journal-ready"))
 
