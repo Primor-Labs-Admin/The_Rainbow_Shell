@@ -31,8 +31,13 @@ func set_packet(p: PackedByteArray) -> void:
 	if p!=packet:
 		packet=p;queue_redraw()
 	show()
-func label_at(t: String, x: float, y: float, f: int, c: Color=TXT) -> void:
-	draw_string(ThemeDB.fallback_font,Vector2(x,y),t,HORIZONTAL_ALIGNMENT_LEFT,-1,f,cor_tema(c))
+## 23/12: `ate` = a largura (em unidades de 1280x720) que a linha não pode passar; a letra encolhe (até 60%) para caber na janela.
+func label_at(t: String, x: float, y: float, f: int, c: Color=TXT, ate: float=0.0) -> void:
+	var fonte := ThemeDB.fallback_font
+	if ate > 0.0:
+		var w := fonte.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,f).x
+		if w > ate: f = maxi(int(floorf(float(f)*maxf(ate/w,0.6))),8)
+	draw_string(fonte,Vector2(x,y),t,HORIZONTAL_ALIGNMENT_LEFT,-1,f,cor_tema(c))
 func panel_at(r: Rect2, accent: Color) -> void:
 	if tema_visual == "madreperola":
 		var edge := Madre.GOLD if accent == CYAN else Madre.BRONZE
@@ -71,12 +76,12 @@ func _draw() -> void:
 		panel_at(Rect2(912,y,338,102),accent)
 		var nm:=packet.slice(k+12,k+18).get_string_from_ascii().strip_edges()
 		if nm.is_empty(): nm="Personagem %d" % (i+1)
-		label_at(nm,930,y+26,24)
+		label_at(nm,930,y+26,24,TXT,220.0)
 		var hp:=packet.decode_u16(k+2);var mhp:=packet.decode_u16(k+4)
 		var mp:=packet.decode_u16(k+6);var mmp:=packet.decode_u16(k+8)
-		label_at("HP  %d / %d" % [hp,mhp],930,y+48,16)
+		label_at("HP  %d / %d" % [hp,mhp],930,y+48,16,TXT,130.0)
 		gauge(1068,y+43,162,float(hp)/maxi(1,mhp),CYAN)
-		label_at("MP  %d / %d" % [mp,mmp],930,y+69,16)
+		label_at("MP  %d / %d" % [mp,mmp],930,y+69,16,TXT,130.0)
 		gauge(1068,y+64,162,float(mp)/maxi(1,mmp),PURPLE)
 		label_at("ATB",930,y+89,14,DIM)
 		var remaining:=int(packet[k+10]);var maximum:=int(packet[k+11])
@@ -93,13 +98,13 @@ func _draw() -> void:
 		var ey:=660-foes.size()*24
 		panel_at(Rect2(932,ey,318,foes.size()*24+38),PURPLE)
 		label_at("INIMIGOS",950,ey+23,14,PURPLE)
-		for i in foes.size():label_at(foes[i],950,ey+46+i*24,18)
+		for i in foes.size():label_at(foes[i],950,ey+46+i*24,18,TXT,280.0)
 	if actor<3:
 		panel_at(Rect2(30,526,268,162),CYAN)
 		label_at("COMANDOS",49,550,15,CYAN)
 		for i in range(3):
 			var y:=560+i*40
 			if i==row: draw_rect(Rect2(40,y,248,37),Color(Madre.ABYSS,0.95) if tema_visual=="madreperola" else Color(0.13,0.43,0.55,0.8))
-			label_at(("›  " if i==row else "    ")+tr(CMDS[i]),53,y+26,23)
+			label_at(("›  " if i==row else "    ")+tr(CMDS[i]),53,y+26,23,TXT,225.0)
 		panel_at(Rect2(314,630,592,58),PURPLE)
-		label_at(tr(HELP[row]),332,665,19)
+		label_at(tr(HELP[row]),332,665,19,TXT,556.0)

@@ -72,6 +72,9 @@ var tema_visual := "abalone"
 var escala_texto := 1.0
 var escala_ampliacoes := 0 # diagnostic count of actual font growth
 var desenhos := 0              # quadros desenhados (testes)
+var registrar_medidas := false   # testes: guarda onde cada linha foi desenhada
+var medidas: Array = []
+var _simulando := false
 var retratos: Dictionary = {}  # 1.1.0: arte dos personagens ("rosto:0" … "corpo:6" -> Image; retratos.gd)
 var _arte_cache: Dictionary = {}   # "chave:altura" -> ImageTexture já no tamanho da tela
 var artes_desenhadas := 0      # registros de arte desenhados no último quadro (testes)
@@ -308,6 +311,7 @@ static func ler(b: PackedByteArray) -> Dictionary:
 	_marcar_folga(recs)
 	_marcar_apertados(recs)
 	_marcar_janela(recs)
+	_marcar_vizinhas(recs)
 	# byte 16: brilho + 1 (1-16); 0 = arquivo sem o campo = tela cheia
 	var brilho := clampi(int(b[16]) - 1, 0, 15) if b[16] > 0 else 15
 	return {"seq": int(b.decode_u32(4)), "w": sw, "h": sh, "tela": tela_, "recs": recs, "brilho": brilho}
@@ -376,6 +380,41 @@ static func _classe(r: Dictionary) -> float:
 	return float(int(r["a"])) if int(r["a"]) > 0 else 8.0
 
 
+## 23/12: janelas que cortam o texto. As telas do jogo empilham janelas (a lista de armas sobre a de status, a faixa de
+## descrição sobre as duas): a letra lisa, maior que a do jogo, cruza a borda de uma janela vizinha. Cada texto de uma
+## linha guarda as janelas que a sua faixa (até onde a letra pode chegar) cruza só em parte; _texto empurra a letra para
+## o lado certo da borda (ou a encolhe) para ela nunca ficar sobre a linha.
+static func _marcar_vizinhas(recs: Array) -> void:
+	var paineis: Array = []
+	var tipos: Array = []
+	for o in recs:
+		if int(o["t"]) == 1 and int(o["a"]) != 4 and int(o["w"]) >= 12 and int(o["h"]) >= 10:
+			paineis.append(Rect2(float(o["x"]), float(o["y"]), float(o["w"]), float(o["h"])))
+			tipos.append(int(o["a"]))
+	if paineis.is_empty(): return
+	for r in recs:
+		if int(r["t"]) != 2 or String(r["txt"]).contains("\n"): continue
+		var cl := _classe(r)
+		var largura := maxf(float(r["w"]), float(r.get("folga", 0.0)))
+		if largura <= 0.0: largura = 6.2 * String(r["txt"]).length() * cl / 8.0
+		var x0 := float(r["x"])
+		if int(r["c"]) == 1: x0 = float(r["x"]) + float(r["w"]) - largura
+		elif int(r["c"]) == 2: x0 = float(r["x"]) + float(r["w"]) * 0.5 - largura * 0.5
+		var faixa := Rect2(x0, float(r["y"]) - 1.0, largura, cl + 3.0)
+		var viz: Array = []
+		for i in paineis.size():
+			var pr: Rect2 = paineis[i]
+			if not pr.intersects(faixa) or pr.encloses(faixa): continue
+			# a mensagem/ajuda/diálogo por cima (uma caixa que contém a linha inteira) esconde a borda da janela de baixo
+			var coberta := false
+			for j in range(i + 1, paineis.size()):
+				if tipos[j] in [1, 2, 3, 5] and (paineis[j] as Rect2).encloses(faixa):
+					coberta = true
+					break
+			if not coberta: viz.append(pr)
+		if not viz.is_empty(): r["viz"] = viz
+
+
 ## Folga à direita (DEV09): a célula de um texto é a largura da palavra original ("Buy" = 3 letras); a palavra em
 ## português costuma ser maior ("Comprar") e encolhia até 55%. Um texto de menu alinhado à esquerda, de uma linha, pode
 ## seguir pelo espaço vazio à sua direita: até o próximo registro na mesma linha (texto, cursor, barra ou ícone) ou até
@@ -426,8 +465,10 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 			if r["t"] == 1: _painel(ci, r, s, true)
 		return
 	desenhos += 1
+	medidas.clear()
 	artes_desenhadas = 0
 	icones_novos = 0
+	_resolver_colisoes(s)
 	for r in atual["recs"]:          # a arte dos personagens primeiro: as letras e os cursores ficam por cima
 		if int(r["t"]) == 6: _arte(ci, r, s)
 	for r in atual["recs"]:
@@ -696,7 +737,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		var linha: String = linhas[i]
 		if linha.strip_edges().is_empty(): continue
 		if caps: linha = linha.to_upper()
-		var fs := tamanho_fonte(classe, s.y) * (0.84 if r.get("apertado", false) else 1.0)
+		var fs := tamanho_fonte(classe, s.y) * (0.84 if r.get("apertado", false) else 1.0) * float(r.get("esc", 1.0))
 		var tam := maxi(int(roundf(fs)), 6)
 		var largura := _largura_linha(fonte, linha, tam, caps)
 		var caixa := float(r["w"]) * s.x
@@ -750,6 +791,11 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 			var baixo2 := pn.end.y * s.y - margem
 			if topo_l < cima2: y += cima2 - topo_l
 			elif base_l > baixo2: y -= base_l - baixo2
+		if linhas.size() == 1 and r.has("viz"):
+			var aj := _afastar_de_bordas(fonte, linha, tam, caps, x, y, r, s)
+			tam = aj["tam"]; x = aj["x"]; y = aj["y"]; largura = aj["largura"]
+		if registrar_medidas or _simulando: medidas.append({"txt": linha, "x": x, "y": y, "tam": tam, "largura": largura, "r": r})
+		if _simulando: continue
 		var sombra := Vector2(maxf(s.y * 0.30, 1.0), maxf(s.y * 0.30, 1.0))
 		if caps:
 			_texto_espacado(ci, fonte, Vector2(x, y), linha, tam, largura, cor, arco, sombra)
@@ -760,6 +806,112 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 			_texto_arco(ci, fonte, Vector2(x, y), linha, tam, largura)
 		else:
 			ci.draw_string(fonte, Vector2(x, y), linha, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
+
+
+## 23/12: duas linhas de letra que se encostam (o título de um jogo salvo sobre a data, dentro de uma janela baixa) saem
+## cada uma um pouco menores (até 70%) até se separarem. Roda uma vez por conteúdo e escala de tela.
+func _resolver_colisoes(s: Vector2) -> void:
+	var recs: Array = atual["recs"]
+	if recs.is_empty() or recs[0].get("_res_s", Vector2.ZERO) == s: return
+	for r in recs: r.erase("esc")
+	recs[0]["_res_s"] = s
+	var guarda := medidas
+	for volta in 6:
+		_simulando = true
+		medidas = []
+		for r in recs:
+			if int(r["t"]) == 2: _texto(self, r, s)
+		_simulando = false
+		var caixas: Array = []
+		for m in medidas: caixas.append(faixa_da_letra(m["x"], m["y"], m["largura"], m["tam"]))
+		var mudou := false
+		for i in caixas.size():
+			for j in range(i + 1, caixas.size()):
+				if medidas[i]["r"] == medidas[j]["r"]: continue
+				if se_encostam(caixas[i], caixas[j]):
+					for k in [i, j]:
+						var rr: Dictionary = medidas[k]["r"]
+						var e := maxf(float(rr.get("esc", 1.0)) * 0.9, 0.7)
+						if e != float(rr.get("esc", 1.0)):
+							rr["esc"] = e
+							mudou = true
+		if not mudou: break
+	# a mesma coluna (mesma classe, célula e posição horizontal: as linhas de uma lista) fica com o mesmo tamanho
+	var menor := {}
+	for r in recs:
+		if int(r["t"]) != 2 or not r.has("esc"): continue
+		var k := "%d/%d/%d/%d" % [int(r["a"]), int(r["w"]), int(r["c"]), int(r["x"])]
+		menor[k] = minf(float(menor.get(k, 1.0)), float(r["esc"]))
+	for r in recs:
+		if int(r["t"]) != 2: continue
+		var k := "%d/%d/%d/%d" % [int(r["a"]), int(r["w"]), int(r["c"]), int(r["x"])]
+		if menor.has(k): r["esc"] = menor[k]
+	medidas = guarda
+
+
+## Caixa da letra de uma linha: das maiúsculas à linha de base (e um pouco abaixo, para a cauda de "g", "p", "q").
+static func caixa_da_letra(x: float, y: float, largura: float, tam: int) -> Rect2:
+	return Rect2(x, y - float(tam) * 0.74, largura, float(tam) * 0.90)
+
+
+## Faixa que a letra ocupa de fato (maiúsculas até um pouco abaixo da linha): duas linhas se encostam quando as faixas se cruzam.
+static func faixa_da_letra(x: float, y: float, largura: float, tam: int) -> Rect2:
+	return Rect2(x, y - float(tam) * 0.74, largura, float(tam) * 0.84)
+
+
+static func se_encostam(a: Rect2, b: Rect2) -> bool:
+	var inter := a.intersection(b)
+	return inter.size.x > 2.0 and inter.size.y > 1.0
+
+
+## Tira a letra de cima das bordas das janelas que cruzam a sua faixa (r["viz"]). Devolve {tam, x, y, largura}.
+func _afastar_de_bordas(fonte: Font, linha: String, tam: int, caps: bool, x: float, y: float, r: Dictionary, s: Vector2) -> Dictionary:
+	var largura := _largura_linha(fonte, linha, tam, caps)
+	var folga := maxf(s.y * 0.25, 1.0)
+	for volta in 3:
+		var mudou := false
+		for pu in r["viz"]:
+			var pr := Rect2(pu.position * s, pu.size * s)
+			var gl := caixa_da_letra(x, y, largura, tam)
+			if not pr.intersects(gl) or pr.encloses(gl): continue
+			var centro := gl.get_center()
+			if pr.has_point(centro):
+				# a letra mora nesta janela e passa da borda: entra
+				if gl.end.x > pr.end.x - folga:
+					var d := gl.end.x - (pr.end.x - folga)
+					if x - d >= pr.position.x + folga: x -= d
+					else:
+						tam = maxi(int(floorf(float(tam) * (pr.size.x - 2.0 * folga) / maxf(largura, 1.0))), 6)
+						largura = _largura_linha(fonte, linha, tam, caps)
+						x = maxf(x, pr.position.x + folga)
+					mudou = true
+				elif gl.position.x < pr.position.x + folga:
+					x = pr.position.x + folga
+					mudou = true
+				gl = caixa_da_letra(x, y, largura, tam)
+				if gl.end.y > pr.end.y - folga * 0.5:
+					y -= gl.end.y - (pr.end.y - folga * 0.5)
+					mudou = true
+				elif gl.position.y < pr.position.y + folga * 0.5:
+					y += pr.position.y + folga * 0.5 - gl.position.y
+					mudou = true
+			else:
+				# a letra mora fora desta janela e entra nela: sai pelo lado em que está o centro
+				var sobre_x := gl.position.x < pr.end.x and gl.end.x > pr.position.x
+				if sobre_x and centro.y <= pr.position.y:
+					y -= gl.end.y - (pr.position.y - folga * 0.5)
+					mudou = true
+				elif sobre_x and centro.y >= pr.end.y:
+					y += (pr.end.y + folga * 0.5) - gl.position.y
+					mudou = true
+				elif centro.x <= pr.position.x and gl.end.x > pr.position.x - folga:
+					var disp := pr.position.x - folga - x
+					if disp > 4.0:
+						tam = maxi(int(floorf(float(tam) * disp / maxf(largura, 1.0))), 6)
+						largura = _largura_linha(fonte, linha, tam, caps)
+						mudou = true
+		if not mudou: break
+	return {"tam": tam, "x": x, "y": y, "largura": largura}
 
 
 # Espaço extra entre as letras dos títulos pequenos (o "MENU PRINCIPAL" do launcher).
