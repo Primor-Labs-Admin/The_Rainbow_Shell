@@ -93,6 +93,14 @@ func run() -> void:
 	ck(not FileAccess.file_exists(session.path_join("ui-theme.tmp")),"no partial record")
 	h.converter.fechar_sessao()
 	ck(not DirAccess.dir_exists_absolute(session),"session theme cleanup")
+	# Time Egg: a pausa veste a paleta índigo/âmbar, não a do Abalone.
+	h._menu_mudar("tema_visual",-1)
+	ck(h.tema_visual=="timeegg","selector reaches Time Egg")
+	h._start_pause_aplicar_tema()
+	ck(panel_color(h.start_pause_panel)==h.Menu.EGG_NOITE and h.start_pause_veu.get_meta("start_egg",false) and h.start_pause_buttons[0].get_meta("start_egg",false),"pause panel Time Egg")
+	h._menu_mudar("tema_visual",1)
+	h._start_pause_aplicar_tema()
+	ck(panel_color(h.start_pause_panel)==pause_base and not h.start_pause_veu.get_meta("start_egg",true),"Time Egg pause restores")
 	h.queue_free()
 	await process_frame
 	print("GLOBAL_UI: ",checks," checks, ",failures," failures")
