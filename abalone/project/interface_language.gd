@@ -400,6 +400,7 @@ const EN := {
   "Aumenta as letras dos menus do Abalone (100, 115 ou 125%). O texto dentro do jogo não muda.": "Enlarges Abalone menu text (100, 115 or 125%). In-game text is unchanged.",
   "Enter ou A: confirmar; Esc ou B: voltar; Q/E ou LB/RB: abas.": "Enter or A: confirm; Esc or B: back; Q/E or LB/RB: tabs.",
   "Volta ao mapa oficial do jogo: A aceita, B cancela, X corre, Y abre o menu, Start pausa.": "Restores the official game controls: A accepts, B cancels, X runs, Y opens the menu, Start pauses.",
+  "← → troca o filtro na hora (vale também na partida em pausa). Roda em 1x nativo para máximo desempenho.": "← → changes the filter immediately, including when paused. Runs at native 1x for best performance.",
   "← → troca o filtro na hora (vale também na partida em pausa). MMPX requer reinício: A aplica.": "← → changes the filter immediately, including when paused. MMPX requires a restart: A applies.",
   "Interpola a apresentação entre quadros, sem acelerar o jogo. Perfis de tela antigos não permitem esta combinação.": "Interpolates presentation between frames without speeding up the game. Legacy display profiles do not support this combination.",
   "Recorta as bordas excedentes da imagem original. Desligue se algum elemento ficar cortado.": "Crops the extra edges of the original picture. Turn off if anything is cut off.",
