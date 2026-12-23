@@ -97,16 +97,14 @@ func _run() -> void:
 	h._menu_mudar("crono_falante", 1)
 	ck(h.converter.crono_falante and h.converter.ui_abalone, "ligar Crono falante liga a interface moderna junto")
 	h._menu_mudar("native_voxel", 1)
-	ck(h.native_voxel and h.converter.ui_abalone, "ligar o diorama voxel mantém a interface moderna")
+	ck(not h.native_voxel, "diorama voxel removido (desempenho): a escolha não liga mais")
 	h._menu_mudar("menu_batalha", 1)
 	ck(h.converter.menu_batalha_compacto, "menu de combate compacto ligado")
 	h._menu_mudar("ui_abalone", 1)
-	ck(not h.converter.ui_abalone and not h.native_voxel and not h.converter.crono_falante and not h.converter.menu_batalha_compacto, "desligar a interface moderna desliga os três que dependem dela")
-	h.native_voxel = true
+	ck(not h.converter.ui_abalone and not h.converter.crono_falante and not h.converter.menu_batalha_compacto, "desligar a interface moderna desliga os dois que dependem dela")
 	h.native_depth = "off"
 	h._menu_mudar("native_depth", 1)
-	ck(h.native_depth == "off", "modo profundidade recusa ligar com o diorama voxel ativo")
-	h.native_voxel = false
+	ck(h.native_depth == "off", "modo profundidade removido (desempenho): a escolha não liga mais")
 	# mods oficiais (simulados): fusão "Sons novos", regras e dependência dos retratos
 	var guardados: Array = h.mods
 	var guard_ch: Dictionary = h.choices
