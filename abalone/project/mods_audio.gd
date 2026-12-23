@@ -26,7 +26,7 @@ static func parsear(txt: String) -> Dictionary:
 	var ev := RegEx.new()
 	ev.compile("^(ataque|critico|t[1-9][0-9]{0,2})$")
 	var ev_inimigo := RegEx.new()
-	ev_inimigo.compile("^[a-z]{3,12}_[agd]$")
+	ev_inimigo.compile("^[a-z]{3,12}_[agdm]$")
 	var person := RegEx.new()
 	person.compile("^(\\*|[a-z]{1,15})$")
 	var path_re := RegEx.new()
