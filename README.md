@@ -216,6 +216,10 @@ Bug reports and code are welcome. **Never** attach ROMs, saves, game art, game a
 
 ## Credits and licenses
 
+**Based on the BelthasarProject.** The Rainbow Shell is based on, and grew out of, the
+[BelthasarProject](https://github.com/TemplarServant/BelthasarProject) by TemplarServant and The BelthasarProject
+contributors (MIT license): its C engine is the starting point of our `motor/`. Many thanks to them for that work.
+
 The Rainbow Shell's own code is under the [MIT license](LICENSE) (Copyright (c) 2026 Capivara Elétrica). The engine
 keeps the MIT license and copyright notice of the project it came from ([`motor/LICENSE`](motor/LICENSE)). Every
 third-party piece, what it is used for and its license: [`AVISOS_DE_TERCEIROS.md`](AVISOS_DE_TERCEIROS.md) and
@@ -421,6 +425,10 @@ Relatos de erro e código são bem-vindos. **Nunca** anexe ROM, saves, arte, áu
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Créditos e licenças
+
+**Baseado no BelthasarProject.** O The Rainbow Shell é baseado no
+[BelthasarProject](https://github.com/TemplarServant/BelthasarProject), de TemplarServant e The BelthasarProject
+contributors (licença MIT): o motor em C dele é o ponto de partida do nosso `motor/`. Muito obrigado a eles por esse trabalho.
 
 O código do The Rainbow Shell está sob a [licença MIT](LICENSE) (Copyright (c) 2026 Capivara Elétrica). O motor mantém a
 licença MIT e o aviso de copyright do projeto de onde veio ([`motor/LICENSE`](motor/LICENSE)). Cada peça de terceiros,
