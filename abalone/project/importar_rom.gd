@@ -378,6 +378,7 @@ var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só 
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
 var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de ficar pronto (motor: TRS_CURSOR_SEGUE)
+var texto_veloc := 2   # 23/12: letras por quadro nos diálogos (1 = cartucho; motor: TRS_TEXTO_VELOC); só com a interface moderna
 var ataque_auto := false   # 1.1.4: na luta, quem fica pronto e não é tocado ataca sozinho (motor: TRS_ATAQUE_AUTO); o jogador assume apertando qualquer tecla
 # 1.1.0: imagens dos retratos e figuras novos da última partida aberta (Retratos.carregar); {} = arte do jogo.
 # O launcher entrega estas imagens à interface Abalone; o motor só deixa o lugar livre com TRS_UI_RETRATOS=1.
@@ -677,6 +678,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# mexeu: o cursor passa para quem acabou de ficar pronto. Desligado (e no modo clássico): a regra do original.
 	env["TRS_CURSOR_SEGUE"]="1" if embedded and cursor_segue and not classic else ""
 	# Ataque automático (opcional, desligado por padrão; vale também no modo clássico): o personagem pronto que o jogador não toca ataca sozinho com o ataque físico; qualquer tecla devolve o comando.
+	env["TRS_TEXTO_VELOC"]=str(texto_veloc) if embedded and env["TRS_UI_ABALONE"]=="1" and not classic and texto_veloc > 1 else ""
 	env["TRS_ATAQUE_AUTO"]="1" if embedded and ataque_auto else ""
 	# Menu de combate compacto (docs/MENU_BATALHA_COMPACTO.md): cartões da equipe no canto e lista ao lado de quem age.
 	# Textos sem o limite de letras do jogo: só na interface Abalone (o modo clássico fica com os nomes curtos).

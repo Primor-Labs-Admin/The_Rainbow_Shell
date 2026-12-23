@@ -502,6 +502,7 @@ func _load_choices() -> void:
 	converter.crono_falante = v.get(".crono_falante",false) == true
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
+	converter.texto_veloc = clampi(int(v.get(".texto_veloc",2)),1,3)   # 23/12: padrão Rápido (2 letras por quadro)
 	vozes_duplas = "dialogo" if v.get(".vozes_duplas","unissono") == "dialogo" else "unissono"   # 1.0.6: padrão Uníssono
 	native_voxel = false
 	native_depth = "off"
@@ -561,6 +562,7 @@ func _save_choices() -> void:
 	saved[".crono_falante"] = converter.crono_falante
 	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".ataque_auto"] = converter.ataque_auto
+	saved[".texto_veloc"] = converter.texto_veloc
 	saved[".vozes_duplas"] = vozes_duplas
 	saved[".native_visual"] = {"effect":native_effect,"wide":native_wide,"depth":native_depth,"voxel":native_voxel}
 	f.store_string(JSON.stringify(saved))
@@ -1078,6 +1080,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("secao","Janelas do jogo","","secao"))
 				rows.append(_line("ui_abalone","Interface moderna no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do tema escolhido, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
 				rows.append(_line("menu_batalha","Menu de combate","Compacto" if converter.menu_batalha_compacto else "Clássico","escolha","Compacto: a lista de comandos abre ao lado de quem vai agir e a equipe fica em cartões pequenos no canto de cima. Clássico: a faixa larga embaixo. Requer a interface moderna. Vale na próxima partida."))
+				rows.append(_line("texto_veloc","Velocidade do texto dos diálogos",["Original","Rápida","Muito rápida"][converter.texto_veloc-1],"escolha","Quantas letras aparecem por quadro nas janelas de diálogo. Original: uma por quadro, como no cartucho. Rápida (padrão): duas. Muito rápida: três. Só vale com a interface moderna ligada. Vale na próxima partida."))
 				_append_extras(rows, 6)
 				rows.append(_line("secao","Retratos","","secao"))
 				_append_retratos_row(rows)
@@ -1446,6 +1449,11 @@ func _menu_mudar(id: String, delta: int) -> void:
 					choices[m["id"]] = _option_voz(m)["id"]
 		_save_choices()
 		_msg("Falas das técnicas em dupla e trio: " + ("todos juntos (uníssono)." if vozes_duplas == "unissono" else "um chama e o outro responde (diálogo).") + " Vale na próxima partida.")
+		return
+	if id=="texto_veloc":
+		converter.texto_veloc = converter.texto_veloc % 3 + 1
+		_save_choices()
+		_msg("Velocidade do texto: " + ["original (uma letra por quadro)","rápida (duas por quadro)","muito rápida (três por quadro)"][converter.texto_veloc-1] + ". Vale na próxima partida.")
 		return
 	if id=="ataque_auto":
 		converter.ataque_auto = not converter.ataque_auto
