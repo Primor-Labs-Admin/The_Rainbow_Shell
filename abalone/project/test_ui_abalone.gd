@@ -319,7 +319,7 @@ func run() -> void:
 			h.ui_abalone.aplicar_tema(tema_arte)
 			h.ui_abalone.definir_retratos(sinteticos)
 			var ia := await captura("menu-arte-" + tema_arte)
-			ck(h.ui_abalone.artes_desenhadas == 7 and h.ui_abalone.icones_novos == 20, "%s: 7 artes e 20 ícones novos desenhados, o código desconhecido 4E não (%d, %d)" % [tema_arte, h.ui_abalone.artes_desenhadas, h.ui_abalone.icones_novos])
+			ck(h.ui_abalone.artes_desenhadas == 7 and h.ui_abalone.icones_novos == 20, "%s: 7 artes e 20 ícones novos desenhados, o código desconhecido 50 não (%d, %d)" % [tema_arte, h.ui_abalone.artes_desenhadas, h.ui_abalone.icones_novos])
 			var cr: Color = ponto_retrato.call(ia)
 			ck(dist.call(cr, cor_crono) < 0.12, "%s: o retrato novo ocupa a caixa do retrato (%s)" % [tema_arte, str(cr)])
 		h.ui_abalone.definir_retratos({})

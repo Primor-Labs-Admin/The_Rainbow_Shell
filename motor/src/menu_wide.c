@@ -444,8 +444,19 @@ static void gameGlyph(const CtMenuHost* h, uint8_t* fb, int code, int x, int y) 
     for (int xx = 0; xx < 8; xx++) { int bit = 7 - xx, v = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1);
       if (v) px(fb, x + xx, y + yy, v == 1 ? L.cor[C_TEXTO] : v == 2 ? L.cor[C_FRACO] : L.cor[C_SOMBRA]); } }
 }
+// The list/ribbon icons of the layout: with TRS_UI_ICONES the new interfaces draw them as vectors (icon records, 16x16,
+// the code per option below; gIconOn = the option under the cursor), otherwise the layout's own pixel icons.
+static int gIconOn;
+static int vecIcon(void) { return gUi && CtUiIconesNovos(); }
+#define IC_OK(i) (vecIcon() || L.icon[i])
+#define IC_W(i) (vecIcon() ? 16 : L.iconW[i])
+#define IC_H(i) (vecIcon() ? 16 : L.iconH[i])
+static void iconRec(int code, int x, int y) { CtUiMBreak(); CtUiMIcon(x, y, code); CtUiMBreak(); }
 static void icon(uint8_t* fb, int i, int x, int y) {
-  if (i < 0 || i > 5 || !L.icon[i]) return;
+  static const uint8_t kOpt[6] = { CT_UI_I_EQUIPAR, CT_UI_I_FITA + 1, CT_UI_I_FITA + 2, CT_UI_I_FITA + 3, CT_UI_I_GRUPO, CT_UI_I_FITA + 5 };
+  if (i < 0 || i > 5) return;
+  if (vecIcon()) { int c = kOpt[i]; if (gIconOn) c = c == CT_UI_I_GRUPO ? CT_UI_I_GRUPO_SEL : c + 8; iconRec(c, x, y); return; }
+  if (!L.icon[i]) return;
   for (int yy = 0; yy < L.iconH[i]; yy++) for (int xx = 0; xx < L.iconW[i]; xx++) {
     int v = L.icon[i][yy * L.iconW[i] + xx]; if (v) px(fb, x + xx, y + yy, &L.iconPal[i][v * 3]); }
 }
@@ -652,9 +663,10 @@ static void renderMainOcto(const CtMenuHost* h, uint8_t* fb, int W, const CtMenu
     int y = list.y0 + i * rh, on = i == s->opt;
     Box r = { list.x0, y + 1, list.x1, y + rh - 1 };
     if (on) panel(fb, r, 1, 1);
-    int ih = L.icon[i] ? L.iconH[i] : 0, cy = y + rh / 2;
-    if (L.icon[i]) icon(fb, i, r.x0 + 7, cy - ih / 2);
-    txt(fb, L.rotulo[i], 0, r.x0 + 7 + (L.icon[i] ? L.iconW[i] + 5 : 0), cy - 4, on ? L.cor[C_OURO] : L.cor[C_TEXTO], r.x1 - 3);
+    int ih = IC_OK(i) ? IC_H(i) : 0, cy = y + rh / 2;
+    gIconOn = on;
+    if (IC_OK(i)) icon(fb, i, r.x0 + 7, cy - ih / 2);
+    txt(fb, L.rotulo[i], 0, r.x0 + 7 + (IC_OK(i) ? IC_W(i) + 5 : 0), cy - 4, on ? L.cor[C_OURO] : L.cor[C_TEXTO], r.x1 - 3);
     if (on) marker(fb, r.x0 + 1, cy, L.cor[C_OURO]);
     if (i < 5) divider(fb, list.x0 + 4, y + rh, lw - 8);
   }
@@ -691,7 +703,7 @@ static void headerItemOcto(const CtMenuHost* h, uint8_t* fb, int W) {
   Box b = boxOf(&L.opcoes, W);
   panel(fb, b, 0, 0);
   int cy = (b.y0 + b.y1) / 2, x = b.x0 + 10;
-  if (L.icon[1]) { icon(fb, 1, x, cy - L.iconH[1] / 2); x += L.iconW[1] + 6; }
+  if (IC_OK(1)) { gIconOn = 1; icon(fb, 1, x, cy - IC_H(1) / 2); x += IC_W(1) + 6; }
   txt(fb, L.rotulo[1], 0, x, cy - 4, L.cor[C_OURO], b.x1 / 2);
   const uint8_t* m = h->mem;
   int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];

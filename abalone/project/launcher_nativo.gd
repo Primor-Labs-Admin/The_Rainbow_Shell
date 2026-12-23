@@ -83,6 +83,12 @@ const PLAY_BUNDLED := {
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
+# 23/12: pacotes opcionais que podem vir na pasta mods junto dos quatro (hash fixado, como os outros). Nunca impedem a
+# instalação dos quatro; instalam e já vêm ligados ("Todos os ataques e dor" nas vozes dos inimigos e chefes).
+const PLAY_OPCIONAIS := {
+	"Inimigos.trsmod": "317beb0a95f3aad1b7d6feee30016a0f1be6292a59265acef222dcd2b77a3cba",
+}
+
 var converter = Converter.new()
 var menu
 var data := ""
@@ -287,28 +293,35 @@ func _play_first_run() -> void:
 	if not Mods.native_root_safe(root) or not Mods.native_root_safe(inbox):
 		return
 	var d := DirAccess.open(root)
-	if d == null or not d.get_files().is_empty() or not d.get_directories().is_empty():
+	# Instalação "vazia": nenhum módulo instalado (sobra de abertura anterior, como .choices.json, não conta).
+	if d == null or not d.get_directories().is_empty():
 		return
-	var sources := _source_files()
-	if sources.size() != PLAY_BUNDLED.size():
-		if not sources.is_empty(): _msg("Pacotes locais disponíveis. Instale em Configurações > Mods.")
+	for f in d.get_files():
+		if f != ".choices.json" or d.is_link(f):
+			return
+	var todas := _source_files()
+	var sources: Array = []
+	var presentes := {}
+	for path in todas:
+		var nm := String(path).get_file()
+		if PLAY_BUNDLED.has(nm):
+			presentes[nm] = true
+			sources.append(path)
+		elif PLAY_OPCIONAIS.has(nm) and FileAccess.get_sha256(path) == PLAY_OPCIONAIS[nm]:
+			sources.append(path)
+		# qualquer outro arquivo da pasta (LEIA-ME, pacote do jogador) é ignorado: não impede os quatro
+	if presentes.size() != PLAY_BUNDLED.size():
+		if not todas.is_empty(): _msg("Pacotes locais disponíveis. Instale em Configurações > Mods.")
 		return
 	var ids := {}
 	for path in sources:
 		var name_ := String(path).get_file()
-		if not PLAY_BUNDLED.has(name_):
-			return
 		var hash_ := FileAccess.get_sha256(path)
-		# Older verified voice archives stay accepted: the private 9782ebf one, the 1.0 (R14.1) one and the 1.0.1
-		# (R14.2-GRITOS) one, the 1.0.2 (R14.3-GOLPES) one, the 1.0.4 (R14.4-TECNICAS) one and the 1.0.6 (R14.5-UNISSONO)
-		# one. R14.6-FALAS (2026-12-13: the last five long/old solo lines, Luz Suprema, Nevasca, Inferno, Choque and
-		# Escuridão, now say only the menu name, like every other solo line; everything else byte for byte the same) is
-		# accepted too. R14.7-ORQUESTRA (2026-12-13: R14.6 plus the orquestra module, the songs' instruments played by
-		# free CC0 recordings; everything else byte for byte the same) and R14.8-LACOS (98dde596…, the 1.0.9 one) are
-		# accepted too. R14.9-UNISSONO-EN (1.1.0: R14.8 plus the English unison of the duo/trio techs, original English
-		# names, picked when the game is in English; everything else byte for byte the same) is the preferred version;
+		if PLAY_OPCIONAIS.has(name_):
+			pass
+		# Older verified voice archives stay accepted (VOZES_ANTERIORES, EXTENSOES_ANTERIORES, IDIOMA_ANTERIORES);
 		# never overwrite an installed version.
-		if hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES) and not (name_=="Extensoes.trsmod" and hash_ in EXTENSOES_ANTERIORES) and not (name_=="Idioma.trsmod" and hash_ in IDIOMA_ANTERIORES):
+		elif hash_ != PLAY_BUNDLED[name_] and not (name_=="Vozes.trsmod" and hash_ in VOZES_ANTERIORES) and not (name_=="Extensoes.trsmod" and hash_ in EXTENSOES_ANTERIORES) and not (name_=="Idioma.trsmod" and hash_ in IDIOMA_ANTERIORES):
 			_msg("Recurso inicial divergente: "+name_+". Confira Configurações > Mods.")
 			return
 		var check := Mods.pacote_conferir(path)
@@ -692,6 +705,10 @@ func _group_set(key: String, on: bool) -> void:
 		var opt := _option_for(m,key)
 		if key == "mapa_voz":
 			opt = _option_voz(m)
+			if m["id"] == "inimigos_sons":      # vozes dos inimigos e chefes: todos os ataques e dor (23/12)
+				for o2 in m["options"]:
+					if o2["id"] == "todos":
+						opt = o2
 		if not opt.is_empty():
 			choices.erase(m["id"])
 			if on:

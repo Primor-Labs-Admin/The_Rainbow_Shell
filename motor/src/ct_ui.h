@@ -29,7 +29,9 @@ enum { CT_UI_K_HAND = 0, CT_UI_K_ARROW = 1, CT_UI_K_TARGET = 2, CT_UI_K_SCROLL_U
 // the six commands of the main menu's ribbon (plain, and +8 = the selected one), the ten Config settings, the check
 // box (empty / checked) and the two ends of the speed strip. A 16x16 box at x, y (the strip ends: 16x8).
 enum { CT_UI_I_FITA = 0x30, CT_UI_I_FITA_SEL = 0x38, CT_UI_I_AJUSTE = 0x40, CT_UI_I_CAIXA = 0x4A, CT_UI_I_CAIXA_ON = 0x4B,
-       CT_UI_I_VELOZ = 0x4C, CT_UI_I_LENTO = 0x4D };
+       CT_UI_I_VELOZ = 0x4C, CT_UI_I_LENTO = 0x4D,
+       CT_UI_I_EQUIPAR = 0x37, CT_UI_I_EQUIPAR_SEL = 0x3F,   // 1.1.5: Equipar (the shield) and Grupo (three heads) of the list-style Y menu
+       CT_UI_I_GRUPO = 0x4E, CT_UI_I_GRUPO_SEL = 0x4F };
 // Character art (record type 6): the face (the 48x48 portrait, the 16x16 head of the save screens) or the whole
 // figure (the menus' standing sprite). Flag bit 0 = dimmed (a member that cannot be picked).
 enum { CT_UI_ARTE_ROSTO = 0, CT_UI_ARTE_CORPO = 1 };
