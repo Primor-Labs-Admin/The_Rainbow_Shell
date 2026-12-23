@@ -22,4 +22,20 @@ with tempfile.TemporaryDirectory() as t:
     rode(bom + "inimigo\tferas_z\t0\tinimigos_sons/tom.wav\n", "03", "a", 0)  # tipo inválido: recusado
     rode(bom + "inimigo\tferas_a\t0\tinimigos_sons/tom.wav\n", "03", "a", 0)  # duplicata: recusado
     rode(bom + "crono\tferas_a\t0\tinimigos_sons/tom.wav\n", "03", "a", 0)    # ação de inimigo em herói: recusado
+    # Chefes (23/12/2026): ids novos, fala de derrota (m) e rodízio de falas da mesma ação
+    boss = "".join(f"inimigo\t{g}_{t}\t0\tinimigos_sons/tom.wav\n" for g in ("magus","ozzie","slash","flea","azala","zeal","dalton") for t in "dm")
+    for i in ("F9","FA","A6","A7","A8","9D","9E","A5","BA","9F","A0","BB","F0","9A","25","B0","A1","A2"):
+        rode(boss, i, "d", 1); rode(boss, i, "m", 1)
+    rode(boss, "F9", "a", 0)                       # sem fala de ataque: silêncio
+    rode(boss, "03", "m", 0)                       # derrota de um id sem linha: silêncio
+    import shutil
+    with wave.open(str(mod / "tom2.wav"), "wb") as w:
+        w.setparams((1, 2, 48000, 0, "NONE", ""))
+        w.writeframes(b"".join(struct.pack("<h", int(6000 * math.sin(i * 2 * math.pi * 660 / 48000))) for i in range(4800)))
+    mapa.write_text("inimigo\tmagus_g\t0\tinimigos_sons/tom.wav\ninimigo\tmagus_g\t0\tinimigos_sons/tom2.wav\n", encoding="utf-8")
+    env = dict(os.environ, CT_VOZ_MAPA=str(mapa), CT_VOZ_RAIZ=str(inst), CT_VOZES="1")
+    saida = subprocess.run([exe, "F9", "g", "0", "4"], check=True, env=env, capture_output=True, text=True).stdout
+    picos = [int(l.split()[1]) for l in saida.splitlines() if l.startswith("PICO")]
+    assert len(picos) == 4 and picos[0] > 10000 and 4000 < picos[1] < 8000 and picos[2] == picos[0] and picos[3] == picos[1], picos  # uma por vez, alternando
+print("controles de sons de inimigos e chefes: OK")
 print("10 controles de sons de inimigos: OK")

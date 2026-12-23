@@ -91,7 +91,9 @@ publicação: juntar o ramo na `main` e criar a página `v1.1.0` (passos prontos
 
 ## Atualizações na main depois da publicação (23/12/2026), sem mudar o número da versão
 
-O número continua 1.1.0. A `main` recebeu, desde a publicação, os PRs #55 a #84; os que mais pesam:
+O número vigente é **1.1.4** (a página publicada em 22/12; os scripts de pacote usam 1.1.4 por padrão). A `main` recebeu,
+desde então, os PRs abaixo; pacotes feitos dela levam tudo isto, e a release publicada no GitHub só muda quando o produtor
+substituir os arquivos dela.
 
 | PR | O que muda |
 |---|---|
@@ -99,5 +101,6 @@ O número continua 1.1.0. A `main` recebeu, desde a publicação, os PRs #55 a #
 | #81 | Laboratório de sprites (Configurações > Mods > Criar) |
 | #82, #83 | Menu do Y em lista à esquerda com cartões do grupo (estilo Octopath), na paleta de cada interface |
 | #84 | Motor: composição do mapa mais leve na neve e névoa, quadros idênticos, cerca de 8% menos CPU do motor |
-
-Pacotes feitos com `TRS_VERSAO=1.1.0` levam essas mudanças; a release publicada no GitHub só muda quando o produtor substituir os arquivos dela.
+| #86 | Laboratório de sprites: ver a animação dos sprites (original e alterado) |
+| #87 | Menu do Y em lista lateral vale também em 4:3, sem ligar opção |
+| consolidação | Vozes dos sete chefes (Magus, Ozzie, Slash, Flea, Azala, Zeal, Dalton) no Inimigos.trsmod, com rodízio das falas de ataque e gancho de derrota; ver `docs/INIMIGOS_SONS.md` |
