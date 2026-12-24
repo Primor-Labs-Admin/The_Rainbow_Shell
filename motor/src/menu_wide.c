@@ -687,7 +687,7 @@ static void renderMainOcto(const CtMenuHost* h, uint8_t* fb, int W, const CtMenu
   int xg = hx1 - 8 - txtWidth(v, 0); txt(fb, v, 0, xg, hy, L.cor[C_TEXTO], 0); coinIcon(fb, xg - 7, hy + 4);
   int xt = xg - 22 - txtWidth(hm, 0); txt(fb, hm, 0, xt, hy, L.cor[C_TEXTO], 0); clockIcon(fb, xt - 7, hy + 4);
   // (the host's letters are wider than this font's: the era is drawn only where it fits with a margin)
-  if (s->era && *s->era && (!narrow || txtWidth(s->era, 1) * 13 / 10 <= xt - 14 - hx0)) txt(fb, s->era, 1, hx0, hy, L.cor[C_OURO], xt - 14);
+  if (s->era && *s->era && (!narrow || txtWidth(s->era, 0) * 13 / 10 <= xt - 14 - hx0)) txt(fb, s->era, 0, hx0, hy, L.cor[C_OURO], xt - 14);
   else if (!narrow && L.dica[s->opt][0]) txt(fb, L.dica[s->opt], 0, hx0, hy, L.cor[C_FRACO], xt - 14);
   int dy = F.y0 + pad + 17;
   divider(fb, hx0, dy, F.x1 - pad - hx0);
@@ -757,7 +757,9 @@ static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWide
   // the scroll bar: where the window is in the 242 slots
   { int ty0 = top, ty1 = top + 10 * rh, tx = b.x1 - 7, th = (ty1 - ty0) * 10 / 242; if (th < 6) th = 6;
     int ty = ty0 + (int)((long)(ty1 - ty0 - th) * (s->scroll < 0 ? 0 : s->scroll) / 232);
-    fillA(fb, tx, ty0, tx + 2, ty1, L.cor[C_BARRA_FUNDO], 255); fillA(fb, tx, ty, tx + 2, ty + th, L.cor[C_BORDA], 255); }
+    fillA(fb, tx, ty0, tx + 2, ty1, L.cor[C_BARRA_FUNDO], 255);
+    static const uint8_t ambar[3] = { 240, 184, 74 };   // Time Egg: the amber of its windows
+    fillA(fb, tx, ty, tx + 2, ty + th, CtUiOn() && CtTeUiTema() == 'E' ? ambar : L.cor[C_BORDA], 255); }
   // the description: what the game has typed of it so far
   Box d = boxOf(&L.iDesc, W); panel(fb, d, 0, 0);
   char desc[64];

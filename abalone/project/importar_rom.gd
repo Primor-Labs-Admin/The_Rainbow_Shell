@@ -659,7 +659,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# DEV09: interface Abalone (TUI1) — o motor registra janelas e letras e o Abalone desenha; modo clássico fica como
 	# antes. Com ela ligada o painel antigo do combate (TBH1) não é pedido: um menu só.
 	env["TRS_UI_ABALONE"]="1" if embedded and ui_abalone and not classic else ""
-	env["TRS_UI_THEME"]=tema_visual if tema_visual in ["madreperola","rebirth"] and env["TRS_UI_ABALONE"]=="1" else ""
+	env["TRS_UI_THEME"]=tema_visual if tema_visual in ["madreperola","timeegg","rebirth"] and env["TRS_UI_ABALONE"]=="1" else ""
 	env["TRS_CRONO_FALANTE"]="1" if crono_falante and env["TRS_UI_ABALONE"]=="1" else ""
 	# 1.1.0: ícones próprios das interfaces novas no menu do Y (desenhados pelo Abalone, sem arte do jogo) e, com o
 	# módulo de retratos ligado e carregado, retratos e figuras novos no lugar da arte dos personagens (docs/TUI1.md).
