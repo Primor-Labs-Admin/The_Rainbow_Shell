@@ -757,7 +757,9 @@ static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWide
   // the scroll bar: where the window is in the 242 slots
   { int ty0 = top, ty1 = top + 10 * rh, tx = b.x1 - 7, th = (ty1 - ty0) * 10 / 242; if (th < 6) th = 6;
     int ty = ty0 + (int)((long)(ty1 - ty0 - th) * (s->scroll < 0 ? 0 : s->scroll) / 232);
-    fillA(fb, tx, ty0, tx + 2, ty1, L.cor[C_BARRA_FUNDO], 255); fillA(fb, tx, ty, tx + 2, ty + th, L.cor[C_BORDA], 255); }
+    fillA(fb, tx, ty0, tx + 2, ty1, L.cor[C_BARRA_FUNDO], 255);
+    static const uint8_t ambar[3] = { 240, 184, 74 };   // Time Egg: the amber of its windows
+    fillA(fb, tx, ty, tx + 2, ty + th, CtUiOn() && CtTeUiTema() == 'E' ? ambar : L.cor[C_BORDA], 255); }
   // the description: what the game has typed of it so far
   Box d = boxOf(&L.iDesc, W); panel(fb, d, 0, 0);
   char desc[64];

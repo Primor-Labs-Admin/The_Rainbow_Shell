@@ -5,6 +5,7 @@ const Menu = preload("res://menu.gd")
 const Madre = preload("res://madreperola/design.gd")
 const Temas = preload("res://temas.gd")
 const Janela = preload("res://rebirth/janela.gd")
+const Egg = preload("res://timeegg/janela.gd")
 
 const PAINEL := Color("0b1a22")            # painel opaco (fundo do launcher, um tom acima do FUNDO_ESCURO)
 
@@ -55,7 +56,7 @@ class Estilo:
 		c.draw.connect(func():
 			if Janela.ativo(c): Janela.painel(c)
 			elif c.get_meta("start_madre",false): moldura_clara(c,c.size)
-			elif c.get_meta("start_egg",false): moldura_egg(c,c.size)
+			elif c.get_meta("start_egg",false): Egg.moldura(c,c.size)
 			else: Menu.Desenho.borda_arco(c, Rect2(Vector2.ZERO, c.size), 8.0, 2.0, 0.0, 0.9))
 
 	## Madrepérola (igual ao menu do Y): fundo creme, borda dupla de bronze e uma pérola em cada canto.
@@ -65,14 +66,6 @@ class Estilo:
 		for p in [Vector2(2, 2), Vector2(tam.x - 2, 2), Vector2(2, tam.y - 2), Vector2(tam.x - 2, tam.y - 2)]:
 			c.draw_circle(p, 4.5, Color("fbf6ea"))
 			c.draw_arc(p, 4.5, 0.0, TAU, 16, Color(Menu.CL_BRONZE, 0.95), 1.2, true)
-
-	## Time Egg: filete duplo âmbar com losangos nos cantos (o mesmo aro do menu).
-	static func moldura_egg(c: CanvasItem, tam: Vector2) -> void:
-		var ouro := Color(Menu.EGG_AMBAR, 0.75)
-		c.draw_rect(Rect2(0, 0, tam.x, tam.y), Color(Menu.EGG_AMBAR, 0.7), false, 1.5)
-		c.draw_rect(Rect2(5, 5, tam.x - 10, tam.y - 10), Color(Menu.EGG_OURO, 0.22), false, 1.0)
-		for p in [Vector2(1, 1), Vector2(tam.x - 1, 1), Vector2(1, tam.y - 1), Vector2(tam.x - 1, tam.y - 1)]:
-			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -6), p + Vector2(6, 0), p + Vector2(0, 6), p + Vector2(-6, 0)]), ouro)
 
 	## Botão no estilo das linhas do Abalone: transparente; escolhido = turquesa 16% + filete turquesa → magenta.
 	static func estilizar_botao(b: Button, tamanho: int = 22) -> void:

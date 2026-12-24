@@ -30,6 +30,7 @@ const Y_CLARO := {0: Color("2f241b"), 1: Color("6f5d4d"), 2: Color("8a5a1c"), 3:
 const Y_EGG := {0: Color("f7f0e0"), 1: Color("a9a5cc"), 2: Color("ffd98a"), 3: Color("8fa6ea"), 4: Color("f0b84a"), 5: Color("ff9a8a"), 6: Color("e595c5")}
 const MapaRebirth = preload("res://rebirth/mapa.gd")
 const JanelaRebirth = preload("res://rebirth/janela.gd")
+const Egg = preload("res://timeegg/janela.gd")
 const TELA_CAMPO := 0
 const TELA_MENU := 1
 const TELA_COMBATE := 2
@@ -69,7 +70,7 @@ var _lido_tam := -1
 var _corpo_lido := PackedByteArray()
 var _lido_ui: Dictionary = {}
 var _conteudo := 0             # muda a cada conteúdo novo lido; registros com o mesmo número desenham igual
-var tema_arte := "abalone"       # id do tema (inclui timeegg) só para a arte de fundo
+var tema_arte := "abalone"       # id do tema para a arte de fundo (o Rebirth desenha o dele)
 var _arte_fundo_id := ""
 var _arte_fundo_tex: Texture2D
 var _grad: GradientTexture2D
@@ -129,7 +130,7 @@ func aplicar_tema(id: String) -> void:
 			_grad_madre = null
 			_fonte_madre = null
 		tema_visual = target
-		tema_arte = arte               # o Time Egg só troca o fundo do menu do Y (as janelas seguem as do Abalone)
+		tema_arte = arte
 		_redesenhar()
 
 
@@ -176,18 +177,22 @@ func aplicar_escala_texto(escala: float) -> void:
 func y_claro() -> bool:
 	return tema_visual == "madreperola"
 
-## Time Egg: noite índigo e âmbar em todas as janelas do jogo (menu do Y, diálogos, combate, títulos).
+## Time Egg: placas de latão, astrolábio e ovo de âmbar em todas as janelas do jogo (timeegg/janela.gd).
 func y_egg() -> bool:
-	return tema_arte == "timeegg" and tema_visual != "madreperola"
+	return tema_visual == "timeegg"
+
+## O tema atual desenha com um design (temas.gd), e não com o traço próprio do Abalone ou do Time Egg.
+func _com_design() -> bool:
+	return Temas.com_design(tema_visual)
 
 func madre_menu() -> bool:
-	return tema_visual != "abalone" and tela() == TELA_MENU
+	return _com_design() and tela() == TELA_MENU
 
 func madre_combate() -> bool:
-	return tema_visual != "abalone" and tela() == TELA_COMBATE
+	return _com_design() and tela() == TELA_COMBATE
 
 func madre_exploracao() -> bool:
-	return tema_visual != "abalone" and tela() in [TELA_CAMPO, TELA_TITULO]
+	return _com_design() and tela() in [TELA_CAMPO, TELA_TITULO]
 
 func madre_ativa() -> bool:
 	return madre_menu() or madre_combate() or madre_exploracao()
@@ -572,7 +577,10 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 	var op := clampf(float(r["b"]) / 255.0, 0.35, 1.0)
 	var base := 0.78 if sob_quadro else 0.90 * op  # no menu cheio, translúcido sobre o degradê, como o launcher
 	var raio := clampf(u * 2.4, 3.0, minf(rect.size.x, rect.size.y) * 0.5)
-	if y_claro() or y_egg():
+	if y_egg():
+		Egg.painel(ci, rect, int(r["a"]), 1.0 if sob_quadro else op, u)
+		return
+	if y_claro():
 		_painel_y(ci, rect, int(r["a"]), op, u, raio)
 		return
 	if dialogo_rebirth() and int(r["a"]) == 1:
@@ -631,30 +639,21 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 			st.draw(ci.get_canvas_item(), rect)
 
 
-# Painéis do menu do Y nas interfaces de paleta própria (creme perolado / índigo): mesmo retângulo do registro.
+# Painéis da Madrepérola clara (creme perolado): mesmo retângulo do registro.
 func _painel_y(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float, raio: float) -> void:
 	var selecionado := kind == 4
-	var bg: Color
-	var borda: Color
-	var larg := maxf(u * 0.45, 1.0)
-	if y_claro():
-		bg = Color("ead9b0", 0.96) if selecionado else Color(Menu.CL_FUNDO, 0.94 * op)
-		borda = Color(Menu.CL_BRONZE, 0.95 if selecionado else 0.75)
-		if selecionado: larg = maxf(u * 0.7, 1.5)
-	else:
-		bg = Color(Menu.EGG_AMBAR, 0.20) if selecionado else Color(Menu.EGG_NOITE, 0.90 * op)
-		borda = Color(Menu.EGG_AMBAR, 0.85) if selecionado else Color(Menu.EGG_CEU, 0.55)
-		if selecionado: larg = maxf(u * 0.7, 1.5)
+	var bg := Color("ead9b0", 0.96) if selecionado else Color(Menu.CL_FUNDO, 0.94 * op)
+	var borda := Color(Menu.CL_BRONZE, 0.95 if selecionado else 0.75)
+	var larg := maxf(u * 0.7, 1.5) if selecionado else maxf(u * 0.45, 1.0)
 	var st := _caixa(bg, borda, larg, raio)
 	if not selecionado:
 		st.shadow_color = Color(0, 0, 0, 0.22)
 		st.shadow_size = int(u * 2.0)
 	st.draw(ci.get_canvas_item(), rect)
-	if not selecionado and y_claro():
+	if not selecionado:
 		_pergaminho(ci, rect.grow(-2.0), 0.55)
 	if not selecionado and rect.size.x >= 24.0 and rect.size.y >= 24.0:    # fio interno: o acabamento das janelas do launcher
-		var fio := Color(Menu.CL_BRONZE, 0.28) if y_claro() else Color(Menu.EGG_CEU, 0.22)
-		ci.draw_rect(rect.grow(-maxf(u * 1.6, 3.0)), fio, false, 1.0)
+		ci.draw_rect(rect.grow(-maxf(u * 1.6, 3.0)), Color(Menu.CL_BRONZE, 0.28), false, 1.0)
 
 # 1.1.5 (menu do Y da referência): as cores de cada interface, o mesmo desenho. Moldura = fundo, borda dupla, uma pérola
 # em cada canto e o botão X no canto de cima à direita (enfeite: o B fecha o menu).
@@ -662,7 +661,7 @@ func _cores_moldura() -> Dictionary:
 	if y_claro():
 		return {"fundo": Color(Menu.CL_FUNDO, 0.97), "borda": Color(Menu.CL_BRONZE, 0.95), "ench": Menu.CL_BRONZE, "perola": Color("fbf6ea")}
 	if y_egg():
-		return {"fundo": Color(Menu.EGG_NOITE, 0.95), "borda": Color(Menu.EGG_AMBAR, 0.9), "ench": Menu.EGG_AMBAR, "perola": Menu.EGG_CEU}
+		return {"fundo": Color(Menu.EGG_NOITE, 0.80), "borda": Color(Egg.LATAO, 1.0), "ench": Menu.EGG_AMBAR, "perola": Menu.EGG_CEU}
 	if madre_ativa():
 		return {"fundo": Color(Madre.OBSIDIAN, 0.94), "borda": Color(Madre.GOLD, 0.95), "ench": Madre.GOLD, "perola": Madre.PEARL}
 	return {"fundo": Color(FUNDO_ESCURO, 0.92), "borda": Color(TURQ, 0.85), "ench": TURQ, "perola": Color("dff7f1")}
@@ -682,6 +681,9 @@ func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	st.draw(ci.get_canvas_item(), rect)
 	var ench: Color = c["ench"]
 	_pergaminho(ci, rect.grow(-3.0), 0.85)
+	if y_egg():      # a régua do astrolábio embaixo, entre os cantos
+		var lc0 := clampf(minf(rect.size.x, rect.size.y) * 0.20, 44.0, 260.0)
+		Egg.graduacao(ci, Vector2(rect.position.x + lc0, rect.end.y - u * 2.0), Vector2(rect.end.x - lc0, rect.end.y - u * 2.0), Vector2.UP, u * 4.0, u * 1.8, Color(Egg.AMBAR, 0.45), maxf(u * 0.22, 1.0))
 	ci.draw_rect(rect.grow(-maxf(u * 2.0, 3.0)), Color(ench, 0.40), false, maxf(u * 0.3, 1.0))
 	var canto := _canto_dourado()
 	if canto != null:    # arte do Alysson: canto de latão com pérola, espelhado nos quatro cantos (Madrepérola)
@@ -719,6 +721,9 @@ func _pergaminho(ci: CanvasItem, rect: Rect2, alfa: float) -> void:
 		ci.draw_texture_rect(t, rect, true, Color(1, 1, 1, alfa))
 
 func _divisor(ci: CanvasItem, rect: Rect2, u: float) -> void:
+	if y_egg():
+		Egg.divisor(ci, rect, u)
+		return
 	var c := _cores_moldura()
 	var y := rect.position.y + rect.size.y * 0.5
 	var arte := Icones.arte("divisor") if (y_claro() or madre_ativa()) else null
@@ -1183,6 +1188,9 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		_seta_rolagem(ci, o, s, tipo == 3)
 		return
 	var esc := 0.8 if tipo == 1 else 1.0
+	if y_egg():
+		Egg.ponteiro(ci, o + Vector2(7.0, 4.0) * s, s.y * esc * 1.15)
+		return
 	# Mesmo encaixe do desenho de referência (tools/tui1_ver.py): ponta em (x+6, y+4), base de y a y+8.
 	var pts := PackedVector2Array([
 		o + Vector2(0.4, 4.0 - 3.7 * esc) * s,
@@ -1196,8 +1204,6 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var cores := PackedColorArray([TURQ, AZUL_VIVO, MAGENTA, AZUL_VIVO]) if tipo != 2 else PackedColorArray([OURO, Color("fff1c9"), OURO, OURO])
 	if y_claro():
 		cores = PackedColorArray([Menu.CL_BRONZE, Color("c99a4a"), Menu.CL_BRONZE, Menu.CL_TITULO])
-	elif y_egg():
-		cores = PackedColorArray([Menu.EGG_AMBAR, Menu.EGG_OURO, Menu.EGG_AMBAR, Menu.EGG_OURO])
 	elif madre_ativa():
 		cores = PackedColorArray([D.JADE, D.GOLD, D.VIOLET, D.GOLD])
 	ci.draw_polygon(pts, cores)
@@ -1213,6 +1219,9 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 func _seta_alvo(ci: CanvasItem, o: Vector2, s: Vector2) -> void:
 	var pulso := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 140.0)
 	var tip := o + Vector2(6.4 + 3.0 * pulso, 4.0) * s
+	if y_egg():
+		Egg.ponteiro(ci, tip, s.y * 3.4, pulso)
+		return
 	var k := 2.6
 	var pts := PackedVector2Array([
 		tip + Vector2(0.0, 0.0) * s,
@@ -1240,6 +1249,9 @@ func _seta_alvo(ci: CanvasItem, o: Vector2, s: Vector2) -> void:
 ## Setas de rolagem das listas (cursor 3 = sobe, 4 = desce): triângulo pequeno no arco do Abalone, caixa 8x8 a partir de o.
 func _seta_rolagem(ci: CanvasItem, o: Vector2, s: Vector2, sobe: bool) -> void:
 	var c := o + Vector2(4.0, 4.0) * s
+	if y_egg():
+		Egg.rolagem(ci, c, s.y, sobe)
+		return
 	var dy := -1.0 if sobe else 1.0
 	var pts := PackedVector2Array([
 		c + Vector2(0.0, 3.2 * dy) * s,
@@ -1263,6 +1275,9 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		return
 	if menu_rebirth() or combate_rebirth():
 		Combate.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0), s.y)
+		return
+	if y_egg():
+		Egg.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
 		return
 	if y_claro():
 		_caixa(Color(Menu.CL_BRONZE, 0.20), Color(Menu.CL_BRONZE, 0.45), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
@@ -1379,6 +1394,10 @@ func _arte_rosto(ci: CanvasItem, tex: Texture2D, caixa: Rect2) -> void:
 	var lado := minf(caixa.size.x, caixa.size.y)
 	var fino := lado < 120.0                       # o rostinho 16×16 das telas de salvar
 	var larg := maxf(lado * (0.05 if fino else 0.028), 1.5)
+	if y_egg():
+		ci.draw_texture_rect(tex, caixa, false)
+		Egg.aro(ci, caixa, lado * Retratos.RAIO_CANTO, larg)
+		return
 	match estilo_icones():
 		"madreperola":
 			ci.draw_rect(caixa.grow(larg * 0.5), Color(Madre.OBSIDIAN, 0.9), true)
@@ -1430,5 +1449,8 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 				icones_novos += 1
 		return                       # código desconhecido: nada, nunca um desenho trocado
 	# outros ícones do jogo (sem desenho próprio): losango discreto
+	if y_egg():
+		Egg.losango(ci, o + Vector2(4.0, 4.0) * s, 2.4 * s.y, Egg.AMBAR)
+		return
 	var P := func(x: float, y: float) -> Vector2: return o + Vector2(x, y) * s
 	ci.draw_colored_polygon(PackedVector2Array([P.call(4.0, 1.6), P.call(6.4, 4.0), P.call(4.0, 6.4), P.call(1.6, 4.0)]), Color(AZUL, 0.9))
