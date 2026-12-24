@@ -687,7 +687,7 @@ static void renderMainOcto(const CtMenuHost* h, uint8_t* fb, int W, const CtMenu
   int xg = hx1 - 8 - txtWidth(v, 0); txt(fb, v, 0, xg, hy, L.cor[C_TEXTO], 0); coinIcon(fb, xg - 7, hy + 4);
   int xt = xg - 22 - txtWidth(hm, 0); txt(fb, hm, 0, xt, hy, L.cor[C_TEXTO], 0); clockIcon(fb, xt - 7, hy + 4);
   // (the host's letters are wider than this font's: the era is drawn only where it fits with a margin)
-  if (s->era && *s->era && (!narrow || txtWidth(s->era, 1) * 13 / 10 <= xt - 14 - hx0)) txt(fb, s->era, 1, hx0, hy, L.cor[C_OURO], xt - 14);
+  if (s->era && *s->era && (!narrow || txtWidth(s->era, 0) * 13 / 10 <= xt - 14 - hx0)) txt(fb, s->era, 0, hx0, hy, L.cor[C_OURO], xt - 14);
   else if (!narrow && L.dica[s->opt][0]) txt(fb, L.dica[s->opt], 0, hx0, hy, L.cor[C_FRACO], xt - 14);
   int dy = F.y0 + pad + 17;
   divider(fb, hx0, dy, F.x1 - pad - hx0);

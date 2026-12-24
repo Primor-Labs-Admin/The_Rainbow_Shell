@@ -561,7 +561,7 @@ func _filete(ci: CanvasItem, r: Rect2, largura: float) -> void:
 
 func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> void:
 	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxi(int(r["w"]), 1), maxi(int(r["h"]), 1)) * s)
-	if int(r["a"]) == 6:    # 1.1.5: a moldura do menu do Y (cantos, fio interno e o botão X)
+	if int(r["a"]) == 6 and not menu_rebirth():    # 1.1.5: a moldura do menu do Y (cantos, fio interno e o botão X)
 		_moldura(ci, rect, s.y)
 		return
 	if int(r["a"]) == 7:    # 1.1.5: o divisor do menu do Y (um fio na cor da interface)
@@ -574,6 +574,7 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 	var raio := clampf(u * 2.4, 3.0, minf(rect.size.x, rect.size.y) * 0.5)
 	if y_claro() or y_egg():
 		_painel_y(ci, rect, int(r["a"]), op, u, raio)
+		return
 	if dialogo_rebirth() and int(r["a"]) == 1:
 		_sombra_fala(ci, r, s)                     # Rebirth: sem caixa, só um sopro de sombra atrás das linhas
 		return
@@ -982,7 +983,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		# 23/12: a letra lisa é maior que a do jogo; dentro da janela que a contém ela não passa das bordas (largura nem altura):
 		# encolhe até caber e, se ainda sobrar, desliza para dentro.
 		var pn: Rect2 = r.get("pn", Rect2())
-		var janela := pn.size.x > 0.0
+		var janela := pn.size.x > 0.0 and not menu_rebirth()
 		var margem := maxf(s.y * 1.0, 2.0)
 		if janela:
 			var jx0 := pn.position.x * s.x + margem
@@ -1008,7 +1009,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 			var baixo2 := pn.end.y * s.y - margem
 			if topo_l < cima2: y += cima2 - topo_l
 			elif base_l > baixo2: y -= base_l - baixo2
-		if linhas.size() == 1 and r.has("viz"):
+		if linhas.size() == 1 and r.has("viz") and tema_visual != "rebirth":
 			var aj := _afastar_de_bordas(fonte, linha, tam, caps, x, y, r, s)
 			tam = aj["tam"]; x = aj["x"]; y = aj["y"]; largura = aj["largura"]
 		if registrar_medidas or _simulando: medidas.append({"txt": linha, "x": x, "y": y, "tam": tam, "largura": largura, "r": r})
