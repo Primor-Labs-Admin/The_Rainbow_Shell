@@ -831,6 +831,27 @@ func _numero_rebirth(ci: CanvasItem, r: Dictionary, s: Vector2) -> bool:
 	Combate.numero(ci, _fonte(), centro, String(r["txt"]), roundi(tamanho_fonte(12, s.y) * escala_texto), int(r["b"]) == 3)
 	return true
 
+# 24/12: número sobre um combatente (dano, cura, erro) em qualquer interface: letra clara com borda escura grossa, nunca
+# a tinta escura das interfaces claras (Madrepérola), que sumia sobre o cenário. Devolve se já desenhou.
+const NUM_DANO := Color("fff4e6")
+const NUM_CURA := Color("a8ffc4")
+const NUM_ERRO := Color("d6e6f5")
+func _numero_claro(ci: CanvasItem, r: Dictionary, s: Vector2) -> bool:
+	if tela() != TELA_COMBATE or int(r["a"]) != 12 or int(r["c"]) != 2: return false
+	if _simulando: return false
+	var txt := String(r["txt"])
+	var cura := int(r["b"]) == 3
+	var cor := NUM_CURA if cura else (NUM_DANO if txt.is_valid_int() else NUM_ERRO)
+	var borda := Color("0a2a14") if cura else Color("1a0a0a")
+	var fonte := _fonte()
+	var tam := roundi(tamanho_fonte(12, s.y) * escala_texto)
+	var larg := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var p := Vector2((float(r["x"]) + float(r["w"]) * 0.5) * s.x - larg * 0.5, (float(r["y"]) + 6.0) * s.y + tam * 0.36)
+	ci.draw_string_outline(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(tam * 0.34), 3), Color(0, 0, 0, 0.9))
+	ci.draw_string_outline(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(tam * 0.18), 2), borda)
+	ci.draw_string(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
+	return true
+
 func _em_painel(r: Dictionary) -> bool:
 	for o in atual.get("recs", []):
 		if int(o["t"]) == 1 and Rect2(o["x"], o["y"], o["w"], o["h"]).has_point(Vector2(r["x"], r["y"])): return true
@@ -925,6 +946,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var txt: String = r["txt"]
 	if txt.strip_edges().is_empty(): return
 	if combate_rebirth() and _numero_rebirth(ci, r, s): return
+	if _numero_claro(ci, r, s): return
 	if menu_rebirth():
 		var selo := MenuRebirth.selo_do_texto(atual.get("recs", []), r)
 		if not selo.is_empty():
