@@ -20,3 +20,7 @@ nem ElevenLabs). Vão num pacote próprio, `Inimigos.trsmod` (mod `inimigos_sons
   Testado automaticamente (`ct_voz_inimigo_test.py`: 18 ids, dano e derrota, rodízio alternando, negativos). **Não provado em luta real**:
   os saves da bancada abrem antes dos chefes e o caminho até eles não foi percorrido; o gancho de derrota também só foi provado no teste direto.
   As falas de ataque tocam em qualquer golpe do chefe (o gancho só distingue ataque comum de técnica, não qual técnica).
+- **Mais vozes (24/12/2026):** 20 falas em português (ElevenLabs) de Yakra, Masa, Mune, Gato, Mãe Cérebro (com efeito frio de ffmpeg), Spekkio
+  e Johnny, no mesmo `vozes/` do `Inimigos.trsmod` (`NOVOS` em `tools/inimigos_pacote.py`). Grupos novos em `voz.c`: masa 97, mune 98,
+  masamune 99, spekkio E0-E5, johnny F4 (saiu de "robos"). Yakra, Gato e Mãe Cérebro alternam a fala com o som sintetizado do grupo. Sem fala de
+  derrota para eles. Pacote: 147 eventos em "Todos" (limite 512). Mesma ressalva: não provado em luta real, só em teste direto.

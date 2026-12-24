@@ -135,6 +135,8 @@ static const VozGrupoId VOZ_GRUPOS[] = {
   {0xF9,"magus"},{0xFA,"magus"},{0xA6,"ozzie"},{0xA7,"ozzie"},{0xA8,"ozzie"},
   {0x9D,"slash"},{0x9E,"slash"},{0xA5,"slash"},{0xBA,"slash"},{0x9F,"flea"},{0xA0,"flea"},{0xBB,"flea"},{0xF0,"flea"},
   {0x9A,"azala"},{0x25,"zeal"},{0xB0,"zeal"},{0xA1,"dalton"},{0xA2,"dalton"},
+  // 24/12/2026: Masa, Mune, os dois juntos, Spekkio (uma forma por id) e Johnny
+  {0x97,"masa"},{0x98,"mune"},{0x99,"masamune"},{0xE0,"spekkio"},{0xE1,"spekkio"},{0xE2,"spekkio"},{0xE3,"spekkio"},{0xE4,"spekkio"},{0xE5,"spekkio"},{0xF4,"johnny"},
   // aves e morcegos
   {0x08,"aves"},{0x15,"aves"},{0x16,"aves"},{0x17,"aves"},{0x19,"aves"},{0x50,"aves"},{0x73,"aves"},
   // feras
@@ -165,7 +167,7 @@ static const VozGrupoId VOZ_GRUPOS[] = {
   {0x06,"robos"},{0x07,"robos"},{0x09,"robos"},{0x32,"robos"},{0x54,"robos"},{0x55,"robos"},{0x56,"robos"},{0x69,"robos"},
   {0x6A,"robos"},{0x6B,"robos"},{0x6C,"robos"},{0x89,"robos"},{0x8A,"robos"},{0x8B,"robos"},{0x80,"robos"},{0x94,"robos"},
   {0x96,"robos"},{0xD5,"robos"},{0xD6,"robos"},{0xD9,"robos"},{0xC1,"robos"},{0xCF,"robos"},{0xD0,"robos"},{0x7C,"robos"},
-  {0x52,"robos"},{0x68,"robos"},{0xF5,"robos"},{0xF4,"robos"},
+  {0x52,"robos"},{0x68,"robos"},{0xF5,"robos"},
 };
 const char* CtVozGrupoInimigo(int enemyId) {
   for (size_t i = 0; i < sizeof VOZ_GRUPOS / sizeof VOZ_GRUPOS[0]; i++) if (VOZ_GRUPOS[i].id == enemyId) return VOZ_GRUPOS[i].grupo;
