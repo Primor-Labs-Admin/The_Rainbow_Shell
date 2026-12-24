@@ -1,0 +1,101 @@
+{
+  "formato": "trs-quest/1",
+  "id": "eco_do_guarda",
+  "titulo": "eco.titulo",
+  "era": "600",
+  "segredo": true,
+  "requer": {
+    "historia_minima": "depois_do_resgate_da_rainha",
+    "missoes": [
+      "paginas_sentinela"
+    ],
+    "flags_de": {
+      "paginas_sentinela": [
+        "entregue"
+      ]
+    }
+  },
+  "locais": [
+    {
+      "local": "CASTELO_GUARDIA_600_PORAO",
+      "atores": [
+        {
+          "id": "eco",
+          "sprite": "A_DEFINIR_armadura",
+          "x": 16,
+          "y": 10,
+          "olha": "baixo",
+          "script": "eco"
+        }
+      ]
+    }
+  ],
+  "flags": [
+    "visto",
+    "vencido"
+  ],
+  "itens": [],
+  "scripts": {
+    "eco": [
+      {
+        "se_flag": "vencido",
+        "entao": []
+      },
+      {
+        "falar": "eco.pista"
+      },
+      {
+        "flag": "visto"
+      },
+      {
+        "diario": "passo:1"
+      },
+      {
+        "falar": "eco.pre"
+      },
+      {
+        "lutar": {
+          "base": "A_DEFINIR_grupo_existente_de_soldado_ou_armadura_da_era",
+          "ajustes": {
+            "hp_x": 3.0,
+            "ataque_x": 1.4,
+            "defesa_x": 1.2,
+            "nivel_sugerido": "nivel do grupo na época + 6"
+          },
+          "regras": {
+            "pode_fugir": false,
+            "musica": "A_DEFINIR_musica_de_chefe_existente"
+          }
+        },
+        "vitoria": [
+          {
+            "falar": "eco.pos"
+          },
+          {
+            "dar_item": "elmo",
+            "qtd": 1
+          },
+          {
+            "flag": "vencido"
+          },
+          {
+            "diario": "concluida"
+          }
+        ]
+      }
+    ]
+  },
+  "recompensas": [
+    {
+      "item": "elmo",
+      "qtd": 1
+    }
+  ],
+  "diario": {
+    "dica": "eco.dica",
+    "passos": [
+      "eco.p1",
+      "eco.p2"
+    ]
+  }
+}

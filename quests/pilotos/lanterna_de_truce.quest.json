@@ -1,0 +1,340 @@
+{
+  "formato": "trs-quest/1",
+  "id": "lanterna_de_truce",
+  "titulo": "lan.titulo",
+  "era": "1999",
+  "requer": {
+    "historia_minima": "A_CONFERIR_portal_de_1999_aberto",
+    "missoes": []
+  },
+  "locais": [
+    {
+      "local": "TRUCE_RUINAS_1999",
+      "atores": [
+        {
+          "id": "anselmo",
+          "sprite": "A_DEFINIR_velho",
+          "x": 12,
+          "y": 14,
+          "olha": "baixo",
+          "script": "anselmo"
+        },
+        {
+          "id": "caco1",
+          "sprite": "A_DEFINIR_ponto_coleta",
+          "x": 20,
+          "y": 9,
+          "olha": "baixo",
+          "script": "caco1"
+        }
+      ]
+    },
+    {
+      "local": "FLORESTA_GUARDIA_RUINAS_1999",
+      "atores": [
+        {
+          "id": "caco2",
+          "sprite": "A_DEFINIR_ponto_coleta",
+          "x": 27,
+          "y": 18,
+          "olha": "baixo",
+          "script": "caco2"
+        }
+      ]
+    },
+    {
+      "local": "PONTE_RUINAS_1999",
+      "atores": [
+        {
+          "id": "caco3",
+          "sprite": "A_DEFINIR_ponto_coleta",
+          "x": 16,
+          "y": 7,
+          "olha": "baixo",
+          "script": "caco3"
+        }
+      ]
+    },
+    {
+      "local": "TORRE_TRUCE_1999",
+      "atores": [
+        {
+          "id": "saqueador",
+          "sprite": "A_DEFINIR_maquina_sucata",
+          "x": 10,
+          "y": 8,
+          "olha": "baixo",
+          "script": "saqueador"
+        },
+        {
+          "id": "lanterna",
+          "sprite": "A_DEFINIR_lanterna",
+          "x": 10,
+          "y": 4,
+          "olha": "baixo",
+          "script": "lanterna"
+        }
+      ]
+    }
+  ],
+  "flags": [
+    "aceita",
+    "caco1",
+    "caco2",
+    "caco3",
+    "montada",
+    "saqueador_vencido",
+    "acesa"
+  ],
+  "itens": [
+    "caco",
+    "oleo"
+  ],
+  "scripts": {
+    "anselmo": [
+      {
+        "se_flag": "acesa",
+        "entao": [
+          {
+            "falar": "lan.a.depois"
+          },
+          {
+            "falar": "lan.a.fim"
+          }
+        ]
+      },
+      {
+        "se_flag": "montada",
+        "entao": [
+          {
+            "falar": "lan.a.monta"
+          }
+        ]
+      },
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_tem": [
+              {
+                "item": "caco",
+                "qtd": 3
+              }
+            ],
+            "entao": [
+              {
+                "falar": "lan.a.monta"
+              },
+              {
+                "tirar_item": "caco",
+                "qtd": 3
+              },
+              {
+                "flag": "montada"
+              },
+              {
+                "diario": "passo:3"
+              }
+            ],
+            "senao": [
+              {
+                "falar": "lan.a.cobra"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "falar": "lan.a.pede"
+      },
+      {
+        "escolher": [
+          "q.sim",
+          "q.nao"
+        ],
+        "sim": [
+          {
+            "falar": "lan.a.sim"
+          },
+          {
+            "flag": "aceita"
+          },
+          {
+            "diario": "passo:2"
+          }
+        ],
+        "nao": [
+          {
+            "falar": "lan.a.nao"
+          }
+        ]
+      }
+    ],
+    "caco1": [
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_flag": "caco1",
+            "entao": [],
+            "senao": [
+              {
+                "falar": "lan.caco1"
+              },
+              {
+                "dar_item": "caco",
+                "qtd": 1
+              },
+              {
+                "flag": "caco1"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "caco2": [
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_flag": "caco2",
+            "entao": [],
+            "senao": [
+              {
+                "falar": "lan.caco2"
+              },
+              {
+                "dar_item": "caco",
+                "qtd": 1
+              },
+              {
+                "flag": "caco2"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "caco3": [
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_flag": "caco3",
+            "entao": [],
+            "senao": [
+              {
+                "falar": "lan.caco3"
+              },
+              {
+                "dar_item": "caco",
+                "qtd": 1
+              },
+              {
+                "flag": "caco3"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "saqueador": [
+      {
+        "se_flag": "saqueador_vencido",
+        "entao": []
+      },
+      {
+        "se_flag": "montada",
+        "entao": [
+          {
+            "falar": "lan.torre.pre"
+          },
+          {
+            "lutar": {
+              "base": "A_DEFINIR_grupo_existente_de_maquina_ou_sucata_da_era",
+              "ajustes": {
+                "hp_x": 2.5,
+                "ataque_x": 1.3,
+                "defesa_x": 1.1,
+                "nivel_sugerido": "nivel do grupo na época + 3"
+              },
+              "regras": {
+                "pode_fugir": false,
+                "musica": "A_DEFINIR_musica_de_chefe_existente"
+              }
+            },
+            "vitoria": [
+              {
+                "falar": "lan.torre.pos"
+              },
+              {
+                "dar_item": "oleo",
+                "qtd": 1
+              },
+              {
+                "flag": "saqueador_vencido"
+              },
+              {
+                "diario": "passo:5"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "lanterna": [
+      {
+        "se_flag": "acesa",
+        "entao": []
+      },
+      {
+        "se_flag": "saqueador_vencido",
+        "entao": [
+          {
+            "se_tem": [
+              "oleo"
+            ],
+            "entao": [
+              {
+                "tirar_item": "oleo"
+              },
+              {
+                "falar": "lan.torre.acende"
+              },
+              {
+                "som": "A_DEFINIR_efeito_existente"
+              },
+              {
+                "flag": "acesa"
+              },
+              {
+                "dar_item": "lente",
+                "qtd": 1
+              },
+              {
+                "diario": "concluida"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "recompensas": [
+    {
+      "item": "lente",
+      "qtd": 1
+    }
+  ],
+  "diario": {
+    "dica": "lan.dica",
+    "passos": [
+      "lan.p1",
+      "lan.p2",
+      "lan.p3",
+      "lan.p4",
+      "lan.p5"
+    ]
+  }
+}

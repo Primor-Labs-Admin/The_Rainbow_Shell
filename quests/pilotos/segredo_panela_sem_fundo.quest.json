@@ -1,0 +1,125 @@
+{
+  "formato": "trs-quest/1",
+  "id": "panela_sem_fundo",
+  "titulo": "panela.titulo",
+  "era": "1000",
+  "segredo": true,
+  "requer": {
+    "historia_minima": "depois_da_fuga_da_prisao",
+    "missoes": [
+      "caldo_zenaide"
+    ],
+    "flags_de": {
+      "caldo_zenaide": [
+        "entregue"
+      ]
+    }
+  },
+  "locais": [
+    {
+      "local": "TRUCE_MERCADO_1000",
+      "atores": [
+        {
+          "id": "zenaide2",
+          "sprite": "A_DEFINIR_cozinheira",
+          "x": 18,
+          "y": 22,
+          "olha": "baixo",
+          "script": "zenaide2"
+        }
+      ]
+    },
+    {
+      "local": "TRUCE_PORAO_1000",
+      "atores": [
+        {
+          "id": "panela",
+          "sprite": "A_DEFINIR_panela",
+          "x": 8,
+          "y": 8,
+          "olha": "baixo",
+          "script": "panela"
+        }
+      ]
+    }
+  ],
+  "flags": [
+    "sabe",
+    "vencida"
+  ],
+  "itens": [],
+  "scripts": {
+    "zenaide2": [
+      {
+        "se_flag": "sabe",
+        "entao": []
+      },
+      {
+        "falar": "panela.z.conta"
+      },
+      {
+        "flag": "sabe"
+      },
+      {
+        "diario": "passo:1"
+      }
+    ],
+    "panela": [
+      {
+        "se_flag": "vencida",
+        "entao": []
+      },
+      {
+        "se_flag": "sabe",
+        "entao": [
+          {
+            "falar": "panela.pre"
+          },
+          {
+            "lutar": {
+              "base": "A_DEFINIR_grupo_existente_de_slime_ou_objeto_vivo",
+              "ajustes": {
+                "hp_x": 4.0,
+                "ataque_x": 1.3,
+                "defesa_x": 1.0,
+                "nivel_sugerido": "nivel do grupo na época + 4"
+              },
+              "regras": {
+                "pode_fugir": true,
+                "musica": "A_DEFINIR_musica_de_batalha_comum"
+              }
+            },
+            "vitoria": [
+              {
+                "falar": "panela.pos"
+              },
+              {
+                "dar_item": "colher",
+                "qtd": 1
+              },
+              {
+                "flag": "vencida"
+              },
+              {
+                "diario": "concluida"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "recompensas": [
+    {
+      "item": "colher",
+      "qtd": 1
+    }
+  ],
+  "diario": {
+    "dica": "panela.dica",
+    "passos": [
+      "panela.p1",
+      "panela.p2"
+    ]
+  }
+}

@@ -1,0 +1,201 @@
+{
+  "formato": "trs-quest/1",
+  "id": "caldo_zenaide",
+  "titulo": "caldo.titulo",
+  "era": "1000",
+  "requer": {
+    "historia_minima": "depois_da_fuga_da_prisao",
+    "missoes": []
+  },
+  "locais": [
+    {
+      "local": "TRUCE_MERCADO_1000",
+      "atores": [
+        {
+          "id": "zenaide",
+          "sprite": "A_DEFINIR_cozinheira",
+          "x": 18,
+          "y": 22,
+          "olha": "baixo",
+          "script": "zenaide"
+        }
+      ]
+    },
+    {
+      "local": "FLORESTA_GUARDIA_1000",
+      "atores": [
+        {
+          "id": "pimenta",
+          "sprite": "A_DEFINIR_ponto_coleta",
+          "x": 31,
+          "y": 14,
+          "olha": "baixo",
+          "script": "pimenta"
+        }
+      ]
+    },
+    {
+      "local": "TRUCE_MERCADO_1000",
+      "atores": [
+        {
+          "id": "saco_sal",
+          "sprite": "A_DEFINIR_ponto_coleta",
+          "x": 9,
+          "y": 27,
+          "olha": "baixo",
+          "script": "sal"
+        }
+      ]
+    }
+  ],
+  "flags": [
+    "aceita",
+    "tem_pimenta",
+    "tem_sal",
+    "entregue"
+  ],
+  "itens": [
+    "pimenta",
+    "sal"
+  ],
+  "scripts": {
+    "zenaide": [
+      {
+        "se_flag": "entregue",
+        "entao": [
+          {
+            "falar": "caldo.z.depois"
+          }
+        ]
+      },
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_tem": [
+              "pimenta",
+              "sal"
+            ],
+            "entao": [
+              {
+                "falar": "caldo.z.entrega"
+              },
+              {
+                "tirar_item": "pimenta"
+              },
+              {
+                "tirar_item": "sal"
+              },
+              {
+                "dar_item": "caldo",
+                "qtd": 3
+              },
+              {
+                "flag": "entregue"
+              },
+              {
+                "diario": "concluida"
+              }
+            ],
+            "senao": [
+              {
+                "falar": "caldo.z.cobra"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "falar": "caldo.z.pede"
+      },
+      {
+        "escolher": [
+          "q.sim",
+          "q.nao"
+        ],
+        "sim": [
+          {
+            "falar": "caldo.z.sim"
+          },
+          {
+            "flag": "aceita"
+          },
+          {
+            "diario": "passo:1"
+          }
+        ],
+        "nao": [
+          {
+            "falar": "caldo.z.nao"
+          }
+        ]
+      }
+    ],
+    "pimenta": [
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_flag": "tem_pimenta",
+            "entao": [],
+            "senao": [
+              {
+                "falar": "caldo.pimenta"
+              },
+              {
+                "dar_item": "pimenta",
+                "qtd": 1
+              },
+              {
+                "flag": "tem_pimenta"
+              },
+              {
+                "diario": "passo:2"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "sal": [
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_flag": "tem_sal",
+            "entao": [],
+            "senao": [
+              {
+                "falar": "caldo.sal"
+              },
+              {
+                "dar_item": "sal",
+                "qtd": 1
+              },
+              {
+                "flag": "tem_sal"
+              },
+              {
+                "diario": "passo:3"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "recompensas": [
+    {
+      "item": "caldo",
+      "qtd": 3
+    }
+  ],
+  "diario": {
+    "dica": "caldo.dica",
+    "passos": [
+      "caldo.p1",
+      "caldo.p2",
+      "caldo.p3"
+    ]
+  }
+}

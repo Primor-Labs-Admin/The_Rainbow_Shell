@@ -1,0 +1,233 @@
+{
+  "formato": "trs-quest/1",
+  "id": "paginas_sentinela",
+  "titulo": "pag.titulo",
+  "era": "600",
+  "requer": {
+    "historia_minima": "depois_do_resgate_da_rainha",
+    "missoes": []
+  },
+  "locais": [
+    {
+      "local": "CASTELO_GUARDIA_600_ENFERMARIA",
+      "atores": [
+        {
+          "id": "teofilo",
+          "sprite": "A_DEFINIR_soldado",
+          "x": 6,
+          "y": 8,
+          "olha": "baixo",
+          "script": "teofilo"
+        }
+      ]
+    },
+    {
+      "local": "CASTELO_GUARDIA_600_PORTAO",
+      "atores": [
+        {
+          "id": "pag1",
+          "sprite": "A_DEFINIR_papel",
+          "x": 12,
+          "y": 20,
+          "olha": "baixo",
+          "script": "pagina1"
+        }
+      ]
+    },
+    {
+      "local": "CATEDRAL_600",
+      "atores": [
+        {
+          "id": "pag2",
+          "sprite": "A_DEFINIR_papel",
+          "x": 14,
+          "y": 10,
+          "olha": "baixo",
+          "script": "pagina2"
+        }
+      ]
+    },
+    {
+      "local": "ESTRADA_GUARDIA_600",
+      "atores": [
+        {
+          "id": "pag3",
+          "sprite": "A_DEFINIR_papel",
+          "x": 22,
+          "y": 16,
+          "olha": "baixo",
+          "script": "pagina3"
+        }
+      ]
+    }
+  ],
+  "flags": [
+    "aceita",
+    "pag1",
+    "pag2",
+    "pag3",
+    "entregue"
+  ],
+  "itens": [
+    "pag"
+  ],
+  "scripts": {
+    "teofilo": [
+      {
+        "se_flag": "entregue",
+        "entao": [
+          {
+            "falar": "pag.t.depois"
+          }
+        ]
+      },
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_flag": "pag1",
+            "entao": [
+              {
+                "se_flag": "pag2",
+                "entao": [
+                  {
+                    "se_flag": "pag3",
+                    "entao": [
+                      {
+                        "falar": "pag.t.entrega"
+                      },
+                      {
+                        "tirar_item": "pag",
+                        "qtd": 3
+                      },
+                      {
+                        "dar_item": "fita",
+                        "qtd": 1
+                      },
+                      {
+                        "flag": "entregue"
+                      },
+                      {
+                        "diario": "concluida"
+                      }
+                    ],
+                    "senao": [
+                      {
+                        "falar": "pag.t.cobra"
+                      }
+                    ]
+                  }
+                ],
+                "senao": [
+                  {
+                    "falar": "pag.t.cobra"
+                  }
+                ]
+              }
+            ],
+            "senao": [
+              {
+                "falar": "pag.t.cobra"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "falar": "pag.t.pede"
+      },
+      {
+        "flag": "aceita"
+      },
+      {
+        "diario": "passo:2"
+      }
+    ],
+    "pagina1": [
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_flag": "pag1",
+            "entao": [],
+            "senao": [
+              {
+                "falar": "pag.1"
+              },
+              {
+                "dar_item": "pag",
+                "qtd": 1
+              },
+              {
+                "flag": "pag1"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "pagina2": [
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_flag": "pag2",
+            "entao": [],
+            "senao": [
+              {
+                "falar": "pag.2"
+              },
+              {
+                "dar_item": "pag",
+                "qtd": 1
+              },
+              {
+                "flag": "pag2"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "pagina3": [
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "se_flag": "pag3",
+            "entao": [],
+            "senao": [
+              {
+                "falar": "pag.3"
+              },
+              {
+                "dar_item": "pag",
+                "qtd": 1
+              },
+              {
+                "flag": "pag3"
+              },
+              {
+                "diario": "passo:3"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "recompensas": [
+    {
+      "item": "fita",
+      "qtd": 1
+    }
+  ],
+  "diario": {
+    "dica": "pag.dica",
+    "passos": [
+      "pag.p1",
+      "pag.p2",
+      "pag.p3"
+    ]
+  }
+}
