@@ -1,0 +1,75 @@
+extends SceneTree
+## Menu do tema Rebirth, sem dados do jogo: letra escura só sobre prata, lista vertical, e os outros temas não mudam.
+const MenuRebirth = preload("res://rebirth/menu.gd")
+const Ui = preload("res://ui_abalone.gd")
+var falhas := 0
+var total := 0
+
+func ck(ok: bool, nome: String) -> void:
+	total += 1
+	if not ok:
+		falhas += 1
+		print("FAIL: ", nome)
+
+func _init() -> void:
+	var linha := {"t": 1, "a": 2, "x": 11, "y": 42, "w": 168, "h": 14}
+	var barra := {"t": 1, "a": 4, "x": 11, "y": 42, "w": 168, "h": 14}
+	var vidro := {"t": 1, "a": 0, "x": 8, "y": 39, "w": 180, "h": 155}
+	var texto := {"t": 2, "a": 8, "x": 33, "y": 45, "w": 80, "h": 8}
+	ck(MenuRebirth.sobre_prata([vidro, linha, texto], texto), "letra escura sobre a linha prateada")
+	ck(not MenuRebirth.sobre_prata([vidro, texto], texto), "letra clara sobre o vidro")
+	ck(not MenuRebirth.sobre_prata([vidro, linha, barra, texto], texto), "letra clara quando a barra azul cobre a linha")
+	ck(not MenuRebirth.sobre_prata([linha], {"t": 2, "x": 33, "y": 60, "h": 8}), "fora da linha, letra clara")
+	var janela := {"t": 1, "a": 0, "x": 60, "y": 90, "w": 120, "h": 40}
+	var vizinha := {"t": 1, "a": 0, "x": 188, "y": 39, "w": 60, "h": 155}
+	ck(MenuRebirth.cobre([vidro, janela], janela), "janela sobre outra tapa o que está embaixo")
+	ck(not MenuRebirth.cobre([vidro, janela], vidro), "a de baixo continua translúcida")
+	ck(not MenuRebirth.cobre([vidro, vizinha], vizinha), "janelas vizinhas não se tapam")
+	var ui = Ui.new()
+	var faixa := {"t": 1, "a": 1, "x": 0, "y": 0, "w": 142, "h": 224}
+	for tema in ["abalone", "madreperola", "rebirth"]:
+		ui.aplicar_tema(tema)
+		ui.atual = {"tela": Ui.TELA_MENU, "recs": [faixa], "w": 398, "h": 224}
+		ck(ui.menu_rebirth() == (tema == "rebirth"), "desenho próprio só no Rebirth: " + tema)
+	ui.atual["recs"] = [vidro]
+	for tela in [Ui.TELA_CAMPO, Ui.TELA_COMBATE]:
+		ui.atual = {"tela": tela, "recs": [faixa], "w": 398, "h": 224}
+		ck(not ui.menu_rebirth(), "fora do menu, nada muda")
+	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 50), 1, -30.0) == Rect2(-30, 10, 30, 50), "janela larga: a faixa vai até a borda")
+	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 50), 1, 0.0).size.x == 0.0 and MenuRebirth.sobra(Rect2(0, 10, 100, 50), 2, -30.0).size.x == 0.0, "janela 16:9, ou outra peça: nada a mais")
+	var aro := {"t": 4, "a": 2, "x": 100, "y": 100, "w": 30, "h": 30}
+	ck(MenuRebirth.selo_do_texto([aro], {"x": 107, "y": 107, "w": 16, "h": 5}) == aro, "o nível é desenhado dentro do medalhão")
+	ck(MenuRebirth.selo_do_texto([aro], {"x": 134, "y": 107, "w": 16, "h": 7}).is_empty(), "o PV ao lado, não")
+	var fonte_c := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../../motor/src/menu_wide.c"))
+	if fonte_c != "": ck(fonte_c.contains("RB_ICON_ELEM = 0x78") and MenuRebirth.ELEMENTOS.size() == 4, "motor e app concordam nos quatro elementos")
+	var orb = ui.orbitas
+	ck(not orb.is_processing(), "sem medalhão, as órbitas ficam paradas")
+	orb.mostrar([[Vector2(50, 50), 20.0, 1.0]])
+	ck(orb.is_processing(), "com medalhão, giram")
+	var a0: Vector2 = orb.angulos(1.0)
+	var a1: Vector2 = orb.angulos(2.0)
+	ck(a1.x > a0.x and a1.y < a0.y, "as duas órbitas giram em sentidos opostos")
+	orb.mostrar([])
+	ck(not orb.is_processing(), "saiu do menu: param")
+	var mods := OS.get_cache_dir().path_join("trs-personagens-%d" % OS.get_process_id())
+	var pasta := mods.path_join("retratos_novos/retratos/corpo")
+	ck(ui.personagens.carregar(mods) == "", "mod ausente: ficam os do jogo")
+	DirAccess.make_dir_recursive_absolute(pasta)
+	ck(ui.personagens.carregar(mods) == "", "sem figuras: ficam os do jogo")
+	var img := Image.create(32, 64, false, Image.FORMAT_RGBA8)
+	img.fill_rect(Rect2i(8, 0, 16, 64), Color.RED)
+	img.save_png(pasta.path_join("crono.png"))
+	img.save_png(pasta.path_join("frog.png"))
+	var opaca := Image.create(32, 64, false, Image.FORMAT_RGB8)
+	opaca.save_png(pasta.path_join("robo.png"))
+	var ruim := FileAccess.open(pasta.path_join("magus.png"), FileAccess.WRITE)
+	ruim.store_string("nada")
+	ruim.close()
+	ck(ui.personagens.carregar(mods) == "04", "só as figuras válidas entram, na ordem do jogo")
+	ck(ui.personagens.textura(0, 32).get_size() == Vector2(16, 32), "figura reduzida na proporção dela")
+	ck(ui.personagens.textura(6, 32) == null, "arquivo ruim não é desenhado")
+	for n in ["crono.png", "frog.png", "robo.png", "magus.png"]: DirAccess.remove_absolute(pasta.path_join(n))
+	for d in ["retratos_novos/retratos/corpo", "retratos_novos/retratos", "retratos_novos", ""]: DirAccess.remove_absolute(mods.path_join(d).trim_suffix("/"))
+	ui.free()
+	print("REBIRTH_MENU: %d checks, %d failures" % [total, falhas])
+	quit(1 if falhas else 0)

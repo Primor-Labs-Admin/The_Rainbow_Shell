@@ -984,6 +984,9 @@ int CtBattleAiTurnSweep(uint8_t* mem, const uint8_t* rom, int op, const uint8_t*
                                                                                    //   C1/B88D turn handler (c1dd: the
                                                                                    //   stubbed C1/C1DD's 13 output bytes)
 // C1/F205, the victory's tech pass (single, dual and triple techs) on the WRAM, with $7F:01E0 passed in.
+// Entry `i` of a seat's Tech list as the fight keeps it, on the screen or not: the tech id, FC / FD the double / triple
+// heading, FF past the end ($A02A); whether the list would show it grey (C1/0EE1) and the seat's own MP cost (-1 none).
+int  CtBattleTechListEntry(const uint8_t* mem, int seat, int i, int* grey, int* cost);
 void CtBattleTechPass(uint8_t* mem, const uint8_t* rom, uint8_t m7f01e0);
 void CtBattleVictoryTechPass(uint8_t* mem, const uint8_t* rom, int tp, uint8_t m7f01e0);   // + the pool $B2DB = tp
 // C1/B279 for one combatant -- the dead-flag refresh the 11-slot sweep C1/B223 runs over, and which

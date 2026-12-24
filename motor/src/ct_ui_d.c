@@ -95,6 +95,22 @@ int CtUiDCaracteres(const char* s) {
   for (; s && *s; s++) if ((*s & 0xC0) != 0x80) n++;
   return n;
 }
+int CtUiDFalante(const char* s, int n) {
+  int blanks = 0;
+  for (int i = 0; s && i < n && i < 24; i++) {
+    unsigned c = (unsigned char)s[i];
+    if (c == ':') {
+      if (i == 0 || s[i - 1] == ' ' || i + 1 >= n || s[i + 1] != ' ') return 0;
+      for (int k = i + 2; k < n; k++) if ((unsigned char)s[k] > ' ') return i + 1;
+      return 0;
+    }
+    int letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c >= 0xA0;
+    if (i == 0 && (!letter || (c >= 'a' && c <= 'z'))) return 0;
+    if (c == ' ') { if (++blanks > 3) return 0; }
+    else if (!letter && !(c >= '0' && c <= '9') && c != '.' && c != '-' && c != '\'') return 0;
+  }
+  return 0;
+}
 char* CtUiDApara(char* s) {
   if (!s) return s;
   while (*s == ' ') s++;
@@ -146,7 +162,7 @@ int CtUiDEraDe(const char* s) {
 
 // ---- The box queue ----
 #define FILA_MAX 64
-typedef struct { uint8_t type, a, b, c; int16_t x, y, w, h; char text[192]; } Item;
+typedef struct { uint8_t type, a, b, c; int16_t x, y, w, h, nome; char text[192]; } Item;
 static Item g_fila[FILA_MAX]; static int g_nfila;
 static Item* novo(int type) {
   if (!CtUiOn() || g_nfila >= FILA_MAX) return NULL;
@@ -158,10 +174,13 @@ void CtUiDFilaPainel(int x, int y, int w, int h, int kind, int alpha) {
   it->x = (int16_t)x; it->y = (int16_t)y; it->w = (int16_t)w; it->h = (int16_t)h;
 }
 void CtUiDFilaTexto(int x, int y, int cells, int size, int color, int align, const char* utf8) {
+  CtUiDFilaTextoFalante(x, y, cells, size, color, align, utf8, 0);
+}
+void CtUiDFilaTextoFalante(int x, int y, int cells, int size, int color, int align, const char* utf8, int nomeChars) {
   if (!utf8 || !*utf8) return;
   Item* it = novo(2); if (!it) return;
   it->a = (uint8_t)size; it->b = (uint8_t)color; it->c = (uint8_t)align;
-  it->x = (int16_t)x; it->y = (int16_t)y; it->w = (int16_t)cells;
+  it->x = (int16_t)x; it->y = (int16_t)y; it->w = (int16_t)cells; it->nome = (int16_t)nomeChars;
   snprintf(it->text, sizeof it->text, "%s", utf8);
 }
 void CtUiDFilaCursor(int x, int y, int kind) {
@@ -176,7 +195,7 @@ void CtUiDFilaPublicar(int bright) {
     const Item* it = &g_fila[i];
     if (it->type == 1) CtUiPanel(it->x, it->y, it->w, it->h, it->a, it->b * bright / 15);
     else if (bright < 8) continue;                     // (a picture darker than half shows no letters)
-    else if (it->type == 2) CtUiText(it->x, it->y, it->w, it->a, it->b, it->c, it->text);
+    else if (it->type == 2) CtUiTextFalante(it->x, it->y, it->w, it->a, it->b, it->c, it->text, it->nome);
     else if (it->type == 3) CtUiCursor(it->x, it->y, it->a);
   }
   g_nfila = 0;

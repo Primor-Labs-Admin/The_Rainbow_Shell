@@ -91,6 +91,7 @@ struct CtPresenter {
   // DEV09: native picture for the Abalone host (TRS_FRAME_NATIVO=1). The host scales it with its own filters, so the
   // frame is the uploaded picture itself (picW x picH), never the renderer's non-integer rescale.
   uint8_t *natPixels; size_t natCap; int natW, natH, natReady; int logW, logH, parMilli;
+  const uint8_t *cam, *camPar; int camW, camH, natCam;   // CtPresentSetCamada: the plane that waits, and whether the picture held has one
 #endif
 };
 
@@ -231,7 +232,7 @@ void CtPresentEmbedFlush(void) {
   CtPresenter* p = g_embPend.p; const uint8_t* header = g_embPend.header;
   if (!p || !p->natPixels) return;
   const uint32_t seq = (uint32_t)header[4] | (uint32_t)header[5] << 8 | (uint32_t)header[6] << 16 | (uint32_t)header[7] << 24;
-  const size_t bytes = (size_t)p->natW*p->natH*3; char rn[16], rt[16], a[4096], b[4096], t[4096]; int linked = 0;
+  const size_t bytes = (size_t)p->natW*p->natH*(p->natCam ? 7 : 3) + (p->natCam ? 32 : 0); char rn[16], rt[16], a[4096], b[4096], t[4096]; int linked = 0;
   snprintf(rn,sizeof rn,"fq%u",(unsigned)(seq%4u)); snprintf(rt,sizeof rt,"fq%u.tmp",(unsigned)(seq%4u));
   if (CtEmbedWrite(rn,rt,header,32,p->natPixels,bytes) && CtEmbedPath(rn,a) && CtEmbedPath("frame",b) && CtEmbedPath("frame.lnk",t)) {
 #if !defined(_WIN32)
@@ -243,6 +244,13 @@ void CtPresentEmbedFlush(void) {
 }
 static int presentNative(void) { const char* v = getenv("TRS_FRAME_NATIVO"); return CtEmbedEnabled() && v && !strcmp(v, "1"); }
 #endif
+void CtPresentSetCamada(CtPresenter* p, const uint8_t* rgba, const uint8_t* par32, int w, int h) {
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+  if (p) { p->cam = rgba; p->camPar = par32; p->camW = w; p->camH = h; }
+#else
+  (void)p; (void)rgba; (void)par32; (void)w; (void)h;
+#endif
+}
 void CtPresentSetLogical(CtPresenter* p, int lw, int lh, int parMilli) {
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if (!p || lw <= 0 || lh <= 0) return;
@@ -255,10 +263,17 @@ void CtPresentUpload(CtPresenter* p, const uint8_t* rgb) {
   if (!p) return;
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if (rgb && p->picW > 0 && p->picH > 0 && p->picW <= 4096 && p->picH <= 4096 && presentNative()) {
-    size_t n = (size_t)p->picW * p->picH * 3;
+    const size_t px = (size_t)p->picW * p->picH, plano = p->cam && p->camPar && p->camW == p->picW && p->camH == p->picH ? px * 4 + 32 : 0;
+    size_t n = px * 3 + plano;
     if (n > p->natCap) { uint8_t* next = realloc(p->natPixels, n); if (next) { p->natPixels = next; p->natCap = n; } }
-    if (p->natCap >= n) { memcpy(p->natPixels, rgb, n); p->natW = p->picW; p->natH = p->picH; p->natReady = 1; return; }
+    if (p->natCap >= n) {
+      memcpy(p->natPixels, rgb, px * 3); p->natW = p->picW; p->natH = p->picH; p->natReady = 1; p->natCam = plano != 0;
+      if (plano) { memcpy(p->natPixels + px * 3, p->cam, px * 4); memcpy(p->natPixels + px * 7, p->camPar, 32); }
+      p->cam = p->camPar = NULL;
+      return;
+    }
   }
+  p->cam = p->camPar = NULL;
   // (The integrated window's native frame: the Abalone shows natPixels and the SDL window is the dummy driver's, never
   //  seen. Uploading, drawing and presenting it cost ~10% of a widescreen frame for nothing; CtPresentDraw / Swap skip
   //  it too. A frame that could not be kept above falls through to the old path.)
@@ -342,6 +357,7 @@ void CtPresentSwap(CtPresenter* p) {
     CtEmbedLe32(header+24,(uint32_t)(p->parMilli > 0 ? p->parMilli : 1000));
     // The frame's windows and letters (TUI1), same sequence number, published before the frame that shows them.
     if (CtUiOn()) { CtUiSetSpace(lw, lh); CtUiWrite(p->embedSeq); }
+    CtEmbedLe32(header+28, p->natCam ? 1u : 0u);
     // On the beat: a paced run publishes the picture when the next frame is due (CtPresentEmbedFlush, from the host
     // clock after its wait), not as soon as it is drawn. A frame's work varies -- a room with snow or fog re-bakes its
     // map every few frames when the layer drifts -- and the picture then left a few ms later on those frames: the

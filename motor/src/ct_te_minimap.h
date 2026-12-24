@@ -31,22 +31,24 @@ static inline int CtTeMinimapDrawPalette(const uint8_t* src,uint8_t* out,size_t 
 /* Read the current presentation-only preference from the authenticated session.
  * Fixed 6-byte record, no command execution, no game or save mutation.
  * Absent/invalid records retain the startup preference (older hosts compatible). */
-static inline int CtTeMinimapTheme(void){
+static inline char CtTeUiTema(void){  /* A Abalone, M Madreperola, R Rebirth; 0 = no Abalone interface */
  const char* theme=getenv("TRS_UI_THEME"), *ui=getenv("TRS_UI_ABALONE"), *embed=getenv("TRS_EMBEDDED");
  if(!ui||!embed||strcmp(ui,"1")||strcmp(embed,"1"))return 0;
- int madre=theme&&!strcmp(theme,"madreperola");
+ char inicial=!theme?'A':!strcmp(theme,"madreperola")?'M':!strcmp(theme,"rebirth")?'R':'A';
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
  char path[4096]; uint8_t record[6]; struct stat st;
- if(!CtEmbedPath("ui-theme",path))return madre;
+ if(!CtEmbedPath("ui-theme",path))return inicial;
  int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
- if(fd<0)return madre;
+ if(fd<0)return inicial;
  int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&st.st_size==sizeof record;
  ssize_t n=ok?read(fd,record,sizeof record):-1;
  close(fd);
- if(n==sizeof record&&!memcmp(record,"TRST1",5)&&(record[5]=='A'||record[5]=='M'))return record[5]=='M';
+ if(n==sizeof record&&!memcmp(record,"TRST1",5)&&(record[5]=='A'||record[5]=='M'||record[5]=='R'))return (char)record[5];
 #endif
- return madre;
+ return inicial;
 }
+/* The minimap has two palettes. Rebirth has none: its host draws the map itself (CtUiMapa). */
+static inline int CtTeMinimapTheme(void){ return CtTeUiTema()=='M'; }
 static inline int CtTeMinimapDraw(const uint8_t* src,uint8_t* out,size_t cap,int w,int h,
  const uint8_t mask[4096],unsigned px,unsigned py,int mode){
  return CtTeMinimapDrawPalette(src,out,cap,w,h,mask,px,py,mode,CtTeMinimapTheme());

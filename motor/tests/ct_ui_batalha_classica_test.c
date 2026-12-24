@@ -19,6 +19,12 @@ int CtTextoJogoAtivo(void) { return 0; }
 const char* CtTextoJogo(int cat, int id) { (void)cat; (void)id; return NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
 
+// Only the Rebirth theme's tech list asks these two (menu.c, battle.c): an empty list here.
+int CtBattleTechListEntry(const uint8_t* m, int seat, int i, int* grey, int* cost) {
+  (void)m; (void)seat; (void)i; *grey = 0; *cost = 0; return 0xFF;
+}
+int CtMenuTechMembers(int techId) { (void)techId; return 0; }
+
 #include "../src/ct_ui.c"
 #ifdef CT_UI_B_ALT
 #include CT_UI_B_ALT

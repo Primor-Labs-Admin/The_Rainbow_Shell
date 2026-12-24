@@ -286,6 +286,8 @@ int  CtMenuTechFieldUsable(const uint8_t* mem, int charId, int techId);
 // C2/B839: the mask is zero once the caster's MP is below the cost, so a second A on an emptied caster buzzes.
 int  ctTechCastPoseByte(int charId);   // $C2:B519[charId], the pose $19E1 gets (seven entries)
 int  CtMenuTechTargetMask(const uint8_t* mem, int casterCharId, int techId, int tab, int tgtSlot);
+int  CtMenuTechMembers(int techId);     // who takes part (CC/2963 of its group): bit 0x80 >> charId; 0 = no such tech
+int  CtMenuTechAllParty(int techId);   // $0DBD bit 3: the restore is for the whole party
 int  CtMenuTechUse(uint8_t* mem, int casterCharId, int techId, int tab, int tgtSlot,
                    unsigned rngCur, int* shown6);
 // C2/B502-B516: the caster pays the MP after C2/8F55 has returned, i.e. after the popup (CtMenuTechUse does not).
@@ -377,6 +379,12 @@ typedef struct CtMenuConfigIO {
   int winLoad;       // out: C2/C511 ran -- the window tiles + colours are reloaded from $0D8C (cell 6's edit)
 } CtMenuConfigIO;
 int CtMenuConfigFrame(uint8_t* mem, int* cell, int* substate, CtMenuConfigIO* io);
+// The same machine driven as one list (the Rebirth page): Up / Down walk CT_MENU_CONFIG_ROWS settings, Left / Right (A =
+// Right) change the one pointed at, the button editor opens on the custom pad. The settings written are the machine's.
+#define CT_MENU_CONFIG_ROWS 11
+extern const uint8_t CtMenuConfigRowCell[CT_MENU_CONFIG_ROWS];   // the machine's cell of each row
+int CtMenuConfigFrameList(uint8_t* mem, int* cell, int* substate, CtMenuConfigIO* io);
+char CtMenuConfigButton(const uint8_t* mem, int row, int work);  // the letter of map row 0..5, live or in the editor's copy
 
 // CtMenuRenderConfig draws the Config screen: a header, the 12 settings as a name + value list with the hand on
 // `cell` (0..20, $0054, placed from that cell's nav record), and a bottom bar for the setting `$0417` describes.
@@ -528,6 +536,8 @@ const char* CtMenuLoaderChapterAt(int idx);                                     
 const char* CtMenuLoaderEra(int locId);                                // C2/D3AD -> $FF:D296/$FF:D396
 void CtMenuChromeLoaderAt(uint8_t* fb, int cursor);   // cursor row = the one not halved (-1 = none)
 void CtMenuSavePageDisplay(int page);
+int  CtMenuSavePageShown(void);                       // the page of save slots shown, -1 = the cartridge's only three
+const char* CtMenuSaveDateShown(int slot);            // the date kept beside slot 0..2, "" = none
 void CtMenuSaveDates(const char dates[3][17]);
 void CtMenuRenderLoader(const CtMenuHost* h, uint8_t* fb, int cursor);
 typedef struct CtMenuSaveSummary {
@@ -648,6 +658,8 @@ void CtMenuRenderShop(const CtMenuHost* h, uint8_t* fb, const CtMenuShop* s);
 // The ROM's per-item price rule C2/DB9F (word $7F:01CD multiplier) and the sell price C2/DF51.
 int  CtMenuShopBuyPrice(const uint8_t* rom, long romLen, const uint8_t* glb, int id);
 int  CtMenuShopSellPrice(const uint8_t* rom, long romLen, int id);
+int  CtMenuShopSellable(const uint8_t* rom, long romLen, int id);    // 1 = the sell list takes it (C2/DECC's skips)
+int  CtMenuShopEquipMask(const uint8_t* rom, long romLen, int id);   // who can wear it (0x80 >> charId), 0 = not gear
 // The menu sprite machine's per-character request ($1811 + charId*0x40 = anim), as C2/DD7C writes it.
 void CtMenuSprRequest(int charId, int animId);
 // Block 7 ($19C0), the Tech caster's copy: C2/BA09's character, its request/loop ($19D1 / $19E1), its character and pose.

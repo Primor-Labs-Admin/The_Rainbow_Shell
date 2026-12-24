@@ -2,6 +2,8 @@ extends Control
 ## Presentation-only view of the native battle state; never drives combat logic.
 const Madre = preload("res://madreperola/design.gd")
 const Menu = preload("res://menu.gd")
+const Temas = preload("res://temas.gd")
+var D: GDScript = Madre
 var tema_visual := "abalone"
 const BG := Color(0.035,0.075,0.12,0.86)
 const CYAN := Color("7ce2df")
@@ -17,15 +19,17 @@ func _ready() -> void:
 	hide()
 var egg := false
 func aplicar_tema(id: String) -> void:
-	var target := "madreperola" if id == "madreperola" else "abalone"
+	var target := Temas.no_jogo(id)
 	var novo_egg := id == "timeegg"
 	if target != tema_visual or novo_egg != egg:
 		tema_visual = target
 		egg = novo_egg
+		D = Temas.design(target)
 		queue_redraw()
 
 func cor_tema(c: Color) -> Color:
 	if egg: return {TXT:Menu.EGG_TEXTO, DIM:Menu.EGG_AZUL, CYAN:Menu.EGG_AMBAR, PURPLE:Menu.EGG_CEU}.get(c,c)
+	if tema_visual == "rebirth": return {TXT:D.PEARL, DIM:D.SILVER, CYAN:D.GOLD, PURPLE:D.VIOLET}.get(c,c)
 	if tema_visual != "madreperola": return c
 	var colors := {TXT:Menu.CL_TEXTO, DIM:Menu.CL_SUAVE, CYAN:Menu.CL_TITULO, PURPLE:Menu.CL_CEU}
 	return colors.get(c,c)
@@ -44,7 +48,12 @@ func label_at(t: String, x: float, y: float, f: int, c: Color=TXT, ate: float=0.
 		if w > ate: f = maxi(int(floorf(float(f)*maxf(ate/w,0.6))),8)
 	draw_string(fonte,Vector2(x,y),t,HORIZONTAL_ALIGNMENT_LEFT,-1,f,cor_tema(c))
 func panel_at(r: Rect2, accent: Color) -> void:
-	if tema_visual == "madreperola":
+	if tema_visual == "rebirth":
+		var edge: Color = D.GOLD if accent == CYAN else D.BRONZE
+		var st: StyleBoxFlat = D.box_style(Color(D.OBSIDIAN,BG.a),edge,1,true)
+		st.draw(get_canvas_item(),r)
+		D.draw_frame(self,r,true)
+	elif tema_visual == "madreperola":
 		var st := Madre.box_style(Color(Menu.CL_FUNDO,0.94),Color(Menu.CL_BRONZE,0.95),1,true)
 		st.draw(get_canvas_item(),r)
 		draw_rect(r.grow(-4),Color(Menu.CL_BRONZE,0.40),false,1.0)
@@ -63,7 +72,11 @@ func panel_at(r: Rect2, accent: Color) -> void:
 		draw_line(points[i],points[(i+1)%points.size()],Color(c,0.7),1.5,true)
 	draw_line(Vector2(x,y+11),Vector2(x,y+h-11),accent,3.0,true)
 func gauge(x: float,y: float,w: float,v: float,c: Color) -> void:
-	if tema_visual == "madreperola":
+	if tema_visual == "rebirth":
+		var fill: Color = D.JADE if c == CYAN else (D.VIOLET if c == PURPLE else (D.GOLD if v >= 1.0 else D.SILVER))
+		if c == CYAN and v < 0.25: fill = D.WARNING
+		draw_rect(Rect2(x,y,w,5),D.ABYSS)
+	elif tema_visual == "madreperola":
 		var fill := Madre.JADE if c == CYAN else (Madre.VIOLET if c == PURPLE else (Menu.CL_TITULO if v >= 1.0 else Menu.CL_SUAVE))
 		if c == CYAN and v < 0.25: fill = Madre.WARNING
 		draw_rect(Rect2(x,y,w,5),Color(Menu.CL_BRONZE,0.22))
@@ -114,7 +127,7 @@ func _draw() -> void:
 		label_at("COMANDOS",49,550,15,CYAN)
 		for i in range(3):
 			var y:=560+i*40
-			if i==row: draw_rect(Rect2(40,y,248,37),Color("ead9b0",0.96) if tema_visual=="madreperola" else (Color(Menu.EGG_AMBAR,0.22) if egg else Color(0.13,0.43,0.55,0.8)))
+			if i==row: draw_rect(Rect2(40,y,248,37),Color(D.ABYSS,0.95) if tema_visual=="rebirth" else (Color("ead9b0",0.96) if tema_visual=="madreperola" else (Color(Menu.EGG_AMBAR,0.22) if egg else Color(0.13,0.43,0.55,0.8))))
 			label_at(("›  " if i==row else "    ")+tr(CMDS[i]),53,y+26,23,TXT,225.0)
 		panel_at(Rect2(314,630,592,58),PURPLE)
 		label_at(tr(HELP[row]),332,665,19,TXT,556.0)

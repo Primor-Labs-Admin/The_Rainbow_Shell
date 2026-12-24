@@ -12,6 +12,8 @@ extends Control
 const Nome := preload("res://nome.gd")
 const Madre = preload("res://madreperola/design.gd")
 const Icones = preload("res://icones_interface.gd")
+const Temas = preload("res://temas.gd")
+const InicioRebirth = preload("res://rebirth/inicio.gd")
 const BASE := Vector2(1280, 720)           # o desenho e feito nesta medida e escalado para a janela (16:9 ou 4:3)
 # Paleta "Abalone" (aprovada pelo produtor em 2026-12-06)
 const FUNDO_ESCURO := Color("081419")
@@ -70,6 +72,7 @@ const ABAS := [
 const ALIAS_ABAS := {"idioma":"geral","teclado":"controles","gamepad":"controles"}
 
 var tema_visual := "abalone"
+var D: GDScript = Madre          # design do tema atual (temas.gd)
 var _tema_base: Array[Dictionary] = []
 var _grad_abalone: Texture2D
 var _grad_madre: Texture2D
@@ -86,6 +89,7 @@ var t := 0.0
 var efeitos_reduzidos := false             # sem luzes subindo, sem arco-iris correndo/pulsando, sem fades
 var escala_texto := 1.0                    # multiplica o tamanho das letras do menu (1.0, 1.15, 1.25)
 
+var inicio_rebirth: InicioRebirth         # o cenário do tema Rebirth
 var base_fundo: ColorRect
 var fundo: TextureRect
 var fundo_img: TextureRect
@@ -113,6 +117,7 @@ var situacao: Label
 var estilo_sel: StyleBoxFlat
 var estilo_aba_sel: StyleBoxFlat
 var previa: PanelContainer                 # foto do espaco de estado escolhido (a imagem do jogo do proprio jogador)
+var previa_estilo: StyleBoxFlat
 var previa_img: TextureRect
 var paginas: Control                       # titulo pequeno, abas, linhas e dicas do menu com abas
 var casa: Control                          # tela inicial: nome grande e 4 botoes
@@ -184,6 +189,8 @@ func montar() -> void:
 	luzes.set_anchors_preset(Control.PRESET_FULL_RECT)
 	luzes.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(luzes)
+	inicio_rebirth = InicioRebirth.new(self)
+	add_child(inicio_rebirth)
 	palco = Control.new()
 	palco.size = BASE
 	palco.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -253,6 +260,7 @@ func montar() -> void:
 	previa = PanelContainer.new()
 	var pst := _caixa(Color(0, 0, 0, 0.6), Color(TURQ, 0.8), 2)
 	pst.set_content_margin_all(6)
+	previa_estilo = pst
 	previa.add_theme_stylebox_override("panel", pst)
 	previa.position = Vector2(960, 200)
 	previa_img = TextureRect.new()
@@ -498,15 +506,23 @@ func definir_cena_visivel(ativa: bool) -> void:
 	cena_visivel = ativa
 	# DEV09: com a partida pausada por baixo, um véu firme (o jogo fica de fundo, calmo): os painéis do Abalone não
 	# ficam transparentes por cima das janelas do jogo (antes 0.18/0.14: as duas interfaces se misturavam).
-	base_fundo.color = Color(CL_FUNDO if tema_visual == "madreperola" else (EGG_NOITE if tema_visual == "timeegg" else FUNDO_ESCURO), 0.86 if ativa else 1.0)
+	base_fundo.color = Color(D.OBSIDIAN if tema_visual == "rebirth" else CL_FUNDO if tema_visual == "madreperola" else (EGG_NOITE if tema_visual == "timeegg" else FUNDO_ESCURO), 0.86 if ativa else 1.0)
 	fundo.modulate.a = 0.55 if ativa else 1.0
-	luzes.visible = not ativa and not efeitos_reduzidos and tema_visual != "madreperola"
+	luzes.visible = not ativa and not efeitos_reduzidos and not Temas.com_design(tema_visual)
 	if concha != null:
 		concha.visible = not ativa and not fundo_img.visible
 	if casa_hero != null:
 		casa_hero.visible = not ativa and not fundo_img.visible
 	if estudio_logo != null:
 		estudio_logo.visible = not ativa
+	rebirth_emblema()
+
+# Rebirth: as figuras dos personagens, quando existem, ficam no lugar do emblema.
+func rebirth_emblema() -> void:
+	if tema_visual != "rebirth" or concha == null or casa_hero == null: return
+	var livre := not cena_visivel and not inicio_rebirth.com_elenco()
+	concha.visible = livre
+	casa_hero.visible = livre
 
 func _montar_casa() -> void:
 	casa = Control.new()
@@ -604,6 +620,9 @@ func _montar_casa() -> void:
 	casa.add_child(_dicas([["↑ ↓", "escolher"], ["Enter · A", "confirmar"], ["Home", "jogo / menu"]]))
 
 func _desenhar_casa(cx: Control, i: int) -> void:
+	if tema_visual == "rebirth":
+		InicioRebirth.linha(cx, casa_cursor == i, false, false, 1.0)
+		return
 	if casa_cursor == i:
 		_filete(cx, 4.0)
 		var h := cx.size.y
@@ -622,10 +641,10 @@ func _filete(cx: Control, largura: float) -> void:
 		cx.draw_line(Vector2(1.5, 3), Vector2(1.5, cx.size.y - 3), EGG_AMBAR, 3.0, true)
 		cx.draw_colored_polygon(PackedVector2Array([Vector2(6, cx.size.y * 0.5 - 4), Vector2(10, cx.size.y * 0.5), Vector2(6, cx.size.y * 0.5 + 4), Vector2(2, cx.size.y * 0.5)]), EGG_OURO)
 		return
-	if tema_visual == "madreperola":
-		Madre.draw_frame(cx, Rect2(Vector2.ZERO, cx.size), true)
+	if Temas.com_design(tema_visual):
+		D.draw_frame(cx, Rect2(Vector2.ZERO, cx.size), true)
 		if cx.size.y > 12.0:
-			cx.draw_line(Vector2(3,6),Vector2(3,cx.size.y-6),Madre.sheen(fase,efeitos_reduzidos),2.0,true)
+			cx.draw_line(Vector2(3,6),Vector2(3,cx.size.y-6),D.sheen(fase,efeitos_reduzidos),2.0,true)
 		return
 	cx.draw_polyline_colors(PackedVector2Array([Vector2(1.5, 5), Vector2(1.5, cx.size.y-5)]), PackedColorArray([TURQ, MAGENTA]), largura, true)
 
@@ -1132,9 +1151,9 @@ func _process(dt: float) -> void:
 	if not visible:
 		return
 	t += dt
-	fase = 0.0 if efeitos_reduzidos else (floorf(fmod(t,8.0)*12.0)/96.0 if tema_visual == "madreperola" else fmod(t * 0.12, 1.0))
+	fase = 0.0 if efeitos_reduzidos else (floorf(fmod(t,8.0)*12.0)/96.0 if Temas.com_design(tema_visual) else fmod(t * 0.12, 1.0))
 	_encaixar()
-	if not efeitos_reduzidos and tema_visual != "madreperola":
+	if not efeitos_reduzidos and not Temas.com_design(tema_visual):
 		luzes.t = t
 		luzes.queue_redraw()
 	if na_casa:
@@ -1151,6 +1170,12 @@ func _process(dt: float) -> void:
 
 # Filete nacarado estático da linha escolhida.
 func _desenhar_linha(cx: Control, i: int) -> void:
+	if tema_visual == "rebirth":
+		if i < linhas.size() and linhas[i].get("tipo", "") == "secao":
+			InicioRebirth.grupo(cx)
+			return
+		InicioRebirth.linha(cx, i == cursor and not foco_abas, true, i < linhas.size() and linhas[i].get("tipo", "") == "info", 0.5)
+		return
 	if i == cursor and not foco_abas:
 		_filete(cx, 3.0)
 
@@ -1158,6 +1183,9 @@ func _desenhar_linha(cx: Control, i: int) -> void:
 # Aba escolhida: filete nacarado à esquerda.
 func _desenhar_aba(cx: Control, i: int) -> void:
 	if i != aba:
+		return
+	if tema_visual == "rebirth":
+		InicioRebirth.linha(cx, true, false, false, 1.0 if foco_abas else 0.5)
 		return
 	if tema_visual == "timeegg":                  # abas no alto: sublinhado ambar com losango no meio
 		var w := cx.size.x
@@ -1177,7 +1205,7 @@ func aplicar_acessibilidade(reduzir: bool, escala: float) -> void:
 	efeitos_reduzidos = reduzir
 	escala_texto = clampf(escala, 1.0, 1.25)
 	if luzes != null:
-		luzes.visible = not reduzir and not cena_visivel and tema_visual != "madreperola"
+		luzes.visible = not reduzir and not cena_visivel and not Temas.com_design(tema_visual)
 	if reduzir:
 		fase = 0.0
 		modulate.a = 1.0
@@ -1198,6 +1226,10 @@ func _escalar_rotulos(n: Node) -> void:
 
 # Theme changes affect only the existing visual nodes. No menu reconstruction or input changes.
 func _tema_cor(c: Color) -> Color:
+	if tema_visual == "rebirth":
+		var opaque := Color(c, 1.0)
+		var mapped: Color = {FUNDO_ESCURO:D.OBSIDIAN, MAR:D.ABYSS, VIOLETA:D.VIOLET, TURQ:D.GOLD, AZUL_VIVO:D.BRONZE, MAGENTA:D.VIOLET, OURO:D.GOLD, TEXTO:D.PEARL, AZUL:D.SILVER, Color("172936"):D.ABYSS}.get(opaque, opaque)
+		return Color(mapped, c.a)
 	if tema_visual == "timeegg":
 		var o := Color(c, 1.0)
 		var m: Color = {FUNDO_ESCURO:EGG_NOITE, MAR:EGG_MAR, VIOLETA:EGG_VIOLETA, TURQ:EGG_AMBAR, AZUL_VIVO:EGG_CEU, MAGENTA:EGG_OURO, OURO:EGG_OURO, TEXTO:EGG_TEXTO, AZUL:EGG_AZUL, Color("172936"):EGG_MAR}.get(o, o)
@@ -1209,6 +1241,8 @@ func _tema_cor(c: Color) -> Color:
 	return Color(mapped, c.a)
 
 func _tema_caixa(original: StyleBoxFlat) -> StyleBoxFlat:
+	if tema_visual == "rebirth":
+		return _rebirth_caixa(original)
 	if tema_visual == "timeegg":
 		var e := original.duplicate() as StyleBoxFlat
 		e.bg_color = _tema_cor(original.bg_color)
@@ -1233,6 +1267,24 @@ func _tema_caixa(original: StyleBoxFlat) -> StyleBoxFlat:
 		s.bg_color = Color("8a6a3c", 0.16)
 	if original.border_color.a > 0.0 and Color(bg, 1.0) != TURQ:
 		s.border_color = Color(Madre.BRONZE, maxf(original.border_color.a, 0.65))
+	s.set_corner_radius_all(2)
+	return s
+
+func _rebirth_caixa(original: StyleBoxFlat) -> StyleBoxFlat:
+	var s := original.duplicate() as StyleBoxFlat
+	if original != previa_estilo:   # o fundo de cada peça é desenhado (rebirth/inicio.gd)
+		s.bg_color = Color.TRANSPARENT
+		s.border_color = Color.TRANSPARENT
+		s.shadow_size = 0
+		return s
+	s.bg_color = _tema_cor(original.bg_color)
+	s.border_color = _tema_cor(original.border_color)
+	if original.bg_color.a > 0.0 and Color(original.bg_color, 1.0) == TURQ:
+		s.bg_color = Color(D.ABYSS, 0.94)
+		s.border_color = D.GOLD
+		s.set_border_width_all(1)
+	elif original.border_color.a > 0.0:
+		s.border_color = Color(D.BRONZE, maxf(original.border_color.a, 0.65))
 	s.set_corner_radius_all(2)
 	return s
 
@@ -1275,17 +1327,42 @@ func _tema_dinamico(nodes: Array) -> void:
 			var ic: Icone = n["icone"]
 			ic.cor = _tema_cor(ic.cor)
 			ic.queue_redraw()
+	if tema_visual == "rebirth": _rebirth_letras(nodes)
+
+# Rebirth: letra branca sobre o azul da escolha e escura sobre as linhas prateadas.
+func _rebirth_letras(nodes: Array) -> void:
+	for i in nodes.size():
+		var n: Dictionary = nodes[i]
+		if n.has("icone"):
+			var acesa: bool = i == (casa_cursor if n in casa_nos else aba)
+			n["icone"].cor = D.PEARL if acesa else D.SILVER
+			continue
+		var clara: bool = (i == cursor and not foco_abas) or linhas[i].get("tipo", "") == "info"
+		if linhas[i].get("tipo", "") == "secao":
+			n["nome"].add_theme_color_override("font_color", InicioRebirth.Menu.ROTULO)
+			continue
+		for k in ["nome", "valor", "descricao"]:
+			var cor: Color = D.PEARL if clara else InicioRebirth.Menu.TINTA
+			n[k].add_theme_color_override("font_color", Color(cor, 0.85 if k == "descricao" else 1.0))
+			n[k].add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7 if clara else 0.0))
 
 func aplicar_tema(id: String) -> void:
-	var target: String = id if id in ["madreperola", "timeegg"] else "abalone"
+	var target: String = Temas.valido(id)
 	if target == tema_visual or palco == null:
 		return
 	tema_visual = target
+	D = Temas.design(target)
 	if rodape != null:
 		rodape.color = Color(0.97, 0.94, 0.89, 0.72) if target == "madreperola" else Color(0.03, 0.04, 0.07, 0.55)
 	var active := target != "abalone"
-	fundo.texture = _grad_madre if target == "madreperola" else (_grad_egg if target == "timeegg" else _grad_abalone)
+	var letra: Font = D.heading_font() if target == "rebirth" else _fonte_madre
+	fundo.texture = D.nacre_texture() if target == "rebirth" else _grad_madre if target == "madreperola" else (_grad_egg if target == "timeegg" else _grad_abalone)
 	_carregar_fundo(target)
+	inicio_rebirth.visible = target == "rebirth"
+	rebirth_emblema()
+	if target != "rebirth":                 # o que só o Rebirth muda volta ao que era
+		for no in linhas_nos:
+			for k in ["nome", "valor", "descricao"]: no[k].add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	for entry in _tema_base:
 		var n: Control = entry["node"]
 		if not is_instance_valid(n):
@@ -1296,15 +1373,16 @@ func aplicar_tema(id: String) -> void:
 			n.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0) if target == "madreperola" else entry.get("sombra", Color(0, 0, 0, 0.7)))
 		if entry.has("material"):
 			n.material = null if active else entry["material"]
-			n.add_theme_font_override("font", _fonte_madre if active else entry["font"])
+			n.add_theme_font_override("font", letra if active else entry["font"])
 			if active:
-				n.add_theme_color_override("font_color", EGG_AMBAR if target == "timeegg" else CL_TITULO)
+				n.add_theme_color_override("font_color", D.PEARL if target == "rebirth" else EGG_AMBAR if target == "timeegg" else CL_TITULO)
 		if entry.has("style"):
 			n.add_theme_stylebox_override("panel", _tema_caixa(entry["style"]))
 		if n is Icone or n is Concha:
 			n.madre = target == "madreperola"
 			if n is Icone:
 				n.egg = target == "timeegg"
+				n.rebirth = target == "rebirth"
 		n.queue_redraw()
 	definir_cena_visivel(cena_visivel)
 	atualizar()
@@ -1494,6 +1572,7 @@ class Desenho:
 # borda ondulada e as duas "orelhas" junto da dobradica.
 class Concha extends Control:
 	var madre := false
+	var D: GDScript = Madre
 	var fase := 0.0
 	var alfa := 1.0
 	var largura := 2.0
@@ -1508,14 +1587,14 @@ class Concha extends Control:
 		if madre:
 			var center := size * 0.5
 			var radius := minf(size.x, size.y) * 0.40
-			draw_arc(center, radius, 0, TAU, 96, Color(Madre.BRONZE, alfa), 2.0, true)
-			draw_arc(center, radius * 0.79, 0, TAU, 96, Color(Madre.JADE, alfa), 1.0, true)
-			draw_arc(center, radius * 0.64, TAU*fase, TAU*fase+PI*0.38, 16, Color(Madre.sheen(fase,false),alfa*0.65), 1.5, true)
+			draw_arc(center, radius, 0, TAU, 96, Color(D.BRONZE, alfa), 2.0, true)
+			draw_arc(center, radius * 0.79, 0, TAU, 96, Color(D.JADE, alfa), 1.0, true)
+			draw_arc(center, radius * 0.64, TAU*fase, TAU*fase+PI*0.38, 16, Color(D.sheen(fase,false),alfa*0.65), 1.5, true)
 			for k in 24:
 				var d := Vector2.from_angle(TAU * k / 24.0)
-				draw_line(center + d * radius * (0.86 if k % 6 == 0 else 0.93), center + d * radius, Color(Madre.GOLD, alfa), 1.5, true)
+				draw_line(center + d * radius * (0.86 if k % 6 == 0 else 0.93), center + d * radius, Color(D.GOLD, alfa), 1.5, true)
 			var diamond := PackedVector2Array([center + Vector2(0,-radius*0.66), center + Vector2(radius*0.27,0), center + Vector2(0,radius*0.66), center + Vector2(-radius*0.27,0), center + Vector2(0,-radius*0.66)])
-			draw_polyline_colors(diamond, PackedColorArray([Madre.JADE, Madre.VIOLET, Madre.GOLD, Madre.VIOLET, Madre.JADE]), 2.0, true)
+			draw_polyline_colors(diamond, PackedColorArray([D.JADE, D.VIOLET, D.GOLD, D.VIOLET, D.JADE]), 2.0, true)
 			return
 		var w := size.x
 		var h := size.y
@@ -1574,6 +1653,7 @@ class Luzes extends Control:
 class Icone extends Control:
 	var madre := false
 	var egg := false
+	var rebirth := false
 	var sel := false
 	var tipo := ""
 	var cor := Color.WHITE
@@ -1581,5 +1661,5 @@ class Icone extends Control:
 	# 1.1.5: os ícones do lançador usam o mesmo desenho vetorial das interfaces do jogo (icones_interface.gd).
 	func _draw() -> void:
 		var cod: int = {"jogar": 0x60, "mods": 0x61, "tela": 0x62, "controles": 0x63, "estado": 0x64, "sair": 0x65, "rom": 0x66}.get(tipo, 0x61)
-		var est := "madreperola_claro" if madre else ("timeegg" if egg else "abalone")
+		var est := "madreperola_claro" if madre else ("timeegg" if egg else ("madreperola" if rebirth else "abalone"))
 		Icones.desenhar(self, cod, Rect2(Vector2.ZERO, size), est, sel)
