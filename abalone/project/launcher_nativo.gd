@@ -1048,7 +1048,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("secao","Modo de jogo","","secao"))
 				rows.append(_line("game_mode","Modo de jogo","Original" if original else "Rainbow Shell","escolha","Original desativa todos os mods e aprimoramentos na próxima partida. Rainbow Shell recupera suas preferências anteriores."))
 				rows.append(_line("secao","Aparência","","secao"))
-				rows.append(_line("tema_visual","Tema da interface",_tema_nome(tema_visual),"escolha","Altera a aparência do menu. Abalone, Madrepérola e Rebirth também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar, abas no alto) veste o menu e usa as janelas do Abalone dentro do jogo. Não muda as regras."))
+				rows.append(_line("tema_visual","Tema da interface",_tema_nome(tema_visual),"escolha","Altera a aparência do menu. Os quatro temas também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar) traz as abas no alto. Não muda as regras."))
 				rows.append(_line("secao","Idioma","","secao"))
 				if original:
 					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))

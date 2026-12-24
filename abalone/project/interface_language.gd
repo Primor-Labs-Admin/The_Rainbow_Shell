@@ -1113,7 +1113,7 @@ const EN := {
   "%s desligado: precisa de %s.": "%s turned off: it needs %s.",
   "Não alterado: %s precisa do mod '%s', que não está instalado.": "Not changed: %s needs the mod '%s', which is not installed.",
   "Não alterado: as regras de %s e de %s se contradizem.": "Not changed: the rules of %s and %s contradict each other.",
-  "Altera a aparência do menu. Abalone, Madrepérola e Rebirth também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar, abas no alto) veste o menu e usa as janelas do Abalone dentro do jogo. Não muda as regras.": "Changes the menu appearance. Abalone, Madrepérola and Rebirth also dress the in-game windows; Time Egg (indigo and amber, tabs along the top) dresses the menu and uses the Abalone windows inside the game. Game rules are unchanged.",
+  "Altera a aparência do menu. Os quatro temas também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar) traz as abas no alto. Não muda as regras.": "Changes the menu appearance. All four themes also dress the in-game windows; Time Egg (indigo and amber) has its tabs along the top. Game rules are unchanged.",
   "Câmera": "Camera",
   "Personagens": "Characters",
   "Animações e ritmo": "Animations and pacing",
