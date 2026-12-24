@@ -100,6 +100,8 @@ int g_ctVmAnimOps;   // liveness: anim-family ops the live VM ran through the sh
 int g_ctVmPartyOps;
 
 // Debug env vars, read once on first use instead of per op / per frame.
+static int gOffcamLimit = -2;            // CT_OFFCAM_BLOCK_FRAMES (see the A934 arm of the object activation loop)
+static int gOffcamWaited[128];
 static int gDbgInit;
 static const char *gEnvTrace, *gEnvTraceAll, *gEnvRaceMv;
 static int gEnvTraceObj, gEnvTraceAllObj;
@@ -6164,6 +6166,7 @@ void CtSceneTick(CtScene* sc) {
         continue;
       }
       if (live) {
+        if (o < 128) gOffcamWaited[o] = 0;
         // A8E5 `LDA $0F00,X / BMI ->A90E`: the previous latch is the edge detector, so this block is the
         // rising edge's one-shot and A90E's `SEC / RTS` is the "already active" arm.
         if (!(prev & 0x80)) {
@@ -6202,7 +6205,20 @@ void CtSceneTick(CtScene* sc) {
         // completion C0/2EA3 reads. Runs on both A910 arms.
         // Note: on the flat image, not r8/w8, which stop at $7F:03FF (WM_LEN); CtAnimTimerTick's CA4F arm
         // writes the same buffer.
-        if (R[0x10B01 + idx] != 0) R[0x10B01 + idx] = 0x02;
+        if (R[0x10B01 + idx] != 0) {
+          R[0x10B01 + idx] = 0x02;
+          // The Rainbow Shell, not the cartridge: the cartridge never ends this wait while the object stays off camera, and a
+          // cutscene that leaves its own actor off camera (Geno Dome, loc 100: running up the first conveyor starts the
+          // laser scene, the conveyor carries the party down, the camera follows them, and the object that must finish
+          // its animation is left behind) hangs the game for good: controls locked, picture and sound going. After
+          // CT_OFFCAM_BLOCK_FRAMES frames (default 600 = 10 s at 60 Hz) off camera, the wait is released ($7F0B01 = 1,
+          // "complete on the next visit"). CT_OFFCAM_BLOCK_FRAMES=0 keeps the cartridge's rule.
+          if (gOffcamLimit == -2) { const char* e = getenv("CT_OFFCAM_BLOCK_FRAMES"); gOffcamLimit = e && *e ? atoi(e) : 600; }
+          if (gOffcamLimit > 0 && o < 128 && ++gOffcamWaited[o] >= gOffcamLimit) {
+            R[0x10B01 + idx] = 0x01; gOffcamWaited[o] = 0;
+            fprintf(stderr, "[offcam] obj%d: blocking animation released after %d frames off camera\n", o, gOffcamLimit);
+          }
+        } else if (o < 128) gOffcamWaited[o] = 0;
       }
     }
     // A846-A867, the party re-link tail, run once after the loop's closing `BMI ->A819`. `LDA $99` / `LDA $97`
