@@ -46,6 +46,9 @@ void          CtPresentEmbedFlush(void);   // a picW x picH RGB24 frame
 void          CtPresentDraw(CtPresenter* p, const SDL_Rect* dst, int linear);
 void          CtPresentSetPicSize(CtPresenter* p, int w, int h);   // the uploaded picture's size (the internal scale)
 // The picture's own game pixels (lw x lh, before the internal scale) and pixel aspect x1000, for the embedded host.
+// The overworld's plane for the Rebirth host (docs/TUI1.md, TAF2 flag 1): w x h x 4 bytes and 32 of parameters, for the
+// next picture uploaded only, and only if that is its size. The caller keeps them alive until then.
+void          CtPresentSetCamada(CtPresenter* p, const uint8_t* rgba, const uint8_t* par32, int w, int h);
 void          CtPresentSetLogical(CtPresenter* p, int lw, int lh, int parMilli);
 void          CtPresentSwap(CtPresenter* p);
 void          CtPresentSetVsync(CtPresenter* p, int on);

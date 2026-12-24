@@ -351,7 +351,7 @@ var embedded := false
 func fechar_sessao() -> void:
 	if session_dir.is_empty():
 		return
-	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp"]:
+	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","world-map","world-map.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp","rostos","rostos.tmp"]:
 		DirAccess.remove_absolute(session_dir.path_join(marker))
 	DirAccess.remove_absolute(session_dir)
 	session_dir = ""
@@ -374,6 +374,7 @@ var tema_visual := "abalone"
 var adaptive_render := false
 var mmpx := false
 var interface_language := "pt"   # native launcher interface language, separate from content
+var personagens := ""     # personagens com figura no mod retratos_novos, um algarismo cada (rebirth/personagens.gd)
 var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só registra quando integrado
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
@@ -658,12 +659,13 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# DEV09: interface Abalone (TUI1) — o motor registra janelas e letras e o Abalone desenha; modo clássico fica como
 	# antes. Com ela ligada o painel antigo do combate (TBH1) não é pedido: um menu só.
 	env["TRS_UI_ABALONE"]="1" if embedded and ui_abalone and not classic else ""
-	env["TRS_UI_THEME"]="madreperola" if tema_visual=="madreperola" and env["TRS_UI_ABALONE"]=="1" else ""
+	env["TRS_UI_THEME"]=tema_visual if tema_visual in ["madreperola","rebirth"] and env["TRS_UI_ABALONE"]=="1" else ""
 	env["TRS_CRONO_FALANTE"]="1" if crono_falante and env["TRS_UI_ABALONE"]=="1" else ""
 	# 1.1.0: ícones próprios das interfaces novas no menu do Y (desenhados pelo Abalone, sem arte do jogo) e, com o
 	# módulo de retratos ligado e carregado, retratos e figuras novos no lugar da arte dos personagens (docs/TUI1.md).
 	env["TRS_UI_ICONES"]="1" if env["TRS_UI_ABALONE"]=="1" else ""
 	env["TRS_UI_RETRATOS"]="1" if env["TRS_UI_ABALONE"]=="1" and not retratos_imagens.is_empty() else ""
+	env["TRS_UI_PERSONAGENS"]=personagens if env["TRS_UI_RETRATOS"]=="1" else ""   # as mesmas figuras, no menu do Rebirth
 	if env["TRS_UI_RETRATOS"]!="1":
 		retratos_imagens = {}
 	# 1.0.7: na luta, a barra de um personagem enche e o cursor está parado no card de outro em que o jogador ainda não

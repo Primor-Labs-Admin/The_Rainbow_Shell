@@ -73,6 +73,11 @@ Everything taken from these was treated as a *lead* and verified against the ROM
 The list of community sources consulted for the battle system, with what was taken from each, is
 [disasm/notes/community_leads.md](disasm/notes/community_leads.md).
 
+## Contributors
+
+- **[Iúri Gustavo](https://github.com/iurigustavo)** -- the Rebirth interface theme (dialogue, battle HUD, menus, map,
+  portraits), pull request #79.
+
 ## Tools
 
 Built and tested with Visual Studio 2022 Build Tools (MSVC), CMake and Ninja on Windows; gcc/clang build the same

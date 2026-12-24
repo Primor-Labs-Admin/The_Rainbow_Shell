@@ -1,0 +1,226 @@
+extends RefCounted
+## Combate do tema Rebirth: cartões da equipe, lista de comandos, barras, mira e números. Só desenho: recebe os registros
+## TUI1 já prontos (ui_abalone.gd). Tudo em vetor próprio, a partir do que se vê em capturas; nenhuma arte de outro jogo.
+const D = preload("res://rebirth/design.gd")
+const AZUL_A := Color("#1677DC")
+const AZUL_B := Color("#3D86F2")
+const AZUL_C := Color("#2458C4")
+const CIANO := Color("#4FE9F5")
+const ESCALA := 0.75        # tamanho da equipe e da lista na tela (1.0 = o arranjo do motor); encolhe para o canto
+const BASE := 207.0         # linha onde os dois grupos se apoiam embaixo
+const MIRA := 0.6           # tamanho da mira
+const PONTA := Vector2(8.0, 0.0)   # do registro do alvo até a ponta do dedo da mão original: é ali que a mira se centra
+const INCLINA := 0.035      # a equipe desce para a direita, os comandos sobem
+
+## Um pixel da tela na medida do desenho (a janela estica o canvas e os grupos inclinados encolhem por ESCALA).
+static func _pixel(ci: CanvasItem) -> float:
+	return 1.0 / maxf(ci.get_viewport_transform().get_scale().y * ci.get_global_transform().get_scale().y * ESCALA, 0.01)
+
+## Faixa em degradê. As bordas de cima e de baixo, que se inclinam, terminam numa franja de um pixel que esmaece:
+## o renderizador de compatibilidade não suaviza polígonos 2D, e sem ela a inclinação aparece em degraus.
+static func _faixa(ci: CanvasItem, r: Rect2, cores: Array) -> void:
+	if r.size.x <= 0.0 or r.size.y <= 0.0: return
+	var n := cores.size() - 1
+	var px := minf(_pixel(ci), r.size.y)
+	var ys := [r.position.y - px * 0.5, r.position.y + px * 0.5, r.end.y - px * 0.5, r.end.y + px * 0.5]
+	for i in n:
+		var a := r.position.x + r.size.x * i / n
+		var b := r.position.x + r.size.x * (i + 1) / n
+		var ca: Color = cores[i]
+		var cb: Color = cores[i + 1]
+		for k in 3:
+			if ys[k + 1] - ys[k] < 0.001: continue
+			var em := 0.0 if k == 0 else 1.0
+			var baixo := 0.0 if k == 2 else 1.0
+			ci.draw_polygon(PackedVector2Array([Vector2(a, ys[k]), Vector2(b, ys[k]), Vector2(b, ys[k + 1]), Vector2(a, ys[k + 1])]),
+				PackedColorArray([Color(ca, ca.a * em), Color(cb, cb.a * em), Color(cb, cb.a * baixo), Color(ca, ca.a * baixo)]))
+
+## Degradê de cima para baixo, com a mesma franja nas bordas inclinadas.
+static func _coluna(ci: CanvasItem, r: Rect2, cores: Array) -> void:
+	var px := minf(_pixel(ci), r.size.y)
+	var ys := [r.position.y - px * 0.5, r.position.y + px * 0.5]
+	var cs := [Color(cores[0], 0.0), cores[0]]
+	for i in range(1, cores.size() - 1):
+		ys.append(r.position.y + r.size.y * i / (cores.size() - 1))
+		cs.append(cores[i])
+	ys.append_array([r.end.y - px * 0.5, r.end.y + px * 0.5])
+	cs.append_array([cores[-1], Color(cores[-1], 0.0)])
+	for i in ys.size() - 1:
+		ci.draw_polygon(PackedVector2Array([Vector2(r.position.x, ys[i]), Vector2(r.end.x, ys[i]), Vector2(r.end.x, ys[i + 1]), Vector2(r.position.x, ys[i + 1])]),
+			PackedColorArray([cs[i], cs[i], cs[i + 1], cs[i + 1]]))
+
+static func _caixa(ci: CanvasItem, r: Rect2, cor: Color) -> void:
+	_faixa(ci, r, [cor, cor])
+
+## Polígono convexo com a mesma franja em volta.
+static func _poli(ci: CanvasItem, pts: PackedVector2Array, cor: Color) -> void:
+	var px := _pixel(ci)
+	var centro := Vector2.ZERO
+	for p in pts: centro += p / pts.size()
+	var dentro := PackedVector2Array()
+	var fora := PackedVector2Array()
+	for p in pts:
+		var v := (p - centro).normalized() * px * 0.7
+		dentro.append(p - v)
+		fora.append(p + v)
+	ci.draw_colored_polygon(dentro, cor)
+	for i in pts.size():
+		var j := (i + 1) % pts.size()
+		ci.draw_polygon(PackedVector2Array([dentro[i], dentro[j], fora[j], fora[i]]), PackedColorArray([cor, cor, Color(cor, 0.0), Color(cor, 0.0)]))
+
+static func _losango(ci: CanvasItem, c: Vector2, raio: float, cor: Color) -> void:
+	_poli(ci, PackedVector2Array([c + Vector2(0, -raio), c + Vector2(raio, 0), c + Vector2(0, raio), c + Vector2(-raio, 0)]), cor)
+
+## Os grupos inclinados do quadro: cada um começa numa faixa (painel 5), que só o arranjo Rebirth do motor publica na luta.
+static func grupos(recs: Array, largura: float) -> Array:
+	var g: Array = []
+	for r in recs:
+		if int(r["t"]) == 1 and int(r["a"]) == 3 and int(r["h"]) > 12:   # janela de mensagem: encolhe reta, no próprio canto
+			var m := Rect2(r["x"], r["y"], r["w"], r["h"])
+			var my := m.position.y if m.position.y < 100.0 else m.end.y
+			g.push_front({"r": m, "a": Vector2(m.position.x, my), "d": my, "k": 0.0, "msg": true})
+		if int(r["t"]) == 1 and int(r["a"]) == 5:
+			var x := float(r["x"])
+			var w := float(r["w"])
+			var y := float(r["y"])
+			var direita := x + w * 0.5 > largura * 0.5
+			var area := Rect2(x - 14.0, y - 1.0, w + 28.0, maxf(70.0, float(r["h"]) + 2.0))
+			var ancora := Vector2(x + w if direita else x, y)      # em cima: preso à primeira linha
+			var destino := y
+			if y > 100.0:                                          # embaixo: preso à base
+				ancora.y = BASE
+				destino = BASE
+				if direita:                                        # equipe de um ou dois: o último cartão também desce
+					ancora.y = y
+					for o in recs:
+						if int(o["t"]) == 1 and area.has_point(Vector2(o["x"], o["y"])): ancora.y = maxf(ancora.y, float(o["y"]) + float(o["h"]))
+			g.append({"r": area, "a": ancora, "d": destino, "k": INCLINA if direita else -INCLINA})
+	return g
+
+## Mira, marca de quem age e números pertencem à cena: nunca encolhem nem saem do ponto do jogo.
+static func _da_cena(r: Dictionary) -> bool:
+	match int(r.get("t", 0)):
+		2: return int(r["a"]) == 12 and int(r["c"]) == 2
+		3: return int(r["a"]) == 1 or int(r["a"]) == 2
+	return false
+
+static func _da_mensagem(r: Dictionary) -> bool:
+	return (int(r.get("t", 0)) == 1 and int(r["a"]) == 3 and int(r["h"]) > 12) or (int(r.get("t", 0)) == 2 and int(r["a"]) == 12)
+
+static func transformacao(gs: Array, r: Dictionary, s: Vector2) -> Transform2D:
+	if _da_cena(r): return Transform2D.IDENTITY
+	for g in gs:
+		if g.has("msg") != _da_mensagem(r): continue
+		if (g["r"] as Rect2).has_point(Vector2(r["x"], r["y"])):
+			var k: float = g["k"] * s.y / s.x * ESCALA
+			var a: Vector2 = g["a"] * s
+			return Transform2D(Vector2(ESCALA, k), Vector2(0, ESCALA), Vector2(a.x * (1.0 - ESCALA), float(g["d"]) * s.y - a.y * ESCALA - k * a.x))
+	return Transform2D.IDENTITY
+
+## Altura do cabeçalho do submenu: a janela é ele, as linhas de 12 e 5 de sobra; com um rosto, o cabeçalho cresce.
+static func cabeca(altura: float) -> float:
+	return 9.0 + fmod(roundf(altura) - 14.0, 12.0)
+
+static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float) -> void:
+	var fio := maxf(u * 0.22, 1.0)
+	match kind:
+		2, 4:
+			if r.size.y > 30.0 * u:                  # menu clássico: a janela inteira, não uma linha
+				_caixa(ci, r, Color(0.02, 0.03, 0.05, 0.80 * op))
+				_faixa(ci, Rect2(r.position, Vector2(r.size.x, fio * 2.0)), [CIANO, AZUL_B, Color(AZUL_B, 0.0)])
+				return
+			_faixa(ci, r.grow_individual(u * 3.0, u * 0.6, 0, u * 0.6), [Color(CIANO, 0.0), Color(CIANO, 0.22 * op), Color(AZUL_B, 0.0)])
+			_faixa(ci, r, [Color(AZUL_A, 0.95 * op), Color(AZUL_B, 0.92 * op), Color(AZUL_C, 0.90 * op)])
+			if kind == 4:                            # o brilho que cruza a linha escolhida
+				_faixa(ci, Rect2(r.position + Vector2(r.size.x * 0.30, 0), Vector2(r.size.x * 0.36, r.size.y)), [Color(CIANO, 0.0), Color(CIANO, 0.55 * op), Color(CIANO, 0.0)])
+			ci.draw_rect(r, Color(0.72, 0.87, 1.0, 0.85 * op), false, fio, true)
+			if kind == 2:
+				var c := Vector2(r.position.x, r.get_center().y)
+				_losango(ci, c, u * 3.4, Color(0.85, 0.88, 0.92, op))
+				_losango(ci, c, u * 2.2, Color(0.35, 0.38, 0.44, op))
+				_losango(ci, c, u * 1.0, Color(0.95, 0.97, 1.0, op))
+		3:
+			if r.size.y <= 12.0 * u:                 # dica: letras soltas sobre um fio que esmaece
+				_faixa(ci, r, [Color(0, 0, 0, 0.55 * op), Color(0, 0, 0, 0.35 * op), Color(0, 0, 0, 0)])
+				D.draw_fade_line(ci, Vector2(r.position.x, r.end.y), r.size.x, fio, Color(D.PEARL, 0.8 * op))
+				return
+			_faixa(ci, r, [Color(0, 0, 0, 0.78 * op), Color(0, 0, 0, 0.62 * op), Color(0, 0, 0, 0)])
+			D.draw_fade_line(ci, r.position, r.size.x, fio, Color(D.PEARL, 0.9 * op))
+			D.draw_fade_line(ci, Vector2(r.position.x, r.end.y), r.size.x, fio, Color(D.PEARL, 0.45 * op))
+		5:
+			if r.size.y <= 4.0 * u:                  # o fio com losangos nas pontas, sobre a equipe
+				var y := r.get_center().y
+				ci.draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(D.PEARL, 0.85 * op), fio, true)
+				for x in [r.position.x, r.end.x]: _losango(ci, Vector2(x, y), u * 1.2, Color(D.PEARL, op))
+				return
+			if r.size.y > 30.0 * u:                  # submenu: vidro prateado, claro no alto; as linhas se encaixam nele
+				_coluna(ci, r, [Color(0.80, 0.88, 0.96, 0.92 * op), Color(0.66, 0.73, 0.82, 0.86 * op), Color(0.50, 0.55, 0.62, 0.78 * op), Color(0.42, 0.46, 0.52, 0.70 * op)])
+				var alto := cabeca(r.size.y / u) * u
+				_faixa(ci, Rect2(r.position, Vector2(r.size.x, alto)), [Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.38 * op), Color(1, 1, 1, 0.0)])
+				ci.draw_rect(r, Color(0.92, 0.96, 1.0, 0.55 * op), false, fio, true)
+				var ly := r.position.y + alto
+				ci.draw_line(Vector2(r.position.x + u, ly), Vector2(r.end.x - u, ly), Color(0.05, 0.08, 0.12, 0.85 * op), fio, true)
+				for x in [r.position.x + u, r.end.x - u]: _losango(ci, Vector2(x, ly), u * 0.9, Color(0.05, 0.08, 0.12, op))
+				return
+			_faixa(ci, r, [Color(0.86, 0.90, 0.95, 0.88 * op), Color(0.74, 0.79, 0.86, 0.80 * op), Color(0.80, 0.85, 0.92, 0.55 * op)])
+			ci.draw_line(Vector2(r.position.x, r.end.y - fio), Vector2(r.end.x, r.end.y - fio), Color(0.05, 0.08, 0.12, 0.7 * op), fio, true)
+		_:
+			_faixa(ci, r, [Color(0.01, 0.015, 0.03, 0.84 * op), Color(0.01, 0.015, 0.03, 0.78 * op), Color(0.01, 0.015, 0.03, 0.66 * op)])
+			ci.draw_line(Vector2(r.position.x, r.end.y), r.end, Color(1, 1, 1, 0.14 * op), fio, true)
+
+static func barra(ci: CanvasItem, r: Rect2, tipo: int, k: float, u: float) -> void:
+	var cheio := Rect2(r.position, Vector2(r.size.x * k, r.size.y))
+	match tipo:
+		2:                                           # ATB: moldura fina; cheia, acende
+			_caixa(ci, r, Color(0.01, 0.03, 0.06, 0.75))
+			if k >= 1.0:
+				_caixa(ci, r.grow(u * 1.3), Color(CIANO, 0.16))
+				_caixa(ci, r.grow(u * 0.6), Color(CIANO, 0.24))
+				_faixa(ci, r, [Color("#2BB8E0"), Color("#A5FFFF"), Color("#2BB8E0")])
+			elif k > 0.0:
+				_faixa(ci, cheio, [Color("#1C6FA8"), Color("#27B7C4")])
+				_caixa(ci, Rect2(cheio.end.x - u * 0.4, r.position.y, u * 0.4, r.size.y), Color(0.85, 1, 1, 0.95))
+			ci.draw_rect(r, Color(0.78, 0.84, 0.88, 0.85), false, maxf(u * 0.2, 1.0), true)
+		1:
+			_caixa(ci, r, Color(0.16, 0.10, 0.22, 0.85))
+			if k > 0.0: _faixa(ci, cheio, [Color("#C79BE6"), Color("#F3DEFA")])
+		_:
+			_caixa(ci, r, Color(0.42, 0.05, 0.09, 0.90))
+			if k > 0.0: _faixa(ci, cheio, [Color("#FF6A5C"), Color("#FFC2A8")] if k < 0.25 else [Color("#9CE6A6"), Color("#F6FFF4")])
+
+static func marca(ci: CanvasItem, o: Vector2, s: Vector2) -> void:
+	var c := o + Vector2(3.4, 4.0) * s
+	_losango(ci, c, s.y * 3.0, Color(CIANO, 0.35))
+	_losango(ci, c, s.y * 1.8, D.PEARL)
+
+## Sobre a cabeça de quem está escolhendo.
+static func vez(ci: CanvasItem, c: Vector2, u: float) -> void:
+	for f in [[4.6, Color(CIANO, 0.28)], [3.4, Color(0, 0, 0, 0.7)], [2.7, D.PEARL]]:
+		var a: float = u * f[0]
+		_poli(ci, PackedVector2Array([c + Vector2(-a, -a * 0.6), c + Vector2(a, -a * 0.6), c + Vector2(0, a * 0.9)]), f[1])
+
+## Mira: dois arcos de cada lado, divisas apontando para dentro e o miolo azul, centrados em `c`, onde a mão do jogo encosta o dedo.
+static func mira(ci: CanvasItem, c: Vector2, u: float) -> void:
+	for i in 3: ci.draw_circle(c, u * (5.0 - i * 1.3), Color(0.10, 0.35, 1.0, 0.16))
+	for q in 4:
+		var m := PI * 0.25 + q * PI * 0.5
+		ci.draw_arc(c, u * 9.0, m - 0.36, m + 0.36, 12, Color(0, 0, 0, 0.55), u * 1.7, true)
+		ci.draw_arc(c, u * 9.0, m - 0.34, m + 0.34, 12, D.PEARL, u * 0.9, true)
+		ci.draw_arc(c, u * 7.3, m - 0.32, m + 0.32, 12, Color("#46BDF5"), u * 0.8, true)
+		var v := Vector2.from_angle(m)
+		ci.draw_line(c + v * u * 1.8, c + v * u * 3.8, CIANO, u * 0.6, true)
+	ci.draw_arc(c, u * 1.6, 0, TAU, 20, CIANO, u * 0.6, true)
+	for lado in [-1.0, 1.0]:
+		for i in 2:
+			var x: float = c.x + lado * u * (9.0 + i * 2.6)
+			ci.draw_polyline(PackedVector2Array([Vector2(x + lado * u * 1.8, c.y - u * 2.0), Vector2(x, c.y), Vector2(x + lado * u * 1.8, c.y + u * 2.0)]),
+				Color("#46BDF5") if i == 0 else D.PEARL, u * 0.9, true)
+
+## Número sobre o combatente: branco com brilho vermelho (dano), verde (cura) ou cinza-azulado (errou).
+static func numero(ci: CanvasItem, fonte: Font, centro: Vector2, txt: String, tam: int, cura: bool) -> void:
+	var brilho := Color("#22C46E") if cura else (Color("#E0202E") if txt.is_valid_int() else Color("#51708C"))
+	var larg := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var p := Vector2(centro.x - larg * 0.5, centro.y + tam * 0.36)
+	for f in [[0.50, 0.16], [0.32, 0.30], [0.16, 0.85]]:
+		ci.draw_string_outline(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(tam * f[0]), 2), Color(brilho, f[1]))
+	ci.draw_string(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#F2FFF6") if cura else Color("#FFF1F0"))

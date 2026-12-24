@@ -18,6 +18,9 @@ int CtUiDModelo(const char* tpl, const char* chave, const char* val, char* out, 
 // The first `nchars` characters (UTF-8 code points) of `s`: their byte length.
 int CtUiDPrefixo(const char* s, int nchars);
 int CtUiDCaracteres(const char* s);                    // code points in a UTF-8 string
+// The speaker's name at the start of a box line ("Name: words"): the characters of "Name:", 0 = the line has none.
+// One byte is one character there. A short capitalised name (up to 4 words) followed by ": " and some words.
+int CtUiDFalante(const char* s, int n);
 // Leading/trailing blanks cut (in place); returns the new start.
 char* CtUiDApara(char* s);
 
@@ -33,6 +36,8 @@ int CtUiDEraDe(const char* s);
 // whole picture, the box included), so its records wait here and go out with the brightness (0-15). ----
 void CtUiDFilaPainel(int x, int y, int w, int h, int kind, int alpha);
 void CtUiDFilaTexto(int x, int y, int cells, int size, int color, int align, const char* utf8);
+// The same with the line's speaker (CtUiTextFalante); nomeChars 0 = none.
+void CtUiDFilaTextoFalante(int x, int y, int cells, int size, int color, int align, const char* utf8, int nomeChars);
 void CtUiDFilaCursor(int x, int y, int kind);
 void CtUiDFilaPublicar(int bright);                   // bright 0-15: 0 = nothing shows; panels' alpha scaled
 void CtUiDFilaLimpar(void);

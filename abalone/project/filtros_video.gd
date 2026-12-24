@@ -10,6 +10,17 @@ uniform int modo = 0;                     // 0 nítido, 1 suave, 2 varredura sua
 uniform vec2 jogo = vec2(256.0, 224.0);   // pixels do próprio jogo (tamanho lógico)
 uniform bool chave = true;                // cor-chave 255,0,254 transparente
 
+// Mapa-múndi do Rebirth (rebirth/mundo.gd): R nuvem, G claridade dela, B água, A luz do chão em volta.
+uniform bool mundo = false;
+uniform sampler2D camada : filter_linear, repeat_disable, hint_default_transparent;
+uniform bool meia = true;
+uniform float claridade = 1.0;
+uniform float agua = 0.0;
+uniform vec3 cor_nuvem = vec3(1.0);
+uniform vec2 lugar_mapa = vec2(0.0);
+uniform vec2 lugar_nuvem = vec2(0.0);
+uniform vec2 folga = vec2(0.0);
+
 const vec3 COR_CHAVE = vec3(1.0, 0.0, 254.0 / 255.0);
 
 vec3 lin(vec3 c) { return c * c; }
@@ -59,7 +70,48 @@ float feixe(float d, vec3 cor) {
 	float duro = mix(-11.0, -4.8, l) * 0.55;
 	return exp2(duro * d * d);
 }
-
+float acaso(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+float ruido(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(acaso(i), acaso(i + vec2(1.0, 0.0)), f.x), mix(acaso(i + vec2(0.0, 1.0)), acaso(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fumo(vec2 p) { return ruido(p) * 0.55 + ruido(p * 2.1 + 5.2) * 0.29 + ruido(p * 4.3 + 11.7) * 0.16; }
+// Quanto de nuvem há no ponto g (em pixels do jogo): a forma é a do jogo, a borda se desfia.
+float nuvem(vec2 g) {
+	float c = textureLod(camada, (g + folga) / jogo, 0.0).r;
+	if (c <= 0.004) return 0.0;
+	float n = fumo((g + folga + lugar_nuvem) * vec2(0.085, 0.13));
+	return smoothstep(0.22, 0.92, c + (n - 0.5) * 0.62);
+}
+vec3 mapa_mundi(vec3 c, vec2 g, float t) {
+	vec4 m = textureLod(camada, g / jogo, 0.0);
+	c *= mix(vec3(0.86, 0.91, 1.00), vec3(1.07, 1.05, 0.98), smoothstep(0.16, 0.50, m.a));
+	c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.08);
+	float a = smoothstep(0.60, 0.98, m.b) * agua;
+	if (a > 0.0) {
+		vec2 w = g + lugar_mapa;
+		float r1 = 1.0 - abs(2.0 * ruido(w * vec2(0.070, 0.150) + vec2(t * 0.32, t * 0.10)) - 1.0);
+		float r2 = 1.0 - abs(2.0 * ruido(w * vec2(0.095, 0.190) + vec2(-t * 0.26, t * 0.14) + 7.3) - 1.0);
+		float onda = ruido(w * 0.018 + t * 0.06);
+		c *= 1.0 + a * 0.30 * (onda - 0.5);
+		c += a * claridade * vec3(0.26, 0.38, 0.46) * pow(r1 * r2, 5.0) * (0.45 + onda);
+	}
+	float n = nuvem(g);
+	if (meia) c *= 1.0 - 0.26 * nuvem(g + vec2(-9.0, -15.0)) * (1.0 - n);   // (a névoa de 600 d.C. não faz sombra)
+	if (n > 0.0) {
+		float luz = textureLod(camada, (g + folga) / jogo, 0.0).g;
+		float volume = 0.80 + 0.42 * fumo((g + folga + lugar_nuvem) * vec2(0.055, 0.095) + 3.1);
+		vec3 cor = cor_nuvem * claridade * (luz / max(dot(cor_nuvem, vec3(0.299, 0.587, 0.114)), 0.05)) * volume;
+		c = meia ? mix(c, cor, 0.50 * n) : c + cor * n * 0.85;
+	}
+	return clamp(c, vec3(0.0), vec3(1.0));
+}
 void fragment() {
 	vec4 r;
 	if (modo == 0) {
@@ -96,7 +148,9 @@ void fragment() {
 	if (r.a <= 0.002) {
 		COLOR = vec4(0.0);
 	} else {
-		COLOR = vec4(enc(r.rgb / r.a), clamp(r.a, 0.0, 1.0));
+		vec3 fim = enc(r.rgb / r.a);
+		if (mundo) fim = mapa_mundi(fim, UV * jogo, TIME);
+		COLOR = vec4(fim, clamp(r.a, 0.0, 1.0));
 	}
 }
 """

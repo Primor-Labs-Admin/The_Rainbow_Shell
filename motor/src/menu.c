@@ -34,6 +34,7 @@
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "ct_ui.h"     // DEV09 interface Abalone: TUI1 colours / kinds
 #include "ct_ui_m.h"   // ... and the menus' records (frente M)
+#include "ct_te_minimap.h"   // CtTeUiTema
 #include "texto_jogo.h" // CtTextoSistema: the motor's own menu literals, by key
 #include "idioma.h"
 
@@ -1899,6 +1900,11 @@ int CtMenuTechTargetMask(const uint8_t* mem, int casterCharId, int techId, int t
 // pre-roll, the chime cmd $19 id $06/$07 and the popup), 0 when it is refused (the caller plays buzz id $01). shown6
 // receives what the popup floats: [0..2] HP per party index, [3..5] MP. `rngCur` is $7E:0D00, which the menu advances
 // once per frame (the whole menu, not just this screen).
+int CtMenuTechMembers(int techId) {
+  for (int g = 0; g < 37; g++) if (techId >= ctTechBound[g] && techId < ctTechBound[g + 1]) return ctTechGroupMask[g];
+  return techId > 0 && techId == ctTechBound[36] ? ctTechGroupMask[36] : 0;   // (the last group is one tech, its end 0)
+}
+int CtMenuTechAllParty(int techId) { return techId >= 0 && techId < 0x75 && (ctTechFx[techId] & 0x08) != 0; }
 int CtMenuTechUse(uint8_t* mem, int casterCharId, int techId, int tab, int tgtSlot,
                   unsigned rngCur, int* shown6) {
   if (shown6) for (int i = 0; i < 6; i++) shown6[i] = -1;
@@ -4309,6 +4315,45 @@ int CtMenuConfigFrame(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
   return 0;
 }
 
+const uint8_t CtMenuConfigRowCell[CT_MENU_CONFIG_ROWS] = { 0, 1, 2, 3, 4, 9, 10, 11, 6, 7, 8 };
+int CtMenuConfigFrameList(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
+  if (!mem || !cell || !sub || !io) return 0;
+  if (*sub == 2) { if (io->a && io->dir < 0) io->dir = 0; return CtMenuConfigFrame(mem, cell, sub, io); }
+  if (*sub == 3) { *sub = 1; *cell = 7; }                // (the original's row of three and its header are not on the list)
+  if (*cell == 5) *cell = 10;
+  mem[CFG_MIRROR + 4] = mem[CFG_MIRROR + 5] = mem[CFG_MIRROR + 6] = 0; mem[0x0D1F] = 0;
+  if (mem[0x0D17] != 1) io->a = io->b = 0;               // C2/E98D: the button that brought us here
+  int row = 0, blip = 0, r;
+  while (row < CT_MENU_CONFIG_ROWS - 1 && CtMenuConfigRowCell[row] != *cell) row++;
+  *cell = CtMenuConfigRowCell[row];
+  int step = io->b ? 0 : (io->a || io->dir == 0) ? 1 : io->dir == 1 ? -1 : 0;
+  if (!io->b && io->dir >= 2) {
+    *cell = CtMenuConfigRowCell[(row + (io->dir == 2 ? 1 : CT_MENU_CONFIG_ROWS - 1)) % CT_MENU_CONFIG_ROWS];
+    step = 0; blip = 1;
+  }
+  io->a = 0; io->dir = -1;
+  if (step) switch (*cell) {
+    case 10: case 11: io->dir = step > 0 ? 0 : 1; break;
+    case 6: io->dir = step > 0 ? 0 : 1; mem[CFG_MIRROR + 6] = 1; mem[0x0D1F] = 1; break;   // its edit mode, for this frame
+    case 7: mem[CFG_WORK + 0x04] = (uint8_t)(((mem[CFG_WORK + 0x04] & 3) + step + 3) % 3); blip = 1; break;
+    case 8: if (step > 0 && mem[CFG_WORK + 0x01]) { mem[0x007F] = 8; io->dir = 0; blip = 1; }   // custom already: the editor
+            else if (step > 0 || mem[CFG_WORK + 0x01]) io->a = 1;
+            break;
+    default: io->a = 1;
+  }
+  r = CtMenuConfigFrame(mem, cell, sub, io);
+  mem[CFG_MIRROR + 6] = 0; mem[0x0D1F] = 0;
+  if (blip) io->blip = 1;
+  return r;
+}
+char CtMenuConfigButton(const uint8_t* mem, int row, int work) {
+  if (!mem || row < 0 || row > 5) return ' ';
+  int m = mem[(work ? CFG_BTN_WORK : CFG_BTN_MERGED) + row];
+  if (!m) return ' ';
+  int g = (int)(cfgMaskGlyph(m) & 0xFF);
+  return g >= 0xA0 && g <= 0xB9 ? (char)('A' + g - 0xA0) : ' ';
+}
+
 // Draw a "12345678" number strip (n digits, 8 px pitch) at (sx,sy): all in the light dim ramp (drawGlyphDim2), then
 // the current value cv (1..n) redrawn bright (pal0).
 static void mCfgStrip(const CtMenuHost* h, uint8_t* fb, int sx, int sy, int cv, int n) {
@@ -4834,6 +4879,8 @@ void CtMenuSaveDates(const char dates[3][17]) {
   else memset(teSaveDates,0,sizeof teSaveDates);
 }
 void CtMenuSavePageDisplay(int page) { teSavePage=page>=0&&page<3?page:-1; }
+int CtMenuSavePageShown(void) { return teSavePage; }
+const char* CtMenuSaveDateShown(int slot) { return slot>=0&&slot<3?teSaveDates[slot]:""; }
 static void teSavePageCaption(const CtMenuHost* h,uint8_t* fb){
   if(teSavePage<0)return;
   char text[32];snprintf(text,sizeof text,"< Slots %d-%d >",teSavePage*3+1,teSavePage*3+3);
@@ -5365,6 +5412,10 @@ int CtMenuShopSellPrice(const uint8_t* rom, long romLen, int id) {              
   int p = mShopRawPrice(rom, romLen, id);                                        //   (the raw price: no $01CD)
   return ((p >> 1) + (p & 1)) & 0xFFFF;
 }
+int CtMenuShopSellable(const uint8_t* rom, long romLen, int id) {               // (C2/DECC's three skips)
+  return id > 0 && id < 0xF2 && !(mShopFlags(rom, romLen, id) & 0x04);
+}
+int CtMenuShopEquipMask(const uint8_t* rom, long romLen, int id) { return mShopEqMask(rom, romLen, id); }
 static uint32_t mShopGold(const uint8_t* mem) {
   return (uint32_t)mem[0x2C53] | ((uint32_t)mem[0x2C54] << 8) | ((uint32_t)mem[0x2C55] << 16);
 }
@@ -5560,7 +5611,7 @@ static void mShopSellList(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom,
   for (int x = 0; x < 256; x++) {
     s->sellCnt[y] = mem[0x2500 + x];
     int id = mem[0x2400 + x];
-    if (!id || id >= 0xF2 || (mShopFlags(rom, romLen, id) & 0x04)) continue;
+    if (!CtMenuShopSellable(rom, romLen, id)) continue;
     s->sellId[y++] = (uint8_t)id;
   }
   s->nSell = y; s->sellId[y] = 0;
@@ -6519,7 +6570,7 @@ void CtMenuRenderShop(const CtMenuHost* h, uint8_t* fb, const CtMenuShop* s) {
   if (s->descCur && s->descN > 0) {
     char desc[48];
     if (mItemDesc(s->descCur, desc, sizeof desc)) {
-      if (mUi(fb)) { mUiVwfTyped(desc, s->descN, SHOP_DESC_X, SHOP_DESC_Y, CT_UI_C_NORMAL); desc[0] = 0; }   // (interface Abalone)
+      if (mUi(fb)) { mUiVwfTyped(desc, CtTeUiTema() == 'R' ? (int)strlen(desc) : s->descN, SHOP_DESC_X, SHOP_DESC_Y, CT_UI_C_NORMAL); desc[0] = 0; }   // (interface Abalone; Rebirth: whole)
       if (s->descN < (int)strlen(desc)) desc[s->descN] = 0;                     // the characters typed so far
       if (!desc[0]) { }
       else if (h->vwfDraw) h->vwfDraw(fb, desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // C2/FA49 is a VWF render

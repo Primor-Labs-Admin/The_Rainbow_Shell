@@ -609,6 +609,58 @@ static uint8_t worldBg3Px(const World* w, int wx, int wy, int* prio, int* palBas
   return (uint8_t)(((w->vram[ba] >> k) & 1) | (((w->vram[(ba + 1) & 0xFFFF] >> k) & 1) << 1));
 }
 
+// The Rebirth minimap's ground: the whole world (1536 x 1024) at a quarter of its size, each point the mean of 4 x 4 of
+// the map as the picture shows it (BG1 over BG2, priority 1 first, the sea of BG3 under them). Presentation only, read
+// from the world's own tables; the host shows no more of it than the explored areas. Built a strip a frame, so that
+// entering a world costs nothing to see, then left in the session as "world-map": "TWM1", u16 width, u16 height, u8
+// serial, 3 zeros, RGB. Built again when the world or its blocks change.
+#define OW_MAPA_W 384
+#define OW_MAPA_H 256
+#define OW_MAPA_FAIXA 8
+static void owMapaPonto(const World* w, int x, int y, int soma[3]) {
+  const uint8_t* ram = w->wram; int p0 = -1, ci = -1, meio = 0;
+  for (int bg = 0; bg < 2 && ci < 0; bg++) {
+    const int bloco = ram[(bg ? 0x5800 : 0x4000) + (y >> 4) * 96 + (x >> 4)];
+    const int a = (bg ? 0x3800 : 0x3000) + bloco * 8 + ((y >> 3 & 1) * 2 + (x >> 3 & 1)) * 2;
+    const int chip = ram[a] | ram[a + 1] << 8, tx = chip & 0x4000 ? x & 7 : 7 - (x & 7), ty = chip & 0x8000 ? 7 - (y & 7) : y & 7;
+    const uint8_t* c = w->vram + ((chip & 0x3FF) + 512) * 32 + ty * 2;
+    const int v = (c[0] >> tx & 1) | (c[1] >> tx & 1) << 1 | (c[16] >> tx & 1) << 2 | (c[17] >> tx & 1) << 3;
+    if (!v) continue;
+    if (chip & 0x2000) ci = (chip >> 10 & 7) * 16 + v;
+    else if (p0 < 0) p0 = (chip >> 10 & 7) * 16 + v;
+  }
+  if (ci < 0) ci = p0;
+  if (ci < 0 && w->haveBg3) {
+    int pr, pb; const int v = worldBg3Px(w, x, y, &pr, &pb);
+    if (v) { ci = pb + v; meio = w->haveCmath && (w->cmath[1] & 0x44) == 0x44; }
+  }
+  if (ci < 0) ci = 0;
+  for (int k = 0; k < 3; k++) soma[k] += w->pal[ci][k] >> meio;
+}
+static int g_mapTerreno;   // the serial the host may read, 0 = none
+static void owMapaTerreno(const World* w) {
+  static uint8_t rgb[OW_MAPA_W * OW_MAPA_H * 3]; static uint32_t feito, fazendo; static int linha = -1, serie, espera, mundo = -1;
+  if (mundo != w->world) { mundo = w->world; g_mapTerreno = 0; linha = -1; espera = 0; }   // never one world's ground under another's areas
+  if (linha < 0) {
+    if (--espera > 0) return;
+    espera = 60;
+    uint32_t h = 2166136261u ^ (uint32_t)(w->world + 1);
+    for (int i = 0x3000; i < 0x7000; i++) h = (h ^ w->wram[i]) * 16777619u;   // the block tables and both grids
+    if (g_mapTerreno && h == feito) return;
+    if (h != feito) g_mapTerreno = 0;                        // the blocks changed: not this ground any more
+    fazendo = h; linha = 0;
+  }
+  for (int n = 0; n < OW_MAPA_FAIXA; n++, linha++) for (int c = 0; c < OW_MAPA_W; c++) {
+    int s[3] = { 0, 0, 0 };
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) owMapaPonto(w, c * 4 + i, linha * 4 + j, s);
+    for (int k = 0; k < 3; k++) rgb[(linha * OW_MAPA_W + c) * 3 + k] = (uint8_t)(s[k] >> 4);
+  }
+  if (linha < OW_MAPA_H) return;
+  linha = -1; serie = serie % 255 + 1;
+  const uint8_t cab[12] = { 'T', 'W', 'M', '1', OW_MAPA_W & 255, OW_MAPA_W >> 8, OW_MAPA_H & 255, OW_MAPA_H >> 8, (uint8_t)serie, 0, 0, 0 };
+  if (CtEmbedWrite("world-map", "world-map.tmp", cab, sizeof cab, rgb, sizeof rgb)) { feito = fazendo; g_mapTerreno = serie; }
+}
+
 static void worldPalRefresh(World* w, int from, int to) {
   for (int c = from; c < to; c++) {
     w->pal[c][0] = (uint8_t)(((w->cgw[c] & 31) << 3) | ((w->cgw[c] & 31) >> 2));
@@ -2026,6 +2078,68 @@ static void worldComposeMap(World* w, uint8_t* fb) {
   }
   g_owObsel = keep;
 }
+// ---- The Rebirth overworld's plane ----
+// With the Rebirth interface the host draws the clouds itself, soft and at the display's resolution, with their shadow on
+// the ground, light on the water and a gentle light over the land (abalone/project/rebirth/mundo.gd). The compositor then
+// leaves the clouds out of the picture and tells, for each pixel (RGBA): R how much cloud there is, G how light that cloud
+// is, B how much water, A how light the ground is around it -- all blurred here, so that the host only has to enlarge
+// them. Presentation only: read from the world's own tables. When the world's colour math is not the plain half or full
+// add of BG3 (or the layer is mosaicked), the clouds stay in the picture as always and R is 0.
+enum { OW_CEU_M = 12 };                                  // the clouds just outside the picture, for the blur at its edges
+static int g_owCeu;                                      // the frame being composed wants the plane: the width shown, else 0
+static int g_owCeuOk;                                    // ...and has it
+static uint8_t g_owCeuPx[OW_WMAX * CAMH * 4], g_owCeuPar[32];
+static void owBorrao(uint16_t* a, int w, int h, int r, int passes) {   // box blurs, each way
+  static uint16_t t[(OW_WMAX + 2 * OW_CEU_M) + (CAMH + 2 * OW_CEU_M)];
+  const int d = 2 * r + 1;
+  while (passes--) for (int dir = 0; dir < 2; dir++) {
+    const int n = dir ? h : w, m = dir ? w : h, st = dir ? w : 1, nx = dir ? 1 : w;
+    for (int j = 0; j < m; j++) {
+      uint16_t* p = a + (size_t)j * nx; uint32_t s = 0;
+      for (int i = 0; i < n; i++) t[i] = p[(size_t)i * st];
+      for (int i = -r; i <= r; i++) s += t[i < 0 ? 0 : i >= n ? n - 1 : i];
+      for (int i = 0; i < n; i++) {
+        p[(size_t)i * st] = (uint16_t)(s / d);
+        s += t[i + r + 1 >= n ? n - 1 : i + r + 1]; s -= t[i - r < 0 ? 0 : i - r];
+      }
+    }
+  }
+}
+static void owCeuMontar(const World* w, const CtWorldCam* cs, const uint8_t* fb, const uint8_t* mlayer, int W, int X0, int nuvens, int meio) {
+  enum { M = OW_CEU_M };
+  static uint16_t cob[(OW_WMAX + 2 * M) * (CAMH + 2 * M)], luz[(OW_WMAX + 2 * M) * (CAMH + 2 * M)], agua[OW_WMAX * CAMH], chao[OW_WMAX * CAMH];
+  const int mundo = w->wram ? w->wram[0x100] - 0xF0 : 0, gelo = mundo == 4 || mundo == 6;
+  const int w2 = W + 2 * M, h2 = CAMH + 2 * M; long soma[3] = { 0, 0, 0 }, n = 0;
+  for (int y = 0; y < h2; y++) for (int x = 0; x < w2; x++) {
+    int pr = 0, pb = 0, v = 0, l = 0; const int ly = y - M < 0 ? 0 : y - M >= CAMH ? CAMH - 1 : y - M;
+    if (nuvens) v = worldBg3Px(w, owBg3HLine(cs, &w->cam, ly) + x - M - X0, cs->bg3v + y - M + OW_BG_VLINE, &pr, &pb);
+    if (pr && v) { const uint8_t* c = w->pal[pb + v]; l = (c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8; n++; for (int k = 0; k < 3; k++) soma[k] += c[k]; }
+    else v = 0;
+    cob[(size_t)y * w2 + x] = v && pr ? 65280 / 4 : 0; luz[(size_t)y * w2 + x] = (uint16_t)(l * 64);
+  }
+  if (n) { owBorrao(cob, w2, h2, 2, 3); owBorrao(luz, w2, h2, 2, 3); }
+  for (int i = 0; i < W * CAMH; i++) {
+    const uint8_t* c = fb + (size_t)i * 3;
+    // the sea and the lakes are blue pixels of BG2 (or BG3 under it), of BG1 in 65,000,000 B.C.; blue roofs are BG1's, and
+    // the foam is too light. The frozen worlds' sea is darker and greyer.
+    const int lum = (c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8;
+    agua[i] = (mlayer[i] == 1 || mlayer[i] == 2 || (mundo == 3 && mlayer[i] == 0)) && c[2] >= c[1] && c[2] - c[0] > (gelo ? 12 : 24) &&
+              lum < (gelo ? 70 : 140) ? 16320 : 0; chao[i] = (uint16_t)(lum * 64);
+  }
+  owBorrao(agua, W, CAMH, 1, 2); owBorrao(chao, W, CAMH, 5, 2);
+  for (int y = 0; y < CAMH; y++) for (int x = 0; x < W; x++) {
+    uint8_t* o = g_owCeuPx + ((size_t)y * W + x) * 4; const size_t i = (size_t)(y + M) * w2 + x + M, j = (size_t)y * W + x;
+    const int c = cob[i], g = c > 0 ? (int)((long)luz[i] * 255 / c) : 0;
+    o[0] = (uint8_t)(c >> 6); o[1] = (uint8_t)(g > 255 ? 255 : g); o[2] = (uint8_t)(agua[j] >> 6); o[3] = (uint8_t)(chao[j] >> 6);
+  }
+  // 0 version, 1 half add, 2 brightness 0-15 (the frame's, set as it is shown), 3 the world, 4-6 the clouds' mean colour,
+  // 8-15 the map's and BG3's place (u16: x, y, x, y) at the picture's left top
+  uint8_t* q = g_owCeuPar; memset(q, 0, 32); q[0] = 1; q[1] = (uint8_t)meio; q[2] = 15; q[3] = (uint8_t)mundo;
+  for (int k = 0; k < 3; k++) q[4 + k] = n ? (uint8_t)(soma[k] / n) : 0;
+  const int pos[4] = { cs->bg1h - X0, cs->bg1v, cs->bg3h - X0, cs->bg3v };
+  for (int k = 0; k < 4; k++) { q[8 + 2 * k] = (uint8_t)pos[k]; q[9 + 2 * k] = (uint8_t)(pos[k] >> 8); }
+  g_owCeuOk = 1;
+}
 static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm) {
   // The colour math is per world: the CGADSUB shadow $0046, pushed to $2131 every frame (C2/0296 `LDA $46 / STA $2131`)
   // and set by each world's load script (op 0x13 at $7F:0405): world 0 (1000 A.D.) 0x44 = BG3, half; world 1 (600 A.D.)
@@ -2286,7 +2400,9 @@ static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldSt
   memcpy(owSubFb, fb, (size_t)W * CAMH * 3);
   // The clouds: BG3 priority-1 tiles are the topmost layer in mode 1 with BG3 priority. With CGADSUB ($46) = 0x44 they
   // half-add with the sub screen (BG1+BG2+OBJ, TS=$13), which is what the framebuffer holds underneath.
-  if (w->haveBg3 && (tmain & 0x04))                    // $212C bit2
+  const int ceu = g_owCeu && w->haveBg3 && (tmain & 0x04) && mathBg3 && !mathFix && !mathSub && !subOwn && !subGen && !mo3;
+  if (g_owCeu == W) owCeuMontar(w, cs, fb, mlayer, W, X0, ceu, mathHalf);   // (the host draws them: Rebirth)
+  if (w->haveBg3 && (tmain & 0x04) && !ceu)            // $212C bit2
     for (int y = 0; y < CAMH; y++) {
       uint8_t* dst = fb + (size_t)y * W * 3;
       for (int x = 0; x < W; x++) {
@@ -2424,10 +2540,34 @@ static int uiOamBox(const World* w, const int* names, int nn, int yLo, int yHi, 
   }
   return any;
 }
-static int uiPlaceName(CtAssets* as, int id, char* out, int cap) {
+// The member's name a place carries ("<Crono>'s house"): the string's own code 13-19 (vwf.c 5B15) -> the record the
+// player named, $7E:2C23 + 6 x member. The table writes it `{1}`.
+static void uiPlaceMember(const uint8_t* ram, int id, char* out, int cap) {
+  int o = 0; long p = 0x06F400L + 2L * id;
+  out[0] = 0;
+  if (!CtRomViewHas(p + 1)) return;
+  p = 0x060000L + (CtRomByte(NULL, 0, p) | CtRomByte(NULL, 0, p + 1) << 8);
+  for (int i = 0; i < 40 && CtRomViewHas(p + i); i++) {
+    int c = CtRomByte(NULL, 0, p + i);
+    if (!c) return;
+    if (c < 0x13 || c > 0x19) continue;
+    const uint8_t* rec = ram + 0x2C23 + 6 * (c - 0x13);
+    for (int k = 0; k < 5 && rec[k]; k++) {
+      char u[8]; int n = CtUiDecodeVwfCode(rec[k], u);
+      if (n > 0 && o + n < cap) { memcpy(out + o, u, (size_t)n); o += n; }
+    }
+    out[o] = 0;
+    return;
+  }
+}
+static int uiPlaceName(CtAssets* as, const uint8_t* ram, int id, char* out, int cap) {
   out[0] = 0;
   const char* t = CtTextoJogo(CT_TXT_LUGAR, id);
-  if (t && *t) { snprintf(out, (size_t)cap, "%s", t); return (int)strlen(out); }
+  if (t && *t) {
+    char who[32] = "";
+    if (strstr(t, "{1}")) uiPlaceMember(ram, id, who, (int)sizeof who);
+    return CtUiDModelo(t, "1", who, out, cap);
+  }
   int len = 0; const char* s = as ? CtAssetString(as, CT_ASSET_STRINGS, 3, id, &len) : NULL;
   if (!s || len <= 0) return 0;
   CtUiDTextoAsset(s, len, out, cap);
@@ -2440,7 +2580,7 @@ static void uiOwNames(const World* w, CtAssets* as, int viewX) {
   int bx0, by0, bx1, by1;
   if (g_uiBannerN && ram[0x1B58] && uiOamBox(w, g_uiBannerName, g_uiBannerN, 0, 255, 0, &bx0, &by0, &bx1, &by1)) {
     char nm[160];
-    if (uiPlaceName(as, ram[0x1B58], nm, (int)sizeof nm)) {
+    if (uiPlaceName(as, ram, ram[0x1B58], nm, (int)sizeof nm)) {
       int pen = ram[0x0234]; if (pen <= 0 || pen > bx1 - bx0) pen = bx1 - bx0;   // the name's width, the VWF's pen
       int cells = (pen + 16 + 7) / 8, cx = viewX + bx0 + pen / 2;                 // centred on the name's own middle
       CtUiDFilaPainel(cx - cells * 4, by0 + 2, cells * 8, 18, CT_UI_P_BANNER, 225);
@@ -2455,7 +2595,7 @@ static void uiOwNames(const World* w, CtAssets* as, int viewX) {
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       static const uint8_t kLbl[8] = { 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6E, 0x6E, 0x6A };   // (C2:69F0, if no ROM)
       int id = (rom && rl > 0x0269F8) ? CtRomByte(rom, 0x400000L, 0x0269F0L + world) : kLbl[world];
-      if (!uiPlaceName(as, id, nm, (int)sizeof nm)) snprintf(nm, sizeof nm, "?");
+      if (!uiPlaceName(as, ram, id, nm, (int)sizeof nm)) snprintf(nm, sizeof nm, "?");
     }
     int x = viewX + bx0, wpx = bx1 - bx0, need = 8 * CtUiDCaracteres(nm) + 12;   // the OAM's span, or the words'
     if (wpx < need) wpx = need;
@@ -3077,7 +3217,7 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
     }
     if (capacity >= n) { CtDisplayMask(scan,pic,(size_t)w,(size_t)h,CtSettingsGet()->scanlines); pic = scan; }
   }
-  if(g_mapVisible && g_mapMode && w>0 && h>0 && w<=8192 && h<=8192){
+  if(g_mapVisible && g_mapMode && CtTeUiTema()!='R' && w>0 && h>0 && w<=8192 && h<=8192){
     size_t n=(size_t)w*h*3;
     if(g_mapPicCap<n){uint8_t* next=realloc(g_mapPic,n);if(next){g_mapPic=next;g_mapPicCap=n;}}
     if(CtTeMinimapDraw(pic,g_mapPic,g_mapPicCap,w,h,g_mapMask,g_mapPx,g_mapPy,g_mapMode))pic=g_mapPic;
@@ -3093,7 +3233,7 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
     }
   }
   { int k = h >= CAMH ? h / CAMH : 1; if (k < 1) k = 1;
-    CtPresentSetLogical(pr, w / k, h / k, CtSettingsGet()->aspect == CT_ASPECT_4_3 ? 1167 : 1000); }
+    CtPresentSetLogical(pr, w / k, h / k, CtSettingsGet()->aspect == CT_ASPECT_4_3 && w / k <= hostWideW() ? 1167 : 1000); }   // (wider: the Rebirth menu's own 4:3 picture)
   CtPresentSetPicSize(pr, w, h); CtPresentUpload(pr, pic);
   g_hostLastUp = pic; g_hostLastUpW = w; g_hostLastUpH = h;
 }
@@ -3408,6 +3548,7 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
     }
     if (nc) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
+  if (g_mapVisible && g_mapMode && CtUiOn() && CtTeUiTema() == 'R') CtUiMapa(g_mapMask, g_mapPx, g_mapPy, g_mapMode, g_mapTerreno);
   CtUiSeal();                                        // (TUI1: this game frame's records, for each of its presents)
   // A skipped present is never seen: its picture (the 2.5D, the scaling) is not drawn either -- drawing it anyway kept a
   // slow machine behind (the cost the skip was meant to save). CT_UPLOAD_SHOTS keeps the old upload for its probes.
@@ -4414,10 +4555,11 @@ static void uiTbBox(const char* s, int len, const int* pos, const int* n, int to
     if (pos[k] < 0 || n[k] <= 0) continue;
     const int y = top + TB_TEXTY + k * TB_LINEH;
     if (y + 6 < tbClipY0 || y + 6 >= tbClipY1) continue;       // the glyph row's middle outside the band
-    char raw[256]; int r = 0, shown = 0, lead = 0, inLead = 1, total = 0, ink = 0;
+    char raw[256]; int r = 0, shown = 0, lead = 0, inLead = 1, total = 0, ink = 0, end = pos[k];
     for (int i = pos[k]; i < len; i++) {
       char c = s[i];
       if (c == '\n' || TB_PGBRK(c)) break;
+      end = i + 1;
       if (c == TB_IND) { if (inLead) lead++; else if (shown < n[k] && r < 255) raw[r++] = ' '; continue; }   // drawn, never typed
       total++;
       if (c != ' ') ink = 1;
@@ -4439,8 +4581,9 @@ static void uiTbBox(const char* s, int len, const int* pos, const int* n, int to
     } else if (s == g_crono_box && pos[k] >= g_crono_start) {
       if (!CtCronoDecodePage(raw,(size_t)r,u8,sizeof u8)) u8[0]=0;
     } else CtUiDTextoCaixa(raw, r, u8, (int)sizeof u8);
-    CtUiDFilaTexto(x0 + TB_X0 + 4 * lead, y + dy, (CAMW - TB_X0 - 4 * lead) / 8 - 1, CT_UI_S_DIALOGUE,
-                   k == handLine ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL, CT_UI_A_LEFT, u8);
+    CtUiDFilaTextoFalante(x0 + TB_X0 + 4 * lead, y + dy, (CAMW - TB_X0 - 4 * lead) / 8 - 1, CT_UI_S_DIALOGUE,
+                          k == handLine ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL, CT_UI_A_LEFT, u8,
+                          lead || chest ? 0 : CtUiDFalante(s + pos[k], end - pos[k]));
   }
   if (handLine >= 0 && handLine < 4) {                         // the hand: cells 2-3 of its line, 4 px above the glyphs
     int rowY = top + TB_TEXTY + handLine * TB_LINEH;
@@ -5079,6 +5222,10 @@ static int g_strN = 0, g_strRun = 0, g_strKind = 0, g_strX = 24, g_strPer = 1;
 // then, in the step that reads the name's terminator, the value ($0DCF, cached in $0D78) one a frame; a value change
 // alone clears the value and types it again.
 static int g_cfgPhase = 0, g_cfgNameN = -1, g_cfgValN = -1;
+// How much of the line the menus show. The Rebirth theme shows it whole from the first character: typed, a line only
+// matches the language table at its last one, so the English was seen typed and then replaced. The task's own state and
+// timing are untouched.
+static int menuStrShown(int kind) { return g_strKind != kind ? 0 : g_strN > 0 && CtTeUiTema() == 'R' ? 255 : g_strN; }
 static void menuStrF2F3(uint8_t* m, int id, int kind, int x, int per) {
   if (!(m[0x0D78] & 0x80) && id == m[0x0D77]) return;       // 2F2F8 / 2BE44 BIT $0D78 / BMI; CMP $0D77 / BEQ
   m[0x0D77] = (uint8_t)id; m[0x0D78] = 0;                    // STA $0D77 / STZ $0D78
@@ -11416,7 +11563,7 @@ static void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleH
   if (g_bUiCap) {                                         // DEV09 interface Abalone: the bracket as the host's cursor,
     int x0 = 999, x1 = -999, y0 = 999;                    //  over the middle of its four corners' span
     for (int k = 0; k < 4; k++) { if (e[k].x < x0) x0 = e[k].x; if (e[k].x + 16 > x1) x1 = e[k].x + 16; if (e[k].y < y0) y0 = e[k].y; }
-    if (g_bCellMode != 1 && !CtUiBattleCompact())          // (the compact menu's list beside the seat marks it)
+    if (g_bCellMode != 1 && (!CtUiBattleCompact() || CtUiBattleRebirth()))   // (the compact menu's list beside the seat marks it)
       CtUiCursor((x0 + x1) / 2 - 3 + g_bUiDx, y0 - 10 + g_bUiDy, CT_UI_K_ARROW);
   }
   g_bUiNoDraw = g_bUiCap;                                 // (its cells keep their place in the line limits' walk)
@@ -12473,6 +12620,7 @@ static void owLeadSlotVisit(void* ctx) {
   // Both stores branch to the idle path C2/35B3, so the lead takes no step that frame.
   if (ph0 == 1 && gate) {
     uint16_t f8 = CtTeWorldActions((uint16_t)(ram[0x00F8] | (ram[0x00F9] << 8)), ram[0x00F2], CtEmbedEnabled());
+    if (CtEmbedEnabled() && CtTeExchangeHeld(fieldKeyPad(), 1)) f8 |= 0x0001;   // L alone: the exchange
     int aArm = (f8 & 0x0080) && !(w->entryLatch & 0x8000);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
     // C2/35EA-35F1 `LDA #03 / STA $027C`: the entrance is taken HERE, on the lead's input frame, with A HELD in $00F8
     // (the level, not a fresh press). MEASURED, the rule's cartridge, playthrough leg 105 (Zeal, world 1F5): A held
@@ -13290,6 +13438,7 @@ int main(int argc, char** argv) {
     uint32_t pl = 0; const uint8_t* pb = CtAssetGet(&assets, CT_ASSET_PORTRAIT, c, &pl);
     if (pb && pl >= 2 + (uint32_t)pb[0] * pb[1] * 3) nsPortrait[c] = pb;
   }
+  CtUiRostosPublicar(nsPortrait);
   { uint32_t sl = 0; const uint8_t* sb = CtAssetGet(&assets, CT_ASSET_NAMESPRITES, 0, &sl);  // hand
     if (sb && sl >= 2 + (uint32_t)sb[0] * sb[1] * 4) nsHand = sb; }
   // The seven menu standing sprites. sprite id == charId for the PCs (the VM's own op->charId map,
@@ -16134,10 +16283,10 @@ int main(int argc, char** argv) {
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", frameNo);
     }
     {
-      int yHeld = (padSerial & 0x002) ? 1 : 0;
+      int yHeld = CtTeExchangeHeld(padSerial, CtEmbedEnabled());   // (L in the app, whose Y is the menu)
       int yEdge = yHeld && !prevYBtn;
       prevYBtn = yHeld;
-      if (!CtEmbedEnabled() && yEdge && menuPhase == 0 && !battlePhase && !inWorld && !gameOver && menuFb && f.vm && !fade && !pendKind
+      if (yEdge && menuPhase == 0 && !battlePhase && !inWorld && !gameOver && menuFb && f.vm && !fade && !pendKind
           && s7[0x0126] == 0                                 // C0/1985 `LDA $26 / BEQ ->198E` (else the flip)
           && glb[0x0000] >= 0x49                             // C0/198E-1995
           && CtSceneExplore(f.vm) && s7[0x162] == 0 && s7[0x110] == 0   // C0/1998-19A5
@@ -16889,6 +17038,11 @@ int main(int argc, char** argv) {
           int base=B[OWOBJ_XPOS]|(B[OWOBJ_XPOS+1]<<8);
           g_owPlacardDx = -owWideX + 6 - (base+lo);
         }
+      // The Rebirth host's plane: a plain world frame, sent as the game's own pixels
+      { const char* nq = getenv("TRS_FRAME_NATIVO");
+        g_owCeuOk = 0;
+        g_owCeu = CtUiOn() && !(owGaugePh >= 2 && owGaugePh <= 5) && !(owMapPh >= 2 && owMapPh <= 5) && CtTeUiTema() == 'R' && nq && !strcmp(nq, "1") && wd.wram && !owLoading &&
+                  !hostInterp(pr) && !Ct25dOn(NULL) ? owWideW : 0; }
       CtMotFrame* owMot = &g_motBuf[g_motIdx];
       CtMotBegin(owMot, owWideW); g_motViewX = owWideX;
       { const CtWorldCam* cs = wd.haveShow ? &wd.camShow : &wd.cam;
@@ -17073,7 +17227,10 @@ int main(int argc, char** argv) {
            wd.wram&&wd.wram[0x027C]==1&&wd.mv.posX<2048&&wd.mv.posY<2048){
           g_mapPx=wd.mv.posX;g_mapPy=wd.mv.posY;
           g_mapVisible=CtTeDiscoveryMask(&g_teMapHistory,(unsigned)wd.world,g_mapMask,sizeof g_mapMask);
+          if(g_mapVisible&&CtUiOn()&&CtTeUiTema()=='R')owMapaTerreno(&wd);
         }
+        if (g_owCeuOk) { g_owCeuPar[2] = (uint8_t)owBri; CtPresentSetCamada(pr, g_owCeuPx, g_owCeuPar, shownW, CAMH); }
+        g_owCeu = 0;
         hostPresentMot(pr, shown, shownW, owMot->valid);g_mapVisible=0; }
       if (!selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
       if (menuPhase == 1 || menuPhase == 3) {       // the overworld's own 17-frame menu fade clock
@@ -17910,6 +18067,10 @@ int main(int argc, char** argv) {
             si.a = aHeld && !prevABtn; si.b = bHeld && !prevBBtn;
             si.up = uHeld && !prevUBtn; si.down = dHeld && !prevDBtn;
             si.left = lHeld && !prevLBtn; si.right = rHeld && !prevRBtn;
+            if (menuShop.sub == 6 && CtMenuWideRebirth(hostWideW())) {   // (the Rebirth page lists the members downwards:
+              if (si.down) { si.down = 0; si.right = 1; }                //   Down / Up walk them, Up on the first leaves)
+              else if (si.up && menuShop.cell > 0x0C) { si.up = 0; si.left = 1; }
+            }
             si.l = !shellFirst && (s7[0x00F0] & 0x20) != 0;   // the pad latch's new presses (C2/84D2) -- dropped,
             si.r = !shellFirst && (s7[0x00F0] & 0x10) != 0;   //   like A/B, on the screen's first call (C2/E984)
             long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
@@ -17936,7 +18097,7 @@ int main(int argc, char** argv) {
             int ribDir = (rHeld && !prevRBtn) ? +1 : (lHeld && !prevLBtn) ? -1 : 0;
             // The list-style Y menu (Abalone interfaces) stacks the six commands in a column: Down/Up step it like
             // Right/Left. The ROM's own ribbon (no host UI) keeps Up/Down inert.
-            if (!ribDir && CtUiOn()) ribDir = (dHeld && !prevDBtn) ? +1 : (uHeld && !prevUBtn) ? -1 : 0;
+            if (!ribDir && (CtUiOn() || CtMenuWideRebirth(hostWideW()))) ribDir = (dHeld && !prevDBtn) ? +1 : (uHeld && !prevUBtn) ? -1 : 0;
             if (ribDir) {                                    // L/R tab nav (C2/E9E5 -> $0411, wrap 0<->5)
               int optWas = menuOpt;                          // C2/9A2C LDA $54 / CMP $0411 -- the pre-move tab
               menuOpt = CtMenuRibbonStep(menuOpt, ribDir);
@@ -18730,7 +18891,7 @@ int main(int argc, char** argv) {
               cio.start = 0;                                 // the button editor's restore-defaults (C2/C188)
                                                              // is on START, which TheRainbowShell does not bind
               menuCfgFresh = 0;
-              int cfgBack = CtMenuConfigFrame(s7, &menuCfgCur, &menuCfgSub, &cio);
+              int cfgBack = (CtMenuWideRebirth(hostWideW()) ? CtMenuConfigFrameList : CtMenuConfigFrame)(s7, &menuCfgCur, &menuCfgSub, &cio);
               if (cio.winLoad) menuWinColour = s7[0x0D8C] & 7;   // C2/C13D -> C2/C511 on cell 6's edit
               if (!cfgBack) {                                // C2/BFD4 -> C2/C4BC -> C2/F943, every frame
                 CtMenuHost ch; memset(&ch, 0, sizeof ch); ch.mem = s7;
@@ -19197,7 +19358,7 @@ int main(int argc, char** argv) {
                                : menuScreen == 3 || (menuScreen == 0 && ro == 2) ? s7[0x041A] : -1); }
         // Interface Abalone (frente M): every menu screen but the naming / selector ($0D, the dialogue front's) is
         // composed as records + the key colour, published with the picture (g_uimShow).
-        const int uimFrame = CtUiOn() && menuScreen != 0x0D;
+        const int uimFrame = CtUiOn() && (menuScreen != 0x0D || CtMenuWideRebirth(hostWideW()));   // (Rebirth: a page as any other)
         if (uimFrame) CtUiMBegin();
         if (menuScreen == 0x0E) {                                    // screen $0E: the load list
           CtMenuHost lh2; fieldLoaderHost(&lh2);
@@ -19207,6 +19368,14 @@ int main(int argc, char** argv) {
           CtMenuSavePageDisplay(fieldSavePages()?g_sramPage:-1);
           fieldSaveDates(lh2.sram,lh2.sramLen);
           CtMenuRenderLoader(&lh2, fb, ldrCur);
+          for (int c = 0; c < 7; c++) lh2.partySpr[c] = mnPartySpr[c];
+          { // the Rebirth page
+            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+            if (mw) { CtMenuWideState ws = {0}; ws.screen = 7; ws.cell = ws.picked = -1;
+              ws.cell = ldrCur;
+              int uimMk = CtUiMMark();
+              if (CtMenuWideRender(&lh2, g_mwFb, mw, &ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
+              else CtUiMDrop(uimMk, CtUiMMark()); } }
           // the composed list's signature, on the first frame each cursor row is drawn (the undimmed picture;
           // the hash catches the row geometry, a per-scanline scroll)
           if (selftest && ldrShot != ldrCur) { ldrShot = ldrCur;
@@ -19221,9 +19390,24 @@ int main(int argc, char** argv) {
           else if (menuName68 == 1 || menuName68 == 4)
             drawNameScreen(fb, font, menuNameId, nmBuf, nmCt, nmPos, nmRow, nmCol, 16, nmMsgShow);
           else memset(fb, 0, (size_t)CAMW * CAMH * 3);
+          { // the Rebirth pages
+            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+            if (mw && (menuName68 == 1 || menuName68 == 2 || menuName68 == 4)) {
+              CtMenuWideNome wn = { atbSelRow, uiRomMensagem(1), uiRomMensagem(2), uiRomMensagem(0), menuNameId,
+                                    menuNameId >= 0 && menuNameId < 8 ? nsPortrait[menuNameId] : NULL, nmCt, NAME_GRID, nmPos, nmRow, nmCol, nmMsgShow };
+              CtMenuWideState ws = {0}; ws.screen = menuName68 == 2 ? 9 : 10; ws.cell = ws.picked = -1; ws.name = &wn;
+              CtUiFrameBegin();                              // (the direct records of the screen above)
+              if (CtMenuWideRender(&mh, g_mwFb, mw, &ws)) g_mwW = mw;
+            } }
         } else
         if (menuScreen == 0x0C) {                                    // the shop (screen $0C)
           CtMenuRenderShop(&mh, fb, &menuShop);
+          { // the Rebirth page
+            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+            if (mw) { CtMenuWideState ws = {0}; ws.screen = 8; ws.cell = ws.picked = -1; ws.shop = &menuShop;
+              int uimMk = CtUiMMark();
+              if (CtMenuWideRender(&mh, g_mwFb, mw, &ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
+              else CtUiMDrop(uimMk, CtUiMMark()); } }
         }
         else if (menuScreen == 0) { CtMenuSetCharSel(s7, s7[0x0D5F + ((s7[0x0413] + menuStat0412) % 9)] & 7);  // opt0: $0412 + $0413's member
                                CtMenuSetSaveHoverPanel(menuSaveHoverPanel);
@@ -19281,7 +19465,7 @@ int main(int argc, char** argv) {
                                   menuEqListFall == 32 ? menuEqShowCnt : menuEqCnt,
                                   menuEqListFall == 32 ? menuEqShowCount : menuEqCount, menuEqCell, menuEqScroll,
                                   menuEqListFall != 32, menuEqListFall != 32 && !menuEqListFresh,
-                                  g_strKind == 0 ? g_strN : 0,
+                                  menuStrShown(0),
                                   menuEqSlideStep ? menuEqPrevId : -1, menuEqSlideO);   // C2/EB1F's strip
             menuEqListFresh = 0;
           } else                { CtMenuChromeEquip(fb);              // detail, settled: the 3-box equip chrome
@@ -19290,6 +19474,18 @@ int main(int argc, char** argv) {
                                                     menuEqCand, menuEqCnt, menuEqRowsHold ? 0 : menuEqCount);   //  + its list
                                   menuEqRowsHold = 0; }   // (after the descent the list is the next frame's, C2/A45D)
           if (menuSbTask) CtMenuRenderScrollbar(&mh, fb);            // C2/8BB8 (task slot 4): OAM 30 / 31
+          { // the Rebirth page: the state the game is going to, through the column's slides too
+            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+            if (mw) { CtMenuWideState ws = {0}; int hold = menuEqListFall == 32;
+              ws.screen = 1; ws.picked = -1; ws.cell = -1;
+              ws.sub = menuStatSub == 2 ? (menuEqListFall > 0 && !hold ? 1 : 2) : menuStatSub == 1 ? menuEqExit < 0 : 0;
+              ws.selChar = menuStatSub ? menuStatChar : s7[0x2980 + menuStatSlot] & 7;
+              ws.memRow = s7[0x0412]; ws.memScroll = s7[0x0413]; ws.slot = menuEquipSlot;
+              if (ws.sub == 2) { ws.cand = hold ? menuEqShowCand : menuEqCand; ws.cnt = hold ? menuEqShowCnt : menuEqCnt;
+                                 ws.n = hold ? menuEqShowCount : menuEqCount; ws.cell = menuEqCell; ws.scroll = menuEqScroll; }
+              int uimMk = CtUiMMark();
+              if (CtMenuWideRender(&mh, g_mwFb, mw, &ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
+              else CtUiMDrop(uimMk, CtUiMMark()); } }
         }
         else if (menuScreen == 2) {                                  // Item (C2/AA34): Use/Move/Organize
           CtMenuChrome(fb, 2, menuOpt, 0);
@@ -19308,25 +19504,32 @@ int main(int argc, char** argv) {
           CtMenuRenderItem(&mh, fb, itCell, menuItemScroll, menuItemPinTask ? menuItemPicked : -1,
                            menuItemTgt >= 0,
                            itPartyN, itBlink, itBar,
-                           s7[0x0D77], g_strKind == 0 ? g_strN : 0, menuItemSlideO);
-          { int mw = (menuItemInfo < 0 && !menuItemSlideO && menuItemTgt < 0) ? mwWidth() : 0;
+                           s7[0x0D77], menuStrShown(0), menuItemSlideO);
+          { // (the Rebirth layout points at the party standing beside the list, so it keeps the page while a target is chosen;
+            //  and through the one-row slide past the list's end, whose frames were the original page flashing by)
+            int mw = (menuItemInfo < 0 && ((!menuItemSlideO && menuItemTgt < 0) || CtMenuWideRebirth(hostWideW()))) ? mwWidth() : 0;
             if (mw) { CtMenuWideState ws = {0};
-              ws.screen = 2; ws.opt = 1; ws.selChar = -1; ws.cell = itCell;
+              ws.screen = 2; ws.opt = 1; ws.selChar = -1; ws.cell = itCell; ws.target = menuItemTgt >= 0;
+              if (ws.target) {
+                if (!menuItemTgtBuild) ws.shown = (const uint16_t (*)[2])menuItemShown;
+                if (menuItemPopCurve >= 0) { ws.popAmt = (const int (*)[2])menuItemPopAmt; ws.popPool = menuItemPopPool; }
+                ws.all = menuItemAllTask;
+              }
               ws.scroll = menuItemScroll; ws.picked = menuItemPinTask ? menuItemPicked : -1; ws.pickBlink = itBlink;
-              ws.descId = s7[0x0D77]; ws.descN = g_strKind == 0 ? g_strN : 0;
+              ws.descId = s7[0x0D77]; ws.descN = menuStrShown(0);
               int uimMk = CtUiMMark();
               if (CtMenuWideRender(&mh,g_mwFb,mw,&ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
               else CtUiMDrop(uimMk, CtUiMMark()); } }
           mh.mem = s7;
           if (menuItemInfo >= 0) CtMenuRenderItemInfo(&mh, fb, menuItemInfo);   // C2/AE91's panel (substate 5)
-          if (menuItemTgt >= 0 && !menuItemTgtBuild)                   // C2/AF42 done: the offset-per-tile overlay
+          if (menuItemTgt >= 0 && !menuItemTgtBuild && !CtMenuWideRebirth(hostWideW()))   // C2/AF42 done: the offset-per-tile overlay
             CtMenuRenderItemOverlay(&mh, fb, menuItemTgt, (const uint16_t (*)[2])menuItemShown,
                                     menuItemPopCurve, menuItemPopPool, (const int (*)[2])menuItemPopAmt,
                                     menuItemPopPal, menuItemAllTask ? s7[0x0DA0] : -1);
         }
         else if (menuScreen == 3) {                                  // Tech (screen 3, C2/B353)
           CtMenuChrome(fb, 3, menuOpt, 0);
-          { int bn = g_strKind == 1 ? g_strN : 0;
+          { int bn = menuStrShown(1);
             if (menuStatSub == 0) { CtMenuRenderTech(&mh, fb, s7[0x2980 + menuStatSlot] & 7, menuTechTab,
                                                    -1, 0, s7[0x0419], menuTechFresh,   // tabs + list preview + the hand
                                                    s7[0x0D77], g_strX, bn);
@@ -19347,21 +19550,61 @@ int main(int argc, char** argv) {
                                                    s7[0x0D77], g_strX, bn);
                    CtMenuTechHandCell(-1); } }
           if (menuSbTask) CtMenuRenderScrollbar(&mh, fb);            // C2/8BB8 (C2/B9DA's task): C2/BA4F's / C2/BB50's seeds
+          { // the Rebirth page
+            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+            if (mw) { CtMenuWideState ws = {0};
+              ws.screen = 3; ws.opt = 2; ws.picked = -1; ws.sub = menuStatSub;
+              ws.selChar = menuStatSub ? menuStatChar : s7[0x2980 + menuStatSlot] & 7;
+              ws.memRow = s7[0x0419]; ws.memScroll = s7[0x041A]; ws.tab = menuTechTab;
+              ws.cell = menuStatSub ? menuTechRow : -1; ws.scroll = menuTechScroll;
+              if (menuStatSub == 2) { ws.target = 1; ws.slot = menuTechTgt;
+                if (!menuTechOvFirst) ws.shown = (const uint16_t (*)[2])menuTechShown;
+                if (menuTechPopCurve >= 0) { ws.popAmt = (const int (*)[2])menuTechPopAmt; ws.popPool = menuTechPopPool; } }
+              int uimMk = CtUiMMark();
+              if (CtMenuWideRender(&mh, g_mwFb, mw, &ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
+              else CtUiMDrop(uimMk, CtUiMMark()); } }
         }
         else if (menuScreen == 4) { if (menuCfgFresh) CtMenuChromeRibbonWindow(&mh, 1);   // CONFIG
                                     CtMenuChrome(fb, 4, menuOpt, 0); CtMenuChromeRibbonWindow(&mh, 0);
-                                    CtMenuRenderConfig(&mh, fb, menuCfgCur, menuCfgSub, menuCfgFresh, g_cfgNameN, g_cfgValN); }
+                                    int inteiro = CtTeUiTema() == 'R';   // (as menuStrShown)
+                                    CtMenuRenderConfig(&mh, fb, menuCfgCur, menuCfgSub, menuCfgFresh, inteiro ? -1 : g_cfgNameN, inteiro ? -1 : g_cfgValN);
+          { // the Rebirth page
+            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+            if (mw) { CtMenuWideState ws = {0}; ws.screen = 4; ws.picked = -1; ws.cell = menuCfgCur; ws.sub = menuCfgSub;
+              int uimMk = CtUiMMark();
+              if (CtMenuWideRender(&mh, g_mwFb, mw, &ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
+              else CtUiMDrop(uimMk, CtUiMMark()); } }
+        }
         else if (menuScreen == 0x07 && menuExchOn) {       // Exchange (screen $07)
                                     CtMenuExchWaveNext(menuExchWaveP >= 0 && !((frameNo + 1 - menuExchWaveP) & 1) &&
                                                        menuExchSong != 2 && !menuExchHold);   // (the task's next step)
                                     CtMenuRenderExchange(&mh, fb, !(s7[0x0DA0] & 1));
-                                    menuExchMh = mh; menuExchMhOk = 1; }   // (the close's fade draws with it)
+                                    menuExchMh = mh; menuExchMhOk = 1;     // (the close's fade draws with it)
+          { // the Rebirth page
+            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+            if (mw) { CtMenuWideState ws = {0}; ws.screen = 5; ws.cell = ws.picked = -1;
+              ws.sub = 1; ws.pickBlink = !(s7[0x0DA0] & 1);
+              if (!(s7[0x0F0D] & 0x80)) ws.cell = s7[0x0F0D] & 0x3F;
+              if (menuExch68 == 2 && !(s7[0x0F00] & 0x80)) ws.picked = s7[0x0F00] & 0x3F;
+              int uimMk = CtUiMMark();
+              if (CtMenuWideRender(&mh, g_mwFb, mw, &ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
+              else CtUiMDrop(uimMk, CtUiMMark()); } }
+        }
         else if (menuScreen == 5) { CtMenuChrome(fb, 5, menuOpt, 0);
                                     uint8_t fp9[9]; CtMenuFormPanels(s7, glb, fp9);
                                     // the picked hand: C2/8A45 shows it while C2/8B6E's $0DA0 bit 0 is clear
                                     // (`BCS` skips the draw); the Item's pinned hand shows while it is set
                                     CtMenuRenderForm(&mh, fb, menuFormSlot, menuFormPick, fp9,
                                                      !(s7[0x0DA0] & 1));                        // Form
+          { // the Rebirth page
+            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+            if (mw) { CtMenuWideState ws = {0}; ws.screen = 5; ws.cell = ws.picked = -1;
+              ws.pickBlink = !(s7[0x0DA0] & 1);
+              if (!(fp9[menuFormSlot] & 0x80)) ws.cell = fp9[menuFormSlot] & 0x3F;
+              if (menuFormPick >= 0) ws.picked = fp9[menuFormPick] & 0x3F;
+              int uimMk = CtUiMMark();
+              if (CtMenuWideRender(&mh, g_mwFb, mw, &ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
+              else CtUiMDrop(uimMk, CtUiMMark()); } }
           // The Form screen's layout, printed whenever it changes: C2/CD2B's compacted panel array (value = the
           // roster slot, position = the count of occupied slots so far) and, per panel row, the character shown
           // and whether C2/CC4F dims it (entry & 0xC0: locked or empty). A leading empty active slot (field-VM
@@ -19406,7 +19649,16 @@ int main(int argc, char** argv) {
                                     fieldSaveDates(mh.sram,mh.sramLen);
                                     CtMenuRenderSave(&mh, fb, menuSaveCur);
                                     CtMenuRenderSavePrompt(&mh, fb, menuSavePrompt ? menuSavePrompt
-                                                           : menuSavePromptHold > 0 ? menuSavePromptShown : 0); }   // Save (C2/CED4)
+                                                           : menuSavePromptHold > 0 ? menuSavePromptShown : 0);     // Save (C2/CED4)
+          { // the Rebirth page
+            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+            if (mw) { CtMenuWideState ws = {0}; ws.screen = 6; ws.cell = ws.picked = -1;
+              ws.cell = menuSaveCur;
+              ws.prompt = menuSavePrompt ? menuSavePrompt : menuSavePromptHold > 0 ? menuSavePromptShown : 0;
+              int uimMk = CtUiMMark();
+              if (CtMenuWideRender(&mh, g_mwFb, mw, &ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
+              else CtUiMDrop(uimMk, CtUiMMark()); } }
+        }
         else                    { CtMenuChrome(fb, menuScreen, menuOpt, 0); CtMenuRenderPlaceholder(&mh, fb, menuScreen); }
         if (uimFrame) { CtUiMEnd(); g_uimShow = 1; }
         if (menuSaveRowsHold > 0) menuSaveRowsHold--;        // the frames C2/CF37's yields keep the old picture (above)
@@ -19720,7 +19972,7 @@ int main(int argc, char** argv) {
           menuPhase = 4; menuT = 0;
         }
         menuBriPic = menuBri;
-        if (CtUiOn() && menuScreen == 0x0D) {
+        if (CtUiOn() && menuScreen == 0x0D && !g_uimShow) {
           fieldNameUiFade(fb, menuBriPic);
         } else if (menuBriPic < 15 && g_uimShow) {                  // interface Abalone: the art fades, the key colour stays
           if (menuBriPic <= 0) { memset(fb, 0, (size_t)CAMW * CAMH * 3); g_uimShow = 0; if (g_mwW) memset(g_mwFb, 0, (size_t)g_mwW * CAMH * 3); }
@@ -19745,20 +19997,21 @@ int main(int argc, char** argv) {
           // the frozen image: the wave stood still under the fade (818-1797 px, f11756-f11761).
           // $0D was never saved into CtUiMSave: restoring that buffer here
           // resurrects the previously visited equipment/party menu over the portrait.
-          if (CtUiOn() && menuNameOn) {
+          if (CtUiOn() && menuNameOn && !g_mwFrozenW) {
             if (menuBri > 0)
               drawNameScreen(fb, font, menuNameId, nmBuf, nmCt, nmPos, nmRow, nmCol, 16, nmMsgShow);
             fieldNameUiFade(fb, menuBri);
           } else {
           const int uimFade = CtUiOn() && menuBri > 0;       // interface Abalone: the frozen picture's records
-          if (uimFade && !(menuExchOn && menuExchMhOk)) CtUiMRestore();
+          const int uimExch = uimFade && menuExchOn && menuExchMhOk && !g_mwFrozenW;   // (the wide page fades as it was)
+          if (uimFade && !uimExch) CtUiMRestore();
           if (menuExchOn && menuExchMhOk) {
             CtMenuSprTick(&menuExchMh);
             CtMenuExchWaveNext(menuExchWaveP >= 0 && !((frameNo + 1 - menuExchWaveP) & 1) &&
                                menuExchSong != 2 && !menuExchHold);
-            if (uimFade) CtUiMBegin();
+            if (uimExch) CtUiMBegin();
             CtMenuRenderExchange(&menuExchMh, menuFrozen, !(s7[0x0DA0] & 1));
-            if (uimFade) CtUiMEnd();
+            if (uimExch) CtUiMEnd();
           }
           if (uimFade) {
             memcpy(fb, menuFrozen, (size_t)CAMW * CAMH * 3); fieldUimFade(fb, (size_t)CAMW * CAMH, menuBri);

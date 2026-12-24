@@ -220,6 +220,9 @@ Bug reports and code are welcome. **Never** attach ROMs, saves, game art, game a
 [BelthasarProject](https://github.com/TemplarServant/BelthasarProject) by TemplarServant and The BelthasarProject
 contributors (MIT license): its C engine is the starting point of our `motor/`. Many thanks to them for that work.
 
+**Rebirth theme.** The Rebirth interface (dialogue, battle, menus and map) was designed and written by
+[Iúri Gustavo](https://github.com/iurigustavo) (pull request #79), and adapted to the current code.
+
 The Rainbow Shell's own code is under the [MIT license](LICENSE) (Copyright (c) 2026 Capivara Elétrica). The engine
 keeps the MIT license and copyright notice of the project it came from ([`motor/LICENSE`](motor/LICENSE)). Every
 third-party piece, what it is used for and its license: [`AVISOS_DE_TERCEIROS.md`](AVISOS_DE_TERCEIROS.md) and
@@ -429,6 +432,9 @@ Relatos de erro e código são bem-vindos. **Nunca** anexe ROM, saves, arte, áu
 **Baseado no BelthasarProject.** O The Rainbow Shell é baseado no
 [BelthasarProject](https://github.com/TemplarServant/BelthasarProject), de TemplarServant e The BelthasarProject
 contributors (licença MIT): o motor em C dele é o ponto de partida do nosso `motor/`. Muito obrigado a eles por esse trabalho.
+
+**Tema Rebirth.** A interface Rebirth (diálogo, luta, menus e mapa) foi desenhada e escrita por
+[Iúri Gustavo](https://github.com/iurigustavo) (pull request #79) e adaptada ao código atual.
 
 O código do The Rainbow Shell está sob a [licença MIT](LICENSE) (Copyright (c) 2026 Capivara Elétrica). O motor mantém a
 licença MIT e o aviso de copyright do projeto de onde veio ([`motor/LICENSE`](motor/LICENSE)). Cada peça de terceiros,

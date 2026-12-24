@@ -25,6 +25,8 @@ typedef struct {
 // party as small cards in the top-right corner, the command / Tech / item list beside the seat choosing, no strip.
 // On with TRS_UI_BATALHA=compacto (and the interface Abalone on); anything else = the strip layout as before.
 int CtUiBattleCompact(void);
+// The compact menu arranged for the Rebirth theme (party bottom right, list bottom left); 0 when the compact menu is off.
+int CtUiBattleRebirth(void);
 // The compact menu's party cards: their left edge (*x) and the line under them, in the picture's space.
 int CtUiBattleCardsBottom(int spaceW, int* x);
 void CtUiBattleHudPublish(const CtUiBattleHud* in);

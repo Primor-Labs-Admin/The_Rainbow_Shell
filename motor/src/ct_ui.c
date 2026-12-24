@@ -45,6 +45,22 @@ static int pedido(const char* nome, int* cache) {
 }
 int CtUiIconesNovos(void) { static int c = -1; return pedido("TRS_UI_ICONES", &c); }
 int CtUiRetratosNovos(void) { static int c = -1; return pedido("TRS_UI_RETRATOS", &c); }
+static int g_rostosJogo;                          // "rostos" was written: the host has the game's seven portraits
+void CtUiRostosPublicar(const uint8_t* const* p) {
+  const char* v = getenv("TRS_UI_PERSONAGENS");
+  static uint8_t b[4 + 7 * 48 * 48 * 3] = { 'T', 'R', 'F', '1' };
+  if (!CtUiOn() || (v && *v)) return;
+  for (int c = 0; c < 7; c++) {
+    if (!p[c] || p[c][0] != 48 || p[c][1] != 48) return;
+    memcpy(b + 4 + (size_t)c * 48 * 48 * 3, p[c] + 2, 48 * 48 * 3);
+  }
+  g_rostosJogo = CtEmbedWrite("rostos", "rostos.tmp", b, sizeof b, NULL, 0);
+}
+int CtUiRosto(int charId) {
+  const char* v = getenv("TRS_UI_PERSONAGENS");
+  if (charId < 0 || charId > 6) return 0;
+  return v && *v ? strchr(v, '0' + charId) != NULL : g_rostosJogo;
+}
 void CtUiFrameBegin(void) { g_nrec = 0; g_ngl = 0; g_npool = 0; g_screen = CT_UI_FIELD; g_pref = -1; g_brilho = 15; }
 void CtUiSetBrilho(int b) { g_brilho = b < 0 ? 0 : b > 15 ? 15 : b; }
 void CtUiPreferir(int cat) { g_pref = (cat >= 0 && cat < CT_TXT_N) ? cat : -1; }
@@ -148,6 +164,11 @@ void CtUiHeading(int x, int y, int cells, int size, int color, int align, const 
   textRec(x, y, cells, size, color, align, utf8);
   if (g_nrec > n0) g_rec[g_nrec - 1].v1 = CT_UI_T_CAPS;
 }
+void CtUiTextFalante(int x, int y, int cells, int size, int color, int align, const char* utf8, int nomeChars) {
+  int n0 = g_nrec;
+  CtUiText(x, y, cells, size, color, align, utf8);
+  if (nomeChars > 0 && g_nrec == n0 + 1) { g_rec[n0].v1 |= CT_UI_T_FALANTE; g_rec[n0].v2 = (uint16_t)nomeChars; }
+}
 void CtUiCursor(int x, int y, int kind) { Rec* r = add(3); if (!r) return; r->a = (uint8_t)kind; r->x = (int16_t)x; r->y = (int16_t)y; }
 void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind) {
   Rec* r = add(4); if (!r) return;
@@ -161,6 +182,17 @@ void CtUiArte(int x, int y, int w, int h, int kind, int charId, int flags) {
   r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->h = (int16_t)h; r->v1 = (uint16_t)charId;
 }
 void CtUiIcon(int x, int y, int icon) { Rec* r = add(5); if (!r) return; r->x = (int16_t)x; r->y = (int16_t)y; r->v1 = (uint16_t)icon; }
+void CtUiMapa(const uint8_t mask[4096], unsigned px, unsigned py, int mode, int terreno) {
+  if (!mask || px >= 0x600 || py >= 0x400 || mode < 1 || mode > 2) return;   // the world is 48 x 32 areas
+  char t[48 * 32 / 4 + 1]; int n = 0;
+  for (int y = 0; y < 32; y++) for (int x = 0; x < 48; x += 4) {
+    const uint8_t* m = mask + y * 64 + x;
+    t[n++] = "0123456789abcdef"[(m[0] != 0) << 3 | (m[1] != 0) << 2 | (m[2] != 0) << 1 | (m[3] != 0)];
+  }
+  t[n] = 0;
+  Rec* r = add(7); if (!r) return;
+  r->a = (uint8_t)mode; r->b = (uint8_t)terreno; r->v1 = (uint16_t)px; r->v2 = (uint16_t)py; r->text = pooled(t, &r->len);
+}
 void CtUiGlyph(int x, int y, int code, int color) {
   if (!CtUiOn() || g_ngl >= UI_MAX_GLYPH) return;
   Glyph* g = &g_gl[g_ngl]; g->x = (int16_t)x; g->y = (int16_t)y; g->code = (uint8_t)code; g->color = (uint8_t)color;

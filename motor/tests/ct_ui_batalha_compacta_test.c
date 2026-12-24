@@ -18,6 +18,11 @@ int CtTextoJogoAtivo(void) { return 0; }
 static int g_localized;
 const char* CtTextoJogo(int cat, int id) { (void)cat; return g_localized && id == 2 ? "Localized action" : NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
+// Only the Rebirth theme's tech list asks these two (menu.c, battle.c): an empty list here.
+int CtBattleTechListEntry(const uint8_t* m, int seat, int i, int* grey, int* cost) {
+  (void)m; (void)seat; (void)i; *grey = 0; *cost = 0; return 0xFF;
+}
+int CtMenuTechMembers(int techId) { (void)techId; return 0; }
 
 #include "../src/ct_ui.c"
 #include "../src/ct_ui_b.c"
@@ -250,12 +255,62 @@ static void compacto(void) {
   ck(g_nrec >= 1 && g_rec[0].w == 240, "compacto: mensagem embaixo continua com a largura toda");
 }
 
+// The Rebirth arrangement: TRS_UI_THEME=rebirth over the compact menu.
+static void rebirth(void) {
+  int cx, cb = CtUiBattleCardsBottom(256, &cx);
+  ck(cx == 256 && cb == 0, "rebirth: nada no canto de cima");
+  for (int foot = 0; foot < 2; foot++) {
+    fight(); openWindow(0, 0);
+    CtUiBattleHud h = hud(0x0CC0, foot ? 40 : 200, 150); publish(&h);
+    int cards = 0, out = 0; const Rec* sb = selBar();
+    for (int i = 0; i < g_nrec; i++) {
+      const Rec* r = &g_rec[i];
+      if (r->type == 1 && r->w == RB_W && r->h == RB_H) { cards++; if (r->a == CT_UI_P_COMMAND && r->x != 256 - RB_EDGE - RB_W - RB_OUT) out++; }
+      if (r->x < 0 || r->y < 0 || (r->type != 2 && (r->x + r->w > 256 || r->y + r->h > 221))) out++;
+    }
+    ck(cards == 3 && !out, "rebirth: três cartões embaixo à direita, o de quem age saltado; tudo na tela");
+    ck(sb && sb->x == RB_EDGE && sb->y == RB_Y + CL_HEAD, "rebirth: a lista fica no canto, onde quer que o personagem esteja");
+  }
+  ck(findText("400") && findText("450") && findText("500") && findText("READY"), "rebirth: HP e PRONTO");
+  ck(countText("Crono") == 2 && findText("Golp") && findText("Tecn") && findText("Bols"), "rebirth: nome e comandos");
+  ck(count(3, CT_UI_K_HAND) == 1 && count(3, CT_UI_K_ARROW) == 0, "rebirth: uma marca na linha, nenhuma seta");
+  { int overlap = 0;                                         // the list never reaches the active card
+    for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].x < 100 && g_rec[i].x + g_rec[i].w > 256 - RB_EDGE - RB_W - RB_OUT) overlap++;
+    ck(!overlap, "rebirth: lista e equipe não se cobrem"); }
+  mem[0x9609] = 1; CtUiBattleHud h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(count(1, CT_UI_P_SELECT) == 1 && findText("Attack") && !count(3, CT_UI_K_HAND), "rebirth: na mira, só o comando aceso");
+  mem[0xA86B] = 3; publish(&h);                              // the item list stashed while its target is chosen
+  ck(findText("Item") && !findText("Attack"), "rebirth: mira de um item não diz Ataque");
+  fight(); openWindow(0, 0); h = hud(0x0CC0, 120, 40); h.y0 = 8; h.bandTop = 8; publish(&h);
+  { const Rec* sb = selBar(); ck(sb && sb->y < 40, "rebirth: faixa do jogo em cima = tudo em cima"); }
+  mem[0x96F5 + 1] = 0; mem[0x96F5 + 2] = 0; h = hud(0x0CC0, 120, 150); publish(&h);
+  { int c = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].h == RB_H) c++; ck(c == 1, "rebirth: equipe de um só"); }
+  h.bandLines = 0; publish(&h); ck(CtUiCount() == 0, "rebirth: menu escondido = nada");
+  // the Tech list: one tall panel, a dark row only per entry, the row taken sticking out, MP on the heading and the row
+  fight(); mem[0x95D5] = 0; mem[0x95DB] = 1; cell(1, 0, 0x60, 2); cell(1, 1, 0x61, 2);
+  for (int i = 0; i < 4; i++) { cell(2, 6 + i, 0xA2 + i, 2); cell(4, 6 + i, 0xA8 + i, 2); }
+  cell(2, 29, 0xD4 + 2, 2);
+  memset(g_rom + 0x0CFB4B, 0x7E, 2 * 0x12);                  // (the "[Double ...]" codes: not the blank cells' 0)
+  h = hud(0xA6E1, 120, 150); publish(&h);
+  { int tall = 0, dark = 0; const Rec* sb = selBar();
+    for (int i = 0; i < g_nrec; i++) {
+      const Rec* r = &g_rec[i];
+      if (r->type == 1 && r->a == CT_UI_P_BANNER && r->h == CL_HEAD + 3 * CL_ROW + 4) tall++;
+      if (r->type == 1 && r->a == CT_UI_P_MENU && r->w == RB_LIST - 2) dark++;
+    }
+    ck(tall == 1 && dark == 1 && sb && sb->x + sb->w > RB_EDGE + RB_LIST, "rebirth: submenu num painel só, linha escura só onde há técnica, a escolhida salta");
+    ck(findText("Tech") && findText("MP 30 / 60") && findText("MP 2"), "rebirth: submenu com título, MP e custo"); }
+  mem[0x95DB] = 0; openWindow(0, 0); h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(!findText("MP 30 / 60") && countText("Crono") == 2, "rebirth: de volta aos comandos, a faixa com o nome");
+}
+
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
   if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); }
+  else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); }
   else if (!strcmp(modo, "classico")) { ck(CtUiBattleCompact() == 0, "sem TRS_UI_BATALHA: menu clássico"); classico(); }
-  else { fprintf(stderr, "uso: %s classico|compacto\n", argv[0]); return 2; }
+  else { fprintf(stderr, "uso: %s classico|compacto|rebirth\n", argv[0]); return 2; }
   printf("menu_batalha %s: %d ok, %d falhas\n", modo, g_ok, g_falhas);
   return g_falhas ? 1 : 0;
 }
