@@ -26,6 +26,11 @@ with tempfile.TemporaryDirectory() as t:
     boss = "".join(f"inimigo\t{g}_{t}\t0\tinimigos_sons/tom.wav\n" for g in ("magus","ozzie","slash","flea","azala","zeal","dalton") for t in "dm")
     for i in ("F9","FA","A6","A7","A8","9D","9E","A5","BA","9F","A0","BB","F0","9A","25","B0","A1","A2"):
         rode(boss, i, "d", 1); rode(boss, i, "m", 1)
+    # 24/12/2026: Masa, Mune, os dois, Spekkio (E0-E5) e Johnny (F4 saiu do grupo dos robôs)
+    novos = "".join(f"inimigo\t{g}_{t}\t0\tinimigos_sons/tom.wav\n" for g in ("masa","mune","masamune","spekkio","johnny") for t in "ad")
+    for i in ("97","98","99","E0","E1","E2","E3","E4","E5","F4"):
+        rode(novos, i, "a", 1); rode(novos, i, "d", 1); rode(novos, i, "g", 0)
+    rode("inimigo\trobos_a\t0\tinimigos_sons/tom.wav\n", "F4", "a", 0)  # Johnny não é mais "robos"
     rode(boss, "F9", "a", 0)                       # sem fala de ataque: silêncio
     rode(boss, "03", "m", 0)                       # derrota de um id sem linha: silêncio
     import shutil

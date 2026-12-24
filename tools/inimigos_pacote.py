@@ -29,6 +29,31 @@ CHEFES = {"magus": ("Magus", ["Queime","Congele","Trovao","Materia_Sombria"]),
           "azala": ("Azala", ["Ajoelhe-se","Insignificante","Meu_Reino"]),
           "zeal": ("Zeal", ["Ajoelhem-se","Gloria","Que_Ousadia"]),
           "dalton": ("Dalton", ["Grandioso","Hohoho","Impossivel_Me_Vencer"])}
+# Vozes dos demais personagens (24/12/2026): grupo -> (a = ataque, g = técnica, d = dano) com os arquivos "<Nome>_<Fala>_voz.mp3".
+# Convivem em rodízio com os sons sintetizados do mesmo grupo (Yakra, Gato, Mãe Cérebro); "robo" passa a voz por um efeito frio.
+NOVOS = {"yakra":     {"a": ["Yakra_Vai_Ser_Rapido"], "g": ["Yakra_Investida"], "d": ["Yakra_Dano"]},
+         "masa":      {"a": ["Masa_Juntos"], "g": ["Masa_Ventania"], "d": ["Masa_Dano"]},
+         "mune":      {"a": ["Mune_Juntos"], "g": ["Mune_Sopra_Sopra"], "d": ["Mune_Dano"]},
+         "masamune":  {"a": ["Masa_Juntos", "Mune_Juntos"], "g": ["Masa_Ventania", "Mune_Sopra_Sopra"], "d": ["Masa_Dano", "Mune_Dano"]},
+         "gato":      {"a": ["Gato_Pega_Essa"], "g": ["Gato_Vamos_Lutar"], "d": ["Gato_Dano"]},
+         "maecerebro":{"a": ["Mae_Cerebro_Eliminar_Intruso"], "g": ["Mae_Cerebro_Alvo_Detectado"], "d": ["Mae_Cerebro_Dano"], "robo": True},
+         "spekkio":   {"a": ["Spekkio_Tente_Me_Acertar"], "g": ["Spekkio_Mostre_Sua_Forca"], "d": ["Spekkio_Dano"]},
+         "johnny":    {"a": ["Johnny_Vamos_Correr"], "d": ["Johnny_Dano"]}}
+EFEITO_ROBO = "aecho=0.8:0.85:7:0.35,tremolo=f=55:d=0.6,highpass=f=150"
+def linhas_novos(vozes):
+    """-> (linhas fortes, linhas todos, [(arquivo, robo)]). Falta de arquivo = erro."""
+    if not vozes: return [], [], []
+    forte, todos, arqs = [], [], []
+    for g, d in NOVOS.items():
+        for tipo in "agd":
+            for f in d.get(tipo, []):
+                a = f + "_voz.mp3"
+                if not os.path.isfile(os.path.join(vozes, a)): raise SystemExit(f"falta {a} em {vozes}")
+                if (a, bool(d.get("robo"))) not in arqs: arqs.append((a, bool(d.get("robo"))))
+                l = f"inimigo\t{g}_{tipo}\t0\tvozes/{a}"
+                todos.append(l)
+                if tipo != "a": forte.append(l)
+    return forte, todos, arqs
 def linhas_chefes(vozes):
     """-> (linhas fortes, linhas todos, arquivos a copiar). Sem a pasta, nenhuma fala de chefe."""
     if not vozes: return [], [], []
@@ -62,6 +87,14 @@ def main(saida, vozes=None):
         os.makedirs(os.path.join(mod, "vozes"))
         for a in arqs: shutil.copy(os.path.join(vozes, a), os.path.join(mod, "vozes", a))
     forte += cf; todos += ct
+    nf, nt, narqs = linhas_novos(vozes)
+    if narqs:
+        os.makedirs(os.path.join(mod, "vozes"), exist_ok=True)
+        for a, robo in narqs:
+            dst = os.path.join(mod, "vozes", a)
+            if robo and ffm: subprocess.run([ffm, "-loglevel", "error", "-y", "-i", os.path.join(vozes, a), "-af", EFEITO_ROBO, "-b:a", "128k", dst], check=True)
+            else: shutil.copy(os.path.join(vozes, a), dst)
+    forte += nf; todos += nt
     if len(todos) > 512: raise SystemExit(f"{len(todos)} eventos passam do limite de 512 do mapa")
     open(os.path.join(mod, "eventos_inimigos.txt"), "w").write("\n".join(forte) + "\n")
     open(os.path.join(mod, "eventos_inimigos_todos.txt"), "w").write("\n".join(todos) + "\n")
