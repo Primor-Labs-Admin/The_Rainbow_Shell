@@ -1,0 +1,27 @@
+{
+  "formato": "trs-quest-indice/1",
+  "nome": "Missões pilotos",
+  "versao": "0.1",
+  "idioma_base": "pt-BR",
+  "situacao": "rascunho_sem_motor",
+  "missoes": [
+    "caldo_zenaide",
+    "paginas_sentinela",
+    "carta_quem_ficar",
+    "lanterna_de_truce"
+  ],
+  "segredos": [
+    "eco_do_guarda",
+    "panela_sem_fundo",
+    "o_remetente"
+  ],
+  "arquivos": {
+    "caldo_zenaide": "caldo_zenaide.quest.json",
+    "paginas_sentinela": "paginas_sentinela.quest.json",
+    "carta_quem_ficar": "carta_quem_ficar.quest.json",
+    "eco_do_guarda": "segredo_eco_do_guarda.quest.json",
+    "panela_sem_fundo": "segredo_panela_sem_fundo.quest.json",
+    "o_remetente": "segredo_o_remetente.quest.json",
+    "lanterna_de_truce": "lanterna_de_truce.quest.json"
+  }
+}

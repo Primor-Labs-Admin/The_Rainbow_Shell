@@ -1,0 +1,126 @@
+{
+  "formato": "trs-quest/1",
+  "id": "carta_quem_ficar",
+  "titulo": "carta.titulo",
+  "era": "1000+2300",
+  "requer": {
+    "historia_minima": "depois_da_primeira_visita_a_2300",
+    "missoes": []
+  },
+  "locais": [
+    {
+      "local": "TRUCE_1000",
+      "atores": [
+        {
+          "id": "benedita",
+          "sprite": "A_DEFINIR_senhora",
+          "x": 15,
+          "y": 18,
+          "olha": "baixo",
+          "script": "benedita"
+        }
+      ]
+    },
+    {
+      "local": "DOMO_ARRIS_2300",
+      "atores": [
+        {
+          "id": "iris",
+          "sprite": "A_DEFINIR_guardia",
+          "x": 10,
+          "y": 12,
+          "olha": "baixo",
+          "script": "iris"
+        }
+      ]
+    }
+  ],
+  "flags": [
+    "aceita",
+    "entregue"
+  ],
+  "itens": [
+    "carta"
+  ],
+  "scripts": {
+    "benedita": [
+      {
+        "se_flag": "entregue",
+        "entao": [
+          {
+            "falar": "carta.b.depois"
+          }
+        ]
+      },
+      {
+        "se_flag": "aceita",
+        "entao": [
+          {
+            "falar": "carta.b.cobra"
+          }
+        ]
+      },
+      {
+        "falar": "carta.b.pede"
+      },
+      {
+        "dar_item": "carta",
+        "qtd": 1
+      },
+      {
+        "flag": "aceita"
+      },
+      {
+        "diario": "passo:1"
+      }
+    ],
+    "iris": [
+      {
+        "se_flag": "entregue",
+        "entao": []
+      },
+      {
+        "se_tem": [
+          "carta"
+        ],
+        "entao": [
+          {
+            "falar": "carta.i.entrega"
+          },
+          {
+            "tirar_item": "carta"
+          },
+          {
+            "dar_item": "lacre",
+            "qtd": 1
+          },
+          {
+            "flag": "entregue"
+          },
+          {
+            "diario": "concluida"
+          }
+        ],
+        "senao": [
+          {
+            "falar": "carta.i.antes"
+          }
+        ]
+      }
+    ]
+  },
+  "recompensas": [
+    {
+      "item": "lacre",
+      "qtd": 1
+    }
+  ],
+  "diario": {
+    "dica": "carta.dica",
+    "passos": [
+      "carta.p1",
+      "carta.p2"
+    ],
+    "texto_final": "carta.texto"
+  }
+}

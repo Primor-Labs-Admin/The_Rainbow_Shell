@@ -1,0 +1,117 @@
+{
+  "formato": "trs-itens/1",
+  "itens": [
+    {
+      "id": "pimenta",
+      "nome": "item.pimenta.nome",
+      "descricao": "item.pimenta.desc",
+      "tipo": "chave",
+      "icone": "A_DEFINIR_icone_existente",
+      "vendavel": false
+    },
+    {
+      "id": "sal",
+      "nome": "item.sal.nome",
+      "descricao": "item.sal.desc",
+      "tipo": "chave",
+      "icone": "A_DEFINIR_icone_existente",
+      "vendavel": false
+    },
+    {
+      "id": "caldo",
+      "nome": "item.caldo.nome",
+      "descricao": "item.caldo.desc",
+      "tipo": "consumivel",
+      "icone": "A_DEFINIR_icone_existente",
+      "efeito_base": "A_DEFINIR_cura_existente",
+      "preco": 0,
+      "vendavel": false
+    },
+    {
+      "id": "pag",
+      "nome": "item.pag.nome",
+      "descricao": "item.pag.desc",
+      "tipo": "chave",
+      "icone": "A_DEFINIR_icone_existente",
+      "vendavel": false
+    },
+    {
+      "id": "fita",
+      "nome": "item.fita.nome",
+      "descricao": "item.fita.desc",
+      "tipo": "acessorio",
+      "icone": "A_DEFINIR_icone_existente",
+      "efeito_base": "A_DEFINIR_acessorio_defesa_existente",
+      "vendavel": false
+    },
+    {
+      "id": "carta",
+      "nome": "item.carta.nome",
+      "descricao": "item.carta.desc",
+      "tipo": "chave",
+      "icone": "A_DEFINIR_icone_existente",
+      "vendavel": false
+    },
+    {
+      "id": "lacre",
+      "nome": "item.lacre.nome",
+      "descricao": "item.lacre.desc",
+      "tipo": "acessorio",
+      "icone": "A_DEFINIR_icone_existente",
+      "efeito_base": "A_DEFINIR_acessorio_existente",
+      "vendavel": false
+    },
+    {
+      "id": "elmo",
+      "nome": "item.elmo.nome",
+      "descricao": "item.elmo.desc",
+      "tipo": "acessorio",
+      "icone": "A_DEFINIR_icone_existente",
+      "efeito_base": "A_DEFINIR_acessorio_defesa_existente",
+      "vendavel": false
+    },
+    {
+      "id": "colher",
+      "nome": "item.colher.nome",
+      "descricao": "item.colher.desc",
+      "tipo": "acessorio",
+      "icone": "A_DEFINIR_icone_existente",
+      "efeito_base": "A_DEFINIR_acessorio_velocidade_existente",
+      "vendavel": false
+    },
+    {
+      "id": "carimbo",
+      "nome": "item.carimbo.nome",
+      "descricao": "item.carimbo.desc",
+      "tipo": "acessorio",
+      "icone": "A_DEFINIR_icone_existente",
+      "efeito_base": "A_DEFINIR_acessorio_magia_existente",
+      "vendavel": false
+    },
+    {
+      "id": "caco",
+      "nome": "item.caco.nome",
+      "descricao": "item.caco.desc",
+      "tipo": "chave",
+      "icone": "A_DEFINIR_icone_existente",
+      "vendavel": false
+    },
+    {
+      "id": "oleo",
+      "nome": "item.oleo.nome",
+      "descricao": "item.oleo.desc",
+      "tipo": "chave",
+      "icone": "A_DEFINIR_icone_existente",
+      "vendavel": false
+    },
+    {
+      "id": "lente",
+      "nome": "item.lente.nome",
+      "descricao": "item.lente.desc",
+      "tipo": "acessorio",
+      "icone": "A_DEFINIR_icone_existente",
+      "efeito_base": "A_DEFINIR_acessorio_status_existente",
+      "vendavel": false
+    }
+  ]
+}

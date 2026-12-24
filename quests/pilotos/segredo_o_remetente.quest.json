@@ -1,0 +1,125 @@
+{
+  "formato": "trs-quest/1",
+  "id": "o_remetente",
+  "titulo": "rem.titulo",
+  "era": "2300",
+  "segredo": true,
+  "requer": {
+    "historia_minima": "depois_da_primeira_visita_a_2300",
+    "missoes": [
+      "carta_quem_ficar"
+    ],
+    "flags_de": {
+      "carta_quem_ficar": [
+        "entregue"
+      ]
+    }
+  },
+  "locais": [
+    {
+      "local": "DOMO_ARRIS_2300",
+      "atores": [
+        {
+          "id": "iris2",
+          "sprite": "A_DEFINIR_guardia",
+          "x": 10,
+          "y": 12,
+          "olha": "baixo",
+          "script": "iris2"
+        }
+      ]
+    },
+    {
+      "local": "DOMO_ARRIS_SUBSOLO_2300",
+      "atores": [
+        {
+          "id": "remetente",
+          "sprite": "A_DEFINIR_maquina",
+          "x": 14,
+          "y": 9,
+          "olha": "baixo",
+          "script": "remetente"
+        }
+      ]
+    }
+  ],
+  "flags": [
+    "sabe",
+    "vencido"
+  ],
+  "itens": [],
+  "scripts": {
+    "iris2": [
+      {
+        "se_flag": "sabe",
+        "entao": []
+      },
+      {
+        "falar": "rem.i.conta"
+      },
+      {
+        "flag": "sabe"
+      },
+      {
+        "diario": "passo:1"
+      }
+    ],
+    "remetente": [
+      {
+        "se_flag": "vencido",
+        "entao": []
+      },
+      {
+        "se_flag": "sabe",
+        "entao": [
+          {
+            "falar": "rem.pre"
+          },
+          {
+            "lutar": {
+              "base": "A_DEFINIR_grupo_existente_de_robo_ou_maquina_da_era",
+              "ajustes": {
+                "hp_x": 3.5,
+                "ataque_x": 1.5,
+                "defesa_x": 1.3,
+                "nivel_sugerido": "nivel do grupo na época + 8"
+              },
+              "regras": {
+                "pode_fugir": false,
+                "musica": "A_DEFINIR_musica_de_chefe_existente"
+              }
+            },
+            "vitoria": [
+              {
+                "falar": "rem.pos"
+              },
+              {
+                "dar_item": "carimbo",
+                "qtd": 1
+              },
+              {
+                "flag": "vencido"
+              },
+              {
+                "diario": "concluida"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "recompensas": [
+    {
+      "item": "carimbo",
+      "qtd": 1
+    }
+  ],
+  "diario": {
+    "dica": "rem.dica",
+    "passos": [
+      "rem.p1",
+      "rem.p2"
+    ]
+  }
+}
