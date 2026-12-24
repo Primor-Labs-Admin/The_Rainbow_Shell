@@ -88,7 +88,7 @@ const PLAY_BUNDLED := {
 # 23/12: pacotes opcionais que podem vir na pasta mods junto dos quatro (hash fixado, como os outros). Nunca impedem a
 # instalação dos quatro; instalam e já vêm ligados ("Todos os ataques e dor" nas vozes dos inimigos e chefes).
 const PLAY_OPCIONAIS := {
-	"Inimigos.trsmod": "317beb0a95f3aad1b7d6feee30016a0f1be6292a59265acef222dcd2b77a3cba",
+	"Inimigos.trsmod": "b96dc5f0da2cc332b41fea7c773dbf56c01aa0fea6d904a8950ad98aee8da679",
 }
 
 var converter = Converter.new()
