@@ -188,11 +188,23 @@ def _ajustar(y,alvo,laco):
     if L>=alvo:
         y=y[:alvo].copy(); r=min(alvo//2,int(0.02*SR)); y[-r:]*=np.linspace(1,0,r)[:,None]; return y
     rg=np.random.default_rng(7); return np.concatenate([y,rg.integers(-3,4,size=(alvo-L,2))/32768.0])
+def _lacos(atual):
+    """ids de batalha com laço no mapa (linha com 4 colunas): o arquivo é um ciclo e não muda de tamanho"""
+    r=set(); m=os.path.join(atual,'mapa.txt')
+    if os.path.isfile(m):
+        for l in open(m).read().split('\n')[1:]:
+            p=l.split()
+            if len(p)==4 and p[0]=='B': r.add('batalha_'+p[1])
+    return r
 def _um(args):
     orig,atual,saida,a=args
     x,sr=ler(os.path.join(orig,a+'.wav')); old,so=ler(os.path.join(atual,a+'.wav'))
-    laco=abs(len(old)/so-0.5)<0.01
-    y=_ajustar(sintetizar(x),alvo_laco(x) if laco else len(old),laco)
+    if a.startswith('batalha_'):
+        # batalha: laço = ciclo do arquivo atual; senão o comprimento do original + 0,05 s (o motor só cala o chip enquanto o novo toca)
+        laco=a in _lacos(atual); alvo=len(old) if laco else int((min(len(x)/sr,6)+0.05)*SR)
+    else:
+        laco=abs(len(old)/so-0.5)<0.01; alvo=alvo_laco(x) if laco else len(old)
+    y=_ajustar(sintetizar(x),alvo,laco)
     # 1 bit de dither (-90 dB, inaudível): evita que rampas lentas do fim do som coincidam por acaso com bytes da ROM
     rg=np.random.default_rng(sum(map(ord,a))); y=y+rg.integers(-1,2,size=y.shape)/32768.0
     gravar(os.path.join(saida,a+'.wav'),y); return a
