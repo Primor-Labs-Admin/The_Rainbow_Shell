@@ -58,6 +58,7 @@ const VOZES_ANTERIORES := [
 	"0f26cdaec70b8bde3110a31cab9f6874d8162778f152686c2b6952460a08a452",
 	"979f14d45f50762d88f7ac845a6c2cc5b8c20ad9dd64f62585d9831aa43e57b7",
 	"e390031435f5da10ff6bd63e9dba2f2033aff9703153d359960d6f28c1be667c",
+	"3e64beaabd803114585f5dd62ad9c8ea9a4cc2bd064148cbe768b14f0112605c",
 ]
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
@@ -76,19 +77,21 @@ const IDIOMA_ANTERIORES := [
 	"23db99585b7dbbe9987f264cec36fbd5f2906a41f5a1c4e95507bb21eec09548",
 	"d9ebc124d7d7c4398e336075c9803e9cb7e1caff829855b4ca1e99d94f97a818",
 ]
+# 24/12: Vozes R14.15 = R14.14 (3e64beaa…, still accepted) with the 175 battle effects redone from the originals, softer (the ElevenLabs ones were far from the originals).
+# 24/12: Inimigos 2a9dbd03 = softer synthesized sounds (robot blips were square waves, 2x louder than the rest).
 # 22/12: Vozes R14.14 = R14.13 (e3900314…, still accepted) with the repeating field effects looped on their real cycle (up to 2 s).
 # 22/12: Vozes R14.13 = R14.12 (979f14d4…, still accepted) with the 203 synthesized sound effects redone softer and at the original's loudness.
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "5a6be4fc7c0d684ac6a89975ade9a4c4d8716d23ac4a0e0682cf7029fd910680",
-	"Vozes.trsmod": "3e64beaabd803114585f5dd62ad9c8ea9a4cc2bd064148cbe768b14f0112605c",
+	"Vozes.trsmod": "362f6321f5b1570f819183795bb3700aed3353c00347eb0ff3becf737f2e9045",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
 # 23/12: pacotes opcionais que podem vir na pasta mods junto dos quatro (hash fixado, como os outros). Nunca impedem a
 # instalação dos quatro; instalam e já vêm ligados ("Todos os ataques e dor" nas vozes dos inimigos e chefes).
 const PLAY_OPCIONAIS := {
-	"Inimigos.trsmod": "b96dc5f0da2cc332b41fea7c773dbf56c01aa0fea6d904a8950ad98aee8da679",
+	"Inimigos.trsmod": "2a9dbd030dfca15de9876a26d3b3e435789edb1cc7c78d97c6053fd19dbf234a",
 }
 
 var converter = Converter.new()
