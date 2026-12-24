@@ -63,7 +63,7 @@ func run() -> void:
 	h._menu_mudar("tema_visual",1)
 	ck(panel_color(exit_dialog.painel)==Color(h.Menu.CL_FUNDO,0.97) and exit_dialog.foco==1,"second live switch")
 	h._menu_mudar("tema_visual",1)
-	ck(h.tema_visual=="timeegg" and h.ui_abalone.tema_visual=="abalone","Time Egg keeps the Abalone windows")
+	ck(h.tema_visual=="timeegg" and h.ui_abalone.tema_visual=="timeegg" and h.ui_abalone.y_egg() and not h.ui_abalone.madre_ativa() and h.battle_hud.egg,"Time Egg has its own windows in the game")
 	h._menu_mudar("tema_visual",1)
 	ck(h.tema_visual=="rebirth" and h.menu.tema_visual=="rebirth" and h.ui_abalone.tema_visual=="rebirth" and h.battle_hud.tema_visual=="rebirth","Rebirth propagation")
 	ck(panel_color(exit_dialog.painel)==Temas.Rebirth.OBSIDIAN and exit_dialog.foco==1,"Rebirth live panel")
@@ -99,6 +99,9 @@ func run() -> void:
 	h.converter.session_dir=session
 	h._menu_mudar("tema_visual",1)
 	ck(FileAccess.get_file_as_string(session.path_join("ui-theme"))=="TRST1M","publish live Madrepérola")
+	h._menu_mudar("tema_visual",1)
+	ck(FileAccess.get_file_as_string(session.path_join("ui-theme"))=="TRST1E","publish live Time Egg")
+	h._menu_mudar("tema_visual",-1)
 	h._menu_mudar("tema_visual",-1)
 	ck(FileAccess.get_file_as_string(session.path_join("ui-theme"))=="TRST1A","publish live Abalone")
 	ck(not FileAccess.file_exists(session.path_join("ui-theme.tmp")),"no partial record")

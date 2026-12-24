@@ -4042,7 +4042,7 @@ func _tema_publicar_sessao() -> bool:
 	if not Mods.native_root_safe(folder): return false
 	var d:=DirAccess.open(folder)
 	if d==null or d.is_link("ui-theme") or d.dir_exists("ui-theme"): return false
-	return _gravar_atomico(folder,"ui-theme",{"madreperola":"TRST1M","rebirth":"TRST1R"}.get(tema_visual,"TRST1A"))
+	return _gravar_atomico(folder,"ui-theme",{"madreperola":"TRST1M","timeegg":"TRST1E","rebirth":"TRST1R"}.get(tema_visual,"TRST1A"))
 
 func _tema_aplicar_global() -> void:
 	converter.tema_visual=tema_visual

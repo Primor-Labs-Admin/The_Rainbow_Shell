@@ -50,3 +50,15 @@ O layout (texto, fonte própria e seis ícones) está **embutido no motor** (`me
 `tools/gen_menu_builtin.py`), então vale sem nenhum mod, com a interface Abalone ligada; `TRS_MENU_OCTO=0` volta ao menu
 da ROM. Em 4:3 (256 px) os cartões viram três linhas (retrato à esquerda; nome, nível, classe, HP e MP); EXP e
 equipamento ficam em Equipar. Letras maiores que a janela encolhem para caber (`_marcar_janela` em `ui_abalone.gd`).
+
+## Time Egg dentro do jogo (24/12)
+
+O Time Egg tem as próprias janelas em todas as telas do jogo; antes, só trocava as cores do desenho do Abalone.
+`abalone/project/timeegg/janela.gd` desenha placas de latão de cantos cortados, mostrador e régua de astrolábio, o ovo de
+âmbar, ponteiros de relógio (menu e alvo da luta), setas de rolagem, barras com a marca de cada quarto, aro dos retratos
+e a moldura da pausa e das confirmações. O painel antigo de combate (`battle_hud.gd`) usa as mesmas peças.
+
+- Só desenho: letras, cursores e barras ficam no mesmo lugar do Abalone (`timeegg/test_janela.gd` compara os dois).
+- `Temas.no_jogo("timeegg")` agora devolve `timeegg`; `com_design` continua só com Madrepérola e Rebirth.
+- O app grava `TRST1E` em `ui-theme`; o motor usa a paleta do tema no minimapa e na barra de rolagem dos Itens.
+  Um motor mais antigo ignora o `E` e segue com as cores com que abriu.
