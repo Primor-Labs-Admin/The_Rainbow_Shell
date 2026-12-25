@@ -291,6 +291,7 @@ static void hostPaceDo(void) {
 // at square pixels (8:7) or 4:3. Only an interactive run (g_hostInteractive) places it; a headless one copies the
 // full target under the logical size.
 static int g_hostInteractive = 0;
+static int imagemViva(void) { static int g = -1; if (g < 0) g = getenv("CT_GRAVA") != NULL; return g_hostInteractive || g; }   // (a gravação de vídeo desenha a imagem do jogo ao vivo)
 // Free sync mode (a mod: settings.h `sync`, the F1 overlay's Sync tab): waits that exist only because the SNES's CPU,
 // SPC or DMA was busy (song uploads that park the field's scripts or the battle's boot and exit, a location load, the
 // reload after the menu, the overworld's inline sound JSL) cost no frames. The scripts, fades and designed waits are
@@ -513,7 +514,7 @@ static void owGhostReset(void) {
 static void owGhosts(World* w) {
   g_owGhostFrame++;
   const int W = hostWideW();
-  if (!g_hostInteractive || W <= CAMW) { owGhostReset(); return; }
+  if (!imagemViva() || W <= CAMW) { owGhostReset(); return; }
   const int X0 = (W - CAMW) / 2, f = g_owGhostFrame;
   g_owGhostLive = 1;
   const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;   // (the camera the latched build drew with)
@@ -691,6 +692,7 @@ static void fieldWaitEC60(uint8_t* w) {
   w[0x0158] = (uint8_t)c; w[0x0159] = (uint8_t)(c >> 8);
 }
 static void presentShot(const uint8_t* fb, int w, int h, int frameNo, int loc, const char* mode) {
+  CtVozQuadro(frameNo + 1);
   static const char* pre = (const char*)1; static const char* at; static int every, luma;
   if (pre == (const char*)1) { pre = getenv("CT_SHOTS"); at = getenv("CT_SHOTS_AT");
                                every = getenv("CT_SHOTS_EVERY") ? atoi(getenv("CT_SHOTS_EVERY")) : 0;
@@ -3064,7 +3066,7 @@ static uint8_t g_motPic[FIELD_WMAX * CAMH * 3];  // the picture as the composito
 // 4:3 television's 7:6). 256 = off, and always headless.
 static int hostWideW(void) {
   const CtSettings* st = CtSettingsGet();
-  if (!g_hostInteractive || st->widescreen <= CT_WIDE_OFF || st->widescreen > CT_WIDE_21_9) return CAMW;
+  if ((!imagemViva() && !getenv("CT_GRAVA")) || st->widescreen <= CT_WIDE_OFF || st->widescreen > CT_WIDE_21_9) return CAMW;
   static const double ar[] = { 0.0, 16.0 / 9.0, 16.0 / 10.0, 21.0 / 9.0 };
   double par = st->aspect == CT_ASPECT_4_3 ? 7.0 / 6.0 : 1.0;
   int w = ((int)(ar[st->widescreen] * CAMH / par + 0.5)) & ~1;
@@ -3556,6 +3558,12 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
   if (g_mapVisible && g_mapMode && CtUiOn() && CtTeUiTema() == 'R') CtUiMapa(g_mapMask, g_mapPx, g_mapPy, g_mapMode, g_mapTerreno);
   CtUiSeal();                                        // (TUI1: this game frame's records, for each of its presents)
+  { static FILE* gv = (FILE*)1; static int de, gw;            // CT_GRAVA=<arquivo ou fifo>: cada quadro mostrado, RGB puro, CT_GRAVA_L de largura
+    if (gv == (FILE*)1) { const char* e = getenv("CT_GRAVA"); gv = (e && *e) ? fopen(e, "wb") : NULL;
+      de = getenv("CT_GRAVA_DE") ? atoi(getenv("CT_GRAVA_DE")) : 0; gw = getenv("CT_GRAVA_L") ? atoi(getenv("CT_GRAVA_L")) : 256; }
+    if (gv && frameNo >= de) { static const uint8_t z[1024 * 3]; int e = w < gw ? (gw - w) / 2 : 0, c = w > gw ? (w - gw) / 2 : 0, n = w < gw ? w : gw;
+      for (int y = 0; y < CAMH; y++) { fwrite(z, 3, (size_t)e, gv); fwrite(fb + (y * w + c) * 3, 3, (size_t)n, gv); fwrite(z, 3, (size_t)(gw - n - e), gv); } } }
+  CtUiGrava();
   // A skipped present is never seen: its picture (the 2.5D, the scaling) is not drawn either -- drawing it anyway kept a
   // slow machine behind (the cost the skip was meant to save). CT_UPLOAD_SHOTS keeps the old upload for its probes.
   if (g_hostSkipPresent) { g_hostPresentSkips++; if (getenv("CT_UPLOAD_SHOTS")) hostUploadPictureAt(pr, fb, w, 256, 0); g_motIdx ^= 1; return; }
@@ -6268,7 +6276,7 @@ static int fieldWideViewX(const Field* f, int w, int camx) {
 // many lines higher for the whole visit. The ROM's camera and layers are untouched; the lines are BG2's offset in the
 // picture only. 0 = none. docs/WIDESCREEN.md, "Scene adjustments".
 static int fieldWideBg2Dy(void) {
-  if (!g_hostInteractive || hostWideW() <= CAMW) return 0;
+  if (!imagemViva() || hostWideW() <= CAMW) return 0;
   const uint8_t* s = CtWramSys(fieldWram());
   const int loc = s[0x100] | (s[0x101] << 8);
   int dy = 0;
@@ -14445,6 +14453,7 @@ int main(int argc, char** argv) {
       fprintf(stderr, "[presentation] invalid profile; original presentation selected\n");
     } else if (presentation && *presentation) {
       fprintf(stderr, "[presentation] profile accepted: %s (rendering not confirmed)\n", profile);
+      if (getenv("CT_GRAVA")) st->fillBottomLines = 1;       // (gravação de vídeo: sem a faixa preta do rodapé)
     }
     const char* sceneMod = getenv("CT_SCENE_MOD");
     const char* sceneRules = getenv("CT_SCENE_RULES");
@@ -22531,7 +22540,7 @@ int main(int argc, char** argv) {
       if (fieldTileCopyDrain(&f, pg, frameNo, 1)) dirty = 1;
       // (in the field, the bake below this frame's other changes takes the copies too -- a window of it, one bake a frame;
       //  nothing between reads the canvas. The layers' pictures are marked now: the widescreen's sky test reads them.)
-      if (dirty && (g_hostInteractive || getenv("CT_WINBAKE")) && !battlePhase && !battleTest && !dbg.dumpMapAt && !getenv("CT_NO_WINBAKE")) {
+      if (dirty && (imagemViva() || getenv("CT_WINBAKE")) && !battlePhase && !battleTest && !dbg.dumpMapAt && !getenv("CT_NO_WINBAKE")) {
         g_tileBakePending = 1; CtFieldSceneLayersDirty(f.sd);
       } else if (dirty) {
         int nw = 0, nh = 0; uint8_t* nprio = NULL;
@@ -22782,7 +22791,7 @@ int main(int argc, char** argv) {
     // Fights too: their arena is this picture at the camera the fight began on, so the fight draws its screen-placed
     // sprites, effects and cursors over the arena raised by the same lines and lowers it back (bRaise, below).
     int fillHold = 0;                                 // (the lines the picture's origin moved up)
-    if (g_hostInteractive && CtSettingsGet()->fillBottomLines && f.vm && !gameOver) {
+    if (imagemViva() && CtSettingsGet()->fillBottomLines && f.vm && !gameOver) {
       int last = f.my1 - 1 - camy;                    // the screen line of the room's last row
       if (last >= 210 && last < CAMH - 1 && camy - (CAMH - 1 - last) >= f.my0) { fillHold = CAMH - 1 - last; camy -= fillHold; }
     }
@@ -22893,7 +22902,7 @@ int main(int argc, char** argv) {
       const int voxWant = vxe && !strcmp(vxe, "1");
       const int rx0 = visualField.mx0, ry0 = visualField.my0, rx1 = visualField.mx1, ry1 = visualField.my1;
       const int roomOk = rx0 >= 0 && ry0 >= 0 && rx1 > rx0 && ry1 > ry0 && rx1 <= f.W && ry1 <= f.H;
-      const int winOk = f.sd && f.base && f.prio && !noWin && (g_hostInteractive || winForce) && !battlePhase && !battleTest &&
+      const int winOk = f.sd && f.base && f.prio && !noWin && (imagemViva() || winForce) && !battlePhase && !battleTest &&
                         (!voxWant || roomOk);
       const int vx0 = camx - (wideW > CAMW ? wideX : 0), vw = wideW;   // (the screen's canvas columns, as drawn below)
       enum { WIN_MX = 64, WIN_MY = 48 };
@@ -22961,7 +22970,7 @@ int main(int argc, char** argv) {
     // (the bottom lines drawn, a mod: the screen-fixed boxes keep their place in the taller picture -- fillBoxBegin. Where
     //  the V-IRQ blank would have run: the field and the fights, $010F bit 7 clear.)
     { const uint8_t* ib = f.vm ? CtSceneMem7E(f.vm) : NULL;
-      g_fillBoxOn = g_hostInteractive && CtSettingsGet()->fillBottomLines && !inWorld && !(ib && (ib[0x010F] & 0x80)); }
+      g_fillBoxOn = imagemViva() && CtSettingsGet()->fillBottomLines && !inWorld && !(ib && (ib[0x010F] & 0x80)); }
     static uint8_t fillArena[CAMH];                    // (...and the lines a lowered box of the fight's leaves: the arena's)
     fillBoxArenaRows(f.vm && battlePhase ? CtSceneMem7E(f.vm) : NULL, fillArena);
     memcpy(gBattleFxArenaRows, fillArena, CAMH);
@@ -24632,7 +24641,7 @@ int main(int argc, char** argv) {
     // the NMI re-arms the V-IRQ on each of those frames, so the blank stands until the sequence opens. MEASURED on the
     // rule's cartridge, playthrough leg 47 (Lab 32, f321-f335): lines 211-223 black under the ramp; the port drew them.)
     if (!inWorld && (seqId < 0 || !seqOpen) && ldrCur < 0 && nameId < 0 && !atbGate &&
-        !(g_hostInteractive && CtSettingsGet()->fillBottomLines)) {
+        !(imagemViva() && CtSettingsGet()->fillBottomLines)) {
       const uint8_t* ib = f.vm ? CtSceneMem7E(f.vm) : NULL;
       if (!(ib && (ib[0x010F] & 0x80))) { memset(fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); fieldBlank = 1;
         for (int y = 211; y < CAMH; y++) CtMotFixRow(mot, y); }

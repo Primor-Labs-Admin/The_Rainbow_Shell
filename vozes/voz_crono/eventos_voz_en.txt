@@ -1,0 +1,9 @@
+crono	t1	0	en/t1.mp3
+crono	t2	11	en/t2.mp3
+crono	t3	0	en/t3.mp3
+crono	t4	0	en/t4.mp3
+crono	t5	0	en/t5.mp3
+crono	t6	0	en/t6.mp3
+crono	t7	0	en/t2.mp3	dano0
+crono	t7	0	en/t1.mp3	dano3
+crono	t8	0	en/t8.mp3

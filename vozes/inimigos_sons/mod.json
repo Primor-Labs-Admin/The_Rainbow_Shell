@@ -1,0 +1,24 @@
+{
+  "id": "inimigos_sons",
+  "name": "Sons dos inimigos",
+  "description": "Grunhidos, rugidos e vozes-efeito sintetizados para os inimigos (sem nada do jogo). Só golpes fortes e dor, ou todos os ataques.",
+  "options": [
+    {
+      "id": "desligado",
+      "name": "Desligado (original)",
+      "patches": []
+    },
+    {
+      "id": "fortes",
+      "name": "Golpes fortes e dor",
+      "patches": [],
+      "mapa_voz": "eventos_inimigos.txt"
+    },
+    {
+      "id": "todos",
+      "name": "Todos os ataques e dor",
+      "patches": [],
+      "mapa_voz": "eventos_inimigos_todos.txt"
+    }
+  ]
+}

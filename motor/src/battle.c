@@ -9335,6 +9335,7 @@ static void battleSpawnPopup(CtBattleHost* h, int tgt, int value, int kind, int 
   h->popups[slot].active = 1; h->popups[slot].value = value; h->popups[slot].kind = kind;  // kind 1 = "MISS"
   if (tgt >= 3 && tgt < 11 && romKind == 3 && value > 0)       // um inimigo levou dano: a dor dele (voz.c)
     CtVozInimigo(h->frames, h->mem[battleBlock(tgt) + 0], 'd');
+  if (tgt < 3 && romKind == 3 && value > 0) CtVozGolpe(tgt, value);   // um herói levou dano: a dor dele (voz.c)
   h->popups[slot].romKind = romKind;                           // $AD9E: 1 HP-restore / 2 MP-restore / 3 damage / 5 miss
   h->popups[slot].centerX = cx; h->popups[slot].restY = ry; h->popups[slot].age = 0;
   battlePopupRise(h, &h->popups[slot], slot);                  // after C1/5BA1's $A0DC store (battleSpawnActionPopups)
@@ -22556,6 +22557,12 @@ static void battleOamPrioBefore(const CtBattleHost* h);       // (below, with th
 int CtBattleTick(CtBattleHost* h, int endRequest, int input) {
   CtBattlePictureTables(h, 0);                                  // (a compose that did not hand the page back)
   int r = battleTickBody(h, endRequest, input);
+  if (h && h->mem) {                                           // as reações do grupo (voz.c, só lê)
+    int hp[3], mx[3], qm[3], ap[3];
+    for (int i = 0; i < 3; i++) { const uint8_t* c = h->mem + 0x5E2D + i * 0x80;
+      hp[i] = c[3] | c[4] << 8; mx[i] = c[5] | c[6] << 8; qm[i] = h->mem[0x2980 + i] & 0x80 ? -1 : h->mem[0x2980 + i];
+      ap[i] = !battleDisabledA8B0(h->mem, i); }
+    CtVozGrupo(h->frames, hp, mx, qm, ap); }
   if (h && h->mem) battleTypeStepAfterPass(h);                 // (a frame that left before its pass: the step all the same)
   if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h);       // (...and a death's post: this frame's, pass or no pass)
   battleIrqFrame(h);                                           // D1/FE97, at the bottom of the frame's picture
