@@ -95,6 +95,7 @@ int  CtUiDescLine(const char* full, int n, char* out, int cap);    // the same, 
 void CtUiSeal(void);
 // The screen kind of the frame being presented (the sealed one, else the one being collected).
 int  CtUiTelaAtual(void);
+void CtUiGrava(void);                           // CT_GRAVA_UI (gravação de vídeo)
 // Publish the sealed records (or, unsealed, the ones collected so far) as "ui" (atomic) with this sequence number.
 // Called by the presenter right before the frame.
 int  CtUiWrite(uint32_t seq);

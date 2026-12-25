@@ -1,0 +1,37 @@
+{
+  "id": "voz_duplas",
+  "name": "Vozes das técnicas duplas e triplas",
+  "description": "Vozes sintéticas (ElevenLabs) criadas para o The Rainbow Shell; mapa completo de falas.",
+  "rom_sha1": "de5822f4f2f7a55acb8926d4c0eaa63d5d989312",
+  "options": [
+    {
+      "id": "desligado",
+      "name": "Desligado (original)",
+      "patches": []
+    },
+    {
+      "id": "ligado",
+      "name": "Ligado",
+      "patches": [],
+      "mapa_voz": "eventos_voz.txt"
+    },
+    {
+      "id": "unissono",
+      "name": "Uníssono (todos dizem o nome da técnica)",
+      "patches": [],
+      "mapa_voz": "eventos_voz_unissono.txt"
+    },
+    {
+      "id": "unissono_en",
+      "name": "Uníssono em inglês (nomes originais das técnicas)",
+      "patches": [],
+      "mapa_voz": "eventos_voz_unissono_en.txt"
+    },
+    {
+      "id": "dialogo_en",
+      "name": "Diálogo em inglês (um chama e o outro responde)",
+      "patches": [],
+      "mapa_voz": "eventos_voz_dialogo_en.txt"
+    }
+  ]
+}

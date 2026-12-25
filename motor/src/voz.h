@@ -31,6 +31,10 @@ void CtVozImpacto(int frame, int charId, int crit);
 // 'd' = levou dano. Só toca se o mapa tiver o personagem "inimigo" e o grupo do id (CtVozGrupoInimigo); só lê o jogo.
 void CtVozInimigo(int frame, int enemyId, int tipo);
 const char* CtVozGrupoInimigo(int enemyId);   // NULL = id sem som
+// Reações do grupo: uma vez por quadro da luta, HP, HP máximo, personagem e se pode falar, por lugar (0..2). Só lê.
+void CtVozGrupo(int frame, const int hp[3], const int max[3], const int quem[3], const int apto[3]);
+void CtVozGolpe(int lugar, int valor);
+void CtVozQuadro(int quadro);                 // o quadro do motor (registro de gravação e "há voz tocando?")
 // Optional external phase: 1 actor animation, 2 target effect, 3..6 popup sets 0..3.
 void CtVozFase(int frame, int charId, int techId, int fase);
 // Soma as vozes que estão tocando em `buf` (estéreo intercalado, `frames` quadros de som), antes do volume.

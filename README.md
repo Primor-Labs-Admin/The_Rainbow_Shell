@@ -49,7 +49,7 @@ approves. What changes for the player:
   recommended profile). The illustrations come in the **Extensoes** package (R65), never in this repository.
 - **Double and triple techs in English unison.** With the game in English, the characters say the original English
   tech name together (Robo and Frog with their robot and frog effects); with the game in Portuguese, the Portuguese
-  unison stays. The recordings come in the **Vozes** package (R14.9), never in this repository.
+  unison stays. The recordings come in the **Vozes** package (R14.9); since 25/12/2026 they are also in [`vozes/`](vozes/LEIA-ME.md).
 - **Faster 2.5D and voxel.** The 2.5D renderer went from about 21 ms to 4–6 ms per frame and the voxel diorama's
   rasteriser is faster too, both byte for byte identical to the previous output.
 - **Stability fixes.** No grey strip at the right edge of the gargoyle fight on the chained platforms in widescreen;
@@ -272,7 +272,7 @@ que muda para quem joga:
   no perfil recomendado). As ilustrações vêm no pacote **Extensoes** (R65), nunca neste repositório.
 - **Técnicas em dupla e trio em uníssono em inglês.** Com o jogo em inglês, os personagens dizem juntos o nome original
   da técnica em inglês (Robo e Frog com os efeitos de robô e de sapo); com o jogo em português, continua o uníssono em
-  português. As gravações vêm no pacote **Vozes** (R14.9), nunca neste repositório.
+  português. As gravações vêm no pacote **Vozes** (R14.9); desde 25/12/2026 também estão em [`vozes/`](vozes/LEIA-ME.md).
 - **2.5D e voxel mais rápidos.** O 2.5D passou de cerca de 21 ms para 4 a 6 ms por quadro e o desenho do diorama voxel
   também ficou mais rápido, os dois idênticos byte a byte ao resultado anterior.
 - **Correções de estabilidade.** Sem faixa cinza na borda direita da luta com as gárgulas nas plataformas com

@@ -25,7 +25,8 @@ int CtUiOn(void) {
   if (g_on < 0) {
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
     const char* v = getenv("TRS_UI_ABALONE");
-    g_on = CtEmbedEnabled() && v && !strcmp(v, "1");
+    const char* gv = getenv("CT_GRAVA_UI");              // (gravação de vídeo: os registros vão para um arquivo, sem o Abalone)
+    g_on = (CtEmbedEnabled() || (gv && *gv)) && v && !strcmp(v, "1");
 #else
     g_on = 0;
 #endif
@@ -428,6 +429,15 @@ void CtUiSeal(void) {
   CtUiFrameBegin();
 }
 
+// CT_GRAVA_UI=<arquivo>: os registros selados de cada quadro mostrado, um atrás do outro: u32 tamanho + os bytes.
+void CtUiGrava(void) {
+  static FILE* f = (FILE*)1;
+  if (f == (FILE*)1) { const char* e = getenv("CT_GRAVA_UI"); f = (e && *e) ? fopen(e, "wb") : NULL; }
+  if (!f) return;
+  uint32_t n = g_sealedValid ? (uint32_t)g_sealedSize : 0;
+  if (n) { le16(g_sealed + 8, g_spaceW); le16(g_sealed + 10, g_spaceH); }
+  fwrite(&n, 4, 1, f); if (n) fwrite(g_sealed, 1, n, f);
+}
 int CtUiTelaAtual(void) { return g_sealedValid ? g_sealedScreen : g_screen; }
 
 int CtUiWrite(uint32_t seq) {

@@ -13,8 +13,7 @@ nem ElevenLabs). Vão num pacote próprio, `Inimigos.trsmod` (mod `inimigos_sons
   "Todos os ataques e dor" = `eventos_inimigos_todos.txt`, 64 eventos). O lançador (`mods_audio.gd`) aceita os dois nomes.
 - **Teste:** `motor/tests/ct_voz_inimigo_test.py` (10 controles de base + os de chefes, os negativos incluem mapa inválido e opção desligada).
 - **Falas dos chefes (23/12/2026):** 35 falas em português (ElevenLabs, aprovadas pelo produtor) de Magus, Ozzie, Slash, Flea, Azala, Zeal e
-  Dalton, em `vozes/` dentro do `Inimigos.trsmod` (montado por `tools/inimigos_pacote.py SAIDA PASTA_DAS_VOZES`; os mp3 não vão para o
-  repositório). Grupos por id da ROM em `voz.c` (Magus F9/FA, Ozzie A6-A8, Slash 9D/9E/A5/BA, Flea 9F/A0/BB/F0, Azala 9A, Zeal 25/B0,
+  Dalton, em `vozes/` dentro do `Inimigos.trsmod` (montado por `tools/inimigos_pacote.py SAIDA PASTA_DAS_VOZES`; os mp3 estão em `vozes/inimigos_sons/vozes/` desde 25/12/2026). Grupos por id da ROM em `voz.c` (Magus F9/FA, Ozzie A6-A8, Slash 9D/9E/A5/BA, Flea 9F/A0/BB/F0, Azala 9A, Zeal 25/B0,
   Dalton A1/A2). Ação nova `<grupo>_m` = derrota (gancho no som de morte do inimigo, `battle.c`). Quando uma ação tem várias falas
   (ataque), toca uma por vez, em rodízio. O Magus não tem fala de derrota (5 falas: 4 ataques e dano).
   Testado automaticamente (`ct_voz_inimigo_test.py`: 18 ids, dano e derrota, rodízio alternando, negativos). **Não provado em luta real**:

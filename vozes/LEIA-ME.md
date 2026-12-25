@@ -1,0 +1,25 @@
+# Vozes do The Rainbow Shell
+
+Falas e sons de batalha criados para este projeto. Nada aqui foi extraído do jogo original.
+
+| Pasta | O que é | Origem |
+|---|---|---|
+| `voz_crono` a `voz_robo` | Falas das técnicas de cada herói, em português e em inglês (`en/`) | Vozes sintéticas (ElevenLabs) |
+| `voz_duplas` | Falas das técnicas duplas e triplas: diálogo e uníssono, em português e em inglês | Vozes sintéticas (ElevenLabs) |
+| `inimigos_sons` | Falas dos chefes e sons dos inimigos (ataque, técnica, dor e derrota) | Falas: ElevenLabs. Sons: `tools/inimigos_sintetiza.py` |
+| `reacao` | Piloto das reações do grupo: dor, amigo caído e outras situações | Vozes sintéticas (ElevenLabs) |
+
+As pastas `voz_*` e `inimigos_sons` têm o formato dos módulos do lançador (`mod.json` e mapa de eventos). Os pacotes prontos,
+`Vozes.trsmod` e `Inimigos.trsmod`, vêm com cada versão publicada. Os efeitos de golpe e a orquestra não estão nesta pasta.
+
+## Reações do grupo (em teste)
+
+O motor já sabe tocar as reações, mas o lançador ainda não as liga: faltam as falas dos outros heróis. Para testar, defina
+`CT_VOZ_RAIZ` com o caminho desta pasta, `CT_VOZ_REACAO_MAPA` com o caminho de `reacao/reacao.tsv`, `CT_VOZES=1` e um
+`CT_VOZ_MAPA` válido.
+
+`CT_VOZ_REACAO` escolhe a frequência: 0 desligado, 1 pouco, 2 normal (padrão), 3 em qualquer golpe.
+
+O mapa tem uma linha por fala, separada por TAB: personagem, situação (`dor` ou `caiu`) e arquivo. As situações `inicio`,
+`quasemorte` e `derrota` já têm áudio de piloto, mas o motor ainda não as usa. As reações só leem a luta e nunca mudam o
+resultado. Teste: `motor/tests/ct_voz_reacao_test.py`.

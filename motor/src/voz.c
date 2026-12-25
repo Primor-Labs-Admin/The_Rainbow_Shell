@@ -36,6 +36,15 @@ static VozEntrada g_e[VOZ_MAX_ENTRADAS];
 static VozTocando g_toc[VOZ_MAX_TOCANDO];
 static char g_raiz[512];
 static FILE* g_log;
+static int g_quadro;    // o quadro do motor (field.c), para o registro de gravação CT_VOZ_CENAS e para "há voz tocando?"
+static int g_ocupado;  // quadro em que a última voz enfileirada termina
+static void vozMarca(const char* arq, const VozSom* som, long atrasoQuadros) {
+  int fim = g_quadro + (int)atrasoQuadros + (int)(som->frames * 60 / g_hz);
+  if (strstr(arq, "_voz") && fim > g_ocupado) g_ocupado = fim;   // só fala segura fala; efeito não
+  static FILE* f = (FILE*)1;
+  if (f == (FILE*)1) { const char* e = getenv("CT_VOZ_CENAS"); f = (e && *e) ? fopen(e, "w") : NULL; }
+  if (f) { fprintf(f, "%d\t%s\n", g_quadro + (int)atrasoQuadros, arq); fflush(f); }
+}
 static int g_opcao;   // a opção do jogador (settings.h vozes), passada pelo field.c a cada quadro de som
 
 void CtVozOpcao(int ligado) { g_opcao = ligado != 0; }
@@ -304,6 +313,7 @@ static void vozAcao(int frame, int charId, int techId, int crit, int impacto, in
     if (!vozCasa(e, quem, acao) || e->fase!=fase) continue;
     if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
     if (e->som.falhou) continue;
+    vozMarca(e->arq, &e->som, e->atraso - origem);
     int k = 0;
     for (; k < VOZ_MAX_TOCANDO; k++) if (!g_toc[k].som) break;
     if (k == VOZ_MAX_TOCANDO) break;
@@ -348,11 +358,77 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
     if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
     if (e->som.falhou) continue;
     if (tipo == 'd' && !strstr(e->arq, "Silencio")) ultDor = frame;   // a vez calada não segura a próxima
+    vozMarca(e->arq, &e->som, e->atraso);
     int k = 0;
     for (; k < VOZ_MAX_TOCANDO; k++) if (!g_toc[k].som) break;
     if (k == VOZ_MAX_TOCANDO) break;
     g_toc[k].som = &e->som; g_toc[k].pos = -(long)e->atraso * g_hz / 60;
   }
+}
+
+// ---- Reações do grupo (25/12/2026): um herói fala quando leva um golpe forte ou quando um amigo cai. Só lê a luta: o
+// sorteio é daqui (nunca o do jogo). Mapa próprio, CT_VOZ_REACAO_MAPA: personagem TAB situacao (dor|caiu) TAB arquivo.
+// CT_VOZ_REACAO: 0 desligado, 1 pouco, 2 normal (padrão), 3 sempre (teste e demonstração).
+typedef struct { char quem[16], sit[8]; VozEntrada e; } VozReacao;
+static VozReacao g_rea[64]; static int g_reaN = -1, g_reaNivel = 2;
+static uint32_t g_reaSem = 0x5EED1225u;
+static unsigned reaSorteio(void) { g_reaSem ^= g_reaSem << 13; g_reaSem ^= g_reaSem >> 17; g_reaSem ^= g_reaSem << 5; return g_reaSem; }
+static void reaLe(void) {
+  g_reaN = 0;
+  const char* nv = getenv("CT_VOZ_REACAO"); if (nv && *nv >= '0' && *nv <= '3') g_reaNivel = *nv - '0';
+  const char* m = getenv("CT_VOZ_REACAO_MAPA"); FILE* f = (m && *m && g_raiz[0]) ? fopen(m, "r") : NULL;
+  if (!f) return;
+  char l[512];
+  while (g_reaN < 64 && fgets(l, sizeof l, f)) {
+    char q[16], s[8], a[200];
+    if (l[0] == '#' || sscanf(l, "%15[a-z]\t%7[a-z]\t%199[^\r\n]", q, s, a) != 3 || !vozArquivoSeguro(a)) continue;
+    VozReacao* r = &g_rea[g_reaN++]; memset(r, 0, sizeof *r);
+    snprintf(r->quem, sizeof r->quem, "%s", q); snprintf(r->sit, sizeof r->sit, "%s", s); snprintf(r->e.arq, sizeof r->e.arq, "%s", a);
+  }
+  fclose(f); fprintf(stderr, "voz: %d reacoes do grupo, nivel %d\n", g_reaN, g_reaNivel);
+}
+static int reaToca(int frame, int charId, const char* sit) {
+  static int ult = -1; int cand[64], n = 0;
+  if (charId < 0 || charId > 6) return 0;
+  for (int i = 0; i < g_reaN; i++) if (!strcmp(g_rea[i].quem, NOME[charId]) && !strcmp(g_rea[i].sit, sit)) cand[n++] = i;
+  if (n > 1) for (int i = 0; i < n; i++) if (cand[i] == ult) { cand[i] = cand[--n]; break; }   // não repete a última frase
+  if (!n) return 0;
+  int c = cand[reaSorteio() % (unsigned)n]; VozEntrada* e = &g_rea[c].e;
+  if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
+  if (e->som.falhou) return 0;
+  ult = c; vozMarca(e->arq, &e->som, 0);
+  if (g_log) { fprintf(g_log, "quadro=%d reacao=%s situacao=%s fala=%s\n", frame, NOME[charId], sit, e->arq); fflush(g_log); }
+  for (int k = 0; k < VOZ_MAX_TOCANDO; k++) if (!g_toc[k].som) { g_toc[k].som = &e->som; g_toc[k].pos = 0; break; }
+  return 1;
+}
+static int g_golpe[3];
+void CtVozGolpe(int lugar, int valor) { if (lugar >= 0 && lugar < 3 && valor > 0) g_golpe[lugar] += valor; }   // o número de dano apareceu (1 s antes de o HP baixar)
+void CtVozQuadro(int quadro) { g_quadro = quadro; }
+void CtVozGrupo(int frame, const int hp[3], const int max[3], const int quem[3], const int apto[3]) {
+  static int ant[3], antQuem[3] = {-1,-1,-1}, ultQ = -1, ultFala = -100000, dores, pend = -1, pendQuem, pendAte;
+  if (!g_ini) CtVozInit(0);
+  if (g_reaN < 0) reaLe();
+  if (!g_reaN || !g_reaNivel || !CtVozLigado()) return;
+  if (frame <= ultQ) { dores = 0; pend = -1; ultFala = -100000; g_golpe[0] = g_golpe[1] = g_golpe[2] = 0; for (int i = 0; i < 3; i++) antQuem[i] = -1; }   // outra luta
+  ultQ = frame;
+  static const int pctDor[4] = {0,15,35,100}, pctCaiu[4] = {0,60,100,100}, folga[4] = {0,960,480,240}, pctGolpe[4] = {0,25,20,0};   // (3 = qualquer golpe)
+  for (int i = 0; i < 3; i++) {
+    int q = quem[i];
+    if (q < 0 || q > 6 || max[i] <= 0) { antQuem[i] = -1; continue; }
+    const int golpe = g_golpe[i]; g_golpe[i] = 0;
+    if (antQuem[i] == q && ant[i] > 0 && hp[i] <= 0) {               // caiu: fala um sobrevivente
+      int v[3], n = 0; for (int j = 0; j < 3; j++) if (j != i && hp[j] > 0 && apto[j] && quem[j] >= 0 && quem[j] <= 6) v[n++] = quem[j];
+      if (n && (int)(reaSorteio() % 100) < pctCaiu[g_reaNivel]) { pend = 1; pendQuem = v[reaSorteio() % (unsigned)n]; pendAte = frame + 180; }
+    } else if (golpe > 0 && golpe < hp[i] && pend != 1 && golpe * 100 >= max[i] * pctGolpe[g_reaNivel] && apto[i] &&
+               frame - ultFala >= folga[g_reaNivel] && (g_reaNivel == 3 || dores < 3) && (int)(reaSorteio() % 100) < pctDor[g_reaNivel]) {
+      pend = 0; pendQuem = q; pendAte = frame + 30;
+    }
+    ant[i] = hp[i]; antQuem[i] = q;
+  }
+  if (pend < 0) return;
+  if (g_quadro < g_ocupado) { if (frame > pendAte) pend = -1; return; }   // outra voz manda: espera um pouco ou desiste
+  if (reaToca(frame, pendQuem, pend ? "caiu" : "dor")) { ultFala = frame; if (!pend) dores++; }
+  pend = -1;
 }
 
 void CtVozFase(int frame, int charId, int techId, int fase) {

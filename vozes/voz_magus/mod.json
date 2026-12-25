@@ -1,0 +1,25 @@
+{
+  "id": "voz_magus",
+  "name": "Voz do Magus",
+  "description": "Vozes sintéticas (ElevenLabs) criadas para o The Rainbow Shell; mapa completo de falas.",
+  "rom_sha1": "de5822f4f2f7a55acb8926d4c0eaa63d5d989312",
+  "options": [
+    {
+      "id": "desligado",
+      "name": "Desligado (original)",
+      "patches": []
+    },
+    {
+      "id": "ligado",
+      "name": "Ligado",
+      "patches": [],
+      "mapa_voz": "eventos_voz.txt"
+    },
+    {
+      "id": "en",
+      "name": "Inglês (nomes originais das técnicas)",
+      "patches": [],
+      "mapa_voz": "eventos_voz_en.txt"
+    }
+  ]
+}

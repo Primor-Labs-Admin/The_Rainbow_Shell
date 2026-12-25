@@ -1,0 +1,8 @@
+crono	t1	0	cyclone_ptbr_voz.mp3
+crono	t2	11	slash_ptbr_voz.mp3
+crono	t3	0	lightning_ptbr_voz.mp3
+crono	t4	0	spincut_ptbr_voz.mp3
+crono	t5	0	lightning2_ptbr_voz.mp3
+crono	t6	0	vida_voz.mp3
+crono	t7	0	confusao_voz.mp3	dano0
+crono	t8	0	luzsuprema_voz.mp3
