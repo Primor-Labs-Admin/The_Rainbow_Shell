@@ -428,9 +428,14 @@ static func _marcar_vizinhas(recs: Array) -> void:
 			var pr: Rect2 = paineis[i]
 			if not pr.intersects(faixa) or pr.encloses(faixa): continue
 			# a mensagem/ajuda/diálogo por cima (uma caixa que contém a linha inteira) esconde a borda da janela de baixo
+			# (25/12: a faixa conta só até a borda da janela do próprio texto, que é até onde a letra vai; a janela da descrição do
+			# Equipar, de tipo comum, também cobre as duas de baixo: sem isto a linha era espremida ou empurrada para fora)
 			var coberta := false
+			var propria: Rect2 = r.get("pn", Rect2())
+			var visivel := faixa.intersection(propria) if propria.size.x > 0.0 else faixa
 			for j in range(i + 1, paineis.size()):
-				if tipos[j] in [1, 2, 3, 5] and (paineis[j] as Rect2).encloses(faixa):
+				var cobre: Rect2 = paineis[j]
+				if (tipos[j] in [1, 2, 3, 5] and cobre.encloses(faixa)) or (cobre == propria and visivel.has_area() and cobre.encloses(visivel)):
 					coberta = true
 					break
 			if not coberta: viz.append(pr)
@@ -1096,7 +1101,7 @@ func _resolver_colisoes(s: Vector2) -> void:
 
 ## Caixa da letra de uma linha: das maiúsculas à linha de base (e um pouco abaixo, para a cauda de "g", "p", "q").
 static func caixa_da_letra(x: float, y: float, largura: float, tam: int) -> Rect2:
-	return Rect2(x, y - float(tam) * 0.74, largura, float(tam) * 0.90)
+	return Rect2(x, y - float(tam) * 0.74, largura, float(tam) * 0.97)
 
 
 ## Faixa que a letra ocupa de fato (maiúsculas até um pouco abaixo da linha): duas linhas se encostam quando as faixas se cruzam.

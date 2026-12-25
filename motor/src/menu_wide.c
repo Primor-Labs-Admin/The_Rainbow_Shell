@@ -389,6 +389,7 @@ static int toLatin1(const char* s, int game, uint8_t* out, int cap) {
     int c = *p++;
     if (game && c >= 0x80 && c <= 0x9F) c = c - 0x80 < 24 ? ordemLatin1(c - 0x80) : '?';
     else if (!game && c >= 0xC0 && (c & 0xE0) == 0xC0 && *p) { c = ((c & 0x1F) << 6) | (*p++ & 0x3F); }
+    else if (!game && c == 0xE2 && p[0] == 0x80 && p[1]) { c = p[1] == 0x9C || p[1] == 0x9D ? '"' : p[1] == 0x98 || p[1] == 0x99 ? '\'' : p[1] == 0xA6 ? '.' : '?'; p += 2; }
     else if (!game && c >= 0x80) { while ((*p & 0xC0) == 0x80) p++; c = '?'; }
     out[n++] = (uint8_t)(c > 255 ? '?' : c);
   }
@@ -427,6 +428,15 @@ static void txtR(uint8_t* fb, const char* s, int game, int xRight, int y, const 
     return;
   }
   txt(fb, s, game, xRight - txtWidth(s, game), y, col, 0);
+}
+// What an item does, as far as the game has typed it: the whole line is translated first and the same share of it shows,
+// in one size and place from the first letter to the last (cutting the game's own line left "Restores", in English, on
+// the screen; and its quotes are codes of the proportional font, which the menu table read as other signs).
+static void txtDesc(uint8_t* fb, const char* full, int n, int x, int y, const uint8_t* col, int maxX) {
+  char u[400];
+  if (!CtUiDescLine(full, n, u, (int)sizeof u)) return;
+  if (gUi) { CtUiMTextLiteral(x, y, maxX > x ? (maxX - x) / 8 : 0, CT_UI_S_MENU, uiCol(col), CT_UI_A_LEFT, u); CtUiMBreak(); return; }
+  txt(fb, u, 0, x, y, col, maxX);
 }
 // A label of the game's menu strings (menu.c CtMenuLabelRun: the codes A0-FE letters, 80-9F the PT-BR tiles), with the
 // layout's text as the fallback.
@@ -764,10 +774,8 @@ static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWide
   Box d = boxOf(&L.iDesc, W); panel(fb, d, 0, 0);
   char desc[64];
   if (vitrine() && s->descN > 0) txt(fb, ptEn("Descrição do item (texto do jogo)"), 0, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_TEXTO], d.x1 - 8);
-  else if (s->descN > 0 && CtMenuItemDescText(s->descId, desc, sizeof desc)) {
-    if (s->descN < (int)strlen(desc)) desc[s->descN] = 0;
-    txt(fb, desc, 1, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_TEXTO], d.x1 - 8);
-  }
+  else if (s->descN > 0 && CtMenuItemDescText(s->descId, desc, sizeof desc))
+    txtDesc(fb, desc, s->descN, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_TEXTO], d.x1 - 8);
 }
 
 // ---------------------------------------------------------------- the Rebirth arrangement (docs/REBIRTH_MENU.md)
@@ -934,24 +942,28 @@ static void rbVwfUtf8(const char* s, char u[400]) {
 static void rbVwf(int x, int y, int w, int size, int col, int align, const char* s) {
   char u[400]; rbVwfUtf8(s, u); rbText(x, y, w, size, col, align, u);
 }
-// A sentence over as many lines as it needs (at most `rows`); returns the lines used.
+// A sentence over as many lines as it needs (at most `rows`); returns the lines used. rbWrapLiteral: already translated.
+static int rbWrapLiteral;
 static int rbWrap(int x, int y, int w, int size, int pitch, int rows, int col, const char* s) {
   const int room = w * 20 / (size * 10); int n = 0;            // about half the size a letter
   while (*s && n < rows) {
     int k = 0, cut = 0, letters = 0; char u[160];
     for (; s[k] && k < 150 && letters <= room; k++) { if (s[k] == ' ') cut = k; if ((s[k] & 0xC0) != 0x80) letters++; }
     if (!s[k] && letters <= room) cut = k; else if (!cut) cut = k;
-    memcpy(u, s, (size_t)cut); u[cut] = 0; rbText(x, y + n++ * pitch, w, size, col, CT_UI_A_LEFT, u);
+    memcpy(u, s, (size_t)cut); u[cut] = 0;
+    if (rbWrapLiteral) CtUiMTextLiteral(x, y + n++ * pitch, w / 8, size, col, CT_UI_A_LEFT, u); else rbText(x, y + n++ * pitch, w, size, col, CT_UI_A_LEFT, u);
     s += cut; while (*s == ' ') s++;
   }
   return n;
 }
 // What the thing pointed at does, right of the lists: one line, two in the narrow picture.
-static void rbDesc(int rx, int W, const char* s) {
+// (`n` characters typed, -1 = all; the line is translated whole before it is cut or wrapped.)
+static void rbDesc(int rx, int W, const char* s, int n) {
   const int two = rbNarrow(W); char u[400];
   CtUiMPanel(rx, 26, W - 6 - rx, two ? 23 : 13, CT_UI_P_MESSAGE);
-  if (!two) { rbVwf(rx + 8, 29, W - 16 - rx, 7, CT_UI_C_NORMAL, CT_UI_A_LEFT, s); return; }
-  rbVwfUtf8(s, u); rbWrap(rx + 6, 29, W - 14 - rx, 7, 10, 2, CT_UI_C_NORMAL, u);
+  if (!CtUiDescLine(s, n, u, (int)sizeof u)) return;
+  if (!two) { CtUiMTextLiteral(rx + 8, 29, (W - 16 - rx) / 8, 7, CT_UI_C_NORMAL, CT_UI_A_LEFT, u); return; }
+  rbWrapLiteral = 1; rbWrap(rx + 6, 29, W - 14 - rx, 7, 10, 2, CT_UI_C_NORMAL, u); rbWrapLiteral = 0;
 }
 // The player's own pictures of the characters: the host says which it holds (TRS_UI_PERSONAGENS, a digit per charId) and
 // draws them itself from an icon record: height << 8 | 0x80 | charId, the feet at (x, y).
@@ -1148,10 +1160,9 @@ static void rebirthItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
   // the item pointed at, and what the game has typed of its description so far
   char desc[64], nm[32];
   if (s->descN > 0 && CtMenuItemDescText(s->descId, desc, sizeof desc)) {
-    if (s->descN < (int)strlen(desc)) desc[s->descN] = 0;
     CtMenuItemName(h->rom, h->romLen, s->descId, nm, sizeof nm);
     CtUiMPanel(rx, 10, 104, 13, CT_UI_P_BANNER); rbL1(rx + 12, 12, 88, 8, CT_UI_C_HIGHLIGHT, CT_UI_A_LEFT, nm, 1);
-    rbDesc(rx, W, desc);
+    rbDesc(rx, W, desc, s->descN);
   }
   rbParty(h, fb, rx - 4, W - 6, nar ? 54 : 142, 2, s->target && s->cell >= 0x0C && s->cell < 0x0F ? s->cell - 0x0C : -1, s);
   rbFooter(h, W, NULL);
@@ -1306,7 +1317,7 @@ static void rebirthTech(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
       rbText(rx + 6, nar ? 51 : 43, nar ? 112 : 160, 7, CT_UI_C_HIGHLIGHT, CT_UI_A_LEFT, t);
     }
     if (CtMenuTechDesc(ids[cur], desc, sizeof desc) > 0) {
-      rbDesc(rx, W, desc);
+      rbDesc(rx, W, desc, -1);
     }
   }
   if (s->sub == 2) {                                           // who receives it
@@ -1534,7 +1545,7 @@ static void rebirthShop(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
   // the piece pointed at: its name, what it does, how many there are
   CtMenuItemName(h->rom, h->romLen, id, nm, sizeof nm);
   CtUiMPanel(rx, 10, 104, 13, CT_UI_P_BANNER); rbL1(rx + 12, 12, 88, 8, CT_UI_C_HIGHLIGHT, CT_UI_A_LEFT, nm, 1);
-  if (CtMenuItemDescText(id, desc, sizeof desc) && desc[strspn(desc, " ")]) rbDesc(rx, W, desc);
+  if (CtMenuItemDescText(id, desc, sizeof desc) && desc[strspn(desc, " ")]) rbDesc(rx, W, desc, -1);
   int have = 0; for (int x = 0; x < 256; x++) if (h->mem[0x2400 + x] == id) { have = h->mem[0x2500 + x]; break; }
   const int wear = CtMenuShopEquipMask(h->rom, h->romLen, id);
   snprintf(t, sizeof t, "%s %d", rbWord("menu.rebirth.na_bolsa", "Na bolsa:"), have); rbText(rx + (nar ? 4 : 8), nar ? 51 : 43, nar ? 56 : 72, 7, CT_UI_C_NORMAL, CT_UI_A_LEFT, t);

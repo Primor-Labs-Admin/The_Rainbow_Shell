@@ -89,6 +89,7 @@ void CtUiMapa(const uint8_t mask[4096], unsigned px, unsigned py, int mode, int 
 int  CtUiDecodeMenuCode(int code, char out[8]);  // one menu-font code; 0 = not a letter (icon/control)
 int  CtUiDecodeVwfCode(int code, char out[8]);   // one dialogue-font code (ASCII + F4-FE accents)
 int  CtUiTypedLine(const char* full, int n, char* out, int cap);   // 1.1.0: the visible share of a typed description
+int  CtUiDescLine(const char* full, int n, char* out, int cap);    // the same, and the whole line once typed: ready to draw, already translated
 // Seal the game frame's records (called once per game frame, before its presents): from then on every present of
 // that frame publishes the same list, until the next seal. Without a seal CtUiWrite publishes and clears as it goes.
 void CtUiSeal(void);

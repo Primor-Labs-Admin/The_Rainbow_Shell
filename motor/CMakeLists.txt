@@ -33,6 +33,13 @@ if(MSVC)
   add_compile_options(/we4013 /we4431 /we4047 /we4133 /we4024 /we4020 /we4716 /we4033)
 endif()
 
+# GCC 16.2.1 (-O2 and -O3): its interprocedural bit propagation took menu.c's `clipTop > 0 ? clipTop : 0` for a constant 0,
+# so the Equip list's label box, which should be hidden under the member's panel, drew its border across the HP row. The
+# source is right and the calls carry the right values; without this one pass the code generated is right too.
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 16)
+  add_compile_options(-fno-ipa-bit-cp)
+endif()
+
 # THE PLAYABLE HOST'S SOURCES (TheRainbowShell below; the Android app's libmain.so, android/CMakeLists.cmake), by subsystem.
 # Plain lists, not OBJECT libraries: each target's own defines (CT_DATAFREE, CT_XLAT_NO_GWARP, CT_AUDIO_SPC_DEFAULT)
 # change how the shared files preprocess, so every target compiles them itself.

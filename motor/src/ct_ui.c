@@ -246,42 +246,50 @@ int CtUiDecodeVwfCode(int v, char out[8]) {
 // the translation table only knows whole lines, so the whole line is looked up and the same share of the translation
 // shows. Never the English start of a line that has a translation. 2 = typing done (draw the whole line as usual),
 // 1 = `out` holds the visible part (UTF-8, trimmed), 0 = nothing to draw.
-int CtUiTypedLine(const char* full, int n, char* out, int cap) {
+static int descDecode(const char* s, int n, char* out, int cap) {   // the first n characters (n < 0: all), trimmed
+  int w = 0;
+  for (int i = 0; s[i] && (n < 0 || i < n) && w < cap - 8; i++) {
+    char u[8]; int k = CtUiDecodeVwfCode((unsigned char)s[i], u);
+    if (!k) k = CtUiDecodeMenuCode((unsigned char)s[i], u);   // (80-97: the accents a translation mod draws in the menu font)
+    if (k) { memcpy(out + w, u, (size_t)k); w += k; }
+  }
+  while (w > 0 && out[w - 1] == ' ') w--;
+  out[w] = 0;
+  int s0 = 0; while (out[s0] == ' ') s0++;
+  if (s0) memmove(out, out + s0, (size_t)(w - s0 + 1));
+  return w - s0;
+}
+int CtUiDescLine(const char* full, int n, char* out, int cap) {
   if (!out || cap < 16) return 0;
   out[0] = 0;
   if (!full || !*full || !n) return 0;
   int total = (int)strlen(full);
-  if (n < 0 || n >= total) return 2;
-  char en[512]; int w = 0;
-  for (const char* q = full; *q && w < (int)sizeof en - 8; q++) {
-    char u[8]; int k = CtUiDecodeVwfCode((unsigned char)*q, u);
-    if (k) { memcpy(en + w, u, (size_t)k); w += k; }
-  }
-  while (w > 0 && en[w - 1] == ' ') w--;
-  en[w] = 0;
-  int s0 = 0; while (en[s0] == ' ') s0++;
-  const char* pt = CtTextoJogoAtivo() ? CtTextoJogoTrocarCat(en + s0, -1) : NULL;
-  w = 0;
-  if (pt) {
-    if (!*pt) return 0;                                  // (this line's translation went to the text's first line)
-    int cp = 0; for (const char* q = pt; *q; q++) if (((unsigned char)*q & 0xC0) != 0x80) cp++;
-    int show = (int)(((long)n * cp + total - 1) / total);
-    if (show < 1) show = 1;
-    for (const char* q = pt; *q && w < cap - 1; q++) {
-      if (((unsigned char)*q & 0xC0) != 0x80 && show-- <= 0) break;
-      out[w++] = *q == '\n' ? ' ' : *q;
-    }
-  } else {
-    for (int i = 0; i < n && w < cap - 8; i++) {
-      char u[8]; int k = CtUiDecodeVwfCode((unsigned char)full[i], u);
-      if (k) { memcpy(out + w, u, (size_t)k); w += k; }
-    }
+  if (n < 0 || n > total) n = total;
+  char en[512]; descDecode(full, -1, en, (int)sizeof en);
+  const char* pt = CtTextoJogoAtivo() ? CtTextoJogoTrocarCat(en, -1) : NULL;
+  if (!pt) return descDecode(full, n, out, cap) > 0;
+  if (!*pt) return 0;                                    // (this line's translation went to the text's first line)
+  int cp = 0; for (const char* q = pt; *q; q++) if (((unsigned char)*q & 0xC0) != 0x80) cp++;
+  int show = (int)(((long)n * cp + total - 1) / total), w = 0;
+  if (show < 1) show = 1;
+  for (const char* q = pt; *q; ) {                       // whole characters only: never half of a UTF-8 letter
+    int k = 1; while (((unsigned char)q[k] & 0xC0) == 0x80) k++;
+    if (show-- <= 0 || w + k > cap - 1) break;
+    if (*q == '\n') out[w++] = ' '; else { memcpy(out + w, q, (size_t)k); w += k; }
+    q += k;
   }
   while (w > 0 && out[w - 1] == ' ') w--;
   out[w] = 0;
   int s = 0; while (out[s] == ' ') s++;
   if (s) memmove(out, out + s, (size_t)(w - s + 1));
-  return out[0] ? 1 : 0;
+  return out[0] != 0;
+}
+int CtUiTypedLine(const char* full, int n, char* out, int cap) {
+  if (!out || cap < 16) return 0;
+  out[0] = 0;
+  if (!full || !*full || !n) return 0;
+  if (n < 0 || n >= (int)strlen(full)) return 2;
+  return CtUiDescLine(full, n, out, cap);
 }
 
 void CtUiTextMenuCodes(int x, int y, int cells, int size, int color, int align, const uint8_t* codes, int n) {
