@@ -63,6 +63,7 @@
 #include "vis25d_paralelo.h"
 #include "ct_te_native_visual.h"
 #include "motion.h"      // internal scale and frames between (mods)
+#include "sprite_hd.h"   // whole HD frames for the field's characters (a mod)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
 #include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
 #include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
@@ -3247,6 +3248,8 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
   if (g_voxBig && fb == g_voxSmall && w == g_voxSmallW) { hostUpload(pr, g_voxBig, g_voxBigW, g_voxBigH); return; }   // TE-16 V5
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
   if (k < 1) k = 1; if (k > 4) k = 4;
+  const int hd = g_hostInteractive && !Ct25dOn(NULL) && CtSprHdOn();   // (a mod: the characters' HD frames, drawn at 4x)
+  if (hd) k = CT_SPRHD_SCALE;
   // TE19: optional palette-preserving 2x filter at the original composed frame.
   // Only when the other presentation transforms are inactive; fallback is unfiltered.
   const char* mmpx = getenv("CT_TE_MMPX");
@@ -3309,7 +3312,10 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
   // (between two frames, the newest one too: the continuous places trail the drawn ones, so t = 256 is theirs as well --
   //  not interpolating, the frame as drawn)
   const int noFrac = g_ctMotNoFrac; if (!interp) g_ctMotNoFrac = 1;
-  if (!((t < 256 || interp) && !getenv("CT_NATIVE_OFF") && (CtFieldRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic) ||
+  // (the HD frames need the native drawer; a frame with nothing to move from -- the first of a room -- is drawn alone)
+  if (hd && CtBattleRasterHd(&g_motBuf[g_motIdx], fb, w, g_hostPic)) ;      // (a fight: its own drawer, the frame as composed)
+  else if (hd && !interp && CtFieldRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx], fb, w, 256, k, g_hostPic)) ;
+  else if (!((t < 256 || interp) && !getenv("CT_NATIVE_OFF") && (CtFieldRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic) ||
                                                            owRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic))))
     CtMotRaster(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic);
   g_ctMotNoFrac = noFrac;
@@ -5587,6 +5593,7 @@ static int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const u
           c[k] = (uint8_t)((r5 << 3) | (r5 >> 2));
         }
         plot(fb, px, py, c[0], c[1], c[2]); }
+        if (g_mot && g_mot->nspx && g_mot->spx[g_mot->nspx - 1].x == px && g_mot->spx[g_mot->nspx - 1].y == py) g_mot->spx[g_mot->nspx - 1].mix = 1;
       } else
       plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]);
       if (px >= 0 && px < g_fw && py >= 0 && py < CAMH) {
@@ -5841,6 +5848,7 @@ static int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int
     if (!g_oamOvBattle && CtFieldOamTag(e, &obj, NULL, NULL) && obj >= 0 && obj < CtSceneActorCount(vm)) {
       int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
       g_motOwn = CtMotSprite(mot, obj, ax, ay);
+      if (mot && g_motOwn >= CT_MOT_SPR) { mot->sprId[g_motOwn - CT_MOT_SPR] = (int16_t)sp; mot->sprFr[g_motOwn - CT_MOT_SPR] = m7[0x0F01 + obj * 2]; }
       winClip = winOn && CtSceneActorColorGated(vm, obj) ? winOn : 0;
     } else g_motOwn = CtMotSprite(mot, 0x10000 + e, x, y);
     g_bObjPalCur = (attr >> 1) & 7;                        // its palette (the colour window's math)
@@ -6244,8 +6252,11 @@ static int fieldWideViewX(const Field* f, int w, int camx) {
   int m = m0;
   const CtSettings* rules = CtSettingsGet();
   CtSettingsSceneRule(rules, f->loc, 0, &m);
-  CtSettingsSceneRule(rules, f->loc, 1, &x0);
-  CtSettingsSceneRule(rules, f->loc, 2, &x1);
+  // (um limite só vale se ainda sobra uma tela dentro da sala: a 494 começa na coluna 1024 com as margens da Steam, mas
+  //  sem elas a sala tem 256 colunas e a imagem ia inteira para a esquerda, com uma faixa lisa à direita)
+  int lim;
+  if (CtSettingsSceneRule(rules, f->loc, 1, &lim) && lim + CAMW <= x1) x0 = lim;
+  if (CtSettingsSceneRule(rules, f->loc, 2, &lim) && lim >= x0 + CAMW) x1 = lim;
   const int lo = x0 + m, hi = x1 - CAMW - m;
   const int shown = lo > hi ? (lo + hi) >> 1 : camx < lo ? lo : camx > hi ? hi : camx;
   int vx = camx - shown + m0;
@@ -6489,6 +6500,59 @@ static int fieldBeyondPixel(const CtSceneLayers* L, int det, int mx, int my, int
     memcpy(out, L->rgb[i] + q * 3, 3); return bitOf[i];
   }
   memcpy(out, L->backdrop, 3); return 0;
+}
+
+// O escuro ao redor de uma sala (tela larga, um mod; The Rainbow Shell, 23/12/2026). Um interior não termina em preto: a
+// ROM cerca a sala com um azulejo liso (quase sempre um marrom ou azul muito escuro), e os lados pretos puros faziam uma
+// emenda vertical bem na borda da sala. A versão Steam põe ali o mesmo azulejo (a "margem de uma célula só" de 266 das
+// 412 salas). O dado é do próprio cartucho: a coluna da borda da máscara de rolagem. Se metade ou mais das linhas
+// visíveis dela têm uma cor só, o lado sem fundo continua nessa cor; se não (a borda é paisagem cortada), segue preto.
+// Fica valendo até a sala mudar, para o lado não piscar quando a câmera sobe ou desce. Guarda o lugar do pixel no mapa,
+// não a cor: a paleta do quadro (clarão, escurecer) vale também no lado. g_edgeAt[lado] < 0: preto.
+static long g_edgeAt[2] = { -1, -1 };
+// O lado é preto com a paleta em repouso? Um golpe crítico clareia a paleta da sala inteira, e o liso preto virava cinza
+// (Lavos). Vale a última cor vista no campo; numa luta sem campo antes, a do primeiro quadro dela. -1: ainda não vista.
+static int g_edgeBlack[2] = { -1, -1 };
+static void fieldEdgeRest(const Field* f, int fight) {
+  for (int s = 0; s < 2; s++) if (g_edgeAt[s] >= 0 && !(fight && g_edgeBlack[s] >= 0)) {
+    const uint8_t* p = f->base + g_edgeAt[s] * 3; g_edgeBlack[s] = !(p[0] | p[1] | p[2]); }
+}
+static int g_edgeOff = -1;                          // CT_WIDE_FILL=0: os lados pretos de antes (controle negativo)
+static void fieldEdgeFill(const Field* f, int camx, int camy, int w, int x0, int x1) {
+  static const void* sd; static int loc, k[4];
+  if (g_edgeOff < 0) { const char* e = getenv("CT_WIDE_FILL"); g_edgeOff = e && !strcmp(e, "0"); }
+  if (f->sd != sd || f->loc != loc || f->mx0 != k[0] || f->mx1 != k[1] || f->my0 != k[2] || f->my1 != k[3]) {
+    sd = f->sd; loc = f->loc; k[0] = f->mx0; k[1] = f->mx1; k[2] = f->my0; k[3] = f->my1;
+    g_edgeAt[0] = g_edgeAt[1] = -1; g_edgeBlack[0] = g_edgeBlack[1] = -1; }
+  if (g_edgeOff || !f->base || f->W <= 0 || f->H <= 0 || x1 - x0 > f->W) { g_edgeAt[0] = g_edgeAt[1] = -1; return; }
+  for (int side = 0; side < 2; side++) {
+    if (side ? camx + w <= x1 : camx >= x0) continue;                // (este lado não passa da sala neste quadro)
+    const int mx = side ? x1 - 1 : x0;
+    uint32_t cand = 0; int votes = 0, same = 0, y0 = -1;             // (maioria: um candidato, depois a contagem)
+    for (int y = 0; y < 211; y++) { const uint8_t* p = f->base + fieldBaseAt(f, mx, camy + y) * 3;
+      uint32_t c = p[0] | (p[1] << 8) | ((uint32_t)p[2] << 16);
+      if (!votes) { cand = c; votes = 1; } else votes += c == cand ? 1 : -1; }
+    for (int y = 0; y < 211; y++) { const uint8_t* p = f->base + fieldBaseAt(f, mx, camy + y) * 3;
+      const uint8_t* q = f->base + fieldBaseAt(f, side ? mx - 7 : mx + 7, camy + y) * 3;   // (liso também para dentro)
+      if ((p[0] | (p[1] << 8) | ((uint32_t)p[2] << 16)) == cand && !memcmp(p, q, 3)) { same++; if (y0 < 0) y0 = y; } }
+    if (same * 2 >= 211 || (g_edgeAt[side] >= 0 && same * 4 >= 211 && y0 >= 0)) g_edgeAt[side] = (long)fieldBaseAt(f, mx, camy + y0);
+  }
+}
+
+// Salas em que a camada solta não é a continuação da paisagem, e o lado fica preto: a 107 (a frente do Black Omen: o
+// planeta subia até onde está o céu) e a 432 (a Epoch sobre as nuvens: atrás delas há um fundo laranja que o SNES cobre).
+static int fieldBeyondWrong(int loc) { return loc == 107 || loc == 432; }
+// Uma sala quase da largura da imagem (512 colunas em 21:9, 384 em 16:9) deixava um filete preto de 5 a 7 colunas de cada
+// lado, com a paisagem cortada. Até EDGE_MIRROR colunas, o filete espelha a própria borda da sala; mais largo que isso, o
+// lado segue a cor lisa ou o preto. Devolve a coluna espelhada, ou ux quando não se aplica. CT_WIDE_MIRROR=0: preto (controle negativo).
+#define EDGE_MIRROR 8
+static int fieldEdgeMirror(int ux, int left, int w, int x0, int x1) {
+  static int off = -1; if (off < 0) { const char* e = getenv("CT_WIDE_MIRROR"); off = e && !strcmp(e, "0"); }
+  const int gl = x0 - left, gr = left + w - x1;          // (o filete de cada lado, sem o tremor da luta; sala mais larga que a imagem não tem)
+  if (off || x0 < -(1 << 29) || x1 - x0 < CAMW || x1 - x0 >= w || gl > EDGE_MIRROR || gr > EDGE_MIRROR) return ux;
+  if (ux < x0 && gl > 0) return 2 * x0 - 1 - ux;
+  if (ux >= x1 && gr > 0) return 2 * x1 - 1 - ux;
+  return ux;
 }
 
 // ---- The process-lifetime $7E (disasm/notes/wram_lifetime.md, wram_load_census.md) ----
@@ -7609,7 +7673,8 @@ static void stageWideBegin(int stage) {
     g_seqWideW = sw;
     const int steam = CtSettingsGet()->wideSteamMargins, own = CtSettingsGet()->sceneAdjust;
     if (rule.art == 1 && g_hostInteractive) {               // (entry 3: the Steam release's art, the adjustments')
-      if (steam || own) { CtSceneHorizonSet(&rule.horizon,steam); g_seqPicArt = CtSceneHorizon; g_seqPicWideSkip = 0; }
+      (void)own;                                    // (a regra escolhida basta: sem a Steam, o céu sem a lua e o planeta espelhado)
+      CtSceneHorizonSet(&rule.horizon,steam); g_seqPicArt = CtSceneHorizon; g_seqPicWideSkip = 0;
     } else if (rule.art == 2 && g_hostInteractive) {
       CtSceneImageSet(&rule.image,steam); g_seqPicArt = CtSceneImage;
     }
@@ -9659,6 +9724,8 @@ static int battleMarleAtkPose(const uint8_t* mem, const CtBattleHost* h, int* md
 }
 
 static void ctAnimengPcBlit(uint8_t* fb, int charId, int idx, int footX, int footY, const uint16_t* palw);  // sec. B.3 (charId-keyed)
+static int g_bHdCrit;                                    // (sprite_hd.h) 1 = the party member being drawn is landing a critical hit
+static int g_bHdCopy;                                    // (sprite_hd.h) the afterimage copy being drawn, or -1
 static void ctAnimengPcBlitOn(uint8_t* fb, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw);   // (...its tiles, another record's offsets)
 
 static void battleBlitCell(uint8_t* fb, const uint8_t (*tiles)[32], int ntile, int tile,
@@ -9831,7 +9898,7 @@ static void battleStanceRender(uint8_t* fb, const uint8_t* mem, const CtBattleHo
     // combatant's current cells down again at its four recorded points (foot x + $A4A4, y + $A4AF as CF/ED18 kept them),
     // in OAM after the body (behind it), newest first; painted back to front, oldest first.
     if (g_bTrailMode != 2 && h && seat >= 0 && seat < 3 && h->trailShown[seat])
-      for (int k = 3; k >= 0; k--) ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, h->trailXShown[seat][k], h->trailYShown[seat][k], palw);
+      for (int k = 3; k >= 0; k--) { g_bHdCopy = k; ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, h->trailXShown[seat][k], h->trailYShown[seat][k], palw); g_bHdCopy = -1; }
     if (g_bTrailMode == 1) continue;                     // (the entry's trail pass: the copies alone)
     ctAnimengPcBlitOn(fb, charId, gfxPose, poseIdx, footX + battleHopX(h, seat), footY + battleHopY(h, seat), palw);   // CF/EAE3 / EAF8
     // CT_BATTLE_PCBLITTRACE: the four OAM cells this seat's pose puts on screen (foot + the E3 record's (dx,dy)),
@@ -10197,7 +10264,20 @@ static const CtAnimengPcRec* ctAnimengPcRecOf(const CtPcPoseBind* b, int charId,
   for (int c = 0; c < 4; c++) { romRec->pos[c].dx = pos[c * 2]; romRec->pos[c].dy = pos[c * 2 + 1]; }
   return romRec;
 }
+// (sprite_hd.h, a mod: in a fight's record every picture of a party member is an object of its own that says which
+//  animation frame it is -- the body, and each afterimage copy, whose key is the copy's)
+static void ctAnimengPcBlitOnPx(uint8_t* fb, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw);
+static int g_bHdCopy = -1;
 static void ctAnimengPcBlitOn(uint8_t* fb, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw) {
+  const int keep = g_motOwn, t = (keep & 0x7F) - CT_MOT_SPR;
+  if (g_mot && CtSprHdOn() && t >= 0 && t < g_mot->nspr) {
+    const int o = CtMotSprite(g_mot, g_bHdCopy >= 0 ? 0x30100 + charId * 4 + g_bHdCopy : g_mot->sprKey[t], footX, footY);
+    if (o >= CT_MOT_SPR) { g_mot->sprId[o - CT_MOT_SPR] = (int16_t)charId; g_mot->sprFr[o - CT_MOT_SPR] = (int16_t)(g_bHdCrit && CtSprHdGet(charId, lay + CT_SPRHD_CRIT) ? lay + CT_SPRHD_CRIT : lay); g_motOwn = o; }
+  }
+  ctAnimengPcBlitOnPx(fb, charId, idx, lay, footX, footY, palw);
+  g_motOwn = keep;
+}
+static void ctAnimengPcBlitOnPx(uint8_t* fb, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw) {
   static uint8_t win[0x40][32];
   CtPcPoseBind b;
   if (!ctPcPoseBind(charId, &b)) {
@@ -11462,6 +11542,7 @@ static void battleShadowEntry(uint8_t* fb, const uint8_t* mem, const CtBattleHos
   }
 }
 static void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
+  g_bHdCrit = 0;
   int ord[22], n = battleObjOrder(mem, h, ord);
   int front = 0;                                        // combatants whose cells the FE entry draws
   for (int i = 0; i < n; i++) if (!(ord[i] & 0x40)) front |= 1 << ord[i];
@@ -11519,12 +11600,14 @@ static void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBatt
     battleGatoRender(fb, mem, h);                     // GATO idle bob/claw-swap or rear-up attack
     battleEnemyGenRender(fb, mem, h);                 // every other staged enemy id: ROM idle window
     battleDissolveRender(fb, mem, h);                 // dying-enemy corpse (dither+pal4)
+    g_bHdCrit = h && h->actActive && h->actCrit && h->actAttacker == g_bDrawOnly && g_bDrawOnly < 3;   // (picture only)
     battleStanceRender(fb, mem, h);                   // PC stance: the published pose $9907 at the live foot
     // An enemy's status icon: CF/EE2C runs for every combatant whose icon is armed, at its live foot ($1D0C/$1D23).
     if (g_bDrawOnly >= 3 && g_bDrawOnly <= 10 && h && h->mvInited)
       battleStatusIconRender(fb, mem, h, g_bDrawOnly, BT_LIVEX(h, g_bDrawOnly), BT_LIVEY(h, g_bDrawOnly));
     battleAttackRender(fb, mem, h);                   // Crono swing pose
     battleMarleAttackRender(fb, mem, h);              // Marle crossbow pose (her shot's sparks: the effect objects)
+    g_bHdCrit = 0;
     }
     // The cells' OBJ priority: CF/EB1E `$37 = $9930,X | $99A9,X` with X = cmb + $0C, i.e. $99B5 + cmb -- CC/E3F9's
     // default ($A5E3 for all eleven) or what the anim-script ops C1/7555 / C1/7595 set for the role. Painted back to
@@ -13428,6 +13511,7 @@ int main(int argc, char** argv) {
   }
   CtAssets assets;
   if (!datpath || !CtAssetsOpen(&assets, datpath)) { printf("FAIL: cannot open assets '%s'\n", datpath ? datpath : "(none)"); return getenv("TRS_ABALONE_SESSION") ? 75 : 2; }
+  CtSprHdAssets(&assets);                             // (a mod: the frames its HD art stands for)
   uint32_t fontLen = 0; const uint8_t* font = CtAssetGet(&assets, CT_ASSET_FONT, 0, &fontLen);
   if (font && fontLen < FONT_GLYPHS + FONT_GLYPHS * 48u) font = NULL;  // widths + 84 glyphs x 48B =
                                                      // cDrawGlyphP's reach; renderers null-check font
@@ -14348,6 +14432,12 @@ int main(int argc, char** argv) {
     if(nativeWide&&!(presentation&&*presentation)&&!(profile&&*profile)&&!(selected&&*selected)){
       presentation="native";profile=nativeWide;
     }
+    // A tela larga escolhida direto no Abalone (sem o Widescreen.trsmod) saía sem as regras que o pacote traz: a sequência
+    // de tela única repetia três vezes (o FIM, a lua do Epoch), e quem andava fora das 256 colunas sumia na lateral. As
+    // mesmas regras (só números de sala e de camada, os do pacote R64) valem aqui também, só com a tela larga ligada e sem
+    // outra escolha externa. CT_WIDE_RULES=0: sem elas (controle negativo).
+    const char* noRules = getenv("CT_WIDE_RULES");
+    const int nativeRules = presentation && !strcmp(presentation, "native") && !(noRules && !strcmp(noRules, "0"));
     CtSettings* st = CtSettingsGet();
     if ((presentation && *presentation) != (profile && *profile) ||
         !CtSettingsApplyPresentation(st, profile, margins)) {
@@ -14358,6 +14448,8 @@ int main(int argc, char** argv) {
     }
     const char* sceneMod = getenv("CT_SCENE_MOD");
     const char* sceneRules = getenv("CT_SCENE_RULES");
+    if (nativeRules && st->widescreen && !(sceneMod && *sceneMod) && !(sceneRules && *sceneRules)) {
+      sceneMod = "native"; sceneRules = "108,0,0;262,0,0;263,0,0;347,0,0;423,2,256;494,1,1024;165,3,5"; st->sceneAdjust = 1; }
     if ((sceneMod && *sceneMod) != (sceneRules && *sceneRules) ||
         !CtSettingsApplySceneRules(st, sceneRules)) {
       CtSettingsApplySceneRules(st, NULL);
@@ -14365,9 +14457,14 @@ int main(int argc, char** argv) {
     } else if (sceneMod && *sceneMod) {
       fprintf(stderr, "[scene rules] %d rules accepted (rendering not confirmed)\n", st->sceneRuleCount);
     }
-    if (!CtSeqRulesLoad(&g_seqRules,getenv("CT_SEQ_MOD"),getenv("CT_SEQ_RULES"),st->widescreen))
+    const char* seqMod = getenv("CT_SEQ_MOD"); const char* seqRules = getenv("CT_SEQ_RULES");
+    if (nativeRules && st->widescreen && !(seqMod && *seqMod) && !(seqRules && *seqRules)) {
+      seqMod = "native=wide"; seqRules = "1,3,16,0;2,1,0,1,107,2,0,96,106,48,80,32,1,42,79,2;4,17,0,0;5,0,0,2,0,96,160,96,80,145,128,40_kokscr_ext.png"; }
+    if (!CtSeqRulesLoad(&g_seqRules,seqMod,seqRules,st->widescreen))
       fprintf(stderr,"[sequence rules] invalid selection; no stage-specific profile\n");
-    if (!CtSettingsApplySideObjects(st,getenv("CT_SIDE_MOD"),getenv("CT_SIDE_PROFILE")))
+    const char* sideMod = getenv("CT_SIDE_MOD"); const char* sideProfile = getenv("CT_SIDE_PROFILE");
+    if (nativeRules && st->widescreen && !(sideMod && *sideMod) && !(sideProfile && *sideProfile)) { sideMod = "native"; sideProfile = "visual"; }
+    if (!CtSettingsApplySideObjects(st,sideMod,sideProfile))
       fprintf(stderr,"[side objects] invalid selection; original object rendering\n");
     else if (st->sideObjects)
       fprintf(stderr,"[side objects] profile accepted (rendering not confirmed)\n");
@@ -23260,6 +23357,7 @@ int main(int argc, char** argv) {
         uint32_t al = 0; const uint8_t* an = CtAssetGet(&assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
         int af = an ? animTickActor(&sidePlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(f.vm, o), 0,
                                     CtSceneActorMoveAnim(f.vm, o), fa, NULL) : (actorAf[o] < 0 ? 0 : actorAf[o]);        g_motOwn = CtMotSprite(mot, o, ax, ay);
+        if (mot && g_motOwn >= CT_MOT_SPR) { mot->sprId[g_motOwn - CT_MOT_SPR] = (int16_t)sp; mot->sprFr[g_motOwn - CT_MOT_SPR] = (int16_t)af; }
         drawSprite(&assets, fb, sidx, spal, sp, af, sx, sy, front, tf, bf, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL);
         sideShown[o] = 1;
       }
@@ -23679,9 +23777,17 @@ int main(int argc, char** argv) {
           !CtFieldSceneLayers(f.sd, &beyondL)) det = 0;
       int haveL = wext && f.sd && CtFieldSceneLayers(f.sd, &beyondL);   // (the room's layers under / over the margins)
       int wextL = haveL && (fieldBeyondLayers() & 4);   // (the room's BG3 over the margins when it scrolls on its own: fieldWideExtBg3)
-      // (each side's: without the margins drawn, a side the Steam release draws over has none -- fieldSteamCovers)
+      // (each side's: without the margins drawn, a side the Steam release draws over has none -- fieldSteamCovers
       int detL = det, detR = det;
-      if (!wext) { int cv = fieldSteamCovers(f.loc); if (cv & 1) detL = 0; if (cv & 2) detR = 0; }
+      //  -- só quando existe uma cópia da Steam: sem ela não há a paisagem que ficaria ali, e o fundo que o próprio
+      //  cartucho manda rolar solto continua em vez de um lado preto. CT_WIDE_COVERS=1: preto como antes)
+      static int covOld = -1; if (covOld < 0) { const char* e = getenv("CT_WIDE_COVERS"); covOld = e && !strcmp(e, "1"); }
+      if (!wext && (covOld || CtWideExtAvailable() || fieldBeyondWrong(f.loc))) { int cv = fieldSteamCovers(f.loc); if (cv & 1) detL = 0; if (cv & 2) detR = 0; }
+      if (wext) g_edgeAt[0] = g_edgeAt[1] = -1;
+      else { fieldEdgeFill(&visualField, camx, camy, wideW, wm0, wm1); fieldEdgeRest(&visualField, 0); }
+      uint8_t edge[2][3]; memset(edge, 0, sizeof edge);
+      for (int s = 0; s < 2; s++) if (g_edgeAt[s] >= 0) memcpy(edge[s], f.base + g_edgeAt[s] * 3, 3);
+      memcpy(mot->edge, edge, sizeof edge);
       // (...and with them drawn, such a side has none past their own columns: a 16:9 side ends inside them, a 21:9 one
       //  goes past them)
       int cutL = -(1 << 30), cutR = 1 << 30; g_wideCut = 0;
@@ -23723,8 +23829,34 @@ int main(int argc, char** argv) {
             //  place at t and the backdrop where it is)
             mot->own[y * wideW + x] = CT_MOT_FIXED; mot->world[y * wideW + x] = b ? 2 : 0;
           }
-          else { memset(d, 0, 3); mot->own[y * wideW + x] = CT_MOT_BG1; }
+          else {
+            const int mu = wext ? ux : fieldEdgeMirror(ux, camx, wideW, wm0, wm1);
+            if (mu != ux) {                            // (como as margens: anda com a câmera nos quadros intermediários)
+              memcpy(d, fb + ((size_t)y * wideW + (mu - camx)) * 3, 3);
+              mot->own[y * wideW + x] = CT_MOT_FIXED; mot->world[y * wideW + x] = 1;
+            } else { memcpy(d, edge[ux >= wm0], 3); mot->own[y * wideW + x] = CT_MOT_BG1; }
+          }
         }
+      // A ponte do Dragon Tank (28): a torre da esquerda só cobre os sprites da coluna 16 em diante, e a ponta da cauda do
+      // tanque aparecia solta antes dela. A câmera do SNES nunca chega ali (para na 78): nos lados, essas colunas são só mapa.
+      if (f.loc == 28 && f.base && camx < 16 && camx + wideW > 0 && wideX + camx >= 16) {
+        for (int y = 0; y < ch; y++)
+          for (int ux = camx < 0 ? 0 : camx; ux < 16; ux++) {
+            const size_t i = (size_t)y * wideW + (size_t)(ux - camx);
+            if ((mot->own[i] & 0x7F) < CT_MOT_SPR) continue;
+            memcpy(fb + i * 3, f.base + fieldBaseAt(&f, ux, camy + y) * 3, 3); mot->own[i] = CT_MOT_BG1; mot->world[i] = 0;
+          }
+        for (int n = 0; n < mot->nspx; n++) if (mot->spx[n].x + camx < 16) mot->spx[n].hole = 1;
+      }
+      if (getenv("CT_WIDE_WHY")) {                     // (o que cada lado mostra, quando muda: tools/widescreen_varredura.py)
+        static int pv[10] = { -1 }; const uint8_t* pg = f.vm ? CtSceneMem7E(f.vm) : NULL;
+        const int pastL = camx < wm0, pastR = camx + wideW > wm1;
+        const int nv[10] = { f.loc, wideW, wideX, pastL | (pastR << 1), detL, detR, g_edgeAt[0] >= 0, g_edgeAt[1] >= 0, wrapRoom, g_wideStill };
+        if (memcmp(pv, nv, sizeof nv)) { memcpy(pv, nv, sizeof nv);
+          fprintf(stderr, "[wide-lados] f%d loc=%d w=%d view=%d camx=%d mask=%d..%d map=%d past=%d det=%d/%d fill=%d/%d rgb=%02X%02X%02X/%02X%02X%02X wrap=%d still=%d d35=%02X d36=%02X covers=%d hidden=%d\n",
+                  frameNo, f.loc, wideW, wideX, camx + wideX, wm0, wm1, f.W, nv[3], detL, detR, nv[6], nv[7], edge[0][0], edge[0][1], edge[0][2],
+                  edge[1][0], edge[1][1], edge[1][2], wrapRoom, g_wideStill, pg ? pg[0x1D35] : 0, pg ? pg[0x1D36] : 0, fieldSteamCovers(f.loc),
+                  pg ? ((pg[0x1D35] | pg[0x1D36]) & 6) & ~g_wideBg : 0); } }
       mot->mx0 = wrapRoom ? -(1 << 30) : wm0; mot->mx1 = wrapRoom ? 1 << 30 : wm1;   // (the frames between: no edge in a
                                                                                         //  wrapping room, the margins fixed)
       for (int y = 0; y < ch; y++) memcpy(fbView + (size_t)y * CAMW * 3, fb + ((size_t)y * wideW + wideX) * 3, (size_t)CAMW * 3);
@@ -23740,17 +23872,24 @@ int main(int argc, char** argv) {
     // wave, g_bg3RowOn) nor a sprite mixed in as a BG pixel's sub pixel (g_objSubMixed): such a frame's in-betweens
     // are the reprojection's (CtMotRaster), from the frame's own picture.
     { static CtSceneLayers motLayers[2]; static CtFieldNativeFx motFx[2];
-      if (mot->valid && !g_bg3RowOn && !g_objSubMixed && !g_colFixMap && !CtFieldSceneRingCells(f.sd, NULL) &&
-          (hostInterp(pr) || getenv("CT_NATIVECHECK")) &&
+      { static int why = -1, said = -1; if (why < 0) why = getenv("CT_SPRITES_HD_LOG") != NULL;   // (test only: what refuses the native drawer)
+        const int w = !mot->valid | (g_bg3RowOn != 0) << 1 | (g_objSubMixed != 0) << 2 | g_colFixMap << 3 | (f.sd && CtFieldSceneRingCells(f.sd, NULL)) << 4;
+        if (why && w != said) { said = w; fprintf(stderr, "[sprites-hd] nativo loc=%03X recusa=%02X (1 invalido, 2 bg3 por linha, 4 mistura, 8 cor fixa, 10 anel) TM=%02X TS=%02X math=%02X fix=%d,%d,%d sub=%d\n", f.loc, w, f.vm ? CtSceneMem7E(f.vm)[0x11520] : 0, f.vm ? CtSceneMem7E(f.vm)[0x11521] : 0, g_colWinMath, g_colWinFix[0], g_colWinFix[1], g_colWinFix[2], g_objSubOn); } }
+      if (mot->valid && (!g_bg3RowOn || CtSprHdOn()) && (!g_objSubMixed || CtSprHdOn()) && !g_colFixMap && !CtFieldSceneRingCells(f.sd, NULL) &&
+          (hostInterp(pr) || CtSprHdOn() || getenv("CT_NATIVECHECK")) &&
           CtFieldSceneLayers(f.sd, &motLayers[g_motIdx])) {
         mot->native = &motLayers[g_motIdx];
         motLayers[g_motIdx].beyond = wideW > CAMW ? g_wideBeyond : 0;
         motLayers[g_motIdx].cut = wideW > CAMW ? g_wideCut : 0;
         motLayers[g_motIdx].cutL = g_wideCutL; motLayers[g_motIdx].cutR = g_wideCutR;
         motLayers[g_motIdx].still = wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = wideX;
-        if (bg3Plane || g_bgWinOn || g_colWinOn) {     // ...and what is composed over them: the iris, the colour window, the captions
+        const int hdMix = g_objSubOn && CtSprHdOn() && wideW <= CT_MOT_W;   // (sprite_hd.h: the art takes the sub pixel's math)
+        if (bg3Plane || g_bgWinOn || g_colWinOn || hdMix || g_bg3RowOn) {     // ...and what is composed over them: the iris, the colour window, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
-          fx->viewX = wideX; fx->irisOn = g_bgWinOn; fx->colOn = g_colWinOn; fx->capOn = bg3Plane;
+          fx->viewX = wideX; fx->irisOn = g_bgWinOn; fx->colOn = g_colWinOn; fx->capOn = bg3Plane; fx->mixOn = hdMix; fx->rowOn = g_bg3RowOn;
+          if (g_bg3RowOn) for (int y = 0; y < 224; y++) fx->rowDx[y] = g_bg3RowDx[y];
+          if (hdMix) { const size_t np = (size_t)wideW * CAMH; fx->mixSub = g_objSubSub; fx->mixHalf = g_objSubHalf;
+                       memcpy(fx->mixLvl, g_objSubMask, np); memcpy(fx->mixTop, g_objSubTop, np); memcpy(fx->mixRgb, g_objSubRgb, np * 3); }
           if (g_bgWinOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_bgWinL[y]; fx->irisR[y] = g_bgWinR[y]; }
           if (g_colWinOn) { for (int y = 0; y < 224; y++) { fx->colL[y] = g_colWinL[y]; fx->colR[y] = g_colWinR[y]; }
                             fx->colMath = g_colWinMath; fx->colHalf = g_colWinHalf; memcpy(fx->colFix, g_colWinFix, 3); }
@@ -24011,10 +24150,16 @@ int main(int argc, char** argv) {
           g_bwXc = bx0;
           bx0 = fieldWideViewX(&f, bwW, camx);          // (the widescreen's camera, as the field's: inside the room)
           static uint8_t bcov[FIELD_WMAX * CAMH];
+          enum { BW_DARK = 0x80 };                       // (bcov: o preto além da sala, só até a composição dos efeitos)
+          static int flashOver = -1;                     // CT_WIDE_FLASH=1: o clarão do crítico por cima dele, como antes (controle)
+          if (flashOver < 0) { const char* e = getenv("CT_WIDE_FLASH"); flashOver = e && !strcmp(e, "1"); }
+          static int fxOverDark = -1;                    // CT_WIDE_FXDARK=1: os efeitos por cima dele, como antes (controle)
+          if (fxOverDark < 0) { const char* e = getenv("CT_WIDE_FXDARK"); fxOverDark = e && !strcmp(e, "1"); }
           static CtSceneLayers bBeyondL; int bdet = 0;
           const FieldWideExtPic* bext = fieldWideExtPic(&f);   // (the Steam margins, a mod: the fight's sides as the field's)
           if (bwm0 > -(1 << 29) && f.sd && (bdet = fieldBeyondLayers()) != 0 &&
               !CtFieldSceneLayers(f.sd, &bBeyondL)) bdet = 0;
+          if (!bext && fieldBeyondWrong(f.loc)) bdet = 0;
           // The row's battle scroll (the shake, a line wave). The HUD band's rows carry no arena records (arenaRow != 3: the
           // view's HUD covers them), but their sides are the arena: they take the nearest arena row's, towards the screen's
           // middle first -- as their colour math does (btFxCompose's band rows) -- so the sides beside the HUD shake with the rest.
@@ -24029,6 +24174,8 @@ int main(int argc, char** argv) {
             bwD[y * 2] = arenaD[src * 4]; bwD[y * 2 + 1] = arenaD[src * 4 + 1];
             g_bwBand[y] = (uint8_t)(src != y);
           }
+          if (bext) g_edgeAt[0] = g_edgeAt[1] = -1;
+          else { fieldEdgeFill(&f, camx - bx0, camy, bwW, bwm0, bwm1); fieldEdgeRest(&f, 1); }   // (o escuro da sala, como no campo)
           long bwPast = 0;                               // (the view's own columns past the room's edge, CT_WIDE_WHY)
           for (int y = 0; y < CAMH; y++)
             for (int x = 0; x < bwW; x++) {
@@ -24065,7 +24212,13 @@ int main(int argc, char** argv) {
                 // math reaches it as it reaches that layer in the view.
                 if (bdet) bcov[i] = (uint8_t)fieldBeyondPixel(&bBeyondL, bdet, ax, ay, mot->o2x, mot->o2y, mot->o3x, mot->o3y, g_bwFb + i * 3);
                 else if (bext) { fieldBackdropRgb(g_bwFb + i * 3); bcov[i] = 0; }   // (the backdrop under
-                else { memset(g_bwFb + i * 3, 0, 3); bcov[i] = 0; }                                       //  the margins)
+                else { const long ea = g_edgeAt[ax >= bwm0];                                             //  the margins)
+                       const int ma = fieldEdgeMirror(ax, camx - bx0, bwW, bwm0, bwm1);
+                       if (ma != ax) { const size_t mb = fieldBaseAt(&f, ma, ay);                    // (o filete, como no campo)
+                                       memcpy(g_bwFb + i * 3, f.base + mb * 3, 3); bcov[i] = (cvs && cvW == f.W && cvH == f.H) ? cvs[mb] : 0; }
+                       else if (ea < 0 || (g_edgeBlack[ax >= bwm0] == 1 && !flashOver) || !(f.base[ea * 3] | f.base[ea * 3 + 1] | f.base[ea * 3 + 2])) {   // (preto, ou o liso preto)
+                         memset(g_bwFb + i * 3, 0, 3); bcov[i] = BW_DARK; }
+                       else { memcpy(g_bwFb + i * 3, f.base + ea * 3, 3); bcov[i] = (cvs && cvW == f.W && cvH == f.H) ? cvs[ea] : 0; } }
                 continue; }
               memcpy(g_bwFb + i * 3, f.base + fieldBaseAt(&f, ax, ay) * 3, 3);
               // (the arena's layer there, wrapping as the map does -- past a room as wide as its map is the map again)
@@ -24088,8 +24241,18 @@ int main(int argc, char** argv) {
           }
           if (g_bMosOn)                                // the flee's mosaic, on the view's own block grid
             battleMosaicApply(g_bwFb, bwW, bx0, bRaise ? bwRaiseTop + bwRow * (size_t)(bRaise - 1) : NULL, g_bwPre);
+          // (o preto além da sala não é cenário: os efeitos da camada BG3 -- as explosões do Lavos -- boiavam nele)
+          static uint8_t bdark[FIELD_WMAX * CAMH]; int anyDark = 0;
+          for (size_t i = 0; i < (size_t)bwW * CAMH; i++) { bdark[i] = bcov[i] == BW_DARK; if (bdark[i]) { bcov[i] = 0; anyDark = 1; } }
           if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, bmem, &liveHost, bx0);
+          if (anyDark && !fxOverDark)
+            for (size_t i = 0; i < (size_t)bwW * CAMH; i++) if (bdark[i]) memset(g_bwFb + i * 3, 0, 3);
+          const int flashed = liveHost.critFlashLeft > 0;
           battleCritFlashRenderN(g_bwFb, (size_t)bwW * CAMH, &liveHost);
+          // (o clarão do golpe crítico fica na imagem da sala: o preto além dela não acende -- decisão do usuário, 24/12/2026.
+          //  Onde o lado é cenário ou a cor lisa da sala, o clarão o cobre também, sem emenda)
+          if (anyDark && flashed && !flashOver)
+            for (size_t i = 0; i < (size_t)bwW * CAMH; i++) if (bdark[i]) memset(g_bwFb + i * 3, 0, 3);
           if (bRaise) {
             memmove(g_bwFb + bwRow * (size_t)bRaise, g_bwFb, bwRow * (size_t)(CAMH - bRaise));
             memcpy(g_bwFb, bwRaiseTop, bwRow * (size_t)bRaise);
@@ -24739,6 +24902,7 @@ int main(int argc, char** argv) {
               mot->own[y * g_bwW + x] = (xv >= 0 && xv < CAMW) ? ownV[y * CAMW + xv] : (uint8_t)CT_MOT_BG1;
             }
           for (int i = 0; i < mot->nspx; i++) mot->spx[i].x = (int16_t)(mot->spx[i].x + g_bwX);
+          mot->hdX = g_bwX;
           mot->canvas = bwCanvas; mot->cW = g_bwW; mot->cH = CAMH;
         }
       }
