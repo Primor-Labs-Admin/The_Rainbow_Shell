@@ -129,6 +129,16 @@ void fragment() {
 		vec2 w = u - i;
 		w = w * w * (3.0 - 2.0 * w);
 		r = bilinear(TEXTURE, i + 0.5 + w);
+	} else if (float(textureSize(TEXTURE, 0).y) > jogo.y * 1.5) {
+		// Quadro em alta definição (sprites HD, desenho em 2x-4x): amostra a textura inteira e só escurece entre as linhas do jogo.
+		// O caminho abaixo lê um ponto por pixel do jogo e devolveria a arte à resolução original.
+		vec2 t = UV * vec2(textureSize(TEXTURE, 0));
+		vec2 escala = max(vec2(1.0), 1.0 / max(fwidth(t), vec2(1e-5)));
+		vec2 f = fract(t) - 0.5;
+		vec2 m = 0.5 - 0.5 / escala;
+		r = bilinear(TEXTURE, floor(t) + 0.5 + (f - clamp(f, -m, m)) * escala);
+		float dy = fract(UV.y * jogo.y) - 0.5;
+		r.rgb *= mix(1.0, 0.80, smoothstep(0.15, 0.5, abs(dy)));
 	} else {
 		vec2 p = UV * jogo;
 		float yc = floor(p.y) + 0.5;

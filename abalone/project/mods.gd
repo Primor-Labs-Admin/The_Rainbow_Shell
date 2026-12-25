@@ -585,6 +585,59 @@ static func retratos_instalados(root: String, selected: String) -> String:
 			return root.path_join(parts[0]).simplify_path()
 	return ""
 
+# Personagens em HD: desenhos novos de quadro inteiro (motor: CT_SPRITES_HD, src/sprite_hd.h). A pasta do módulo traz
+# personagens_hd/hd.txt e as folhas PNG que ele cita. Só arte do mod: nenhum dado do jogo.
+static func personagens_hd_folhas(txt: PackedByteArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	if txt.size() < 20 or txt.size() > 262144:
+		return out
+	var folha := RegEx.new()
+	folha.compile("^folha ([a-z0-9_]{1,40}\\.png)$")
+	var outra := RegEx.new()
+	outra.compile("^(#.*|escala 4|celula [0-9]{1,3} [0-9]{1,3} [0-9]{1,3} [0-9]{1,3}|quadro [0-6] [0-9]{1,3} [0-9]{1,3}|anima [0-6] [0-9]{1,3} [0-9]{1,3} [0-9]{1,2} [0-9]{1,3} [01])?$")
+	for l in txt.get_string_from_utf8().split("\n"):
+		var r := folha.search(l)
+		if r != null:
+			if out.has(r.get_string(1)):
+				return PackedStringArray()
+			out.append(r.get_string(1))
+		elif outra.search(l) == null:
+			return PackedStringArray()
+	return out if out.size() <= 64 else PackedStringArray()
+
+static func personagens_hd_png(b: PackedByteArray) -> bool:
+	return b.size() > 64 and b.size() <= 33554432 and b.slice(0,8) == PackedByteArray([137,80,78,71,13,10,26,10])
+
+static func personagens_hd_opcoes(root: String, id: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	if not _id_ok(id) or not AudioMapa.arquivo_seguro(root,id+"/mod.json"):
+		return out
+	var m = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(id+"/mod.json")))
+	if _validate(m) == "":
+		for o in m["options"]:
+			if o.has("personagens_hd"):
+				out.append(String(o["id"]))
+	return out
+
+static func personagens_hd_instalados(root: String, selected: String) -> String:
+	var parts := selected.split("=")
+	if parts.size() != 2 or not _id_ok(parts[0]) or not AudioMapa.arquivo_seguro(root,parts[0]+"/mod.json"):
+		return ""
+	var m = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(parts[0]+"/mod.json")))
+	if _validate(m) != "" or m["id"] != parts[0]:
+		return ""
+	for o in m["options"]:
+		if o["id"] == parts[1] and o.get("personagens_hd") == "personagens_hd":
+			var base: String = String(parts[0])+"/personagens_hd/"
+			if not AudioMapa.arquivo_seguro(root,base+"hd.txt"):
+				return ""
+			var folhas := personagens_hd_folhas(FileAccess.get_file_as_bytes(root.path_join(base+"hd.txt")))
+			for f in folhas:
+				if not AudioMapa.arquivo_seguro(root,base+f) or not personagens_hd_png(FileAccess.get_file_as_bytes(root.path_join(base+f))):
+					return ""
+			return "" if folhas.is_empty() else root.path_join(base).simplify_path()
+	return ""
+
 static func laterais_instaladas(root: String, selected: String, token: String) -> bool:
 	var parts := selected.split("=")
 	if parts.size() != 2 or not _id_ok(parts[0]) or token != "visual":
@@ -987,6 +1040,9 @@ static func _validate(m) -> String:
 		if o.has("retratos"):
 			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["retratos"] != "retratos":
 				return "retratos inválidos ou ativos por padrão"
+		if o.has("personagens_hd"):
+			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["personagens_hd"] != "personagens_hd":
+				return "personagens em HD inválidos ou ativos por padrão"
 		if o.has("laterais_objetos"):
 			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["laterais_objetos"] != "visual":
 				return "objetos laterais inválidos ou ativos por padrão"
@@ -1432,6 +1488,13 @@ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteAr
 					var key := String(p)+"/"+f
 					if not r["arquivos"].has(key) or not Retratos.png_valido(r["arquivos"][key], f.contains("/rosto/")):
 						r["erros"].append("%s: retrato ausente ou inválido: %s" % [p,f])
+			if o.has("personagens_hd"):
+				var folhas := personagens_hd_folhas(r["arquivos"].get(String(p)+"/personagens_hd/hd.txt",PackedByteArray()))
+				if folhas.is_empty():
+					r["erros"].append("%s: lista dos personagens em HD inválida" % p)
+				for f in folhas:
+					if not personagens_hd_png(r["arquivos"].get(String(p)+"/personagens_hd/"+f,PackedByteArray())):
+						r["erros"].append("%s: folha ausente ou inválida: %s" % [p,f])
 			if o.has("layout_menu"):
 				for f in menus_arquivos():
 					if not r["arquivos"].has(String(p)+"/"+f):

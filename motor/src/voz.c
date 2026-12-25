@@ -330,6 +330,11 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
   int lig = CtVozLigado();
   if (g_log) { fprintf(g_log, "quadro=%d inimigo=%02X grupo=%s acao=%s arquivos=%d %s\n", frame, enemyId, grupo, acao, n, lig ? "toca" : "desligado"); fflush(g_log); }
   if (!lig || n == 0) return;
+  // Dor não cansa: no máximo uma reação a cada 4 s, somando todos os inimigos (ataque que pega vários soa uma vez só).
+  static int ultDor = -100000;
+  if (tipo == 'd') {
+    if (frame >= ultDor && frame - ultDor < 240) { if (g_log) { fprintf(g_log, "  dor calada: muito perto da anterior\n"); fflush(g_log); } return; }
+  }
   // Mais de uma fala para a mesma ação (chefes): toca uma só por vez, em rodízio, para não falarem todas juntas.
   static unsigned rod[64]; static char rodAcao[64][16]; int ri = 0;
   for (; ri < 63 && rodAcao[ri][0] && strcmp(rodAcao[ri], acao); ri++) {}
@@ -342,6 +347,7 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
     if (g_log) { fprintf(g_log, "  fala=%s\n", e->arq); fflush(g_log); }
     if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
     if (e->som.falhou) continue;
+    if (tipo == 'd' && !strstr(e->arq, "Silencio")) ultDor = frame;   // a vez calada não segura a próxima
     int k = 0;
     for (; k < VOZ_MAX_TOCANDO; k++) if (!g_toc[k].som) break;
     if (k == VOZ_MAX_TOCANDO) break;

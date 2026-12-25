@@ -3590,7 +3590,7 @@ static int menuTechEffectIndex(int charId,int techId,int tab) {
 }
 int CtMenuTechMp(int charId, int techId, int tab, int accessoryId) {
   int ix=menuTechEffectIndex(charId,techId,tab);
-  return CtBalanceMpCost(NULL,ix,ctTechMpCost[ix & 0xFF],accessoryId);
+  return CtBalanceMpCost(NULL,ix,CtBalanceMpBase(CtBalanceMode(),ix,ctTechMpCost[ix & 0xFF]),accessoryId);
 }
 
 int CtMenuAuditCombinedMp(int (*readByte)(void*,long),void* ctx,CtMenuMpAudit* out) {
