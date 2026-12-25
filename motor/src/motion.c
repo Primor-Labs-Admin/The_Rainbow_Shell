@@ -6,9 +6,10 @@
 #include <math.h>
 
 void CtMotBegin(CtMotFrame* m, int w) {
-  m->origin_draw = 0; m->origin_revision = 0;
+  static uint32_t tick; m->tick = ++tick;
+  m->origin_draw = 0; m->origin_revision = 0; m->hdX = 0;
   m->nspx = 0; m->native = NULL; m->owNative = NULL; m->nativeFx = NULL;
-  m->valid = 0; m->w = w < 1 ? 1 : w > CT_MOT_W ? CT_MOT_W : w; m->mx0 = -(1 << 30); m->mx1 = 1 << 30; m->nspr = 0; m->canvas = NULL; m->cW = m->cH = 0; m->bright = 15;
+  m->valid = 0; m->w = w < 1 ? 1 : w > CT_MOT_W ? CT_MOT_W : w; m->mx0 = -(1 << 30); m->mx1 = 1 << 30; memset(m->edge, 0, sizeof m->edge); m->nspr = 0; m->canvas = NULL; m->cW = m->cH = 0; m->bright = 15;
   m->camX = m->camY = m->bg3X = m->bg3Y = 0; m->o2x = m->o2y = m->o3x = m->o3y = 0; m->canvasX0 = m->canvasY0 = 0;
   m->camE = 0; m->w7 = NULL;
   memset(m->own, CT_MOT_FIXED, sizeof m->own); memset(m->world, 0, sizeof m->world);
@@ -25,7 +26,7 @@ void CtMotEngine(CtMotFrame* m, const uint8_t* w7, int camWX, int camWY) {
 int CtMotSprite(CtMotFrame* m, int key, int x, int y) {
   if (!m || m->nspr >= CT_MOT_MAXSPR) return CT_MOT_FIXED;
   m->sprKey[m->nspr] = key; m->sprX[m->nspr] = x; m->sprY[m->nspr] = y;
-  m->sprWx[m->nspr] = m->sprWy[m->nspr] = -1;
+  m->sprWx[m->nspr] = m->sprWy[m->nspr] = -1; m->sprId[m->nspr] = m->sprFr[m->nspr] = -1;
   if (m->w7 && key >= 0 && key < 0x40) {           // (a field object: its 12.4 words)
     m->sprWx[m->nspr] = m->w7[0x1800 + key * 2] | (m->w7[0x1801 + key * 2] << 8);
     m->sprWy[m->nspr] = m->w7[0x1880 + key * 2] | (m->w7[0x1881 + key * 2] << 8);
@@ -407,7 +408,8 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
       if (dp[X] != OWN_EMPTY) continue;
       uint8_t* q = d + (size_t)X * 3;
       int ux = cur->canvasX0 + floorDiv(X - bx, k);
-      if (!crow || ux < cur->mx0 || ux >= cur->mx1) { q[0] = q[1] = q[2] = 0; continue; }
+      if (!crow || ux < cur->mx0 || ux >= cur->mx1) { const uint8_t* e = cur->edge[crow && ux >= cur->mx1];
+        q[0] = dim(e[0], cur->bright); q[1] = dim(e[1], cur->bright); q[2] = dim(e[2], cur->bright); continue; }
       int cx = ux % cur->cW; if (cx < 0) cx += cur->cW;
       const uint8_t* s = crow + (size_t)cx * 3;
       q[0] = dim(s[0], cur->bright); q[1] = dim(s[1], cur->bright); q[2] = dim(s[2], cur->bright);

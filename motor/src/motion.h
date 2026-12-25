@@ -50,6 +50,7 @@ typedef struct CtMotFrame {
   // between place it at the map position it shows at t, moving with the camera (fieldnative.c).
   // 2 = a pixel of the margins' BG2 plane, which scrolls with BG2 (e.g. a sky at half the camera's speed).
   uint8_t world[CT_MOT_W * CT_MOT_H];
+  int hdX;                                // (sprite_hd.h) a fight's view inside the wide picture: added to its objects' sprX
   int camX, camY;                         // the map canvas pixel the screen's (0,0) shows
   int o2x, o2y, o3x, o3y;                 // BG2's and BG3's own scroll on top of it (canvas pixel p shows BGn pixel p + o)
   int bg3X, bg3Y;                         // the caption plane's scroll
@@ -63,9 +64,11 @@ typedef struct CtMotFrame {
   // where it moves in whole pixels a frame, or not steadily).
   double qcx, qcy;
   double qsx[CT_MOT_MAXSPR], qsy[CT_MOT_MAXSPR];
+  uint32_t tick;                          // (sprite_hd.h) the serial of this composed frame: the clock of the HD art's own steps
   int nspr;
   int sprKey[CT_MOT_MAXSPR];              // the object (its index; the lead is its object too)
   int sprX[CT_MOT_MAXSPR], sprY[CT_MOT_MAXSPR];   // its map position this frame
+  int16_t sprId[CT_MOT_MAXSPR], sprFr[CT_MOT_MAXSPR];   // (sprite_hd.h) its sprite and animation frame, or -1
   // The engine's own fractions (the field; CtMotEngine): the camera's whole place and the same place in sixteenths
   // (whole * 16 + the remainder C0/92CA carries in $1D3B/$1D3C), and each object's 12.4 words ($1800/$1880,X).
   // CtMotFit takes a motion's rate from these where the drawn steps agree, and fits the history otherwise.
@@ -77,10 +80,11 @@ typedef struct CtMotFrame {
   const uint8_t* canvas; int cW, cH;      // the map canvas (RGB, wrapped) the uncovered pixels come from
   int canvasX0, canvasY0;                 // ...the canvas pixel under the screen's (0,0) (the field's: the camera)
   int mx0, mx1;                           // ...inside the scroll mask's columns (outside them: black, the widescreen's sides)
+  uint8_t edge[2][3];                     // what a side past the mask shows (field.c fieldEdgeFill; black: 0)
   // Every pixel each sprite put down (before the brightness), including those later covered by another sprite or
   // the foreground: what a sprite moving off another uncovers is that other sprite, not the map.
   int nspx;
-  struct { int16_t x, y; uint8_t r, g, b, own, hole, pal; } spx[CT_MOT_MAXSPX];   // hole: an occluder's (the map shows); pal: its OBJ palette (0xFF: none)
+  struct { int16_t x, y; uint8_t r, g, b, own, hole, pal, mix; } spx[CT_MOT_MAXSPX];   // hole: an occluder's (the map shows); pal: its OBJ palette (0xFF: none)
   uint64_t origin_draw;                   // nonzero serial for an observed live field draw only
   uint64_t origin_revision;               // ledger revision at that draw
   CtMotOriginPixel origin[CT_MOT_MAXSPX]; // optional, indexed exactly like spx; zero kind = unavailable
@@ -114,14 +118,14 @@ static inline void CtMotSpritePixel(CtMotFrame* m, int x, int y, int r, int g, i
   if (!m || m->nspx >= CT_MOT_MAXSPX || (own & 0x7F) < CT_MOT_SPR) return;
   m->spx[m->nspx].x = (int16_t)x; m->spx[m->nspx].y = (int16_t)y;
   m->spx[m->nspx].r = (uint8_t)r; m->spx[m->nspx].g = (uint8_t)g; m->spx[m->nspx].b = (uint8_t)b; m->spx[m->nspx].own = (uint8_t)own;
-  m->spx[m->nspx].hole = 0; m->spx[m->nspx].pal = 0xFF;
+  m->spx[m->nspx].hole = 0; m->spx[m->nspx].pal = 0xFF; m->spx[m->nspx].mix = 0;   // (mix: its colour is already the sub pixel's math; field.c)
   memset(&m->origin[m->nspx],0,sizeof m->origin[m->nspx]);
   m->nspx++;
 }
 static inline void CtMotSpriteHole(CtMotFrame* m, int x, int y, int own) {   // an occluder's pixel: what is under it goes
   if (!m || m->nspx >= CT_MOT_MAXSPX || (own & 0x7F) < CT_MOT_SPR) return;
   m->spx[m->nspx].x = (int16_t)x; m->spx[m->nspx].y = (int16_t)y; m->spx[m->nspx].own = (uint8_t)own; m->spx[m->nspx].hole = 1;
-  m->spx[m->nspx].r = m->spx[m->nspx].g = m->spx[m->nspx].b = 0; m->spx[m->nspx].pal = 0xFF;
+  m->spx[m->nspx].r = m->spx[m->nspx].g = m->spx[m->nspx].b = 0; m->spx[m->nspx].pal = 0xFF; m->spx[m->nspx].mix = 0;
   memset(&m->origin[m->nspx],0,sizeof m->origin[m->nspx]);
   m->nspx++;
 }

@@ -19,6 +19,10 @@ typedef struct CtFieldNativeFx {
   int irisOn; int16_t irisL[224], irisR[224];
   int colOn, colMath, colHalf; uint8_t colFix[3]; int16_t colL[224], colR[224];
   int capOn, capW, capH; uint8_t* capRgb[2]; uint8_t* capOpq[2];
+  // (only with sprite_hd.h's art) the pixels where a sprite of priority p, top <= p < lvl, is the main pixel's operand
+  // (field.c g_objSubMask / Top / Rgb), row by row as wide as the frame
+  int rowOn; int16_t rowDx[224];               // BG3's own shift a picture row (the window wave, field.c g_bg3RowDx)
+  int mixOn, mixSub, mixHalf; uint8_t mixLvl[CT_MOT_W * 224], mixTop[CT_MOT_W * 224], mixRgb[CT_MOT_W * 224 * 3];
 } CtFieldNativeFx;
 
 /* Optional per-output-subpixel metadata for the exact native draw. Buffers
@@ -36,5 +40,9 @@ typedef struct CtFieldNativeCapture {
 int CtFieldRasterNativeCapture(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out, CtFieldNativeCapture* capture);
 
 int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out);
+// (sprite_hd.h, a mod) A fight's frame at CT_SPRHD_SCALE with the party's art: the frame `fb` as composed, and where it
+// shows the arena or a sprite, the arena (cur->canvas) with the sprites put down again in their order, the art in place of
+// the pixels it stands for. 0 = no fight recorded, or nobody with art: the caller draws the frame another way.
+int CtBattleRasterHd(const CtMotFrame* cur, const uint8_t* fb, int w, uint8_t* out);
 
 #endif

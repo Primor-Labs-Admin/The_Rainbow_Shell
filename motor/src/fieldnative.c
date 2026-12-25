@@ -11,6 +11,7 @@
 #include "fieldnative.h"
 #include "motion.h"
 #include "scene.h"
+#include "sprite_hd.h"
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -22,6 +23,31 @@
 static long fdiv(long a, long b) { long q = a / b; if ((a % b) && ((a < 0) != (b < 0))) q--; return q; }
 static int wrapi(long v, int n) { long r = v % n; if (r < 0) r += n; return (int)r; }
 static uint8_t dimc(uint8_t c, int bright) { return bright >= 15 ? c : bright <= 0 ? 0 : (uint8_t)(c * bright / 15); }
+
+// An object's HD frame into the sprite plane (sprite_hd.h): over the sprites already there, in its lines' depth.
+static void hdPaint(const CtSprHdObj* q, int W, int H, int dx, int dy, uint8_t* sp, uint8_t* spf, uint8_t* spp, uint8_t* spa, uint8_t* spr, uint8_t pal) {
+  const int k = CT_SPRHD_SCALE; const CtSprHdFrame* fr = q->fr;
+  const int X0 = (q->x - fr->ox) * k + dx, Y0 = (q->y - fr->oy + 1) * k + dy;
+  for (int j = 0; j < fr->h * k; j++) {
+    const int Y = Y0 + j, line = q->y - fr->oy + 1 + j / k;
+    if ((unsigned)Y >= (unsigned)H) continue;
+    const int f = q->row[line < 0 ? 0 : line >= CT_MOT_H ? CT_MOT_H - 1 : line];
+    const uint8_t* s = fr->rgba + (size_t)j * fr->stride * 4;
+    for (int i = 0; i < fr->w * k; i++, s += 4) {
+      const int X = X0 + i, a = s[3];
+      if (!a || (unsigned)X >= (unsigned)W) continue;
+      const size_t p = (size_t)Y * W + X;
+      if (!f) { if (a >= 128) spf[p] = 0; continue; }     // (behind the map here: it covers what is under it, as the game's)
+      const int under = spf[p] ? spa[p] * (255 - a) / 255 : 0, all = a + under;
+      for (int c = 0; c < 3; c++) {
+        int v = s[c] * q->gain[c] >> 8; if (v > 255) v = 255;
+        sp[p * 3 + c] = (uint8_t)(under ? (v * a + sp[p * 3 + c] * under + all / 2) / all : v);
+      }
+      if (a >= 128 || !spf[p]) { spf[p] = (uint8_t)f; spp[p] = pal; }
+      spa[p] = (uint8_t)(all > 255 ? 255 : all); spr[p] = 1;
+    }
+  }
+}
 
 static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out, CtFieldNativeCapture* capture) {
   // Capture is a conservative presentation sidecar, never authorization.
@@ -84,6 +110,8 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
   #undef FLK
   // the sprites, in paint order, into their own plane: 0 none, 1 a sprite pixel, 2 one in front of the foreground
   static uint8_t* sp; static uint8_t* spf; static uint8_t* spp; static size_t spN;
+  static uint8_t* spa; static uint8_t* spr; static size_t spaN;   /* spr: 1 = a colour before the sub pixel's math */            // (sprite_hd.h) the plane's cover, 255 where the game's pixels are
+  CtSprHdObj hdo[16]; uint8_t hdOf[CT_MOT_MAXSPR]; int nhd = 0;
   if (spN < (size_t)W * H) {
     free(sp); free(spf); free(spp);
     sp = (uint8_t*)malloc((size_t)W * H * 3); spf = (uint8_t*)malloc((size_t)W * H); spp = (uint8_t*)malloc((size_t)W * H);
@@ -91,8 +119,18 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
   }
   if (!spN) return 0;
   memset(spf, 0, (size_t)W * H);
+  if (!capture && k == CT_SPRHD_SCALE && CtSprHdOn()) {
+    if (spaN < (size_t)W * H) { free(spa); free(spr); spa = (uint8_t*)malloc((size_t)W * H); spr = (uint8_t*)malloc((size_t)W * H); spaN = spa && spr ? (size_t)W * H : 0; }
+    if (spaN) nhd = CtSprHdObjects(cur, hdo, 16, hdOf);
+    if (nhd) memset(spa, 255, (size_t)W * H);
+  }
   for (int n = 0; n < cur->nspx; n++) {
     int own = cur->spx[n].own, o = own & 0x7F;
+    if (nhd && o >= CT_MOT_SPR && o < CT_MOT_SPR + CT_MOT_MAXSPR && hdOf[o - CT_MOT_SPR]) {   // the object's art, at its last pixel's turn
+      const CtSprHdObj* q = &hdo[hdOf[o - CT_MOT_SPR] - 1];
+      if (n == q->last) hdPaint(q, W, H, sx[CT_MOT_SPR + q->tag], sy[CT_MOT_SPR + q->tag], sp, spf, spp, spa, spr, cur->spx[n].pal);
+      continue;
+    }
     int X0 = cur->spx[n].x * k + sx[o], Y0 = cur->spx[n].y * k + sy[o];
     uint8_t f = cur->spx[n].hole ? 0 : (own & CT_MOT_FRONT) ? 2 : 1;
     for (int j = 0; j < k; j++) {
@@ -102,7 +140,7 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
         size_t q = (size_t)Y * W + X;
         // (in front of the foreground is per pixel, as the compositor's front mask: the sprite that wins it carries its
         // own priority, so a later priority-2 unit over a priority-3 one goes behind the foreground again; drawSprite)
-        spf[q] = f;
+        spf[q] = f; if (nhd) { spa[q] = 255; spr[q] = !cur->spx[n].mix; }
         if (capture) {
           capture->sprite[q] = f ? (uint32_t)n+1u : 0;
           capture->lower_valid[q] = f && !capture->lower_valid[q] ? 1 : 2;
@@ -171,6 +209,8 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
   #pragma omp parallel for schedule(dynamic, 16)
   for (Y = 0; Y < H; Y++) {
     int y1 = Y / k;
+    const int rdx = fx && fx->rowOn && y1 < 224 ? fx->rowDx[y1] : 0;
+    #define COL(i) (rdx && bitOf[i] == BL3 ? wrapi((long)tab[(i) * W + X] + rdx, L->w[i]) : tab[(i) * W + X])
     uint8_t* o = out + (size_t)Y * W * 3;
     const uint8_t* ownRow = cur->own + (size_t)y1 * w; const uint8_t* fbRow = fb + (size_t)y1 * w * 3;
     const uint8_t* lrow[6]; const uint8_t* crow[6];
@@ -203,20 +243,21 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
       if (!inT[X] && world2Row && (fx2T[X] < 0 || world2Row[fx2T[X]] != 2) && world2Row[fc2T[X]] == 2) { memcpy(o, fbWorld2 + fc2T[X] * 3, 3); continue; }
       if (!inT[X] && worldHere[x1]) { memcpy(o, fbRow + x1 * 3, 3); continue; }   // (where the two planes meet: the frame's own)
       if (!inT[X]) {                                     // the widescreen's sides end at the scroll mask -- but for the layers
-        uint8_t c[3] = { 0, 0, 0 };                      //   scrolling on their own (field.c fieldBeyondPixel)
-        const long mx = fdiv(camXk + X, k);           // (left side's, right's -- none past the margins it ends at: L->cut)
+        const long mx = fdiv(camXk + X, k);           //   scrolling on their own (field.c fieldBeyondPixel)
+        const uint8_t* ec = cur->edge[mx >= cur->mx0];
+        uint8_t c[3] = { ec[0], ec[1], ec[2] };       // (left side's, right's -- none past the margins it ends at: L->cut)
         const int bey = mx < cur->mx0 ? ((L->cut & 1) && mx < L->cutL ? 0 : L->beyond & 0xFF)
                                       : ((L->cut & 2) && mx >= L->cutR ? 0 : (L->beyond >> 8) & 0xFF);
         if (bey) {
           int i = 5;
-          for (; i >= 0; i--) if ((bey & bitOf[i]) && (mainT & bitOf[i]) && act[i] && crow[i][tab[i * W + X]]) break;
-          if (i >= 0) memcpy(c, lrow[i] + tab[i * W + X] * 3, 3); else memcpy(c, L->backdrop, 3);
+          for (; i >= 0; i--) if ((bey & bitOf[i]) && (mainT & bitOf[i]) && act[i] && crow[i][COL(i)]) break;
+          if (i >= 0) memcpy(c, lrow[i] + COL(i) * 3, 3); else memcpy(c, L->backdrop, 3);
         }
         o[0] = dimc(c[0], bright); o[1] = dimc(c[1], bright); o[2] = dimc(c[2], bright);
         continue;
       }
       int cv[6];
-      for (int i = 0; i < 6; i++) cv[i] = act[i] ? crow[i][tab[i * W + X]] : 0;
+      for (int i = 0; i < 6; i++) cv[i] = act[i] ? crow[i][COL(i)] : 0;
       const int xv = fx ? x1 - fx->viewX : 0, inView = xv >= 0 && xv < 256;
       // the iris: window 1 takes BG1 and BG2 off the screen inside its row
       const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];
@@ -227,10 +268,10 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
       if (sT) for (int i = 5; i >= 0; i--) if ((sT & bitOf[i]) && cv[i]) { st = i; break; }
       int mc = mt >= 0 ? bitOf[mt] : 0, sc = st >= 0 ? bitOf[st] : 0;
       uint8_t c[3];
-      if (mt >= 0) memcpy(c, lrow[mt] + tab[mt * W + X] * 3, 3);
+      if (mt >= 0) memcpy(c, lrow[mt] + COL(mt) * 3, 3);
       if (sT) {
         if ((mc & blend) && sc) {
-          const uint8_t* s = lrow[st] + tab[st * W + X] * 3;
+          const uint8_t* s = lrow[st] + COL(st) * 3;
           for (int ch = 0; ch < 3; ch++) {
             int d = c[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
             if (L->half) r >>= 1;
@@ -238,7 +279,7 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
             c[ch] = (uint8_t)((r << 3) | (r >> 2));
           }
         } else if (!mc && sc && L->backEn) {             // the backdrop in the math takes the sub pixel (scene.c)
-          const uint8_t* s = lrow[st] + tab[st * W + X] * 3;
+          const uint8_t* s = lrow[st] + COL(st) * 3;
           for (int ch = 0; ch < 3; ch++) {
             int d = L->backdrop[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
             if (L->half) r >>= 1;
@@ -262,7 +303,27 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
       int sprPal = 0xFF;
       int captureWinner=0;
       uint8_t lower[3];
-      if (spfRow[X] && !(L->objMain && (mT & BL3) && cv[5])) {
+      // (with the art: a sprite under a BG pixel that has the math is that pixel's operand, field.c spritePixels)
+      long mi = -1;
+      if (fx && fx->mixOn && spfRow[X]) {
+        const int p = spfRow[X] == 2 ? 3 : 2;
+        mi = ys >= 0 && ys < 224 && fxT[X] >= 0 ? ys * w + fxT[X] : (long)y1 * w + x1;
+        if (!(p < fx->mixLvl[mi] && p >= fx->mixTop[mi])) mi = -1;
+      }
+      if (mi >= 0) {
+        const size_t q = (size_t)Y * W + X; const int cover = nhd ? spa[q] : 255;
+        for (int ch = 0; ch < 3; ch++) {
+          int v = spRow[X * 3 + ch];
+          if (nhd && spr[q]) {
+            int d = fx->mixRgb[mi * 3 + ch] >> 3, r = fx->mixSub ? d - (v >> 3) : d + (v >> 3);
+            if (fx->mixHalf) r >>= 1;
+            if (r < 0) r = 0; if (r > 31) r = 31;
+            v = (r << 3) | (r >> 2);
+          }
+          c[ch] = (uint8_t)((v * cover + c[ch] * (255 - cover) + 127) / 255);
+        }
+        if (cover >= 128) sprPal = sppRow[X];
+      } else if (spfRow[X] && !(L->objMain && (mT & BL3) && cv[5])) {
         int fg = !iris && (((fgT & BL1) && cv[4]) || ((fgT & BL2) && cv[3]));
         if (spfRow[X] == 2 || !fg) {
           if (capture && candidate && bright==15 && L->objMain && !subT && !blend &&
@@ -271,7 +332,10 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
               ownRow[x1]==cur->spx[candidate-1].own) {
             captureWinner=1; memcpy(lower,c,3);
           }
-          memcpy(c, spRow + X * 3, 3); sprPal = sppRow[X];
+          const int cover = nhd ? spa[(size_t)Y * W + X] : 255;
+          if (cover == 255) memcpy(c, spRow + X * 3, 3);
+          else for (int ch = 0; ch < 3; ch++) c[ch] = (uint8_t)((spRow[X * 3 + ch] * cover + c[ch] * (255 - cover) + 127) / 255);
+          if (cover >= 128) sprPal = sppRow[X];
         }
       }
       if (fx && fx->capOn && inView) {                   // ...its front cells over everything
@@ -313,4 +377,49 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
 int CtFieldRasterNativeCapture(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out, CtFieldNativeCapture* capture) {
   if (!capture) return 0;
   return fieldRasterNative(cur,prev,fb,w,t,k,out,capture);
+}
+
+int CtBattleRasterHd(const CtMotFrame* cur, const uint8_t* fb, int w, uint8_t* out) {
+  const int k = CT_SPRHD_SCALE, W = w * k, H = CT_MOT_H * k;
+  if (!cur || !cur->valid || cur->native || cur->owNative || cur->scene != 0x20000 || cur->w != w || !cur->canvas || cur->cW < w || cur->cH < CT_MOT_H || !CtSprHdOn()) return 0;
+  CtSprHdObj hdo[16]; uint8_t hdOf[CT_MOT_MAXSPR];
+  const int nhd = CtSprHdObjects(cur, hdo, 16, hdOf);
+  if (!nhd) return 0;
+  static uint8_t *sp, *spf, *spp, *spa, *spr; static size_t N;
+  if (N < (size_t)W * H) {
+    free(sp); free(spf); free(spp); free(spa); free(spr); N = (size_t)W * H;
+    sp = (uint8_t*)malloc(N * 3); spf = (uint8_t*)malloc(N); spp = (uint8_t*)malloc(N); spa = (uint8_t*)malloc(N); spr = (uint8_t*)malloc(N);
+    if (!sp || !spf || !spp || !spa || !spr) { N = 0; return 0; }
+  }
+  memset(spf, 0, (size_t)W * H);
+  for (int n = 0; n < cur->nspx; n++) {
+    const int o = (cur->spx[n].own & 0x7F) - CT_MOT_SPR;
+    if (o >= 0 && o < CT_MOT_MAXSPR && hdOf[o]) {          // the object's art, at its last pixel's turn
+      const CtSprHdObj* q = &hdo[hdOf[o] - 1];
+      if (n == q->last) hdPaint(q, W, H, 0, 0, sp, spf, spp, spa, spr, cur->spx[n].pal);
+      continue;
+    }
+    if ((unsigned)cur->spx[n].x >= (unsigned)w || (unsigned)cur->spx[n].y >= CT_MOT_H) continue;
+    for (int j = 0; j < k; j++) {
+      size_t p = (size_t)(cur->spx[n].y * k + j) * W + (size_t)cur->spx[n].x * k;
+      for (int i = 0; i < k; i++, p++) {
+        spf[p] = cur->spx[n].hole ? 0 : 1; spa[p] = 255; spp[p] = cur->spx[n].pal; spr[p] = 0;
+        sp[p * 3] = cur->spx[n].r; sp[p * 3 + 1] = cur->spx[n].g; sp[p * 3 + 2] = cur->spx[n].b;
+      }
+    }
+  }
+  const int bright = cur->bright;
+  int Y;
+  #pragma omp parallel for schedule(static)
+  for (Y = 0; Y < H; Y++) {
+    const int y = Y / k; uint8_t* o = out + (size_t)Y * W * 3;
+    const uint8_t* own = cur->own + (size_t)y * w; const uint8_t* f = fb + (size_t)y * w * 3; const uint8_t* cv = cur->canvas + (size_t)y * cur->cW * 3;
+    for (int X = 0; X < W; X++, o += 3) {
+      const int x = X / k; const size_t p = (size_t)Y * W + X;
+      if (own[x] == CT_MOT_FIXED || (!spf[p] && own[x] < CT_MOT_SPR)) { memcpy(o, f + x * 3, 3); continue; }
+      const int a = spf[p] ? spa[p] : 0;
+      for (int c = 0; c < 3; c++) o[c] = dimc((uint8_t)((sp[p * 3 + c] * a + cv[x * 3 + c] * (255 - a) + 127) / 255), bright);
+    }
+  }
+  return 1;
 }

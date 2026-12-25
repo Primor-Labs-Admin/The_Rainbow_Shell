@@ -6062,7 +6062,8 @@ static void battleTechParticipants(uint8_t* s, const uint8_t* rom, int id) {
 }
 // C1/CB48 / CB61 / CB7A: participant k's cost CC/253B[CC/1BF0[id*11 + k] & 7F].
 static int battleTechCostK(const uint8_t* rom, int id, int k) {
-  return CtRomByte(rom, 0x400000L, (long)(ROM_TECH_MP_TBL + (CtRomByte(rom, 0x400000L, (long)(ROM_TECH_META + (unsigned)id * 11 + 5 + k)) & 0x7F)));
+  int ef = CtRomByte(rom, 0x400000L, (long)(ROM_TECH_META + (unsigned)id * 11 + 5 + k)) & 0x7F;
+  return CtBalanceMpBase(CtBalanceMode(), ef, CtRomByte(rom, 0x400000L, (long)(ROM_TECH_MP_TBL + ef)));   // (balanceamento)
 }
 // C1/CBC3 / CC0B / CC3E: the cost stored by the participant's seat ($B1BE[char]: 0 -> +3 with $B3BA, 1 -> +5 with
 // $B3BB, else +6 with $B3BC), scaled by that seat's accessory.
@@ -7186,6 +7187,22 @@ static int battleDcfdTail(CtBattleHost* h, int atk, int tgt, int dmg, int* stage
 static void battleLastHitD508(uint8_t* s, int tgt);            // C1/D508 (below)
 static void battleMissE8E2(CtBattleHost* h, int tgt, int v1A, int v1C);   // C1/E8E2 (below)
 static void battleSelAttackerE9A3(uint8_t* s);
+// Balanceamento de combate (opcional, TRS_BALANCO; ct_battle_balance.h). Entra com o dano ja calculado e ANTES do efeito
+// extra (C1/EA6F): o que a rotina tira direto da vida do alvo (metade, um de vida, morte) fica como no original. Nao
+// sorteia nada. Fora: a luta da demonstracao, golpe entre o proprio lado e o modo original.
+static int battleBalanco(CtBattleHost* h, int atk, int tgt, int dmg, int aDistancia, int efeito) {
+  int modo = CtBalanceMode();
+  const uint8_t* s = h->mem;
+  if (!modo || tgt < 0 || tgt >= 11 || battleIsPc(atk) == battleIsPc(tgt) || (s[0x2989] & 0x20)) return dmg;
+  int pc = battleIsPc(atk) ? atk : tgt, en = battleIsPc(atk) ? tgt : atk;
+  CtBalanceGolpe g = { battleIsPc(atk), s[battleBlock(pc) + 0x12], s[battleBlock(en) + 0x12],
+                       (s[battleBlock(en) + 0x1A] & 2) != 0, aDistancia, efeito };
+  int novo = CtBalanceDano(modo, &g, dmg);
+  if (getenv("CT_BATTLE_TRACE"))
+    fprintf(stderr, "balanco f%d modo=%d atk=%d tgt=%d nv=%d/%d chefe=%d ef=%d pct=%d %d->%d\n", h->frames, modo, atk, tgt,
+            g.nvGrupo, g.nvInimigo, g.chefe, efeito, CtBalancePct(modo, &g), dmg, novo);
+  return novo;
+}
 static int battleComputeDamage(CtBattleHost* h, int atk, int* tgt) {
   g_btRevalid = 0;
   battleStageAtkHeader(h, atk);                                   // C1/D5EF (a PC) / C1/D7C4 / C1/D8D1 (an enemy)
@@ -7327,6 +7344,7 @@ static int battleD2DE(CtBattleHost* h, int atk, int tgt) {
     // routine C1/EF39 on the record's +2 ($B190); the weapon's own with $AE4E bit 7; then the target's Protect / Magic
     // Wall, the 9999 cap, the absorb, a fallen target's nothing, the slot (C1/EBF8) and the record (kind 3).
     int staged = 0;
+    dmg = battleBalanco(h, atk, tgt, dmg, battleIsPc(atk) && pcType == 2, 0);
     dmg = battleDcfdTail(h, atk, tgt, dmg, &staged);
   }
   if ((woke & 0x06) && getenv("CT_BATTLE_TRACE")) {            // +1E bit 1 (sleep) or bit 2 (chaos) cleared (C1/E63B)
@@ -8436,6 +8454,7 @@ static void battleTechHitD2DE(CtBattleHost* h, int techId, int eff, int seat, in
   } else {
     int d = battleComputeTechDamage(h, seat, tgt, eff);           // D32C-D335
     int staged = 0;
+    d = battleBalanco(h, seat, tgt, d, 0, eff);
     d = battleDcfdTail(h, seat, tgt, d, &staged);
     if (staged) { h->actTgtVal[vi] += d; h->actTgtApply[vi] = 1; }
     if (getenv("CT_BATTLE_TRACE"))

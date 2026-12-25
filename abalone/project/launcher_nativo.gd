@@ -507,6 +507,7 @@ func _load_choices() -> void:
 	converter.crono_falante = v.get(".crono_falante",false) == true
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
+	converter.balanceamento = maxi(["original","equilibrado","desafiador"].find(str(v.get(".balanceamento","original"))),0)   # 25/12: padrão Original
 	converter.texto_veloc = clampi(int(v.get(".texto_veloc",2)),1,3)   # 23/12: padrão Rápido (2 letras por quadro)
 	vozes_duplas = "dialogo" if v.get(".vozes_duplas","unissono") == "dialogo" else "unissono"   # 1.0.6: padrão Uníssono
 	native_voxel = false
@@ -567,6 +568,7 @@ func _save_choices() -> void:
 	saved[".crono_falante"] = converter.crono_falante
 	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".ataque_auto"] = converter.ataque_auto
+	saved[".balanceamento"] = ["original","equilibrado","desafiador"][converter.balanceamento]
 	saved[".texto_veloc"] = converter.texto_veloc
 	saved[".vozes_duplas"] = vozes_duplas
 	saved[".native_visual"] = {"effect":native_effect,"wide":native_wide,"depth":native_depth,"voxel":native_voxel}
@@ -1117,7 +1119,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("recommended","Restaurar configuração recomendada","","acao","Volta às escolhas recomendadas de idioma, vozes e apresentação; mantém seus salvamentos."))
 			if option_group==2:
 				rows.append(_line("secao","Balanceamento","","secao"))
-				rows.append(_line("balance_info","Balanceamento de combate","Em desenvolvimento","info","Não altera os custos, danos ou atributos originais nesta versão."))
+				rows.append(_line("balanceamento","Balanceamento de combate",["Original","Equilibrado","Desafiador"][converter.balanceamento],"escolha","Equilibrado: técnicas e tiros fracos ganham força, e ter nível alto não tira a graça das lutas. Desafiador: além disso, inimigos batem mais e chefes resistem mais. Original: os números do cartucho. Vale na próxima partida."))
 			if rows.is_empty():
 				rows.append(_line("info","Sem recursos disponíveis","","info","Mods podem ser instalados em Configurações > Mods."))
 		"controles", "teclado", "gamepad":
@@ -1148,6 +1150,7 @@ func _aba_alias(id: String) -> void:
 
 func _feature_description(id: String, blocked: bool) -> Array:
 	match id:
+		"personagens_hd": return ["Personagens em HD","Crono e companheiros redesenhados em alta definição nas cenas de campo: cada passo segue a pose do sprite original. Mapa-múndi e batalhas continuam com os sprites do jogo. Vale na próxima partida."]
 		"modo_25d": return ["Modo profundidade","Simula profundidade, sombras e luz no campo. Leve ou forte ajusta a intensidade; o modo luz e profundidade é experimental. Não é voxel 3D."]
 		"janelas_transparentes": return ["Aparência das janelas de diálogo e combate","Altera a transparência dos painéis ou aplica o tema perolado Abalone. Os textos e comandos originais são preservados."]
 		"magias_rapidas": return ["Velocidade das animações de magia","Acelera animações de técnicas (150% ou 200%, experimental). Não é um ajuste de dano ou dificuldade."]
@@ -1318,7 +1321,7 @@ func _grouped_options() -> Array:
 		elif not _option_for(m,"ui_opacity").is_empty():
 			category=6
 		else:
-			for k in ["efeitos_video","sprites","sprites_hd"]:
+			for k in ["efeitos_video","sprites","sprites_hd","personagens_hd"]:
 				if not _option_for(m,k).is_empty():
 					category=0
 					break
@@ -1459,6 +1462,11 @@ func _menu_mudar(id: String, delta: int) -> void:
 		converter.texto_veloc = converter.texto_veloc % 3 + 1
 		_save_choices()
 		_msg("Velocidade do texto: " + ["original (uma letra por quadro)","rápida (duas por quadro)","muito rápida (três por quadro)"][converter.texto_veloc-1] + ". Vale na próxima partida.")
+		return
+	if id=="balanceamento":
+		converter.balanceamento = (converter.balanceamento + 1) % 3
+		_save_choices()
+		_msg(["Balanceamento de combate: os números originais do jogo. Vale na próxima partida.","Balanceamento de combate: técnicas esquecidas mais fortes e lutas que não perdem a graça com nível alto. Vale na próxima partida.","Balanceamento de combate: inimigos batem mais e chefes resistem mais. Vale na próxima partida."][converter.balanceamento])
 		return
 	if id=="ataque_auto":
 		converter.ataque_auto = not converter.ataque_auto

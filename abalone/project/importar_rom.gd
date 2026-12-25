@@ -379,6 +379,7 @@ var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só 
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
 var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de ficar pronto (motor: TRS_CURSOR_SEGUE)
+var balanceamento := 0   # 25/12: 0 original, 1 equilibrado, 2 desafiador (motor: TRS_BALANCO); fora do modo clássico (docs/BALANCEAMENTO.md)
 var texto_veloc := 2   # 23/12: letras por quadro nos diálogos (1 = cartucho; motor: TRS_TEXTO_VELOC); só com a interface moderna
 var ataque_auto := false   # 1.1.4: na luta, quem fica pronto e não é tocado ataca sozinho (motor: TRS_ATAQUE_AUTO); o jogador assume apertando qualquer tecla
 # 1.1.0: imagens dos retratos e figuras novos da última partida aberta (Retratos.carregar); {} = arte do jogo.
@@ -439,7 +440,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		"CT_MODS": "", "CT_MODS_DIR": "", "CT_MODS_DADOS": _dados.path_join("mods"),
 		"CT_MODS_LOG": _dados.path_join("mods-motor.log"), "CT_MODS_REQUIRE_CTMD": "1",
 		"CT_SPRITES_MODS": "", "CT_SPRITE_MOD": "", "CT_SPRITES_DIR": "", "CT_SPRITES_EDITADOS": "", "CT_VOZES": "0", "CT_VOZ_MAPA": "", "CT_VOZ_RAIZ": "",
-		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_TEXTO_ABALONE": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_ORQ_MOD": "", "TRS_RETRATOS_MOD": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
+		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_TEXTO_ABALONE": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_ORQ_MOD": "", "TRS_RETRATOS_MOD": "", "CT_SPRITES_HD": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
 	for k in mod_env:
 		if not env.has(k) or k in ["CT_DATA_DIR", "CT_SETTINGS", "CT_MODS_REQUIRE_CTMD", "CT_SPRITES", "CT_SPRITES_DIR", "CT_SPRITES_EDITADOS"]:
 			erro_jogo = "Configuração de extensão não permitida."
@@ -545,6 +546,14 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# 1.1.0: retratos e figuras novos. Só valem com a interface Abalone no jogo; o conjunto inteiro precisa carregar,
 	# senão a partida não abre com a arte pela metade.
 	retratos_imagens = {}
+	if env["CT_SPRITES_HD"] != "":   # só a pasta de um módulo instalado, conferida de novo aqui
+		var hd_id := String(env["CT_SPRITES_HD"]).trim_suffix("/").get_base_dir().get_file()
+		var hd_ok := false
+		for hd_op in preload("res://mods.gd").personagens_hd_opcoes(String(env["CT_MODS_DIR"]),hd_id):
+			hd_ok = hd_ok or preload("res://mods.gd").personagens_hd_instalados(String(env["CT_MODS_DIR"]),hd_id+"="+hd_op) == String(env["CT_SPRITES_HD"])
+		if not hd_ok:
+			erro_jogo = "Personagens em HD inválidos ou ausentes."
+			return false
 	if env["TRS_RETRATOS_MOD"] != "":
 		var pasta_retratos := String(preload("res://mods.gd").retratos_instalados(String(env["CT_MODS_DIR"]),String(env["TRS_RETRATOS_MOD"])))
 		if pasta_retratos.is_empty():
@@ -674,6 +683,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# Ataque automático (opcional, desligado por padrão; vale também no modo clássico): o personagem pronto que o jogador não toca ataca sozinho com o ataque físico; qualquer tecla devolve o comando.
 	env["TRS_TEXTO_VELOC"]=str(texto_veloc) if embedded and env["TRS_UI_ABALONE"]=="1" and not classic and texto_veloc > 1 else ""
 	env["TRS_ATAQUE_AUTO"]="1" if embedded and ataque_auto else ""
+	env["TRS_BALANCO"]=str(balanceamento) if embedded and not classic and balanceamento > 0 else ""
 	# Menu de combate compacto (docs/MENU_BATALHA_COMPACTO.md): cartões da equipe no canto e lista ao lado de quem age.
 	# Textos sem o limite de letras do jogo: só na interface Abalone (o modo clássico fica com os nomes curtos).
 	env["CT_TEXTO_ABALONE"]=""

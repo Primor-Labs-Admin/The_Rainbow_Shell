@@ -106,7 +106,7 @@ static uint32_t be32(const uint8_t* d) { return (uint32_t)d[0] << 24 | (uint32_t
 static uint8_t* slurp(const char* path, size_t* n) {
   FILE* f = fopen(path, "rb"); if (!f) return NULL;
   fseek(f, 0, SEEK_END); long l = ftell(f); rewind(f);
-  uint8_t* d = l > 0 && l <= 8388608 ? (uint8_t*)malloc((size_t)l) : NULL;
+  uint8_t* d = l > 0 && l <= 33554432 ? (uint8_t*)malloc((size_t)l) : NULL;
   if (!d || fread(d, 1, (size_t)l, f) != (size_t)l) { fclose(f); free(d); return NULL; }
   fclose(f); *n = (size_t)l; return d;
 }
@@ -154,6 +154,43 @@ int CtPngReadIndexed(const char* path, int* W, int* H, uint8_t** outIdx, uint8_t
   }
 out:
   free(id); free(d); return ok;
+}
+
+int CtPngReadRgba(const char* path, int* W, int* H, uint8_t** out) {
+  size_t n = 0; uint8_t* d = slurp(path, &n);
+  if (!d) return 0;
+  static const uint8_t SIG[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+  int ok = 0, w = 0, h = 0, good = 0; size_t p = 8, idn = 0; uint8_t* id = (uint8_t*)malloc(n); uint8_t* px = NULL;
+  if (!id || n < 8 || memcmp(d, SIG, 8)) goto out;
+  while (p + 12 <= n) {
+    uint32_t ln = be32(d + p); const uint8_t* t = d + p + 4; const uint8_t* c = d + p + 8;
+    if (ln > n - p - 12) goto out;
+    if (!memcmp(t, "IHDR", 4) && ln >= 13) { w = (int)be32(c); h = (int)be32(c + 4); good = c[8] == 8 && c[9] == 6 && !c[12]; }
+    else if (!memcmp(t, "IDAT", 4)) { memcpy(id + idn, c, ln); idn += ln; }
+    else if (!memcmp(t, "IEND", 4)) break;
+    p += 12 + ln;
+  }
+  if (!good || w <= 0 || h <= 0 || w > 8192 || h > 16384 || (size_t)w * (size_t)h > 33554432) goto out;
+  {
+    const size_t bpl = (size_t)w * 4; size_t rl = 0;
+    uint8_t* raw = inflate_zlib(id, idn, &rl, (bpl + 1) * (size_t)h);
+    px = (uint8_t*)malloc(bpl * (size_t)h);
+    if (!raw || !px || rl != (bpl + 1) * (size_t)h) { free(raw); goto out; }
+    for (int y = 0; y < h; y++) {
+      const uint8_t* s = raw + (size_t)y * (bpl + 1); const int f = *s++;
+      uint8_t* L = px + (size_t)y * bpl; const uint8_t* up = y ? L - bpl : NULL;
+      if (f > 4) { free(raw); goto out; }
+      for (size_t i = 0; i < bpl; i++) {
+        int a = i >= 4 ? L[i - 4] : 0, b = up ? up[i] : 0, cc = up && i >= 4 ? up[i - 4] : 0, v = s[i];
+        if (f == 1) v += a; else if (f == 2) v += b; else if (f == 3) v += (a + b) >> 1;
+        else if (f == 4) { int pp = a + b - cc, pa = abs(pp - a), pb = abs(pp - b), pc = abs(pp - cc); v += (pa <= pb && pa <= pc) ? a : pb <= pc ? b : cc; }
+        L[i] = (uint8_t)v;
+      }
+    }
+    free(raw); *W = w; *H = h; *out = px; px = NULL; ok = 1;
+  }
+out:
+  free(px); free(id); free(d); return ok;
 }
 
 // ---- the overlay ---------------------------------------------------------------------------------------------------
