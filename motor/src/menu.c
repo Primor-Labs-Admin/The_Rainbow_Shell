@@ -640,9 +640,7 @@ static void mUiVwfText(const char* s, int x, int y, int color) {
 // always published as it is (CtUiMTextLiteral), so the start of a line is never mistaken for another, shorter text.
 static void mUiVwfTyped(const char* full, int n, int x, int y, int color) {
   char out[512];
-  int k = CtUiTypedLine(full, n, out, (int)sizeof out);
-  if (k == 2) mUiVwfText(full, x, y, color);
-  else if (k == 1) CtUiMTextLiteral(x, y, 0, CT_UI_S_DIALOGUE, color, CT_UI_A_LEFT, out);
+  if (CtUiDescLine(full, n, out, (int)sizeof out)) CtUiMTextLiteral(x, y, 0, CT_UI_S_DIALOGUE, color, CT_UI_A_LEFT, out);
 }
 // String `id` of a bank-FF pointer table at file offset `table` (C2/F905's VWF strings: letters A0-FE, EF/FF a blank,
 // 05 a new line, 00 the end) as one text a line, from (x, y), `pitch` lines apart.

@@ -175,6 +175,19 @@ func run() -> void:
 		tf.call(200, 60, 16, "HP"), tf.call(200, 68, 64, "MP Usado")]
 	U._marcar_folga(ra)
 	U._marcar_apertados(ra)
+	# 25/12: a descrição do Equipar mora numa janela por cima de outras duas; a borda escondida delas não pode mexer na letra
+	var eq := func(x: int) -> Array: return [{"t":1,"a":0,"x":183,"y":16,"w":128,"h":192},{"t":1,"a":0,"x":87,"y":64,"w":96,"h":112},{"t":1,"a":0,"x":87,"y":176,"w":224,"h":32},{"t":2,"a":12,"b":0,"c":0,"x":x,"y":188,"w":0,"h":12,"txt":"Uma descrição comprida de exemplo aqui"}]
+	var rd: Array = eq.call(95)
+	U._marcar_janela(rd)
+	U._marcar_vizinhas(rd)
+	ck(rd[3].get("viz", []) == [Rect2(87, 176, 224, 32)], "descrição do Equipar: só a borda da própria janela vale, as escondidas não: %s" % str(rd[3].get("viz")))
+	var rn: Array = eq.call(95)
+	rn[3]["y"] = 170
+	rn[3]["a"] = 8
+	U._marcar_janela(rn)
+	U._marcar_vizinhas(rn)
+	ck(rn[3].has("viz"), "controle: borda à vista continua valendo")
+	ck(U.caixa_da_letra(0.0, 100.0, 10.0, 20).end.y >= 104.4, "a cauda do g e do p conta na caixa da letra")
 	ck(not ra[3].get("apertado", false) and not ra[1].get("apertado", false), "\"# Equipado\" com o \"1\" embaixo à direita: tamanho normal")
 	ck(ra[5].get("apertado", false) and ra[6].get("apertado", false), "\"HP\" sobre \"MP Usado\" (mesma coluna): apertados (controle)")
 	# casamento com o quadro: o mais recente com sequência <= à do quadro
