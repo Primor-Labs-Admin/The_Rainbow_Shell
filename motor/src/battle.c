@@ -8107,8 +8107,37 @@ static void battleApplyHpED1A(CtBattleHost* h, int tgt, int dmg) {
 // chance = the status accuracy $16, x3 with the Charm signature block+0x2A == 0xA5 (1E9E2); roll = rand(0..99) on $26
 // (1E9F0); success when roll <= chance (1E9F5). On success the target's charm item rec+5 (1EA2C..3A), else its drop
 // rec+4 (1EA45..53), each granted once ($AE5A bit cleared, 1EA30/1EA49), via C1/D005 add-item ($2400/$2500 match or
-// append, cap 99). Not ported: an id >= 0xBC, which the ROM routes to FD/B655. $B3BF: 0xFE missed, 0xFF no item,
+// append, cap 99) or the fight's own item list (battleCharmGrant). $B3BF: 0xFE missed, 0xFF no item,
 // else incremented per granted item (1EA35/1EA4B).
+// The grant, FD/B655 with the item in $06. A battle consumable (id >= BC, CC/0ABC[sub*3] bit 7) does not go to the bag:
+// FD/B6D3-B715 stages its record at $A0B8 and CF/FAE2 merges it into the fight's list $1580 -- the record holding the id
+// takes +1 (cap 99, FB2F-FB3B), else the first empty one takes it (FB0E-FB2F), else nothing. The end's C1/B4FE then writes
+// the list's counts over the bag's, so one added to $2500 alone was lost whenever the bag already held that item. Any
+// other item goes to the bag at once: FD/B71B `INC $AF23` -> FD/B728 C1/D005. (The merge is done here, not frames later.)
+static void battleCharmGrant(uint8_t* s, const uint8_t* rom, int itemId) {
+  int sub = itemId - 0xBC;
+  int b0 = (rom && itemId >= 0xBC) ? CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_BATTLE_TBL + sub * 3)) : 0;
+  if (!(b0 & 0x80)) { (void)ctVmC1Gate(s, 1, itemId); return; }
+  int free = -1;
+  for (int rec = 0; rec < 0x500; rec += 5) {
+    uint8_t* r = s + 0x1580 + rec;
+    if (r[0] == itemId) { if (r[3] < 99) r[3]++; return; }
+    if (!r[0] && free < 0) free = rec;
+  }
+  if (free < 0) return;
+  uint8_t* r = s + 0x1580 + free;
+  r[0] = (uint8_t)itemId; r[1] = CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_TGTGRP_TBL + sub));
+  r[2] = (uint8_t)(b0 & 0x7F); r[3] = 1; r[4] = 0;
+}
+// The message after the action, C1/BC21-BC47: `LDA $B3BF / BEQ` nothing; positive -> `$7F0200 := $06`, id 03 ("Got 1x
+// ...!"); FF -> id 0D (nothing to take); FE (the roll missed) -> none, the "Miss" is over the enemy. The state is the
+// host's and lasts a few seconds; it is not part of the fight's image (a loaded state drops it: battleCharmMsgTick).
+static struct { int st, id, item, t, close, frame; } g_charmMsg;   // st: 0 none, 1 staged, 2 its action is on, 3 the box
+static void battleCharmMsgStage(CtBattleHost* h, int b3bf, int item) {
+  memset(&g_charmMsg, 0, sizeof g_charmMsg);
+  if (b3bf == 0 || b3bf == 0xFE) return;
+  g_charmMsg.st = 1; g_charmMsg.id = b3bf == 0xFF ? 0x0D : 0x03; g_charmMsg.item = item; g_charmMsg.frame = h->frames;
+}
 static int battleCharmRoll(CtBattleHost* h, int atk, int tgt, int chance) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
   s[0xB3BF] = 0;                                                 // 1E9D5 STZ $B3BF (roll marker = 0)
@@ -8128,12 +8157,8 @@ static int battleCharmRoll(CtBattleHost* h, int atk, int tgt, int chance) {
       else if (rec[4] != 0 && !(h->charmTaken[slot] & 2)) { h->charmTaken[slot] |= 2; itemId = rec[4]; }   // bit6: drop rec+4
     }
     if (itemId == 0) { s[0xB3BF] = 0xFF; }                      // rolled ok but no available item (1EA67 $B3BF=0xFF)
-    else {                                                       // C1/D005 add-item: match-or-append into $2400/$2500, cap 99
-      int free = -1, match = -1;
-      for (int i = 0; i < 0xF2; i++) { if (s[0x2400 + i] == itemId) { match = i; break; } if (s[0x2400 + i] == 0 && free < 0) free = i; }
-      int i = (match >= 0) ? match : free;
-      if (i >= 0) { int cnt = (match >= 0) ? s[0x2500 + i] : 0; if (cnt < 99) cnt++;
-                    s[0x2400 + i] = (uint8_t)itemId; s[0x2500 + i] = (uint8_t)cnt; }
+    else {
+      battleCharmGrant(s, rr, itemId);
       s[0xB3BF]++;                                              // granted (1EA35 / 1EA4B INC $B3BF)
     }
   }
@@ -8468,8 +8493,8 @@ static void battleTechHitD2DE(CtBattleHost* h, int techId, int eff, int seat, in
 // C1/E9D5 -- the charm roll: chance $16 (x3 when the attacker's +0x2A is A5), rand(0..99) > chance -> $16 = $B3BF = FE;
 // else the tech's $B2CC routine (C1/EB1C -- routine 12 C1/EFC3: $1A = rand(0..99) < $1C, Charm 50 / Twin Charm 64)
 // picks the item: $1A and the enemy's $AE5A bit 7 (the charm item, CC/5E05[id*7]) else bit 6 (the drop, CC/5E04);
-// the bit is cleared and $B3BF counts it; nothing to take -> $16 = $B3BF = FF. The item is granted through the port's
-// add-item (battleCharmRoll's). Returns $16.
+// the bit is cleared and $B3BF counts it; nothing to take -> $16 = $B3BF = FF. battleCharmGrant gives the item and
+// battleCharmMsgStage its message. Returns $16.
 static int battleTechCharmE9D5(CtBattleHost* h, int atk, int tgt, int chance) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   s[0xB3BF] = 0;                                                  // E9D5
@@ -8489,12 +8514,9 @@ static int battleTechCharmE9D5(CtBattleHost* h, int atk, int tgt, int chance) {
       else if (rec[4] && !(h->charmTaken[slot] & 2))   { h->charmTaken[slot] |= 2; s[0xB3BF]++; itemId = rec[4]; }
     }
   }
-  if (!itemId) { s[0xB3BF] = 0xFF; return 0xFF; }                 // EA67-EA6B
-  int free = -1, match = -1;                                       // (the grant: battleCharmRoll's add-item)
-  for (int i = 0; i < 0xF2; i++) { if (s[0x2400 + i] == itemId) { match = i; break; } if (s[0x2400 + i] == 0 && free < 0) free = i; }
-  int i = (match >= 0) ? match : free;
-  if (i >= 0) { int cnt = (match >= 0) ? s[0x2500 + i] : 0; if (cnt < 99) cnt++;
-                s[0x2400 + i] = (uint8_t)itemId; s[0x2500 + i] = (uint8_t)cnt; }
+  if (!itemId) { s[0xB3BF] = 0xFF; battleCharmMsgStage(h, 0xFF, 0); return 0xFF; }   // EA67-EA6B
+  battleCharmGrant(s, rom, itemId);                                // EA5D JSL FD/B655
+  battleCharmMsgStage(h, 1, itemId);
   if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "techfx charm atk%d tgt%d roll=%d<=%d pick=%d item%02X B3BF=%02X\n",
                                          atk, tgt, roll, chance, pick, itemId, s[0xB3BF]);
   return 0;
@@ -17496,6 +17518,39 @@ static int battleLifelineMsgTick(CtBattleHost* h, int aHeld) {
   if (h->llMsgClose >= 0 && t >= h->llMsgClose + 16) return battleLifelineResume(h);   // CD/0206 JSR CD/020A, CD/0209 RTL
   return 0;
 }
+// The charm's message (C1/BC21-BC47 -> CD/0021 -> CD/01B3, a blocking call after C1/AC57 returned), on the frames of the
+// lifeline's (battleLifelineMsgTick). Returns 1 while the main thread is inside it.
+static int battleCharmMsgTick(CtBattleHost* h, int aHeld) {
+  uint8_t* s = h->mem;
+  if (!g_charmMsg.st) return 0;
+  if (h->frames < g_charmMsg.frame || h->frames > g_charmMsg.frame + 2 || h->victoryHold || h->defeatT || h->fleeStage) {
+    g_charmMsg.st = 0; return 0;                                   // another fight or a loaded state: not this message
+  }
+  g_charmMsg.frame = h->frames;
+  if (g_charmMsg.st == 1) { if (s[0xA013]) g_charmMsg.st = 2; return 0; }
+  if (g_charmMsg.st == 2) {
+    if (s[0xA013] || h->llMsgT >= 0 || h->nameBoxT >= 0 || h->demoOpenAt >= 0 || h->demoDispatchAt >= 0 || battleThinkPending(h)) return 0;
+    if (g_charmMsg.id == 0x03) g_btMsg7F[0x200] = (uint8_t)g_charmMsg.item;   // BC28-BC2A
+    s[0x020D] = 0x11; s[0x020E] = 0xEF; s[0x020F] = 0xCE;          // CD/01B6-01BE (D1:EE99[03 / 0D] = FF: no sound)
+    battleMsgPostTail(h, (uint8_t)g_charmMsg.id);                  // CD/01D2
+    battleMsgVwfRun(h, 0x40);                                      // CD/01D5
+    g_charmMsg.st = 3; g_charmMsg.t = 0; g_charmMsg.close = -1;
+    if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "charm f%d msg-post id=%02X item=%02X (C1/BC21)\n", h->frames, g_charmMsg.id, g_charmMsg.item);
+    return 1;
+  }
+  int t = ++g_charmMsg.t;
+  if (t == 2) { s[0xCCEC] = 0x10; s[0xCA24]++; }                   // CD/028C-0291
+  if (t >= 3 && s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }   // CD/3E78
+  if (g_charmMsg.close < 0 && t >= 19) {                           // CD/01DB-01FB
+    long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+    int idx = (s[0x2991] >> 3) & 7;
+    int dwell = (rom && rl > (long)(ROM_MSG_DWELL_TBL + idx)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_DWELL_TBL + idx)) : 0xA0;
+    if (aHeld || t >= 18 + dwell) { s[0xCCEC] = 0; s[0xCCED] = 0; s[0xCA24]++; g_charmMsg.close = t; }   // CD/01FD-0203
+    return 1;
+  }
+  if (g_charmMsg.close >= 0 && t >= g_charmMsg.close + 16) { g_charmMsg.st = 0; return 0; }   // CD/0206-0209
+  return 1;
+}
 // The close of a status action (C1/41BA's return into C1/AC57): C1/AC85 -> C1/EC7F applies the staged slot, then the
 // handler's own tail (its FD/ACEE is the close's battleShowRecordsClear; its $B186 bit). The dispatch resumes at the
 // next array (battleStatusResume). The revive's action 7A returns into the sweep instead (C1/B379): its message.
@@ -23231,6 +23286,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // ...and the same while the dead-flag sweep waits in CD/01B3 for a lifeline revive's message (battleLifelineMsgTick):
   // only the frame service above and C1/10E3's menu pass run. On its last frame the sweep goes on and, when the iteration
   // was its caller (C1/8130), the iteration with it -- from C1/8133 on, below.
+  if (battleCharmMsgTick(h, ((input & CT_BIN_AH) != 0) || masha)) return 0;
   if (h->llMsgT >= 0) {
     int r = battleLifelineMsgTick(h, ((input & CT_BIN_AH) != 0) || masha);
     if (r != 2) return 0;

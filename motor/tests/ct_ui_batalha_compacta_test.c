@@ -235,6 +235,10 @@ static void compacto(void) {
   cell(4, 29, 0xD4 + 2, 2);                                       // Marle's cost "2" (row 2 + 2*seat, column 29)
   h = hud(0xA6E1, 120, 150); publish(&h);
   ck(listBox(100, &x0, &y0, &x1, &y1) == 1 && x0 >= 50 + 14 && x0 <= 50 + 24, "compacto: lista de técnicas ao lado da Marle (à direita: não cabe à esquerda)");
+  ck(y0 >= 36, "compacto: a lista de técnicas não cobre a descrição em cima");
+  h = hud(0xA6E1, 120, 150); h.y0 = h.bandTop = 8; h.footY[1] = 200; publish(&h);         // the strip at the top: the description at the foot
+  ck(listBox(100, &x0, &y0, &x1, &y1) == 1 && y1 <= 181, "compacto: a lista de técnicas não cobre a descrição embaixo");
+  h = hud(0xA6E1, 120, 150); publish(&h);
   ck(countText("Marle") == 2 && headings("Marle") == 1, "compacto: título da lista de técnicas com o nome dela");
   int cost = 0; for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 2 && strstr(txt(&g_rec[i]), "\xE2\x88\x92" "2 MP")) cost++;
   ck(cost == 1, "compacto: custo de MP (−2 MP) no cartão de quem paga");

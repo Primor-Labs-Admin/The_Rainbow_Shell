@@ -96,6 +96,31 @@ func _run() -> void:
 	for r in calma:
 		if int(r["t"]) == 2 and r.has("esc"): igual = false
 	ck(igual and int(r4["cruza"]) == 0 and int(r4["encosta"]) == 0, "tela sem colisão: nenhuma linha encolhida")
+	# 5) luta, menu compacto (relato de 26/12): a descrição atrás da lista de técnicas ou um número de dano por cima não
+	#    mudam o tamanho da letra da lista
+	var quadro := func(tela_: int, extras: Array) -> Array:
+		var rs: Array = extras + [painel(90, 170, 100, 49), texto(103, 183, 80, "Charme em Dobro", 6),
+			texto(103, 195, 80, "Bola de Neve", 6), texto(103, 207, 80, "Bloco de Gelo", 6)]
+		if not extras.is_empty(): rs += [texto(110, 182, 48, "128", 12, 2)]
+		U._marcar_folga(rs)
+		U._marcar_apertados(rs)
+		U._marcar_janela(rs)
+		if tela_ != U.TELA_COMBATE: U._marcar_vizinhas(rs)
+		ui.atual = {"seq": 1, "w": 398, "h": 224, "tela": tela_, "recs": rs, "brilho": 15}
+		var s := Vector2(1920.0 / 398.0, 1080.0 / 224.0)
+		ui._resolver_colisoes(s)
+		ui._simulando = true
+		ui.medidas = []
+		for r in rs:
+			if int(r["t"]) == 2: ui._texto(ui, r, s)
+		ui._simulando = false
+		return ui.medidas.filter(func(m): return int(m["r"]["a"]) == 6).map(func(m): return m["tam"])
+	var atras: Array = [painel(13, 185, 372, 24), texto(23, 191, 344, "Ataque com Bloco de Gelo no inimigo", 12)]
+	var limpa: Array = quadro.call(U.TELA_COMBATE, [])
+	var cheia: Array = quadro.call(U.TELA_COMBATE, atras)
+	ck(limpa.size() == 3 and limpa == cheia, "luta: a letra da lista não muda com a descrição atrás e o dano por cima (%s, %s)" % [str(limpa), str(cheia)])
+	var outra: Array = quadro.call(1, atras.map(func(r): return r.duplicate()).map(func(r): r.erase("_res_s"); return r))
+	ck(outra != limpa, "controle: pela regra das outras telas a lista encolheria (%s)" % str(outra))
 	ui.free()
 	print("TEXTO_JANELAS: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

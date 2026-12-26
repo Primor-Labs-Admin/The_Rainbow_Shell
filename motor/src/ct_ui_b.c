@@ -400,6 +400,15 @@ static void hintPlace(const CtUiBattleHud* in, int side, int x, int y, int w, in
   if (*hx + hw > in->spaceW - 4) *hx = in->spaceW - 4 - hw;
   if (*hx < 4) *hx = 4;
 }
+// The Tech list keeps off the window with the tech's description, which opens at the screen's side opposite to the strip's
+// (field.c battleResultsRender): at the foot when the strip is at the top, else at the top (the producer's report of
+// 26/12: the list lay over the words). The other lists have no such window; the name shown
+// while the target is chosen does.
+enum { CL_TOP = 4, CL_FOOT = 220, CL_TOP_TECH = 36, CL_FOOT_TECH = 180 };
+static int g_clTop = CL_TOP, g_clFoot = CL_FOOT;
+static void clOffDescription(const CtUiBattleHud* in, int on) {
+  g_clTop = on && in->y0 >= 100 ? CL_TOP_TECH : CL_TOP; g_clFoot = on && in->y0 < 100 ? CL_FOOT_TECH : CL_FOOT;
+}
 static int compactPlace(const CtUiBattleHud* in, int seat, int w, int h, int hw, int* ox, int* oy) {
   int fx = in->footX[seat], fy = in->footY[seat];
   int cx, cb = CtUiBattleCardsBottom(in->spaceW, &cx);
@@ -410,10 +419,12 @@ static int compactPlace(const CtUiBattleHud* in, int seat, int w, int h, int hw,
     int x = want[k][0], y = want[k][1];
     if (x + w > in->spaceW - 4) x = in->spaceW - 4 - w;
     if (x < 4) x = 4;
-    if (y + h > 220) y = 220 - h;
-    if (y < 4) y = 4;
+    if (y + h > g_clFoot) y = g_clFoot - h;
+    if (y < g_clTop) y = g_clTop;
+    // (beside the seat, sliding clear of the description is no fault of that side: the list stays beside it)
+    const int wy = k < 2 && (g_clTop != CL_TOP || g_clFoot != CL_FOOT) ? y : want[k][1];
     if (x + w > cx - 2 && y < cb + 2) y = cb + 4;
-    int score = coverScore(in, seat, x, y, w, h, 2) + 4 * (abs(x - want[k][0]) + abs(y - want[k][1]));
+    int score = coverScore(in, seat, x, y, w, h, 2) + 4 * (abs(x - want[k][0]) + abs(y - wy));
     if (hw) { int hx, hy; hintPlace(in, k, x, y, w, h, hw, &hx, &hy); score += coverScore(in, seat, hx, hy, hw, CL_HINT, 1); }
     if (best < 0 || score < bestScore) { best = k; bestScore = score; *ox = x; *oy = y; }
   }
@@ -635,7 +646,9 @@ static void rebirthItems(const CtUiBattleHud* in, int seat) {
 static void compactTech(const CtUiBattleHud* in, int seat) {
   const uint8_t* v = in->vram;
   const int w = 100;
+  clOffDescription(in, 1);
   int x, side, ry0 = compactFrame(in, seat, w, 3, NULL, &x, &side);
+  clOffDescription(in, 0);
   int found = -1;
   for (int k = 0; k < 3; k++) if (handAt(v, 1 + 2 * k, 0, 2)) found = k;
   const int handRow = listHand(seat, 1, found);
@@ -741,12 +754,14 @@ static void compactTarget(const CtUiBattleHud* in, int seat, int level) {
   if (w < 56) w = 56;
   if (w > 184) w = 184;
   if (w > in->spaceW - 8) w = in->spaceW - 8;
-  const int h = 16;
+  const int h = 18;                                          // (the list's letter fits whole: at 16 the host shrank it)
   int x, y;
+  clOffDescription(in, 1);                                     // (the tech's description stays up, or the target's name)
   compactPlace(in, seat, w, h, 0, &x, &y);
+  clOffDescription(in, 0);
   CtUiPanel(x, y, w, h, CT_UI_P_MENU, in->alpha > CL_ALPHA ? in->alpha : CL_ALPHA);
   CtUiPreferir(cat);
-  CtUiText(x + 4, y + 4, (w - 8) / 8, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_CENTER, label);
+  CtUiText(x + 4, y + 6, (w - 8) / 8, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_CENTER, label);
   CtUiPreferir(-1);
   // No menu hand, arrow, scroll arrows, heading, hint or selection bar.
   // The actual target cursor is published independently by field.c.
