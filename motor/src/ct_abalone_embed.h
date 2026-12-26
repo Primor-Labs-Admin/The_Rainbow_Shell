@@ -14,6 +14,14 @@
 #include <unistd.h>
 #include <signal.h>
 #include <errno.h>
+/* A sessão é passagem, não save: no Windows os arquivos ficam no cache e a troca de nome não espera o disco. */
+#ifdef CT_WIN_POSIX
+#define CT_EMBED_ABRE O_CT_PASSAGEM
+#define CT_EMBED_TROCA(a,b) ct_win_rename_passagem((a),(b))
+#else
+#define CT_EMBED_ABRE 0
+#define CT_EMBED_TROCA(a,b) rename((a),(b))
+#endif
 static inline int CtEmbedPath(const char *name, char out[4096]) {
     const char *dir=getenv("TRS_SESSION_DIR"); struct stat st;
     if (!dir || !CT_PATH_IS_ABS(dir) || lstat(dir,&st) || !S_ISDIR(st.st_mode) || st.st_uid!=geteuid() || (st.st_mode&077)) return 0;
@@ -31,11 +39,11 @@ static inline int CtEmbedTake(const char *name) {
 }
 static inline int CtEmbedWrite(const char *name,const char *tmp,const void *a,size_t an,const void *b,size_t bn) {
     char p[4096],t[4096]; if(!CtEmbedPath(name,p)||!CtEmbedPath(tmp,t))return 0;
-    int fd=open(t,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600); if(fd<0)return 0;
+    int fd=open(t,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|CT_EMBED_ABRE,0600); if(fd<0)return 0;
     FILE *f=fdopen(fd,"wb"); if(!f){close(fd);unlink(t);return 0;}
     int ok=fwrite(a,1,an,f)==an && (!bn || fwrite(b,1,bn,f)==bn);
     if(fclose(f))ok=0;
-    if(ok && rename(t,p)==0)return 1;
+    if(ok && CT_EMBED_TROCA(t,p)==0)return 1;
     unlink(t);return 0;
 }
 static inline void CtEmbedLe32(uint8_t *p,uint32_t n){for(int i=0;i<4;i++)p[i]=(uint8_t)(n>>(i*8));}

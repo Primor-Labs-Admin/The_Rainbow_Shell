@@ -65,8 +65,8 @@ int ct_win_open(const char* path, int flags, ...) {
   if (flags & _O_CREAT) { va_list ap; va_start(ap, flags); mode = va_arg(ap, int); va_end(ap); }
   (void)mode;
   if (!path || !*path) { errno = ENOENT; return -1; }
-  int nofollow = !!(flags & O_NOFOLLOW), dir = !!(flags & O_DIRECTORY), cloexec = !!(flags & O_CLOEXEC);
-  flags &= ~(O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC | O_NONBLOCK);
+  int nofollow = !!(flags & O_NOFOLLOW), dir = !!(flags & O_DIRECTORY), cloexec = !!(flags & O_CLOEXEC), passagem = !!(flags & O_CT_PASSAGEM);
+  flags &= ~(O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC | O_NONBLOCK | O_CT_PASSAGEM);
   DWORD attrs = GetFileAttributesA(path);
   if (attrs != INVALID_FILE_ATTRIBUTES) {
     if (nofollow && (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) { errno = ELOOP; return -1; }
@@ -82,7 +82,7 @@ int ct_win_open(const char* path, int flags, ...) {
   else if (flags & _O_CREAT) disp = OPEN_ALWAYS;
   else if (flags & _O_TRUNC) disp = TRUNCATE_EXISTING;
   else disp = OPEN_EXISTING;
-  DWORD fl = FILE_ATTRIBUTE_NORMAL | (dir ? FILE_FLAG_BACKUP_SEMANTICS : 0) | (nofollow ? FILE_FLAG_OPEN_REPARSE_POINT : 0);
+  DWORD fl = (passagem ? FILE_ATTRIBUTE_TEMPORARY : FILE_ATTRIBUTE_NORMAL) | (dir ? FILE_FLAG_BACKUP_SEMANTICS : 0) | (nofollow ? FILE_FLAG_OPEN_REPARSE_POINT : 0);
   SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, cloexec ? FALSE : TRUE};
   HANDLE h = CreateFileA(path, dir ? GENERIC_READ : access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          &sa, dir ? OPEN_EXISTING : disp, fl, NULL);
@@ -121,20 +121,26 @@ int ct_win_lstat(const char* path, struct stat* st) {
   return 0;
 }
 
-int ct_win_rename(const char* from, const char* to) {
+static int trocaNome(const char* from, const char* to, DWORD modo) {
   if (!from || !to) { errno = EINVAL; return -1; }
   /* O Abalone pode estar lendo o destino (Godot abre sem permitir exclusão): espera até ~50 ms. */
   for (int i = 0; i < 50; i++) {
-    if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return 0;
+    if (MoveFileExA(from, to, modo)) return 0;
     DWORD e = GetLastError();
     if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION) {
       errno = errnoDe(e); return -1;
     }
-    Sleep(1);
+    Sleep(i < 4 ? 0 : 1);   /* (quase sempre o leitor larga o arquivo em microssegundos) */
   }
   errno = EACCES;
   return -1;
 }
+/* Saves: só volta com a troca registrada no disco. */
+int ct_win_rename(const char* from, const char* to) {
+  return trocaNome(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
+/* Quadros e avisos da sessão, várias trocas por quadro: sem a espera do disco, que travava a imagem. */
+int ct_win_rename_passagem(const char* from, const char* to) { return trocaNome(from, to, MOVEFILE_REPLACE_EXISTING); }
 
 int ct_win_fsync(int fd) {
   if (fd<0 || _get_osfhandle(fd)==-1){errno=EBADF;return -1;}

@@ -224,6 +224,8 @@ struct CtVk*  CtPresentVk(CtPresenter* p) { return p && p->backend == CT_BACKEND
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
 // The picture waiting for its beat (above, CtPresentUpload's native frame) and the writer: fq<seq % 4>, then "frame"
 // as a hard link to it (the Abalone's queue reads the four; an older Abalone reads "frame").
+// TRS_FRAME_FILA=1 (the Abalone on Windows, where there is no such link and the whole picture was written twice a frame):
+// "frame" is the 32-byte header alone, and its picture is in fq<seq % 4>.
 static int g_embDefer = 0;
 void CtPresentEmbedDefer(int on) { g_embDefer = on && !getenv("CT_SEM_BATIDA"); }
 void CtPresentEmbedFlush(void) {
@@ -234,6 +236,11 @@ void CtPresentEmbedFlush(void) {
   const uint32_t seq = (uint32_t)header[4] | (uint32_t)header[5] << 8 | (uint32_t)header[6] << 16 | (uint32_t)header[7] << 24;
   const size_t bytes = (size_t)p->natW*p->natH*(p->natCam ? 7 : 3) + (p->natCam ? 32 : 0); char rn[16], rt[16], a[4096], b[4096], t[4096]; int linked = 0;
   snprintf(rn,sizeof rn,"fq%u",(unsigned)(seq%4u)); snprintf(rt,sizeof rt,"fq%u.tmp",(unsigned)(seq%4u));
+  static int fila = -1; if (fila < 0) { const char* v = getenv("TRS_FRAME_FILA"); fila = v && !strcmp(v, "1"); }
+  if (fila) {
+    if (CtEmbedWrite(rn,rt,header,32,p->natPixels,bytes)) CtEmbedWrite("frame","frame.tmp",header,32,NULL,0);
+    return;
+  }
   if (CtEmbedWrite(rn,rt,header,32,p->natPixels,bytes) && CtEmbedPath(rn,a) && CtEmbedPath("frame",b) && CtEmbedPath("frame.lnk",t)) {
 #if !defined(_WIN32)
     unlink(t);
