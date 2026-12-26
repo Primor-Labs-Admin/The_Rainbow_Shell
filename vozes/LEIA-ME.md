@@ -8,6 +8,7 @@ Falas e sons de batalha criados para este projeto. Nada aqui foi extraído do jo
 | `voz_duplas` | Falas das técnicas duplas e triplas: diálogo e uníssono, em português e em inglês | Vozes sintéticas (ElevenLabs) |
 | `inimigos_sons` | Falas dos chefes e sons dos inimigos (ataque, técnica, dor e derrota) | Falas: ElevenLabs. Sons: `tools/inimigos_sintetiza.py` |
 | `reacao` | Piloto das reações do grupo: dor, amigo caído e outras situações | Vozes sintéticas (ElevenLabs) |
+| `narracao` | Narração do vídeo com todas as técnicas; o jogo não usa estes arquivos | Voz sintética (ElevenLabs) feita com o clone da voz do autor, publicada por ele |
 
 As pastas `voz_*` e `inimigos_sons` têm o formato dos módulos do lançador (`mod.json` e mapa de eventos). Os pacotes prontos,
 `Vozes.trsmod` e `Inimigos.trsmod`, vêm com cada versão publicada. Os efeitos de golpe e a orquestra não estão nesta pasta.
