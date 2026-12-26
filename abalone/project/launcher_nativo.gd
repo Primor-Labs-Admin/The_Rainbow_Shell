@@ -59,6 +59,11 @@ const VOZES_ANTERIORES := [
 	"979f14d45f50762d88f7ac845a6c2cc5b8c20ad9dd64f62585d9831aa43e57b7",
 	"e390031435f5da10ff6bd63e9dba2f2033aff9703153d359960d6f28c1be667c",
 	"3e64beaabd803114585f5dd62ad9c8ea9a4cc2bd064148cbe768b14f0112605c",
+	"362f6321f5b1570f819183795bb3700aed3353c00347eb0ff3becf737f2e9045",
+]
+# 1.1.6: Inimigos 2a9dbd03 is the 1.1.5 one. An installed older one is replaced like the other bundled packages.
+const INIMIGOS_ANTERIORES := [
+	"2a9dbd030dfca15de9876a26d3b3e435789edb1cc7c78d97c6053fd19dbf234a",
 ]
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
@@ -77,6 +82,8 @@ const IDIOMA_ANTERIORES := [
 	"23db99585b7dbbe9987f264cec36fbd5f2906a41f5a1c4e95507bb21eec09548",
 	"d9ebc124d7d7c4398e336075c9803e9cb7e1caff829855b4ca1e99d94f97a818",
 ]
+# 26/12 (1.1.6): Vozes e671d442 = 362f6321 (1.1.5, still accepted) with the new Portuguese cast voices. Inimigos a967685c = new
+# voices for Spekkio, Gato, Masa, Mune and more varied pain reactions for every boss.
 # 24/12: Vozes R14.15 = R14.14 (3e64beaa…, still accepted) with the 175 battle effects redone from the originals, softer (the ElevenLabs ones were far from the originals).
 # 24/12: Inimigos 2a9dbd03 = softer synthesized sounds (robot blips were square waves, 2x louder than the rest).
 # 22/12: Vozes R14.14 = R14.13 (e3900314…, still accepted) with the repeating field effects looped on their real cycle (up to 2 s).
@@ -84,14 +91,14 @@ const IDIOMA_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "5a6be4fc7c0d684ac6a89975ade9a4c4d8716d23ac4a0e0682cf7029fd910680",
-	"Vozes.trsmod": "362f6321f5b1570f819183795bb3700aed3353c00347eb0ff3becf737f2e9045",
+	"Vozes.trsmod": "e671d442004a2538e32f09aca173ee4fd8d1d42d7e98a99b3a29dcb95f17e981",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
 # 23/12: pacotes opcionais que podem vir na pasta mods junto dos quatro (hash fixado, como os outros). Nunca impedem a
 # instalação dos quatro; instalam e já vêm ligados ("Todos os ataques e dor" nas vozes dos inimigos e chefes).
 const PLAY_OPCIONAIS := {
-	"Inimigos.trsmod": "2a9dbd030dfca15de9876a26d3b3e435789edb1cc7c78d97c6053fd19dbf234a",
+	"Inimigos.trsmod": "a967685c78bbfd36b4171efd0862ff7f31a1e406ab3a6d308bf1e8fa8146350a",
 }
 
 var converter = Converter.new()
@@ -361,10 +368,11 @@ func _play_prev_hashes(name_: String) -> Array:
 	if name_ == "Vozes.trsmod": prev = VOZES_ANTERIORES
 	elif name_ == "Extensoes.trsmod": prev = EXTENSOES_ANTERIORES
 	elif name_ == "Idioma.trsmod": prev = IDIOMA_ANTERIORES
+	elif name_ == "Inimigos.trsmod": prev = INIMIGOS_ANTERIORES
 	return prev
 
 func _play_update_precisa(d: DirAccess) -> bool:
-	var atuais := PLAY_BUNDLED.values()
+	var atuais := PLAY_BUNDLED.values() + PLAY_OPCIONAIS.values()
 	for id in d.get_directories():
 		if d.is_link(id) or not Mods._id_ok(id):
 			continue
@@ -394,10 +402,10 @@ func _play_update() -> void:
 					kept[k] = v[k]
 	for path in _source_files():
 		var name_ := String(path).get_file()
-		if not PLAY_BUNDLED.has(name_):
+		if not PLAY_BUNDLED.has(name_) and not PLAY_OPCIONAIS.has(name_):
 			continue
 		var hash_ := FileAccess.get_sha256(path)
-		if hash_ != PLAY_BUNDLED[name_]:
+		if hash_ != PLAY_BUNDLED.get(name_, PLAY_OPCIONAIS.get(name_, "")):
 			continue
 		var check: Dictionary = Mods.pacote_conferir(path)
 		if not check["ok"]:
@@ -414,7 +422,7 @@ func _play_update() -> void:
 			var rec := _source_receipt(id)
 			if rec == hash_:
 				current += 1
-			elif rec in _play_prev_hashes(name_) or (rec != "" and rec in PLAY_BUNDLED.values()):
+			elif rec in _play_prev_hashes(name_) or (rec != "" and rec in PLAY_BUNDLED.values() + PLAY_OPCIONAIS.values()):
 				old_ids.append(id)
 			else:
 				safe = false
