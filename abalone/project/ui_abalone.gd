@@ -333,7 +333,7 @@ static func ler(b: PackedByteArray) -> Dictionary:
 	_marcar_folga(recs)
 	_marcar_apertados(recs)
 	_marcar_janela(recs)
-	_marcar_vizinhas(recs)
+	if tela_ != TELA_COMBATE: _marcar_vizinhas(recs)      # (na luta as janelas se sobrepõem de passagem: vale só a própria)
 	# byte 16: brilho + 1 (1-16); 0 = arquivo sem o campo = tela cheia
 	var brilho := clampi(int(b[16]) - 1, 0, 15) if b[16] > 0 else 15
 	return {"seq": int(b.decode_u32(4)), "w": sw, "h": sh, "tela": tela_, "recs": recs, "brilho": brilho}
@@ -1065,6 +1065,7 @@ func _resolver_colisoes(s: Vector2) -> void:
 	if recs.is_empty() or recs[0].get("_res_s", Vector2.ZERO) == s: return
 	for r in recs: r.erase("esc")
 	recs[0]["_res_s"] = s
+	var combate := tela() == TELA_COMBATE
 	var guarda := medidas
 	for volta in 6:
 		_simulando = true
@@ -1078,6 +1079,7 @@ func _resolver_colisoes(s: Vector2) -> void:
 		for i in caixas.size():
 			for j in range(i + 1, caixas.size()):
 				if medidas[i]["r"] == medidas[j]["r"]: continue
+				if combate and not _mesma_janela(medidas[i]["r"], medidas[j]["r"]): continue
 				if se_encostam(caixas[i], caixas[j]):
 					for k in [i, j]:
 						var rr: Dictionary = medidas[k]["r"]
@@ -1097,6 +1099,19 @@ func _resolver_colisoes(s: Vector2) -> void:
 		var k := "%d/%d/%d/%d" % [int(r["a"]), int(r["w"]), int(r["c"]), int(r["x"])]
 		if menor.has(k): r["esc"] = menor[k]
 	medidas = guarda
+
+
+## Na luta, o que passa por trás ou por cima de uma janela (a descrição da técnica sob a lista, um número de dano, a
+## janela de outro personagem) vai e vem: se encolhesse a letra da lista, ela mudaria de tamanho sozinha (relato de 26/12).
+## Só linhas da mesma janela se ajustam entre si.
+static func _mesma_janela(a: Dictionary, b: Dictionary) -> bool:
+	if _numero_solto(a) or _numero_solto(b): return false
+	return a.get("pn", Rect2()) == b.get("pn", Rect2())
+
+
+## Número (ou "Errou") sobre um combatente: classe 12, centrado, sem janela própria.
+static func _numero_solto(r: Dictionary) -> bool:
+	return int(r["a"]) == 12 and int(r["c"]) == 2
 
 
 ## Caixa da letra de uma linha: das maiúsculas à linha de base (e um pouco abaixo, para a cauda de "g", "p", "q").
