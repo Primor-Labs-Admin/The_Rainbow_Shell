@@ -23,3 +23,10 @@ nem ElevenLabs). Vão num pacote próprio, `Inimigos.trsmod` (mod `inimigos_sons
   e Johnny, no mesmo `vozes/` do `Inimigos.trsmod` (`NOVOS` em `tools/inimigos_pacote.py`). Grupos novos em `voz.c`: masa 97, mune 98,
   masamune 99, spekkio E0-E5, johnny F4 (saiu de "robos"). Yakra, Gato e Mãe Cérebro alternam a fala com o som sintetizado do grupo. Sem fala de
   derrota para eles. Pacote: 147 eventos em "Todos" (limite 512). Mesma ressalva: não provado em luta real, só em teste direto.
+- **Dor variada dos chefes (26/12/2026):** 56 reações novas em português (ElevenLabs, as mesmas vozes de cada chefe), 4 para cada um dos 14
+  chefes com fala (`vozes/inimigos_sons/vozes/<Chefe>_Dor1..4_voz.mp3`), no lugar dos dois gemidos, que eram a mesma gravação em velocidades
+  diferentes. A Mãe Cérebro leva o mesmo efeito frio. `masamune` usa duas falas da Masa e duas do Mune. A dor passou de rodízio a sorteio
+  (`CtVozInimigo`, sorteio próprio da voz, nunca o do jogo), sem repetir a última fala do grupo; ataque segue em rodízio. Cada chefe tem 2 vezes
+  caladas em vez de 3: no pior caso (diálogo das duplas + "Todos") o mapa somado fica em 503 dos 512 eventos aceitos. Quem passar disso perde
+  todas as vozes, então conte antes de acrescentar. Os mapas em `vozes/inimigos_sons/` são a versão válida; `tools/inimigos_pacote.py` ainda
+  gera os mapas antigos. Conferido em teste direto do sorteio (nenhuma repetição seguida); falta conferir em luta real.
