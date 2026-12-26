@@ -23,7 +23,8 @@ enum { CT_UI_A_LEFT = 0, CT_UI_A_RIGHT = 1, CT_UI_A_CENTER = 2 };
 // Text size classes: the 8x8 menu grid, the 12-line dialogue/VWF text, large titles.
 enum { CT_UI_S_MENU = 8, CT_UI_S_DIALOGUE = 12, CT_UI_S_TITLE = 16 };
 enum { CT_UI_G_HP = 0, CT_UI_G_MP = 1, CT_UI_G_ATB = 2 };
-enum { CT_UI_K_HAND = 0, CT_UI_K_ARROW = 1, CT_UI_K_TARGET = 2, CT_UI_K_SCROLL_UP = 3, CT_UI_K_SCROLL_DOWN = 4 };   // 3/4: setas de rolagem das listas (8x8, centro da caixa)
+enum { CT_UI_K_HAND = 0, CT_UI_K_ARROW = 1, CT_UI_K_TARGET = 2, CT_UI_K_SCROLL_UP = 3, CT_UI_K_SCROLL_DOWN = 4,   // 3/4: setas de rolagem das listas (8x8, centro da caixa)
+       CT_UI_K_HAND_LEFT = 5 };   // 5: a mão espelhada, que aponta para a célula à esquerda (coluna da direita na troca de grupo)
 
 // 1.1.0 -- the new interfaces' own art (docs/TUI1.md, "Arte própria das interfaces"). Icon codes past the game's 20-2F:
 // the six commands of the main menu's ribbon (plain, and +8 = the selected one), the ten Config settings, the check

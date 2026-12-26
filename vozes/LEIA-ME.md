@@ -14,12 +14,12 @@ As pastas `voz_*` e `inimigos_sons` têm o formato dos módulos do lançador (`m
 
 ## Reações do grupo (em teste)
 
-O motor já sabe tocar as reações, mas o lançador ainda não as liga: faltam as falas dos outros heróis. Para testar, defina
+O motor já sabe tocar as reações, mas o lançador ainda não as liga. Crono, Marle, Frog, Robo e Magus já estão no mapa; faltam Lucca e Ayla. Para testar, defina
 `CT_VOZ_RAIZ` com o caminho desta pasta, `CT_VOZ_REACAO_MAPA` com o caminho de `reacao/reacao.tsv`, `CT_VOZES=1` e um
 `CT_VOZ_MAPA` válido.
 
 `CT_VOZ_REACAO` escolhe a frequência: 0 desligado, 1 pouco, 2 normal (padrão), 3 em qualquer golpe.
 
 O mapa tem uma linha por fala, separada por TAB: personagem, situação (`dor` ou `caiu`) e arquivo. As situações `inicio`,
-`quasemorte` e `derrota` já têm áudio de piloto, mas o motor ainda não as usa. As reações só leem a luta e nunca mudam o
+`quasemorte`, `vitoria` e `derrota` já têm áudio de piloto, mas o motor ainda não as usa. As reações só leem a luta e nunca mudam o
 resultado. Teste: `motor/tests/ct_voz_reacao_test.py`.

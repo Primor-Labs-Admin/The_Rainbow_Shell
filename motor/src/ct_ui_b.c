@@ -208,8 +208,11 @@ static void enemyPanel(const CtUiBattleHud* in, int x, int y, int w) {
   CtUiPanel(x, y, w, HUD_H, CT_UI_P_MENU, in->alpha);
   for (int k = 0; k < 3; k++) {                                // C1/04DC: names packed from row 2, columns 1..11
     char t[64];
-    if (rowText(v, 2 + 2 * k, 1, 11, t, sizeof t))
+    if (rowText(v, 2 + 2 * k, 1, 11, t, sizeof t)) {
+      CtUiPreferir(CT_TXT_INIMIGO);                            // "Slash" here is the enemy, not Crono's tech
       CtUiText(x + 10, y + ROW0 + ROWH * k, (w - 14) / 8, CT_UI_S_MENU, CT_UI_C_NORMAL, CT_UI_A_LEFT, t);
+      CtUiPreferir(-1);
+    }
   }
 }
 

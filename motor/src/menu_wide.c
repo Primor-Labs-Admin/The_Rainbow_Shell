@@ -508,11 +508,12 @@ static void marker(uint8_t* fb, int x, int y, const uint8_t* c) {   // the curso
   for (int j = -3; j <= 3; j++) px(fb, x - 1, y + j, c);
 }
 
-static void partyCards(const CtMenuHost* h, uint8_t* fb, Box b, int hiChar, int hiSlot) {
+// `who`: the roster slot of each card (-1 = an empty card), NULL = the party's three. `hand` = 0 keeps the marked card without the arrow.
+static void memberCards(const CtMenuHost* h, uint8_t* fb, Box b, const int who[3], int hiChar, int hiSlot, int hand) {
   int gap = 4, ch = (b.y1 - b.y0 - 2 * gap) / 3;
   for (int s = 0; s < 3; s++) {
     Box c = { b.x0, b.y0 + s * (ch + gap), b.x1, b.y0 + s * (ch + gap) + ch };
-    CtMenuPanel p; int on = h->mem && CtMenuPanelData(h->mem, s, &p);
+    CtMenuPanel p; int on = h->mem && (!who || who[s] >= 0) && CtMenuPanelData(h->mem, who ? who[s] : s, &p);
     int hi = on && (hiSlot == s || (hiSlot < 0 && hiChar >= 0 && p.charId == hiChar));
     panel(fb, c, hi, hi);
     if (!on) continue;
@@ -535,9 +536,10 @@ static void partyCards(const CtMenuHost* h, uint8_t* fb, Box b, int hiChar, int 
       bar(fb, tx + 18, y + 9, right - tx - 18, v, vm, k ? L.cor[C_BARRA_PM] : L.cor[C_BARRA_PV]);
       (void)bw;
     }
-    if (hi && hiSlot >= 0) marker(fb, c.x0 - 2, (c.y0 + c.y1) / 2, L.cor[C_OURO]);
+    if (hi && hiSlot >= 0 && hand) marker(fb, c.x0 - 2, (c.y0 + c.y1) / 2, L.cor[C_OURO]);
   }
 }
+static void partyCards(const CtMenuHost* h, uint8_t* fb, Box b, int hiChar, int hiSlot) { memberCards(h, fb, b, NULL, hiChar, hiSlot, 1); }
 // One list row: the type glyph, the name (usable = the layout's colour), the category, the count.
 static void itemRow(const CtMenuHost* h, uint8_t* fb, int id, int cnt, int x0, int x1, int y) {
   if (!id) return;
@@ -688,7 +690,7 @@ static void renderMainOcto(const CtMenuHost* h, uint8_t* fb, int W, const CtMenu
     if (i < 5) divider(fb, list.x0 + 4, y + rh, lw - 8);
   }
   // the header: the era at the left; the clock and the gold at the right (the frame's X button sits at the corner)
-  int hx0 = list.x1 + 8, hx1 = F.x1 - pad - 12, hy = F.y0 + pad + 3;
+  int hx0 = list.x1 + 8, hx1 = F.x1 - pad - 22, hy = F.y0 + pad + 3;
   const uint8_t* m = h->mem;
   int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];
   if (m[0x406]) { hh = 99; mm = 59; }
@@ -716,12 +718,12 @@ static void renderMainOcto(const CtMenuHost* h, uint8_t* fb, int W, const CtMenu
 static void renderMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) { renderMainOcto(h, fb, W, s); }
 
 // The Items screen's top bar in the list-style Y menu: the option's icon and name, the clock and the gold (no ribbon).
-static void headerItemOcto(const CtMenuHost* h, uint8_t* fb, int W) {
+static void headerOcto(const CtMenuHost* h, uint8_t* fb, int W, int opt) {
   Box b = boxOf(&L.opcoes, W);
   panel(fb, b, 0, 0);
   int cy = (b.y0 + b.y1) / 2, x = b.x0 + 10;
-  if (IC_OK(1)) { gIconOn = 1; icon(fb, 1, x, cy - IC_H(1) / 2); x += IC_W(1) + 6; }
-  txt(fb, L.rotulo[1], 0, x, cy - 4, L.cor[C_OURO], b.x1 / 2);
+  if (IC_OK(opt)) { gIconOn = 1; icon(fb, opt, x, cy - IC_H(opt) / 2); x += IC_W(opt) + 6; }
+  txt(fb, L.rotulo[opt], 0, x, cy - 4, L.cor[C_OURO], b.x1 / 2);
   const uint8_t* m = h->mem;
   int hh = m[0x405] * 10 + m[0x404], mm = m[0x403] * 10 + m[0x402];
   if (m[0x406]) { hh = 99; mm = 59; }
@@ -737,7 +739,7 @@ static void headerItemOcto(const CtMenuHost* h, uint8_t* fb, int W) {
 }
 
 static void renderItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
-  headerItemOcto(h, fb, W);
+  headerOcto(h, fb, W, 1);
   int tgt = s->target && s->cell >= 0x0C && s->cell < 0x0F ? s->cell - 0x0C : -1;
   partyCards(h, fb, boxOf(&L.iGrupo, W), -1, tgt);
   Box b = boxOf(&L.iLista, W); panel(fb, b, 0, 0);
@@ -1278,6 +1280,81 @@ static void rebirthEquip(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWi
   rbFooter(h, W, s->sub ? NULL : rbHint(0));
   if (has) rbVwf(12, 201, rbFootW(W) - 20, 7, CT_UI_C_NORMAL, CT_UI_A_LEFT, desc);
 }
+// The Equip page of the other interfaces, across the picture like the Items one: the members at the left, what is worn (or
+// the pieces that fit the slot) in the middle, the numbers at the right and the piece's description below.
+static void pieceRow(const CtMenuHost* h, uint8_t* fb, int id, int x, int y, const uint8_t* col, int maxX) {
+  char nm[32]; long rec = 0x0C0B5EL + 11L * id;
+  if (!id) return;
+  CtMenuItemName(h->rom, h->romLen, id, nm, sizeof nm);
+  if (h->rom && h->romLen > rec) gameGlyph(h, fb, CtRomByte(h->rom, 0x400000L, rec), x, y);
+  txt(fb, nm, 1, x + 12, y, col, maxX);
+}
+static void renderEquip(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
+  static const char* const key[4] = { "menu.rebirth.arma", "menu.rebirth.elmo", "menu.rebirth.armadura", "menu.rebirth.acessorio" };
+  static const char* const nome[4] = { "Arma", "Elmo", "Armadura", "Acess\xC3\xB3rio" };
+  const uint8_t* m = h->mem; const uint8_t* sh = m + 0x2600 + (size_t)(s->selChar & 7) * 0x50;
+  const int cand = s->sub == 2 && s->cand && s->cell >= 0 && s->cell < s->n ? s->cand[s->cell] : -1;
+  headerOcto(h, fb, W, 0);
+  int n = 0, who[3]; while (n < 9 && n < m[0x0085] && m[0x0D5F + n] != 0xFF) n++;
+  for (int r = 0; r < 3; r++) who[r] = s->memScroll + r < n ? m[0x0D68 + s->memScroll + r] : -1;
+  Box g = boxOf(&L.iGrupo, W), b = boxOf(&L.iLista, W);
+  memberCards(h, fb, g, who, -1, s->memRow, s->sub == 0);
+  if (n > 3) {                                                  // more members than cards: where the window is
+    int hh = g.y1 - g.y0, th = hh * 3 / n, ty = g.y0 + (hh - th) * s->memScroll / (n - 3);
+    fillA(fb, g.x1 + 2, ty, g.x1 + 4, ty + th, L.cor[C_BORDA], 255);
+  }
+  int xs = b.x1 - (b.x1 - b.x0) * 40 / 100;                     // the numbers' column
+  Box e = { b.x0, b.y0, xs - 3, b.y1 }, q = { xs + 3, b.y0, b.x1, b.y1 };
+  panel(fb, e, 0, 0); panel(fb, q, 0, 0);
+  if (s->sub < 2) {                                             // what is worn, slot by slot
+    int rh = (e.y1 - e.y0 - 10) / 4;
+    for (int i = 0; i < 4; i++) {
+      int y = e.y0 + 5 + i * rh, on = s->sub == 1 && i == s->slot;
+      if (on) { if (gUi) CtUiMPanel(e.x0 + 4, y, e.x1 - e.x0 - 8, rh - 1, CT_UI_P_SELECT); else fillA(fb, e.x0 + 4, y, e.x1 - 4, y + rh - 1, L.cor[C_BORDA], 70);
+                marker(fb, e.x0 + 8, y + rh / 2, L.cor[C_OURO]); }
+      txt(fb, rbWord(key[i], nome[i]), 0, e.x0 + 18, y + 5, on ? L.cor[C_OURO] : L.cor[C_FRACO], e.x1 - 6);
+      pieceRow(h, fb, sh[kGear[i]], e.x0 + 18, y + 18, L.cor[C_TEXTO], e.x1 - 6);
+    }
+  } else {                                                      // the pieces that fit the slot, under the worn one
+    const int top = e.y0 + 40, rh = (e.y1 - 5 - top) / 8;
+    txt(fb, rbWord(key[s->slot], nome[s->slot]), 0, e.x0 + 10, e.y0 + 6, L.cor[C_OURO], e.x1 - 50);
+    txtR(fb, rbWord("menu.rebirth.em_uso", "Em uso"), 0, e.x1 - 12, e.y0 + 6, L.cor[C_FRACO]);
+    pieceRow(h, fb, sh[kGear[s->slot]], e.x0 + 18, e.y0 + 18, L.cor[C_TEXTO], e.x1 - 6);
+    divider(fb, e.x0 + 8, top - 7, e.x1 - e.x0 - 16);
+    for (int r = 0; r < 8 && s->scroll + r < s->n; r++) {
+      int k = s->scroll + r, y = top + r * rh, on = k == s->cell; char v[8];
+      if (on) { if (gUi) CtUiMPanel(e.x0 + 4, y - 1, e.x1 - e.x0 - 14, rh, CT_UI_P_SELECT); else fillA(fb, e.x0 + 4, y - 1, e.x1 - 10, y + rh - 1, L.cor[C_BORDA], 70);
+                marker(fb, e.x0 + 8, y + rh / 2 - 1, L.cor[C_OURO]); }
+      pieceRow(h, fb, s->cand[k], e.x0 + 18, y + (rh - 8) / 2 - 1, L.cor[C_TEXTO], e.x1 - 30);
+      snprintf(v, sizeof v, "%d", s->cnt[k]); txtR(fb, v, 0, e.x1 - 14, y + (rh - 8) / 2 - 1, L.cor[C_TEXTO]);
+    }
+    if (s->n > 8) {
+      int hh = 8 * rh, th = hh * 8 / s->n < 6 ? 6 : hh * 8 / s->n, ty = top + (hh - th) * (s->scroll > s->n - 8 ? s->n - 8 : s->scroll) / (s->n - 8);
+      fillA(fb, e.x1 - 7, top, e.x1 - 5, top + hh, L.cor[C_BARRA_FUNDO], 255); fillA(fb, e.x1 - 7, ty, e.x1 - 5, ty + th, L.cor[C_BORDA], 255);
+    }
+  }
+  // the numbers as they are and, on a piece of the list, as they would be: as many as the original page compares
+  uint8_t now[11], neu[11], tmp[0x50];
+  for (int i = 0; i < 11; i++) now[i] = neu[i] = sh[0x36 + i];
+  if (cand >= 0) { memcpy(tmp, sh, sizeof tmp); tmp[kGear[s->slot]] = (uint8_t)cand; CtMenuRecalcDerived(tmp, neu); }
+  static const uint8_t ordem[9] = { 7, 8, 0, 1, 2, 3, 4, 5, 6 };   // attack and defence first
+  int sr = (q.y1 - q.y0 - 10) / 9;
+  for (int r = 0; r < 9; r++) {
+    int i = ordem[r], y = q.y0 + 5 + r * sr + (sr - 8) / 2; char v[16];
+    const char* nm = i == 7 ? rbWord("menu.rebirth.ataque", "Ataque") : i == 8 ? rbWord("menu.rebirth.defesa", "Defesa") : rbStat(i);
+    if (cand >= 0 && neu[i] != now[i]) snprintf(v, sizeof v, "%d > %d", now[i], neu[i]); else snprintf(v, sizeof v, "%d", now[i]);
+    txt(fb, nm, 0, q.x0 + 8, y, i >= 7 ? L.cor[C_TEXTO] : L.cor[C_FRACO], q.x1 - 10 - txtWidth(v, 0));
+    if (gUi && cand >= 0 && neu[i] != now[i]) {                  // up or down, in the interface's own colours
+      char a[8]; snprintf(a, sizeof a, "%d", neu[i]);
+      CtUiMText(q.x1 - 32, y, 3, CT_UI_S_MENU, neu[i] > now[i] ? CT_UI_C_CYAN : CT_UI_C_LOW, CT_UI_A_RIGHT, a); CtUiMBreak();
+      snprintf(a, sizeof a, "%d >", now[i]); txtR(fb, a, 0, q.x1 - 30, y, L.cor[C_FRACO]);
+    } else txtR(fb, v, 0, q.x1 - 8, y, L.cor[C_TEXTO]);
+  }
+  Box d = boxOf(&L.iDesc, W); panel(fb, d, 0, 0);
+  char desc[64]; int id = s->sub == 2 ? cand : s->sub == 1 ? sh[kGear[s->slot]] : -1;
+  if (id > 0 && CtMenuEquipDesc(id, desc, sizeof desc) > 0) txtDesc(fb, desc, (int)strlen(desc), d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_TEXTO], d.x1 - 8);
+  else if (!s->sub) txt(fb, L.dica[0], 0, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_FRACO], d.x1 - 8);
+}
 static void rebirthTech(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   const int nar = rbNarrow(W), lw = nar ? 156 : 182, rx = lw + (nar ? 12 : 18), ch = s->selChar & 7, top = 84, rh = 14, tab = (lw - 2) / 3;
   int ids[64], mp[64], grp[64], dim[64], n = CtMenuTechList(h, ch, s->tab, ids, mp, grp, dim, 64);
@@ -1712,7 +1789,7 @@ static void rebirthNome(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
 int CtMenuWideRender(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   if (!h || !h->mem || !fb || !s || !CtMenuWideWidth(W) || s->opt < 0 || s->opt > 5 || s->scroll < 0 || s->scroll > 232 || s->descId < 0 || s->descId > 255) return 0;
   const int rb = CtUiMOn() && CtMenuWideRebirth(W);
-  if (s->screen < 0 || s->screen > 10 || (s->screen != 0 && s->screen != 2 && !rb)) return 0;
+  if (s->screen < 0 || s->screen > 10 || (s->screen != 0 && s->screen != 2 && !(s->screen == 1 && CtUiMOn() && W >= 320) && !rb)) return 0;
   if ((s->screen == 6 || s->screen == 7) && !h->sram) return 0;
   if (s->screen >= 9 && (!s->name || (s->screen == 10 && (!s->name->codes || !s->name->grid)))) return 0;
   if (s->screen == 8 && (!s->shop || s->shop->sub < 1 || s->shop->sub > 8)) return 0;
@@ -1727,6 +1804,6 @@ int CtMenuWideRender(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideSt
                                                                                                               rebirthConfig, rebirthForm, rebirthSaves, rebirthSaves, rebirthShop, rebirthModo, rebirthNome };
     page[s->screen](h, fb, W, s); return 1;
   }
-  if (s->screen == 0) renderMain(h, fb, W, s); else renderItem(h, fb, W, s);
+  if (s->screen == 0) renderMain(h, fb, W, s); else if (s->screen == 1) renderEquip(h, fb, W, s); else renderItem(h, fb, W, s);
   return 1;
 }
