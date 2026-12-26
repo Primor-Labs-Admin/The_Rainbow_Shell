@@ -11,6 +11,7 @@ const EN := {
   "Consulta indisponível — jogo offline liberado": "Check unavailable — offline play enabled",
   "Não foi possível abrir o navegador.": "Could not open the browser.",
   "Música do menu Madrepérola": "Madrepérola menu music",
+  "Música do menu Time Egg": "Time Egg menu music",
   "Altera a aparência da interface moderna. O minimapa usa o tema na próxima partida. Não muda as regras do jogo.": "Changes the modern interface appearance. The minimap uses the theme on the next game session. Game rules are unchanged.",
   "Altera a aparência da interface moderna. O minimapa acompanha o tema ao retomar a partida. Não muda as regras do jogo.": "Changes the modern interface appearance. The minimap follows the theme when play resumes. Game rules are unchanged.",
   "Tema salvo. O minimapa será sincronizado ao retomar a partida.": "Theme saved. The minimap will be synchronized when play resumes.",

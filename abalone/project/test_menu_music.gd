@@ -28,7 +28,20 @@ func _run() -> void:
 	player.sync(true)
 	if not player.playing or player.stream != first_stream: failures += 1
 	player.sync(false)
+	var egg := Music.make_egg_stream()
+	if egg == null or not egg.loop or absf(egg.get_length()-80.0) > 0.05: failures += 1
+	player.aplicar_tema("timeegg")
+	player.sync(true)
+	if not player.playing or not (player.stream is AudioStreamOggVorbis): failures += 1
+	player.aplicar_tema("madreperola")
+	player.sync(true)
+	if not player.playing or not (player.stream is AudioStreamWAV): failures += 1
+	player.aplicar_tema("retro")
+	player.sync(true)
+	if player.tema_visual != "abalone" or not player.playing or player.stream != first_stream: failures += 1
+	player.sync(false)
 	Language.apply("en")
+	if String(TranslationServer.translate("Música do menu Time Egg")) != "Time Egg menu music": failures += 1
 	if String(TranslationServer.translate("Música do menu Abalone")) != "Abalone menu music": failures += 1
 	Language.apply("pt")
 	if String(TranslationServer.translate("Música do menu Abalone")) != "Música do menu Abalone": failures += 1
