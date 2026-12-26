@@ -64,6 +64,7 @@
 #include "ct_te_native_visual.h"
 #include "motion.h"      // internal scale and frames between (mods)
 #include "sprite_hd.h"   // whole HD frames for the field's characters (a mod)
+#include "sprite_mundo.h"   // the party's figures on the overworld from new art (a mod)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
 #include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
 #include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
@@ -483,6 +484,7 @@ typedef struct {
   int oamKeyShow[128];               // which object each entry is (world.h CtWorldOamKeys: the frames between)
   int16_t oamPosShow[128][2];        // that object's place on screen
   CtWorldPiece wideShow[CT_OW_WIDE_MAX]; int wideShowN;   // every piece of that build, uncut (the widescreen)
+  CtSprMundoObj artShow[CT_SPRMUNDO_MAX]; int artShowN;   // (sprite_mundo.h) that build's party members drawn from new art
   uint8_t cmath[5];                  // fmt 5: the $0045-$0049 colour-math shadows (CGWSEL, CGADSUB,
   int haveCmath;                     //   fixed B/R/G) this world's load script sets -- applied at
 } World;
@@ -554,6 +556,29 @@ static void owGhosts(World* w) {
     for (int i = 0; i < n && w->wideShowN < CT_OW_WIDE_MAX; i++) w->wideShow[w->wideShowN++] = pc[i];
   }
 }
+// (sprite_mundo.h, a mod) the party members of the build with art of their own: the lead (class $3404) and the followers
+// ($3AE2, +24 their party slot), the member $7E2980 names, +28 the way it faces and (bit 7) whether it walks.
+static void owArtLatch(World* w) {
+  static uint32_t tick; tick++;
+  w->artShowN = 0;
+  if (!CtSprMundoOn() || !w->wram) return;
+  for (int i = 0; i < w->wideShowN && w->artShowN < CT_SPRMUNDO_MAX; i++) {
+    const CtWorldPiece* P = &w->wideShow[i]; uint8_t B[64];
+    if (P->key < 0 || P->key >= 64) continue;
+    int dup = 0; for (int k = 0; k < w->artShowN; k++) dup |= w->artShow[k].key == P->key;
+    if (dup) continue;
+    CtWorldOamBlock(P->key, B);
+    const int cls = B[0] | (B[1] << 8);
+    if (cls != 0x3404 && cls != 0x3AE2) continue;
+    const int slot = cls == 0x3404 ? 0 : B[0x24]; if (slot > 2) continue;
+    const int hero = w->wram[0x2980 + slot]; if (!CtSprMundoHas(hero)) continue;
+    CtSprMundoObj* q = &w->artShow[w->artShowN++];
+    q->key = P->key; q->pri = (P->word >> 12) & 3; q->ord = i; q->x = P->ox; q->y = P->oy;
+    q->art = CtSprMundoStep(P->key, hero, B[0x28] & 3, B[0x28] >> 7, tick);
+  }
+}
+static int owArtKey(const World* w, int key) { for (int k = 0; k < w->artShowN; k++) if (w->artShow[k].key == key) return 1; return 0; }
+static int g_owArtSkip;                            // (set while the OBJ layer is recorded for the native drawer without them)
 static void owLatchShow(World* w) {
   memcpy(w->oamShow, w->wram + 0x0700, sizeof w->oamShow);
   memcpy(w->oamKeyShow, CtWorldOamKeys(), sizeof w->oamKeyShow);
@@ -561,6 +586,7 @@ static void owLatchShow(World* w) {
   const CtWorldPiece* p; int n = CtWorldOamWide(&p);
   memcpy(w->wideShow, p, (size_t)n * sizeof *p); w->wideShowN = n;
   owGhosts(w);
+  owArtLatch(w);
 }                             //   worldEnterAt, the moment the world state goes live
 
 // The ferry is world 0's own bootstrap (disasm/notes/ow_ferry.md): both ticket offices pay with `E0 F0 03 3F 28` after
@@ -1610,7 +1636,8 @@ static void worldObjLine(const World* w, int y, uint8_t* pix, uint8_t* pri, uint
     if (owPlacardEntry(o, i)) x += g_owPlacardDx;
     uint16_t word = (uint16_t)(o[i * 4 + 2] | (o[i * 4 + 3] << 8));
     int tile = word & 0xFF, palette = (word & 0x0E00) >> 9, prio = (word & 0x3000) >> 12, hflip = (word & 0x4000) != 0;
-    const int hide = g_uiObjHideN && uiObjHidden(word);           // (TUI1: a record shows it)
+    const int hide = (g_uiObjHideN && uiObjHidden(word)) ||       // (TUI1: a record shows it)
+                     (g_owArtSkip && owArtKey(w, w->oamKeyShow[i]));
     if (word & 0x8000) row = (uint8_t)(size - 1 - row);
     for (int col = 0; col < size; col += 8) {
       if (!(col + x + X0 > -8 && col + x + X0 < W)) continue;
@@ -1648,6 +1675,7 @@ static void worldObjLinePieces(const World* w, int y, uint8_t* pix, uint8_t* pri
       for (int q = 0; q < g_owPlacardN; q++) if (g_owPlacardName[q] == (P->word & 0x1FF)) { x += g_owPlacardDx; break; }
     if (x + X0 <= -size || x + X0 >= W) continue;
     if (g_uiObjHideN && uiObjHidden(P->word)) continue;           // (TUI1: a record shows it)
+    if (g_owArtSkip && owArtKey(w, P->key)) continue;
     uint16_t word = P->word;
     int tile = word & 0xFF, palette = (word & 0x0E00) >> 9, prio = (word & 0x3000) >> 12, hflip = (word & 0x4000) != 0;
     if (word & 0x8000) row = size - 1 - row;
@@ -1833,6 +1861,7 @@ typedef struct { int16_t x, y; uint8_t ci, pri, tag; } OwNatSpx;
 typedef struct OwNat {
   const World* w; const CtWorldStream* stm; CtWorldCam cs; int W, X0;
   int n; OwNatSpx s[OW_NAT_MAX];
+  CtSprMundoObj art[CT_SPRMUNDO_MAX]; int artN;     // (sprite_mundo.h) the party members drawn from art, none of them in s[]
 } OwNat;
 static OwNat g_owNat[2];
 static OwNat* g_owNatRec;                        // (set while the frame's picture is composed: its OBJ layer is recorded)
@@ -2368,6 +2397,7 @@ static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldSt
   else if (tmain & 0x10) {                             // $212C bit4: the OBJ layer, under BG3's priority-1 clouds
     uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX]; int16_t pidx[OW_WMAX];
     static int oamTag[CT_OW_WIDE_MAX]; for (int i = 0; i < CT_OW_WIDE_MAX; i++) oamTag[i] = -1;
+    const int artOn = g_owNatRec && g_mot && w->artShowN;
     for (int y = 0; y < CAMH; y++) {
       if (X0 > 0) worldObjLinePieces(w, y, opix, opri, pidx, W, X0);   // the widescreen: the uncut pieces
       else worldObjLine(w, y, opix, opri, oidx, W, X0);
@@ -2388,7 +2418,7 @@ static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldSt
           }
           tag = oamTag[i];
         }
-        if (g_owNatRec && tag >= CT_MOT_SPR && g_owNatRec->n < OW_NAT_MAX) {   // (the native frames between: the OBJ layer,
+        if (g_owNatRec && !artOn && tag >= CT_MOT_SPR && g_owNatRec->n < OW_NAT_MAX) {   // (the native frames between: the OBJ layer,
           OwNatSpx* q = &g_owNatRec->s[g_owNatRec->n++];                       //  covered or not, at its object's place)
           q->x = (int16_t)x; q->y = (int16_t)y; q->ci = opix[x]; q->pri = opri[x]; q->tag = (uint8_t)tag;
         }
@@ -2400,6 +2430,33 @@ static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldSt
         if (g_mot) g_mot->own[y * W + x] = (uint8_t)(tag | (opri[x] == 3 ? CT_MOT_FRONT : 0));
       }
     }
+  }
+  // (sprite_mundo.h) with party members drawn from art, the native drawer's OBJ layer is the line without them: what one of
+  // them covered in the original must be there when the art, of another outline, does not cover it.
+  if (g_owNatRec && g_mot && w->artShowN && !owAtlas && (tmain & 0x10)) {
+    uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX]; int16_t pidx[OW_WMAX];
+    static int tagOf[CT_OW_WIDE_MAX]; for (int i = 0; i < CT_OW_WIDE_MAX; i++) tagOf[i] = -1;
+    g_owNatRec->artN = w->artShowN; memcpy(g_owNatRec->art, w->artShow, sizeof g_owNatRec->art);
+    g_owArtSkip = 1;
+    for (int y = 0; y < CAMH; y++) {
+      if (X0 > 0) worldObjLinePieces(w, y, opix, opri, pidx, W, X0); else worldObjLine(w, y, opix, opri, oidx, W, X0);
+      for (int x = 0; x < W; x++) {
+        if (!opix[x] || g_owNatRec->n >= OW_NAT_MAX) continue;
+        const int i = X0 > 0 ? pidx[x] : oidx[x];
+        if (tagOf[i] < 0) {                                             // (the object's tag in the motion record, or a new one)
+          const int key = X0 > 0 ? w->wideShow[i].key : w->oamKeyShow[i] >= 0 ? w->oamKeyShow[i] : 0x10000 + i;
+          for (int j = 0; j < g_mot->nspr && tagOf[i] < 0; j++) if (g_mot->sprKey[j] == key) tagOf[i] = CT_MOT_SPR + j;
+          if (tagOf[i] < 0) {
+            const int ox = X0 > 0 ? w->wideShow[i].ox : w->oamPosShow[i][0], oy = X0 > 0 ? w->wideShow[i].oy : w->oamPosShow[i][1];
+            tagOf[i] = CtMotSprite(g_mot, key, ox + cs->bg1h, oy + cs->bg1v);
+          }
+        }
+        if (tagOf[i] < CT_MOT_SPR) continue;
+        OwNatSpx* q = &g_owNatRec->s[g_owNatRec->n++];
+        q->x = (int16_t)x; q->y = (int16_t)y; q->ci = opix[x]; q->pri = opri[x]; q->tag = (uint8_t)tagOf[i];
+      }
+    }
+    g_owArtSkip = 0;
   }
   // The sub screen as window 1's mask sees it (owWindow1Pass): BG1 + BG2 + OBJ before the clouds' math.
   static uint8_t owSubFb[OW_WMAX * CAMH * 3];
@@ -2689,6 +2746,29 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
         }
       }
     }
+  // (sprite_mundo.h) the party members' art over it, the one behind first; alpha 0 = none. A sprite of a higher priority, or
+  // one before it in the OAM at the same priority, stays in front.
+  static uint8_t* art; static size_t artCap; const int artOn = N->artN > 0 && (tmain & 0x10);
+  if (artOn) {
+    if (artCap < (size_t)W * H * 4) { free(art); art = (uint8_t*)malloc((size_t)W * H * 4); artCap = art ? (size_t)W * H * 4 : 0; }
+    if (!artCap) return 0;
+    memset(art, 0, (size_t)W * H * 4);
+    for (int n = N->artN - 1; n >= 0; n--) {
+      const CtSprMundoObj* q = &N->art[n]; const CtSprMundoArt* A = &q->art; int tag = 0;
+      for (int i = 0; i < cur->nspr; i++) if (cur->sprKey[i] == q->key) tag = CT_MOT_SPR + i;
+      const int px = (q->x + N->X0) * k + (tag ? sx[tag] : 0) - A->ox * k, py = q->y * k + (tag ? sy[tag] : 0) - A->oy * k;
+      for (int y = 0; y < A->h * k; y++) for (int x = 0; x < A->w * k; x++) {
+        const int X = px + x, Yy = py + y; if ((unsigned)X >= (unsigned)W || (unsigned)Yy >= (unsigned)H) continue;
+        const uint8_t* s = A->rgba + ((size_t)(y * CT_SPRMUNDO_SCALE / k) * A->stride + (size_t)(x * CT_SPRMUNDO_SCALE / k)) * 4;
+        if (!s[3]) continue;
+        const size_t at = (size_t)Yy * W + X; uint8_t* d = art + at * 4;
+        if (sci[at] && spr[at] > q->pri) continue;
+        for (int ch = 0; ch < 3; ch++) d[ch] = d[3] ? (uint8_t)((s[ch] * s[3] + d[ch] * (255 - s[3])) / 255) : s[ch];
+        if (s[3] > d[3]) d[3] = s[3];
+      }
+    }
+  }
+  const int artPri = artOn ? N->art[0].pri : 0;
   const int bright = cur->bright;
   int Y;
   #pragma omp parallel for schedule(dynamic, 16)
@@ -2733,6 +2813,11 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
         if (!((pri == 2 && (cov & 0x03)) || (pri < 2 && (cov & 0x0F)))) {
           memcpy(c, w->pal[sci[si]], 3); ml = (((sci[si] - 0x80) >> 4) & 7) >= 4 ? 4 : 6;
         }
+      }
+      if (artOn && art[si * 4 + 3] && !((artPri == 2 && (cov & 0x03)) || (artPri < 2 && (cov & 0x0F)))) {
+        const uint8_t* a = art + si * 4;
+        for (int ch = 0; ch < 3; ch++) c[ch] = (uint8_t)((a[ch] * a[3] + c[ch] * (255 - a[3])) / 255);
+        if (a[3] > 127) ml = 4;                        // (the party's palettes, 4-6: the ones the colour math takes)
       }
       if (v3 && pr3) {                                 // the clouds, over everything
         ml = 2;
@@ -3254,7 +3339,8 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
   if (k < 1) k = 1; if (k > 4) k = 4;
   const int hd = g_hostInteractive && !Ct25dOn(NULL) && CtSprHdOn();   // (a mod: the characters' HD frames, drawn at 4x)
-  if (hd) k = CT_SPRHD_SCALE;
+  const int mundo = g_hostInteractive && !Ct25dOn(NULL) && !g_hostTi && CtSprMundoOn() && g_motBuf[g_motIdx].valid && g_motBuf[g_motIdx].owNative;
+  if (hd || mundo) k = CT_SPRHD_SCALE;             // (and the overworld's party from art: sprite_mundo.h)
   // TE19: optional palette-preserving 2x filter at the original composed frame.
   // Only when the other presentation transforms are inactive; fallback is unfiltered.
   const char* mmpx = getenv("CT_TE_MMPX");
@@ -3320,6 +3406,7 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
   // (the HD frames need the native drawer; a frame with nothing to move from -- the first of a room -- is drawn alone)
   if (hd && CtBattleRasterHd(&g_motBuf[g_motIdx], fb, w, g_hostPic)) ;      // (a fight: its own drawer, the frame as composed)
   else if (hd && !interp && CtFieldRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx], fb, w, 256, k, g_hostPic)) ;
+  else if (mundo && !interp && owRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx], fb, w, 256, k, g_hostPic)) ;
   else if (!((t < 256 || interp) && !getenv("CT_NATIVE_OFF") && (CtFieldRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic) ||
                                                            owRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic))))
     CtMotRaster(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic);
@@ -17161,7 +17248,7 @@ int main(int argc, char** argv) {
       { const char* nq = getenv("TRS_FRAME_NATIVO");
         g_owCeuOk = 0;
         g_owCeu = CtUiOn() && !(owGaugePh >= 2 && owGaugePh <= 5) && !(owMapPh >= 2 && owMapPh <= 5) && CtTeUiTema() == 'R' && nq && !strcmp(nq, "1") && wd.wram && !owLoading &&
-                  !hostInterp(pr) && !Ct25dOn(NULL) ? owWideW : 0; }
+                  !hostInterp(pr) && !Ct25dOn(NULL) && !CtSprMundoOn() ? owWideW : 0; }
       CtMotFrame* owMot = &g_motBuf[g_motIdx];
       CtMotBegin(owMot, owWideW); g_motViewX = owWideX;
       { const CtWorldCam* cs = wd.haveShow ? &wd.camShow : &wd.cam;
@@ -17170,7 +17257,7 @@ int main(int argc, char** argv) {
         owMot->o3x = cs->bg3h - cs->bg1h; owMot->o3y = cs->bg3v - cs->bg1v; owMot->bg3X = cs->bg3h; owMot->bg3Y = cs->bg3v;
         static CtWorldStream owViewStm;
         OwNat* nat = &g_owNat[g_motIdx];                 // (what the native frames between draw this frame from)
-        nat->n = 0; nat->w = &wd; nat->cs = *cs; nat->W = owWideW; nat->X0 = owWideX;
+        nat->n = 0; nat->artN = 0; nat->w = &wd; nat->cs = *cs; nat->W = owWideW; nat->X0 = owWideX;
         if (cs->bg3hLineOn) for (int y = 0; y < 240; y++) nat->cs.bg3hLine[y] = (uint16_t)owBg3HLine(cs, &wd.cam, y);   // (row y's word, owBg3HLine)
         nat->stm = owWideW > CAMW ? &owViewStm : &wd.stm;
         if (owWideW > CAMW) {
@@ -17203,7 +17290,7 @@ int main(int argc, char** argv) {
       g_mot = NULL; g_owNatRec = NULL;
       if (owWideW == CAMW) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);
       owMot->valid = wd.wram != NULL && !owLoading;
-      if (owMot->valid && (hostInterp(pr) || getenv("CT_NATIVECHECK"))) owMot->owNative = &g_owNat[g_motIdx];
+      if (owMot->valid && (hostInterp(pr) || CtSprMundoOn() || getenv("CT_NATIVECHECK"))) owMot->owNative = &g_owNat[g_motIdx];
       // ---- The era placard (disasm/notes/ow_era_placard.md) ----
       // An ordinary ambient-VM object (class $0F63, attr $31) parked at (8,192) in screen space, whose per-world script
       // does `op 0x30 <era id>`; op 0x30 indexes $C3:E000, whose entry points at a one-op `04 <descriptor> 00` anim
