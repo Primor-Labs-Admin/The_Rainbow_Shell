@@ -23,3 +23,8 @@ Base e76f0d15a39f5e2f356f675125d761ca8a0bd668. Projeto de produção reconstruí
 - Avisos anteriores de AudioStreamPlaybackWAV no encerramento do teste desapareceram depois de permitir que o mixer processasse o stop antes de liberar o player. Apenas aviso de VSync em Xvfb. Não houve alteração no player de produção.
 - `GODOT=/caminho/godot bash tests/menu_music_prova.sh` é o novo comando reproduzível (Linux com Xvfb). O script é novo; os comandos equivalentes foram executados sobre a cópia com recursos de marca já importados.
 - Ainda não é audição física, partida com ROM, execução em Windows ou reconstrução de pacotes. Sem alteração de versão, tag, release, mods ou saves.
+
+## Trilha própria do Time Egg — 2026-12-26
+
+- O tema Time Egg deixa de usar a faixa Abalone. A nova trilha (`abalone/project/audio/timeegg_menu.ogg`) tem 80 s, estéreo, mi menor, 96 BPM: tapete, arpejo, baixo, batida suave, sino de vidro e tique de relógio.
+- Composição procedural original, feita por `tools/timeegg_musica.py`; sem amostras nem melodia comercial. Repetição sem emenda. Madrepérola e os demais temas continuam com a faixa de antes.

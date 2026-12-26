@@ -1234,7 +1234,7 @@ func _video_change(id: String, delta: int) -> void:
 					return
 
 func _append_menu_music_row(rows: Array) -> void:
-	rows.append(_line("menu_music","Música do menu Madrepérola" if tema_visual=="madreperola" else "Música do menu Abalone","Ligado" if menu_music_enabled else "Desligado","escolha","Trilha original do launcher. Vale na hora; não toca durante a partida nem altera a música do jogo."))
+	rows.append(_line("menu_music",{"madreperola":"Música do menu Madrepérola","timeegg":"Música do menu Time Egg"}.get(tema_visual,"Música do menu Abalone"),"Ligado" if menu_music_enabled else "Desligado","escolha","Trilha original do launcher. Vale na hora; não toca durante a partida nem altera a música do jogo."))
 
 func _sync_menu_music() -> void:
 	if menu_music != null:

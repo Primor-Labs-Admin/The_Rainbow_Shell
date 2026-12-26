@@ -3,12 +3,15 @@ extends AudioStreamPlayer
 # Explicit WAV parsing for our fixed canonical file avoids imported-resource
 # dependencies in source-based Linux/Windows packages and headless tests.
 const TRACK := "res://audio/abalone_menu.wav"
+# Time Egg: 80 s, stereo, rendered by tools/timeegg_musica.py (procedural, no samples).
+const TRACK_EGG := "res://audio/timeegg_menu.ogg"
 const RATE := 22050
 const FRAMES := 352800
 var attempted := false
 var tema_visual := "abalone"
 var _madre_stream: AudioStreamWAV
 var _abalone_stream: AudioStreamWAV
+var _egg_stream: AudioStreamOggVorbis
 
 func _ready() -> void:
 	volume_db = -12.0
@@ -57,8 +60,20 @@ static func make_madre_stream() -> AudioStreamWAV:
 	song.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	return song
 
+static func make_egg_stream() -> AudioStreamOggVorbis:
+	# Raw bytes, like the WAV above: works without the editor's imported resource.
+	var raw := FileAccess.get_file_as_bytes(TRACK_EGG)
+	if raw.size() < 4 or raw.slice(0,4).get_string_from_ascii() != "OggS":
+		return null
+	var song := AudioStreamOggVorbis.load_from_buffer(raw)
+	if song != null: song.loop = true
+	return song
+
+static func faixa_do_tema(id: String) -> String:
+	return id if id in ["madreperola","timeegg"] else "abalone"
+
 func aplicar_tema(id: String) -> void:
-	var target := "madreperola" if id=="madreperola" else "abalone"
+	var target := faixa_do_tema(id)
 	if target == tema_visual:
 		return
 	if playing: stop()
@@ -75,10 +90,13 @@ func sync(wanted: bool) -> void:
 		if tema_visual=="madreperola":
 			if _madre_stream == null: _madre_stream = make_madre_stream()
 			stream = _madre_stream
+		elif tema_visual=="timeegg":
+			if _egg_stream == null: _egg_stream = make_egg_stream()
+			stream = _egg_stream
 		else:
 			if _abalone_stream == null: _abalone_stream = make_stream()
 			stream = _abalone_stream
 		if stream == null:
-			push_warning("Abalone menu soundtrack missing or invalid; continuing without music.")
+			push_warning("Menu soundtrack missing or invalid; continuing without music.")
 	if stream != null and not playing:
 		play()
