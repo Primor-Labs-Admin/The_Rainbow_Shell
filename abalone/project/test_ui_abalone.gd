@@ -695,6 +695,28 @@ func run() -> void:
 	h._menu_mudar("ataque_auto", 1)
 	ck(not h.converter.ataque_auto, "ataque automático: desliga")
 	h.converter.ataque_auto = auto_anterior
+	# 26/12: "Personagens em HD no mapa" em Efeitos visuais (grupo 5), padrão desligado, gravado em .mapa_hd
+	var mapa_anterior: bool = h.converter.mapa_hd
+	h.converter.mapa_hd = false
+	h._save_choices()
+	h.option_group = 5
+	var mapa_linha := {}
+	for l in h._menu_linhas("visual"):
+		if l["id"] == "mapa_hd": mapa_linha = l
+	ck(not mapa_linha.is_empty() and mapa_linha["tipo"] == "escolha" and mapa_linha["valor"] == "Desligado", "mapa em HD: linha em Efeitos visuais")
+	h._menu_mudar("mapa_hd", 1)
+	var mapa_salvo = JSON.parse_string(FileAccess.get_file_as_string(h._choice_path()))
+	ck(h.converter.mapa_hd and mapa_salvo is Dictionary and mapa_salvo.get(".mapa_hd", false) == true, "mapa em HD: ligar grava .mapa_hd=true")
+	h.converter.mapa_hd = false
+	h._load_choices()
+	ck(h.converter.mapa_hd, "mapa em HD: relê preferência")
+	h._menu_mudar("mapa_hd", 1)
+	ck(not h.converter.mapa_hd, "mapa em HD: desliga")
+	h.converter.mapa_hd = mapa_anterior
+	h._save_choices()
+	h.option_group = 2
+	for f in ["mundo.txt","crono.png","marle.png","lucca.png","robo.png","frog.png","ayla.png","magus.png"]:
+		ck(FileAccess.file_exists(ProjectSettings.globalize_path("res://mapa_mundi").path_join(f)), "mapa em HD: arte no projeto: " + f)
 	# 25/12: "Balanceamento de combate" em Combate: três valores em ciclo, padrão Original, gravado em .balanceamento
 	var bal_anterior: int = h.converter.balanceamento
 	h.converter.balanceamento = 0
@@ -753,6 +775,7 @@ func run() -> void:
 		conv.menu_batalha_compacto = c[7]
 		conv.cursor_segue = c[9]
 		conv.ataque_auto = (c[0] != "desligada (controle negativo)")
+		conv.mapa_hd = (c[0] != "desligada (controle negativo)")
 		conv.balanceamento = 0 if c[0] == "desligada (controle negativo)" else 2
 		var ok: bool = conv.jogar() if c[2] else conv.jogar_com_mods({"CT_IDIOMA": "pt"})
 		var limite := Time.get_ticks_msec() + 5000
@@ -768,6 +791,7 @@ func run() -> void:
 		ck(ok and env.get("TRS_CRONO_FALANTE", "?") == c[6], "Crono falante: ambiente %s = %s" % [c[0], c[6]])
 		ck(ok and env.get("TRS_UI_BATALHA", "?") == c[8], "menu de combate: ambiente %s TRS_UI_BATALHA=%s (%s)" % [c[0], c[8], env.get("TRS_UI_BATALHA", "?")])
 		ck(ok and env.get("TRS_BALANCO", "?") == ("" if c[0] == "desligada (controle negativo)" or c[2] else "2"), "balanceamento: ambiente %s TRS_BALANCO=%s" % [c[0], env.get("TRS_BALANCO", "?")])
+		ck(ok and env.get("CT_SPRITES_MUNDO", "?") == ("" if c[0] == "desligada (controle negativo)" or c[2] else ProjectSettings.globalize_path("res://mapa_mundi")), "mapa em HD: ambiente %s CT_SPRITES_MUNDO=%s" % [c[0], env.get("CT_SPRITES_MUNDO", "?")])
 		ck(ok and env.get("TRS_ATAQUE_AUTO", "?") == ("" if c[0] == "desligada (controle negativo)" else "1"), "ataque automático: ambiente %s TRS_ATAQUE_AUTO=%s" % [c[0], env.get("TRS_ATAQUE_AUTO", "?")])
 		ck(ok and env.get("TRS_CURSOR_SEGUE", "?") == c[10], "cursor segue: ambiente %s = %s (%s)" % [c[0], c[10], env.get("TRS_CURSOR_SEGUE", "?")])
 		ck(ok and env.get("TRS_UI_ICONES", "?") == c[3] and env.get("TRS_UI_RETRATOS", "?") == "", "1.1.0 ícones novos: ambiente %s TRS_UI_ICONES=%s, sem retratos sem o módulo (%s)" % [c[0], c[3], str([env.get("TRS_UI_ICONES", "?"), env.get("TRS_UI_RETRATOS", "?")])])

@@ -1,20 +1,29 @@
-# Personagens novos no mapa-múndi (em preparação, desligado)
+# Personagens em HD no mapa-múndi
 
-O motor sabe trocar os bonecos do grupo no mapa-múndi por arte nova com 4 vezes mais detalhe (`motor/src/sprite_mundo.{h,c}`).
+Os sete personagens do grupo redesenhados com 4 vezes mais detalhe ao andar no mapa-múndi (`motor/src/sprite_mundo.{h,c}`).
 Muda só a imagem: posição, colisão e regras continuam as do jogo.
 
-- **Desligado por padrão.** Só funciona com a variável `CT_SPRITES_MUNDO=<pasta>`. Nenhum menu, lançador ou pacote a define.
-- **Quando ligar:** depois que os sete personagens estiverem prontos e aprovados (decisão do produtor, 26/12/2026).
-- **Pasta:** `mundo.txt` e folhas PNG RGBA de 8 bits; o formato está no topo de `sprite_mundo.h`. A arte não está no repositório.
+- **Opção:** *Configurações > Efeitos visuais > Personagens em HD no mapa*. Desligada por padrão; vale na próxima partida.
+- **Não entra** no modo Original, na recuperação nem na abertura em modo visual seguro.
+- **Arte:** `abalone/project/mapa_mundi/` (`mundo.txt` e sete folhas PNG RGBA, desenhos novos do projeto). Vai dentro dos pacotes.
+  O Abalone entrega a pasta ao motor por `CT_SPRITES_MUNDO`; o formato está no topo de `sprite_mundo.h`.
 - **Recusa inteira:** qualquer linha errada, ou personagem sem as quatro direções parado e andando, deixa os bonecos do jogo.
-- **Por personagem:** quem não tem arte na pasta continua com o boneco do jogo.
+- **Aprovação:** os sete desenhos aprovados pelo produtor em 26/12/2026.
+- **Tema Rebirth:** com a opção ligada, as nuvens e a água próprias do tema dão lugar às do jogo.
 
-| Personagem | Arte |
-|---|---|
-| Crono | aprovada pelo produtor em 26/12/2026 |
-| Marle, Lucca, Robo, Frog, Ayla, Magus | a fazer |
+## Desempenho
+Com a opção ligada o mapa sai em 4x. O motor recompunha a tela toda; agora amplia o quadro pronto e recompõe só as caixas em
+volta dos personagens (`owRasterNative`, quando não está entre dois quadros).
+
+| Tela | sem a opção | antes | agora |
+|---|---:|---:|---:|
+| 4:3 (256x224) | 1,2 ms | 18,1 ms | menos de 5 ms |
+| 16:9 (398x224) | 3,0 ms | 32,1 ms | 6,5 ms |
+
+Medido no motor embutido, 2 núcleos de um PC só, sem contar o Abalone. O limite para 60 quadros por segundo é 16,7 ms.
 
 ## Testes
-- `motor/tests/ct_sprite_mundo_test.py EXE`: 11 casos com folha sintética (desligado, animação, recusas).
-- Desligado, comparado ao motor anterior: 156 quadros do mapa-múndi idênticos (256 e 398 pixels de largura, dois pontos de partida).
-- Não testado: jogo completo com o recurso ligado, Windows.
+- Imagem: rota com três personagens nas quatro direções, dois mundos, dois grupos: 108 de 108 quadros 16:9 idênticos aos de antes da
+  mudança de desempenho (a primeira etapa dela também foi conferida em 4:3, 216 de 216).
+- `motor/tests/ct_sprite_mundo_test.py EXE`: 11 casos com folha sintética. `test_ui_abalone.gd` e `test_menu_organizado.gd`: a opção, a gravação e o ambiente.
+- Não testado: jogo completo com a opção ligada, Windows.

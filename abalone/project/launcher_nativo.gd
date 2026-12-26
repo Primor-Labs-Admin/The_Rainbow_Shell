@@ -515,6 +515,7 @@ func _load_choices() -> void:
 	converter.crono_falante = v.get(".crono_falante",false) == true
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
+	converter.mapa_hd = v.get(".mapa_hd",false) == true
 	converter.balanceamento = maxi(["original","equilibrado","desafiador"].find(str(v.get(".balanceamento","original"))),0)   # 25/12: padrão Original
 	converter.texto_veloc = clampi(int(v.get(".texto_veloc",2)),1,3)   # 23/12: padrão Rápido (2 letras por quadro)
 	vozes_duplas = "dialogo" if v.get(".vozes_duplas","unissono") == "dialogo" else "unissono"   # 1.0.6: padrão Uníssono
@@ -576,6 +577,7 @@ func _save_choices() -> void:
 	saved[".crono_falante"] = converter.crono_falante
 	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".ataque_auto"] = converter.ataque_auto
+	saved[".mapa_hd"] = converter.mapa_hd
 	saved[".balanceamento"] = ["original","equilibrado","desafiador"][converter.balanceamento]
 	saved[".texto_veloc"] = converter.texto_veloc
 	saved[".vozes_duplas"] = vozes_duplas
@@ -1091,6 +1093,8 @@ func _menu_linhas_base(tab: String) -> Array:
 					rows.append(_line("native_wide","Tela ampla", "Original" if native_wide=="off" else native_wide,"escolha","Amplia a câmera nos cenários compatíveis sem margens Steam. Não altera colisões. Vale na próxima partida."))
 				else:
 					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima partida."))
+				rows.append(_line("secao","Mapa-múndi","","secao"))
+				rows.append(_line("mapa_hd","Personagens em HD no mapa","Ligado" if converter.mapa_hd else "Desligado","escolha","Os sete personagens redesenhados em alta definição ao andar no mapa-múndi. Cidades e batalhas continuam com os originais. No tema Rebirth, as nuvens e a água do mapa voltam a ser as do jogo. Vale na próxima partida."))
 			if option_group==6:
 				rows.append(_line("secao","Janelas do jogo","","secao"))
 				rows.append(_line("ui_abalone","Interface moderna no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do tema escolhido, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
@@ -1475,6 +1479,11 @@ func _menu_mudar(id: String, delta: int) -> void:
 		converter.balanceamento = (converter.balanceamento + 1) % 3
 		_save_choices()
 		_msg(["Balanceamento de combate: os números originais do jogo. Vale na próxima partida.","Balanceamento de combate: técnicas esquecidas mais fortes e lutas que não perdem a graça com nível alto. Vale na próxima partida.","Balanceamento de combate: inimigos batem mais e chefes resistem mais. Vale na próxima partida."][converter.balanceamento])
+		return
+	if id=="mapa_hd":
+		converter.mapa_hd = not converter.mapa_hd
+		_save_choices()
+		_msg("Personagens em HD no mapa: " + ("os sete redesenhados no mapa-múndi." if converter.mapa_hd else "desligado, os bonecos originais.") + " Vale na próxima partida.")
 		return
 	if id=="ataque_auto":
 		converter.ataque_auto = not converter.ataque_auto

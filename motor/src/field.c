@@ -2726,6 +2726,26 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
     }
   }
   #undef FLK
+  // The frame as drawn (not one between two): away from the party's art every pixel is the composed frame's own, k times.
+  // Only the boxes round the members -- their art's cell and the game's own figure under it -- are composed again.
+  static uint8_t* near1; static size_t nearCap; int whole = 1; uint8_t nearRow[CAMH];
+  if (cur == prev && t == 256) {
+    const size_t n1 = (size_t)w1 * CAMH;
+    if (nearCap < n1) { free(near1); near1 = (uint8_t*)malloc(n1); nearCap = near1 ? n1 : 0; }
+    if (nearCap) {
+      whole = 0; memset(near1, 0, n1); memset(nearRow, 0, sizeof nearRow);
+      for (int n = 0; n < N->artN; n++) {
+        const CtSprMundoObj* q = &N->art[n]; const CtSprMundoArt* A = &q->art;
+        int l = A->ox + 1, r = A->w - A->ox + 1, u = A->oy + 1, d = A->h - A->oy + 1;
+        if (l < 24) l = 24;
+        if (r < 24) r = 24;
+        if (u < 40) u = 40;
+        if (d < 16) d = 16;
+        for (int y = q->y - u; y < q->y + d; y++) for (int x = q->x + N->X0 - l; x < q->x + N->X0 + r; x++)
+          if ((unsigned)y < (unsigned)CAMH && (unsigned)x < (unsigned)w1) near1[(size_t)y * w1 + x] = nearRow[y] = 1;
+      }
+    }
+  }
   // the OBJ layer at t: colour index (0 = none) and priority
   static uint8_t* sci; static uint8_t* spr; static size_t sN;
   if (sN < (size_t)W * H) {
@@ -2733,10 +2753,12 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
     sN = (sci && spr) ? (size_t)W * H : 0;
   }
   if (!sN) return 0;
-  memset(sci, 0, (size_t)W * H);
+  if (whole) memset(sci, 0, (size_t)W * H);
+  else for (int y = 0; y < CAMH; y++) if (nearRow[y]) memset(sci + (size_t)y * k * W, 0, (size_t)W * k);   // (the rows read below)
   if (tmain & 0x10)
     for (int n = 0; n < N->n; n++) {
       const OwNatSpx* q = &N->s[n];
+      if (!whole && ((unsigned)q->y >= (unsigned)CAMH || !nearRow[q->y])) continue;
       int Xs = q->x * k + sx[q->tag], Ys = q->y * k + sy[q->tag];
       for (int j = 0; j < k; j++) {
         int Y = Ys + j; if ((unsigned)Y >= (unsigned)H) continue;
@@ -2752,7 +2774,8 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
   if (artOn) {
     if (artCap < (size_t)W * H * 4) { free(art); art = (uint8_t*)malloc((size_t)W * H * 4); artCap = art ? (size_t)W * H * 4 : 0; }
     if (!artCap) return 0;
-    memset(art, 0, (size_t)W * H * 4);
+    if (whole) memset(art, 0, (size_t)W * H * 4);
+    else for (int y = 0; y < CAMH; y++) if (nearRow[y]) memset(art + (size_t)y * k * W * 4, 0, (size_t)W * k * 4);
     for (int n = N->artN - 1; n >= 0; n--) {
       const CtSprMundoObj* q = &N->art[n]; const CtSprMundoArt* A = &q->art; int tag = 0;
       for (int i = 0; i < cur->nspr; i++) if (cur->sprKey[i] == q->key) tag = CT_MOT_SPR + i;
@@ -2776,11 +2799,16 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
     const int y1 = Y / k;
     const uint8_t* ownRow = cur->own + (size_t)y1 * w1; const uint8_t* fbRow = fb + (size_t)y1 * w1 * 3;
     uint8_t* o = out + (size_t)Y * W * 3;
+    if (!whole && !nearRow[y1]) {                    // (a row of the frame's own; its copies follow it in the same chunk)
+      if (Y % k && 16 % k == 0) { memcpy(o, o - (size_t)W * 3, (size_t)W * 3); continue; }
+      for (int x = 0; x < w1; x++) { const uint8_t* f = fbRow + x * 3; for (int i = 0; i < k; i++, o += 3) { o[0] = f[0]; o[1] = f[1]; o[2] = f[2]; } }
+      continue;
+    }
     const int wy1 = (int)owFdiv(c1y + Y, k) + OW_BG_VLINE, wy2 = (int)owFdiv(c2y + Y, k) + OW_BG_VLINE;
     const int wy3 = (int)owFdiv(c3y + Y, k) + OW_BG_VLINE, wave = (cs->bg3hLineOn ? cs->bg3hLine[y1 < 240 ? y1 : 239] : cs->bg3h) - cs->bg3h;   // (rows' words: the capture's, below)
     for (int X = 0; X < W; X++, o += 3) {
       const int x1 = X / k;
-      if (ownRow[x1] == CT_MOT_FIXED) { memcpy(o, fbRow + x1 * 3, 3); continue; }
+      if (ownRow[x1] == CT_MOT_FIXED || (!whole && !near1[(size_t)y1 * w1 + x1])) { memcpy(o, fbRow + x1 * 3, 3); continue; }
       int p0 = -1, p1 = -1, p0bg = 5, p1bg = 5, cov = 0;
       for (int bg = 0; bg < 2; bg++) {
         if (!(tmain & (1 << bg))) continue;
