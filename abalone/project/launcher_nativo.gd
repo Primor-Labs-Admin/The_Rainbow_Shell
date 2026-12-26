@@ -1094,7 +1094,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				else:
 					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima partida."))
 				rows.append(_line("secao","Mapa-múndi","","secao"))
-				rows.append(_line("mapa_hd","Personagens em HD no mapa","Ligado" if converter.mapa_hd else "Desligado","escolha","Os sete personagens redesenhados em alta definição ao andar no mapa-múndi. Cidades e batalhas continuam com os originais. No tema Rebirth, as nuvens e a água do mapa voltam a ser as do jogo. Vale na próxima partida."))
+				rows.append(_line("mapa_hd","Personagens em HD no mapa","Ligado" if converter.mapa_hd else "Desligado","escolha","Os sete personagens e a Epoch redesenhados em alta definição no mapa-múndi. Cidades e batalhas continuam com os originais. No tema Rebirth, as nuvens e a água do mapa voltam a ser as do jogo. Vale na próxima partida."))
 			if option_group==6:
 				rows.append(_line("secao","Janelas do jogo","","secao"))
 				rows.append(_line("ui_abalone","Interface moderna no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do tema escolhido, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
@@ -1483,7 +1483,7 @@ func _menu_mudar(id: String, delta: int) -> void:
 	if id=="mapa_hd":
 		converter.mapa_hd = not converter.mapa_hd
 		_save_choices()
-		_msg("Personagens em HD no mapa: " + ("os sete redesenhados no mapa-múndi." if converter.mapa_hd else "desligado, os bonecos originais.") + " Vale na próxima partida.")
+		_msg("Personagens em HD no mapa: " + ("os sete e a Epoch redesenhados no mapa-múndi." if converter.mapa_hd else "desligado, os bonecos originais.") + " Vale na próxima partida.")
 		return
 	if id=="ataque_auto":
 		converter.ataque_auto = not converter.ataque_auto
@@ -3504,6 +3504,7 @@ func _embed_frame() -> void:
 	if seq==embed_seq:
 		_embed_ritmo_conta("repetidos")
 		return
+	var aponta := magic=="TAF2" and f.get_length()==32   # Windows: só o cabeçalho; a imagem está em fq<seq % 4>
 	# Um quadro por refresco, em ordem: o motor (60 Hz dele) e o monitor são dois relógios. Mostrar sempre o mais novo
 	# fazia um quadro publicado logo depois do refresco ficar para o próximo e o seguinte chegar junto: um repetido e um
 	# pulado, a imagem "enroscando". Com 2 de atraso, mostra o seguinte ao último mostrado (fq0..fq3 do motor) e fica um
@@ -3516,9 +3517,14 @@ func _embed_frame() -> void:
 			if q!=null and q.get_length()>=16:
 				var hq := q.get_buffer(16)
 				if hq.slice(0,4).get_string_from_ascii()==magic and hq.decode_u32(4)==quer:
-					f=q;h=hq;seq=quer
+					f=q;h=hq;seq=quer;aponta=false
 					_embed_ritmo_conta("fila")
 		if seq>embed_seq+1: embed_ritmo.pulados=int(embed_ritmo.pulados)+seq-embed_seq-1
+	if aponta:
+		f = FileAccess.open(converter.session_dir.path_join("fq%d" % (seq%4)),FileAccess.READ)
+		if f==null or f.get_length()<=32: return
+		h = f.get_buffer(16)
+		if h.slice(0,4).get_string_from_ascii()!=magic or h.decode_u32(4)!=seq: return   # o motor já passou à frente: o próximo refresco pega o novo
 	_embed_ritmo_conta("mostrados")
 	var w := h.decode_u32(8)
 	var height := h.decode_u32(12)

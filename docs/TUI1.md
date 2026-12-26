@@ -125,3 +125,12 @@ Exemplo:
 python3 -I tools/te_host.py --motor build/TheRainbowShell --dados DADOS --sram SAVE.srm --saida /tmp/o \
   --slot 3 --ui --env motor_env.txt roteiro.txt
 ```
+
+## Passagem dos quadros no Windows (`TRS_FRAME_FILA`)
+No Linux o motor grava a imagem uma vez (`fq0`..`fq3`) e `frame` é um atalho para ela, em memória (`/dev/shm`). No Windows não havia
+atalho: a imagem inteira era gravada duas vezes por quadro, e cada troca de nome esperava o disco (`MOVEFILE_WRITE_THROUGH`).
+- Com `TRS_FRAME_FILA=1` (o Abalone liga só no Windows), `frame` tem só os 32 bytes do cabeçalho e a imagem está em `fq<número % 4>`.
+  O Abalone confere o número dentro da fila; sem a imagem certa, mantém a anterior e tenta no refresco seguinte.
+- Os arquivos da sessão são criados como temporários e trocados sem esperar o disco. Os **saves** continuam com a gravação garantida.
+- Conferido no Linux com o motor real (60 quadros por segundo, 704 de 704 leituras certas) e compilado para Windows.
+  Não medido num Windows de verdade.

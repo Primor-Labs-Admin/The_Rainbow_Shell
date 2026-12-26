@@ -9,6 +9,8 @@ enum { HEROES = 7, DIRS = 4, KEYS = 64, HOLD = 2 };   // HOLD: frames a walk sur
 typedef struct { const uint8_t* sheet; int sw, cols, w, h, ox, oy, cell, n, t; } Clip;
 static Clip g_clip[HEROES][2][DIRS];
 static int g_has[HEROES], g_on = -1;
+enum { FRAMES = 64 };
+static struct { int anim; Clip c; } g_frame[FRAMES]; static int g_frames;   // (`quadro`)
 
 static int load(const char* dir) {
   char path[4096], line[256], name[128];
@@ -27,6 +29,11 @@ static int load(const char* dir) {
       bad = strchr(name, '/') || strchr(name, '\\') || strstr(name, "..") || !scale || !w ||
             snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path ||
             !CtPngReadRgba(path, &sw, &sh, &sheet) || sw % (w * scale) || sh % (h * scale);
+    } else if (sscanf(line, "quadro %x %d", (unsigned*)&a, &b) == 2) {
+      int cells = sheet ? (sw / (w * scale)) * (sh / (h * scale)) : 0;
+      bad = !sheet || a < 0 || a > 0xFFFF || b < 0 || b >= cells || g_frames >= FRAMES;
+      for (int i = 0; i < g_frames && !bad; i++) bad = g_frame[i].anim == a;
+      if (!bad) { g_frame[g_frames].anim = a; g_frame[g_frames++].c = (Clip){ sheet, sw, sw / (w * scale), w, h, ox, oy, b, 1, 1 }; }
     } else if (sscanf(line, "parado %d %d %d", &a, &b, &c) == 3 ||
                (walk = sscanf(line, "anda %d %d %d %d %d", &a, &b, &c, &n, &t) == 5)) {
       int cells = sheet ? (sw / (w * scale)) * (sh / (h * scale)) : 0;
@@ -42,10 +49,10 @@ static int load(const char* dir) {
     g_has[i] = k == 2 * DIRS; heroes += g_has[i];
   }
   if (bad || !heroes) {                                    // (all or nothing)
-    memset(g_has, 0, sizeof g_has);
+    memset(g_has, 0, sizeof g_has); g_frames = 0;
     fprintf(stderr, "[sprites-mundo] RECUSADO: %s, linha %d\n", dir, ln); return 0;
   }
-  fprintf(stderr, "[sprites-mundo] %d personagem(ns) de %s\n", heroes, dir);
+  fprintf(stderr, "[sprites-mundo] %d personagem(ns) e %d quadro(s) da Epoch de %s\n", heroes, g_frames, dir);
   return 1;
 }
 int CtSprMundoOn(void) {
@@ -53,6 +60,17 @@ int CtSprMundoOn(void) {
   return g_on;
 }
 int CtSprMundoHas(int hero) { return CtSprMundoOn() && hero >= 0 && hero < HEROES && g_has[hero]; }
+
+static CtSprMundoArt artOf(const Clip* c, int cell) {
+  CtSprMundoArt a = { 0 };
+  a.stride = c->sw; a.w = c->w; a.h = c->h; a.ox = c->ox; a.oy = c->oy;
+  a.rgba = c->sheet + ((size_t)(cell / c->cols) * c->h * CT_SPRMUNDO_SCALE * c->sw + (size_t)(cell % c->cols) * c->w * CT_SPRMUNDO_SCALE) * 4;
+  return a;
+}
+CtSprMundoArt CtSprMundoFrame(int anim) {
+  if (CtSprMundoOn()) for (int i = 0; i < g_frames; i++) if (g_frame[i].anim == anim) return artOf(&g_frame[i].c, g_frame[i].c.cell);
+  return (CtSprMundoArt){ 0 };
+}
 
 CtSprMundoArt CtSprMundoStep(int key, int hero, int dir, int walking, uint32_t tick) {
   static struct { int hero, on; uint32_t t0, last, seen; } st[KEYS];
@@ -65,7 +83,5 @@ CtSprMundoArt CtSprMundoStep(int key, int hero, int dir, int walking, uint32_t t
   else if (st[key].on && tick - st[key].last > HOLD) st[key].on = 0;
   const Clip* c = &g_clip[hero][st[key].on][dir];
   int cell = c->cell + (st[key].on ? (int)((tick - st[key].t0) / (uint32_t)c->t % (uint32_t)c->n) : 0);
-  a.stride = c->sw; a.w = c->w; a.h = c->h; a.ox = c->ox; a.oy = c->oy;
-  a.rgba = c->sheet + ((size_t)(cell / c->cols) * c->h * CT_SPRMUNDO_SCALE * c->sw + (size_t)(cell % c->cols) * c->w * CT_SPRMUNDO_SCALE) * 4;
-  return a;
+  return artOf(c, cell);
 }

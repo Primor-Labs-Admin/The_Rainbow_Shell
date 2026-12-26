@@ -642,7 +642,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	var session_base := _dados
 	if embedded and OS.get_name() == "Windows":
 		# Windows: sem /dev/shm; a sessão fica na pasta local do usuário (%LOCALAPPDATA%\the-rainbow-shell), fora dos
-		# saves. Os arquivos da sessão são pequenos e trocados por nome; o Windows os mantém no cache de memória.
+		# saves. Os arquivos da sessão são trocados por nome e marcados como temporários: o Windows os
+		# mantém no cache de memória.
 		session_base = OS.get_cache_dir().path_join("the-rainbow-shell")
 		if DirAccess.make_dir_recursive_absolute(session_base) != OK:
 			erro_jogo="Pasta local indisponível para a janela integrada."
@@ -666,6 +667,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		return false
 	env["TRS_SESSION_DIR"]=session_dir
 	env["TRS_EMBEDDED"]="1" if embedded else "0"
+	# Windows: cada imagem é gravada uma vez (fq0..fq3) e "frame" só aponta para ela; no Linux "frame" já é um atalho.
+	env["TRS_FRAME_FILA"]="1" if embedded and OS.get_name() == "Windows" else ""
 	# DEV09: interface Abalone (TUI1) — o motor registra janelas e letras e o Abalone desenha; modo clássico fica como
 	# antes. Com ela ligada o painel antigo do combate (TBH1) não é pedido: um menu só.
 	env["TRS_UI_ABALONE"]="1" if embedded and ui_abalone and not classic else ""

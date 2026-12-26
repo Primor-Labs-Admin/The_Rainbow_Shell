@@ -63,3 +63,29 @@ parado 6 2 10
 anda 6 2 11 4 8
 parado 6 3 15
 anda 6 3 16 4 8
+celula 48 64 24 48
+folha epoch.png
+quadro e35e 0
+quadro e31d 0
+quadro e384 0
+quadro e480 0
+quadro e3a8 1
+quadro e45c 1
+quadro e3cc 2
+quadro e438 2
+quadro e3f0 3
+quadro e414 3
+quadro e4a4 4
+quadro e4c8 5
+quadro e4ee 6
+quadro e512 7
+quadro e548 8
+quadro e57c 9
+quadro e5b2 10
+quadro e5e6 11
+celula 24 64 12 32
+folha epoch_sombra.png
+quadro e5ec 0
+quadro e5f0 0
+quadro e5f6 1
+quadro e5fa 1

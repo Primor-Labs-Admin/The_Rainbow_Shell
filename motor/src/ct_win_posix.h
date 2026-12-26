@@ -53,6 +53,9 @@ extern "C" {
 #ifndef O_DIRECTORY
 #define O_DIRECTORY 0x08000000
 #endif
+/* Arquivo de passagem (o quadro e os avisos da sessão com o Abalone): FILE_ATTRIBUTE_TEMPORARY, o Windows o deixa no
+ * cache de memória em vez de levar ao disco. Nunca em saves. */
+#define O_CT_PASSAGEM 0x10000000
 #ifndef S_IFLNK
 #define S_IFLNK 0xA000
 #endif
@@ -66,6 +69,7 @@ extern "C" {
 int ct_win_open(const char* path, int flags, ...);
 int ct_win_lstat(const char* path, struct stat* st);
 int ct_win_rename(const char* from, const char* to);
+int ct_win_rename_passagem(const char* from, const char* to);   /* sem esperar o disco: só para O_CT_PASSAGEM */
 int ct_win_fsync(int fd);
 int ct_win_kill(long pid, int sig);
 int ct_win_mkstemp(char* tmpl);

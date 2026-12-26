@@ -59,7 +59,7 @@ const ABAS := [
 	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie ou retome a partida."},
 	{"id":"geral","nome":"Geral","icone":"tela","desc":"Modo de jogo, tema e idioma."},
 	{"id":"opcoes","nome":"Tela","icone":"tela","desc":"Janela, tela ampla e filtros de imagem."},
-	{"id":"visual","nome":"Efeitos visuais","icone":"tela","desc":"Profundidade 2.5D, diorama 3D e desempenho."},
+	{"id":"visual","nome":"Efeitos visuais","icone":"tela","desc":"Tela ampla, personagens em HD no mapa e efeitos da imagem."},
 	{"id":"interface","nome":"Interface","icone":"tela","desc":"Janelas, menu de combate, retratos e minimapa."},
 	{"id":"combate","nome":"Combate","icone":"tela","desc":"Cursor, ataque automático e ritmo das lutas."},
 	{"id":"audio","nome":"Som","icone":"tela","desc":"Vozes, trilhas e volumes."},
