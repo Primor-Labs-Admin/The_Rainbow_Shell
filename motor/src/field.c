@@ -556,8 +556,10 @@ static void owGhosts(World* w) {
     for (int i = 0; i < n && w->wideShowN < CT_OW_WIDE_MAX; i++) w->wideShow[w->wideShowN++] = pc[i];
   }
 }
-// (sprite_mundo.h, a mod) the party members of the build with art of their own: the lead (class $3404) and the followers
+// (sprite_mundo.h, a mod) the objects of the build with art of their own. The party: the lead (class $3404) and the followers
 // ($3AE2, +24 their party slot), the member $7E2980 names, +28 the way it faces and (bit 7) whether it walks.
+// The Epoch and its shadow (classes $42DD, $495E; a trip's script object too): by the animation step the block holds (+0B, bank
+// C3), whose addresses no other picture uses; a step with no art keeps the game's own pixels.
 static void owArtLatch(World* w) {
   static uint32_t tick; tick++;
   w->artShowN = 0;
@@ -569,12 +571,18 @@ static void owArtLatch(World* w) {
     if (dup) continue;
     CtWorldOamBlock(P->key, B);
     const int cls = B[0] | (B[1] << 8);
-    if (cls != 0x3404 && cls != 0x3AE2) continue;
-    const int slot = cls == 0x3404 ? 0 : B[0x24]; if (slot > 2) continue;
-    const int hero = w->wram[0x2980 + slot]; if (!CtSprMundoHas(hero)) continue;
+    CtSprMundoArt art;
+    if (cls == 0x3404 || cls == 0x3AE2) {
+      const int slot = cls == 0x3404 ? 0 : B[0x24]; if (slot > 2) continue;
+      const int hero = w->wram[0x2980 + slot]; if (!CtSprMundoHas(hero)) continue;
+      art = CtSprMundoStep(P->key, hero, B[0x28] & 3, B[0x28] >> 7, tick);
+    } else {
+      if (B[OWOBJ_ANIMBK] != 0xC3) continue;
+      art = CtSprMundoFrame(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)); if (!art.rgba) continue;
+    }
     CtSprMundoObj* q = &w->artShow[w->artShowN++];
-    q->key = P->key; q->pri = (P->word >> 12) & 3; q->ord = i; q->x = P->ox; q->y = P->oy;
-    q->art = CtSprMundoStep(P->key, hero, B[0x28] & 3, B[0x28] >> 7, tick);
+    q->key = P->key; q->pri = (P->word >> 12) & 3; q->math = ((P->word >> 9) & 7) >= 4; q->ord = i; q->x = P->ox; q->y = P->oy;
+    q->art = art;
   }
 }
 static int owArtKey(const World* w, int key) { for (int k = 0; k < w->artShowN; k++) if (w->artShow[k].key == key) return 1; return 0; }
@@ -2770,9 +2778,11 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
     }
   // (sprite_mundo.h) the party members' art over it, the one behind first; alpha 0 = none. A sprite of a higher priority, or
   // one before it in the OAM at the same priority, stays in front.
-  static uint8_t* art; static size_t artCap; const int artOn = N->artN > 0 && (tmain & 0x10);
+  static uint8_t* art; static uint8_t* artAt; static size_t artCap; const int artOn = N->artN > 0 && (tmain & 0x10);
   if (artOn) {
-    if (artCap < (size_t)W * H * 4) { free(art); art = (uint8_t*)malloc((size_t)W * H * 4); artCap = art ? (size_t)W * H * 4 : 0; }
+    if (artCap < (size_t)W * H * 4) {
+      free(art); free(artAt); art = (uint8_t*)malloc((size_t)W * H * 4); artAt = (uint8_t*)malloc((size_t)W * H);   // artAt: its object's priority, bit 2 the math
+      artCap = art && artAt ? (size_t)W * H * 4 : 0; }
     if (!artCap) return 0;
     if (whole) memset(art, 0, (size_t)W * H * 4);
     else for (int y = 0; y < CAMH; y++) if (nearRow[y]) memset(art + (size_t)y * k * W * 4, 0, (size_t)W * k * 4);
@@ -2785,13 +2795,13 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
         const uint8_t* s = A->rgba + ((size_t)(y * CT_SPRMUNDO_SCALE / k) * A->stride + (size_t)(x * CT_SPRMUNDO_SCALE / k)) * 4;
         if (!s[3]) continue;
         const size_t at = (size_t)Yy * W + X; uint8_t* d = art + at * 4;
-        if (sci[at] && spr[at] > q->pri) continue;
+        if (sci[at] && spr[at] > q->pri) continue;     // (between two arts the OAM's order alone decides, as the PPU's)
+        if (!d[3] || s[3] > 127) artAt[at] = (uint8_t)(q->pri | (q->math ? 4 : 0));
         for (int ch = 0; ch < 3; ch++) d[ch] = d[3] ? (uint8_t)((s[ch] * s[3] + d[ch] * (255 - s[3])) / 255) : s[ch];
         if (s[3] > d[3]) d[3] = s[3];
       }
     }
   }
-  const int artPri = artOn ? N->art[0].pri : 0;
   const int bright = cur->bright;
   int Y;
   #pragma omp parallel for schedule(dynamic, 16)
@@ -2808,7 +2818,11 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
     const int wy3 = (int)owFdiv(c3y + Y, k) + OW_BG_VLINE, wave = (cs->bg3hLineOn ? cs->bg3hLine[y1 < 240 ? y1 : 239] : cs->bg3h) - cs->bg3h;   // (rows' words: the capture's, below)
     for (int X = 0; X < W; X++, o += 3) {
       const int x1 = X / k;
-      if (ownRow[x1] == CT_MOT_FIXED || (!whole && !near1[(size_t)y1 * w1 + x1])) { memcpy(o, fbRow + x1 * 3, 3); continue; }
+      if (ownRow[x1] == CT_MOT_FIXED || (!whole && !near1[(size_t)y1 * w1 + x1])) {   // (the frame's own pixel, its k columns at once)
+        const uint8_t r0 = fbRow[x1 * 3], g0 = fbRow[x1 * 3 + 1], b0 = fbRow[x1 * 3 + 2];
+        for (int i = 0; i < k; i++) { o[i * 3] = r0; o[i * 3 + 1] = g0; o[i * 3 + 2] = b0; }
+        X += k - 1; o += (size_t)(k - 1) * 3; continue;    // (x1's first column: every x1 is entered at X = x1 * k)
+      }
       int p0 = -1, p1 = -1, p0bg = 5, p1bg = 5, cov = 0;
       for (int bg = 0; bg < 2; bg++) {
         if (!(tmain & (1 << bg))) continue;
@@ -2842,10 +2856,11 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
           memcpy(c, w->pal[sci[si]], 3); ml = (((sci[si] - 0x80) >> 4) & 7) >= 4 ? 4 : 6;
         }
       }
+      const int artPri = artOn ? artAt[si] & 3 : 0;
       if (artOn && art[si * 4 + 3] && !((artPri == 2 && (cov & 0x03)) || (artPri < 2 && (cov & 0x0F)))) {
         const uint8_t* a = art + si * 4;
         for (int ch = 0; ch < 3; ch++) c[ch] = (uint8_t)((a[ch] * a[3] + c[ch] * (255 - a[3])) / 255);
-        if (a[3] > 127) ml = 4;                        // (the party's palettes, 4-6: the ones the colour math takes)
+        if (a[3] > 127) ml = artAt[si] & 4 ? 4 : 6;    // (the party's palettes, 4-6, take the colour math; the Epoch's, 0, does not)
       }
       if (v3 && pr3) {                                 // the clouds, over everything
         ml = 2;

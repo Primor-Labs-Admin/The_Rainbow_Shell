@@ -269,6 +269,38 @@ func run() -> void:
 		var meio: Color = img.get_pixelv(ponto) if img != null and Rect2i(Vector2i.ZERO, img.get_size()).has_point(ponto) else Color.WHITE
 		ck(img != null and meio.r < 0.25 and meio.g < 0.30, "painel escuro do Abalone sobre o quadro no diálogo: %s" % str(meio))
 
+	# Windows: "frame" é só o cabeçalho e a imagem está em fq<seq % 4> (TRS_FRAME_FILA); sem ela, ou com outra no lugar, nada muda.
+	var pasta_fila := dados.path_join("sess-fila")
+	DirAccess.make_dir_recursive_absolute(pasta_fila)
+	var cab := func(seq: int) -> PackedByteArray:
+		var c := "TAF2".to_ascii_buffer()
+		c.resize(32)
+		for v in [[4, seq], [8, 8], [12, 4], [16, 8], [20, 4], [24, 1000], [28, 0]]: c.encode_u32(v[0], v[1])
+		return c
+	var cor := func(seq: int) -> PackedByteArray:
+		var c := PackedByteArray()
+		c.resize(8 * 4 * 3)
+		c.fill(seq * 10)
+		return c
+	h.converter.session_dir = pasta_fila
+	h.embed_seq = -1
+	for i in [5, 6]: gravar_bytes(pasta_fila.path_join("fq%d" % (i % 4)), cab.call(i) + cor.call(i))
+	gravar_bytes(pasta_fila.path_join("frame"), cab.call(5))
+	h._embed_frame()
+	ck(h.embed_seq == 5 and h.embed_texture.get_size() == Vector2(8, 4), "quadro por aviso: lê a imagem da fila (%d)" % h.embed_seq)
+	gravar_bytes(pasta_fila.path_join("fq3"), cab.call(7) + cor.call(7))
+	gravar_bytes(pasta_fila.path_join("frame"), cab.call(7))
+	h._embed_frame()
+	ck(h.embed_seq == 6, "quadro por aviso: dois de atraso mostra o seguinte (%d)" % h.embed_seq)
+	h._embed_frame()
+	ck(h.embed_seq == 7, "quadro por aviso: depois alcança o mais novo (%d)" % h.embed_seq)
+	gravar_bytes(pasta_fila.path_join("frame"), cab.call(8))
+	h._embed_frame()
+	ck(h.embed_seq == 7, "quadro por aviso: sem a imagem na fila, fica o de antes (%d)" % h.embed_seq)
+	gravar_bytes(pasta_fila.path_join("fq0"), cab.call(12) + cor.call(12))
+	h._embed_frame()
+	ck(h.embed_seq == 7, "quadro por aviso: outra imagem no lugar é recusada (%d)" % h.embed_seq)
+
 	await mostrar("menu")
 	ck(h.ui_abalone.valido() and h.ui_abalone.tela() == 1, "menu cheio: tela 1")
 	img = await captura("menu")
@@ -279,7 +311,7 @@ func run() -> void:
 		var gr: Rect2 = h.ui_abalone.get_global_rect()
 		var esc := Vector2(gr.size.x / float(h.ui_abalone.atual["w"]), gr.size.y / float(h.ui_abalone.atual["h"]))
 		var claro := func(lx: float, ly: float) -> float:
-			var p := (gr.position + Vector2(lx, ly) * esc).round()
+			var p := (root.get_final_transform() * (gr.position + Vector2(lx, ly) * esc)).round()   # (a tela pode ser maior que o canvas)
 			var mx := 0.0
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
@@ -325,7 +357,7 @@ func run() -> void:
 		var cor_crono := Color.from_hsv(0.0, 0.9, 0.95)
 		var ponto_retrato := func(img_a: Image) -> Color:
 			var gra: Rect2 = h.ui_abalone.get_global_rect()
-			var p := Vector2i((gra.position + Vector2(168, 40) * Vector2(gra.size.x / 256.0, gra.size.y / 224.0)).round())
+			var p := Vector2i((root.get_final_transform() * (gra.position + Vector2(168, 40) * Vector2(gra.size.x / 256.0, gra.size.y / 224.0))).round())
 			return img_a.get_pixelv(p) if img_a != null and Rect2i(Vector2i.ZERO, img_a.get_size()).has_point(p) else Color.BLACK
 		var dist := func(a: Color, b: Color) -> float: return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
 		for tema_arte in ["abalone", "madreperola"]:
@@ -715,7 +747,7 @@ func run() -> void:
 	h.converter.mapa_hd = mapa_anterior
 	h._save_choices()
 	h.option_group = 2
-	for f in ["mundo.txt","crono.png","marle.png","lucca.png","robo.png","frog.png","ayla.png","magus.png"]:
+	for f in ["mundo.txt","crono.png","marle.png","lucca.png","robo.png","frog.png","ayla.png","magus.png","epoch.png","epoch_sombra.png"]:
 		ck(FileAccess.file_exists(ProjectSettings.globalize_path("res://mapa_mundi").path_join(f)), "mapa em HD: arte no projeto: " + f)
 	# 25/12: "Balanceamento de combate" em Combate: três valores em ciclo, padrão Original, gravado em .balanceamento
 	var bal_anterior: int = h.converter.balanceamento
