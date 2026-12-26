@@ -660,8 +660,12 @@ static void mUiRomVwfLines(const CtMenuHost* h, long table, int id, int x, int y
     else if (c >= 0xA0) line[w++] = (char)c;           // (mUiVwfText decodes the CT codes)
   }
 }
-// A hand sprite drawn at (x, y): the cursor, pointing at the cell to its right.
-static void mUiHand(const uint8_t* fb, int x, int y) { if (mUi(fb)) CtUiMCursor(x + 8, y + 1, CT_UI_K_HAND); }
+// A hand sprite drawn at (x, y): the cursor, pointing at the cell to its right -- or, with the sprite's H flip
+// (mHandFlip: the exchange's reserve column), at the one to its left, its tip on the mirrored side of the 16x16 box.
+static int mHandFlip;
+static void mUiHand(const uint8_t* fb, int x, int y) {
+  if (mUi(fb)) CtUiMCursor(mHandFlip ? x : x + 8, y + 1, mHandFlip ? CT_UI_K_HAND_LEFT : CT_UI_K_HAND);
+}
 // A translated format with two numbers: used only when its conversions are exactly two %d (a translation is data),
 // else the English one.
 static void mUiFmt2(char* out, size_t cap, const char* fmt, const char* en, int a, int b) {
@@ -2515,8 +2519,7 @@ enum { ST_PWR = 0, ST_STAM, ST_SPD, ST_MAG, ST_HIT, ST_EV, ST_MDEF };
 
 // The party-panel selection cursor: the ROM hand sprite ($FF/9CF0), the same hand the name-entry grid uses
 // (h->handCursor, [w u8][h u8] + RGBA; alpha 0 = transparent). (x,y) = the sprite's top left. A plain white triangle
-// stands in only when the asset is absent. (mHandFlip: the same 16 x 16 OBJ with its attribute's H flip, bit 6.)
-static int mHandFlip;
+// stands in only when the asset is absent. (mHandFlip: the same 16 x 16 OBJ with its attribute's H flip, bit 6; declared with mUiHand.)
 static void mHandCursor(const CtMenuHost* h, uint8_t* fb, int x, int y) {
   if (mUi(fb)) { mUiHand(fb, x, y); return; }        // (interface Abalone: the cursor record)
   const uint8_t* s = h ? h->handCursor : NULL;

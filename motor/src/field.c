@@ -6226,6 +6226,15 @@ static inline size_t fieldBaseAt(const Field* f, int x, int y) {
   if ((unsigned)y >= (unsigned)f->H) { y %= f->H; if (y < 0) y += f->H; }
   return (size_t)y * (size_t)f->W + (size_t)x;
 }
+// A sala 473 (a Epoch no mar, antes e depois das asas) tem 512 colunas, mas a cena é só a primeira tela: nas colunas 262 a
+// 378 o mapa guarda a peça das asas abertas, de onde o roteiro a copia para a nave. Em tela larga a peça aparecia à
+// direita e a câmera, presa na borda da sala, deixava a nave à esquerda. Os lados mostram a água das colunas 384 a 511 (o
+// desenho dela se repete a cada 128), e a nave fica no meio. CT_WIDE_STASH=0: como antes (controle negativo).
+static int fieldStashRoom(const Field* f) {
+  static int off = -1; if (off < 0) { const char* e = getenv("CT_WIDE_STASH"); off = e && !strcmp(e, "0"); }
+  return !off && f->loc == 473 && f->W == 512;
+}
+static int fieldStashCol(int ux) { return 384 + (ux & 127); }
 // The widescreen's sides (a mod) end at the room's horizontal scroll mask: past it are tiles the camera never shows
 // (other rooms; Crono's house 002 is a 1024-wide map, the room 256..512). A room as wide as its whole map ends at its
 // edge too. What goes on past the edge is a background (fieldBeyondPixel), the Steam margins, or black
@@ -6236,6 +6245,7 @@ static void fieldWideMask(const Field* f, int w, int* x0, int* x1) {
   int roomW = f->mx1 - f->mx0;
   if (roomW > f->W) { *x0 = -(1 << 30); *x1 = 1 << 30; }
   else { *x0 = f->mx0; *x1 = f->mx1; }
+  if (fieldStashRoom(f)) { *x0 = 0; *x1 = CAMW; }
 }
 // The widescreen's camera (a mod) is the Steam release's (docs/WIDESCREEN.md, "The camera"; ROADMAP X4): where the 256
 // view stands in a picture `w` wide whose ROM camera is at camx. The Steam field centres the 256 columns (0x5889D0-
@@ -19580,8 +19590,8 @@ int main(int argc, char** argv) {
                                                     menuEqCand, menuEqCnt, menuEqRowsHold ? 0 : menuEqCount);   //  + its list
                                   menuEqRowsHold = 0; }   // (after the descent the list is the next frame's, C2/A45D)
           if (menuSbTask) CtMenuRenderScrollbar(&mh, fb);            // C2/8BB8 (task slot 4): OAM 30 / 31
-          { // the Rebirth page: the state the game is going to, through the column's slides too
-            int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
+          { // the page redrawn across the picture: the state the game is going to, through the column's slides too
+            int mw = CtMenuWideRebirth(hostWideW()) || (CtUiOn() && hostWideW() >= 320) ? mwWidth() : 0;   // (and the other interfaces' wide one)
             if (mw) { CtMenuWideState ws = {0}; int hold = menuEqListFall == 32;
               ws.screen = 1; ws.picked = -1; ws.cell = -1;
               ws.sub = menuStatSub == 2 ? (menuEqListFall > 0 && !hold ? 1 : 2) : menuStatSub == 1 ? menuEqExit < 0 : 0;
@@ -23827,6 +23837,10 @@ int main(int argc, char** argv) {
             mot->own[y * wideW + x] = CT_MOT_FIXED; mot->world[y * wideW + x] = (el & 8) ? 2 : 1; continue;
           }
           if (wrapRoom) continue;                      // (the map wrapping, as the composition drew it)
+          if (!wext && f.base && fieldStashRoom(&f)) {   // (a água da própria sala, sem a peça guardada ao lado)
+            memcpy(d, f.base + fieldBaseAt(&f, fieldStashCol(ux), camy + y) * 3, 3);
+            mot->own[y * wideW + x] = CT_MOT_FIXED; mot->world[y * wideW + x] = 1; continue;
+          }
           const int detS = ux < wm0 ? (ux < cutL ? 0 : detL) : (ux >= cutR ? 0 : detR);
           if (detS) { int b = fieldBeyondPixel(&beyondL, detS, ux, camy + y, mot->o2x, mot->o2y, mot->o3x, mot->o3y, d);
                      mot->own[y * wideW + x] = (uint8_t)(b == 2 ? CT_MOT_BG2 : b == 4 ? CT_MOT_BG3 : CT_MOT_BG1); }

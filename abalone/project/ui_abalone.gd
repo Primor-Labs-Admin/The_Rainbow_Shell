@@ -1197,6 +1197,16 @@ func _texto_arco(ci: CanvasItem, fonte: Font, pos: Vector2, linha: String, tam: 
 func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var o := Vector2(r["x"], r["y"]) * s
 	var tipo := int(r["a"])
+	if tipo == 5:
+		# A mão espelhada (coluna da direita na troca de grupo): o mesmo cursor, apontando para a esquerda.
+		var virado := r.duplicate()
+		virado["a"] = 0
+		virado["x"] = 0
+		virado["y"] = 0
+		ci.draw_set_transform(o + Vector2(8.0 * s.x, 0.0), 0.0, Vector2(-1.0, 1.0))
+		_cursor(ci, virado, s)
+		ci.draw_set_transform(Vector2.ZERO)
+		return
 	if combate_rebirth() and tipo == 2:
 		Combate.mira(ci, (o / s + Combate.PONTA) * s, s.y * Combate.MIRA)
 		return
