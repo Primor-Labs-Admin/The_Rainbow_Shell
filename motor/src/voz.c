@@ -345,11 +345,20 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
   if (tipo == 'd') {
     if (frame >= ultDor && frame - ultDor < 240) { if (g_log) { fprintf(g_log, "  dor calada: muito perto da anterior\n"); fflush(g_log); } return; }
   }
-  // Mais de uma fala para a mesma ação (chefes): toca uma só por vez, em rodízio, para não falarem todas juntas.
+  // Mais de uma fala para a mesma ação (chefes): toca uma só por vez (ataque em rodízio, dor em sorteio), para não falarem todas juntas.
   static unsigned rod[64]; static char rodAcao[64][16]; int ri = 0;
   for (; ri < 63 && rodAcao[ri][0] && strcmp(rodAcao[ri], acao); ri++) {}
   if (!rodAcao[ri][0]) snprintf(rodAcao[ri], sizeof rodAcao[ri], "%s", acao);
-  int vez = n > 1 ? (int)(rod[ri]++ % (unsigned)n) : -1, visto = 0;
+  int vez = n > 1 && tipo != 'd' ? (int)(rod[ri]++ % (unsigned)n) : -1, visto = 0;
+  // Dor: sorteio (daqui, nunca o do jogo) sem repetir a última que soou deste grupo; a vez calada pode repetir.
+  static int ultFala[64]; static uint32_t sem = 0x5EED1D0Eu;   // ultFala: índice no mapa + 1 (0 = nenhuma ainda)
+  if (tipo == 'd' && n > 1) {
+    int cand[VOZ_MAX_ENTRADAS], nc = 0;
+    for (int i = 0, v = 0; i < g_n; i++) if (vozCasa(&g_e[i], "inimigo", acao) && g_e[i].fase == 0) { if (i + 1 != ultFala[ri]) cand[nc++] = v; v++; }
+    sem ^= (uint32_t)frame * 2654435761u; if (!sem) sem = 0x5EED1D0Eu;
+    sem ^= sem << 13; sem ^= sem >> 17; sem ^= sem << 5;
+    vez = cand[(sem >> 8) % (unsigned)nc];
+  }
   for (int i = 0; i < g_n; i++) {
     VozEntrada* e = &g_e[i];
     if (!vozCasa(e, "inimigo", acao) || e->fase != 0) continue;
@@ -357,7 +366,7 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
     if (g_log) { fprintf(g_log, "  fala=%s\n", e->arq); fflush(g_log); }
     if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
     if (e->som.falhou) continue;
-    if (tipo == 'd' && !strstr(e->arq, "Silencio")) ultDor = frame;   // a vez calada não segura a próxima
+    if (tipo == 'd' && !strstr(e->arq, "Silencio")) { ultDor = frame; ultFala[ri] = i + 1; }   // a vez calada não segura a próxima
     vozMarca(e->arq, &e->som, e->atraso);
     int k = 0;
     for (; k < VOZ_MAX_TOCANDO; k++) if (!g_toc[k].som) break;
