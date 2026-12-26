@@ -1917,8 +1917,9 @@ static void owComposeSub(const World* w, const CtWorldStream* stm, const CtWorld
 // centre $34 / $36. The era markers are OBJ (OBSEL 03). The needle is window 1 (C2/6CC1's edges, channel 1 to WH0 / WH1):
 // CGWSEL 10 keeps colour math inside it, CGADSUB 17 adds the fixed colour ($47-$49 = 0F) to BG1 and OBJ palettes 4-7 there.
 // Layer order in mode 7: OBJ3 > OBJ2 > OBJ1 > BG1 > OBJ0; the backdrop CGRAM 0.
+// `W` / `X0`: the picture's width and where the 256 view stands in it (the widescreen: the plane goes on past the edges).
 static int owS13(unsigned v) { return ((int16_t)((v & 0x1FFF) << 3)) >> 3; }
-static void worldComposeGauge(World* w, uint8_t* fb) {
+static void worldComposeGauge(World* w, uint8_t* fb, int W, int X0) {
   const uint8_t* wr = w->wram, *zp = owZp(w->wram);                // (the NMI's shadows: the last pass's)
   uint8_t en = 0, wh0 = 0, wh1 = 0; CtWorldNmiLatch(&en, &wh0, &wh1);
   const int cgwsel = zp[0x45], cgadsub = zp[0x46], tm = zp[0x41];
@@ -1944,8 +1945,9 @@ static void worldComposeGauge(World* w, uint8_t* fb) {
     int sx = ((A * cH) & ~63) + ((B * line) & ~63) + ((B * cV) & ~63) + (xc << 8);
     int sy = ((C * cH) & ~63) + ((D * line) & ~63) + ((D * cV) & ~63) + (yc << 8);
     if (tm & 0x10) worldObjLine(w, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
-    uint8_t* dst = fb + (size_t)y * CAMW * 3;
-    for (int x = 0; x < CAMW; x++) {
+    uint8_t* dst = fb + ((size_t)y * W + X0) * 3;
+    for (int x = -X0; x < W - X0; x++) {
+      const int obj = x >= 0 && x < CAMW ? opix[x] : 0;             // (the sides: the plane alone, no sprite)
       int bg = 0;
       if (tm & 0x01) {
         int xp = ((sx + A * x) >> 8) & 0x3FF, yp = ((sy + C * x) >> 8) & 0x3FF;
@@ -1953,9 +1955,9 @@ static void worldComposeGauge(World* w, uint8_t* fb) {
         bg = w->vram[(tile * 64 + (yp & 7) * 8 + (xp & 7)) * 2 + 1];
       }
       int ci = 0, layer = 5;                                         // 5 = the backdrop
-      if (opix[x] && opri[x] >= 1) { ci = opix[x]; layer = 4; }
+      if (obj && opri[x] >= 1) { ci = obj; layer = 4; }
       else if (bg) { ci = bg; layer = 0; }
-      else if (opix[x]) { ci = opix[x]; layer = 4; }
+      else if (obj) { ci = obj; layer = 4; }
       int math = (layer == 0 && (cgadsub & 0x01)) || (layer == 4 && (cgadsub & 0x10) && (((ci - 0x80) >> 4) & 7) >= 4)
                  || (layer == 5 && (cgadsub & 0x20));
       int inWin = l <= r && x >= l && x <= r;
@@ -2023,7 +2025,7 @@ static long owMapLzCycles(const uint8_t* rom, size_t rl, int world) {
 #ifndef OW_MAP_FIXLINE
 #define OW_MAP_FIXLINE 0
 #endif
-static void worldComposeMap(World* w, uint8_t* fb) {
+static void worldComposeMap(World* w, uint8_t* fb, int W, int X0) {
   const uint8_t* wr = w->wram, *zp = owZp(w->wram);                // (the NMI's shadows: the last pass's)
   uint8_t en = 0, wh0 = 0, wh1 = 0; CtWorldNmiLatch(&en, &wh0, &wh1);
   const int cgwsel = zp[0x45], cgadsub = zp[0x46], tm = zp[0x41];
@@ -2049,19 +2051,20 @@ static void worldComposeMap(World* w, uint8_t* fb) {
     int sx = ((A * cH) & ~63) + ((B * line) & ~63) + ((B * cV) & ~63) + (xc << 8);
     int sy = ((C * cH) & ~63) + ((D * line) & ~63) + ((D * cV) & ~63) + (yc << 8);
     if (tm & 0x10) worldObjLine(w, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
-    uint8_t* dst = fb + (size_t)y * CAMW * 3;
-    for (int x = 0; x < CAMW; x++) {
+    uint8_t* dst = fb + ((size_t)y * W + X0) * 3;
+    for (int x = -X0; x < W - X0; x++) {
+      const int obj = x >= 0 && x < CAMW ? opix[x] : 0;             // (the sides: the plane alone, no sprite)
       int bg = 0;
       if (tm & 0x01) {
-        int xm = mo ? x - x % mz : x;
+        int xm = mo ? owMosaicX(x, 0, mz) : x;
         int xp = ((sx + A * xm) >> 8) & 0x3FF, yp = ((sy + C * xm) >> 8) & 0x3FF;
         int tile = w->vram[((yp >> 3) * 128 + (xp >> 3)) * 2];
         bg = w->vram[(tile * 64 + (yp & 7) * 8 + (xp & 7)) * 2 + 1];
       }
       int ci = 0, layer = 5;                                         // 5 = the backdrop
-      if (opix[x] && opri[x] >= 1) { ci = opix[x]; layer = 4; }
+      if (obj && opri[x] >= 1) { ci = obj; layer = 4; }
       else if (bg) { ci = bg; layer = 0; }
-      else if (opix[x]) { ci = opix[x]; layer = 4; }
+      else if (obj) { ci = obj; layer = 4; }
       int math = (layer == 0 && (cgadsub & 0x01)) || (layer == 4 && (cgadsub & 0x10) && (((ci - 0x80) >> 4) & 7) >= 4)
                  || (layer == 5 && (cgadsub & 0x20));
       int inWin = wh0 <= wh1 && x >= wh0 && x <= wh1;
@@ -17182,12 +17185,20 @@ int main(int argc, char** argv) {
       if (owWideW == CAMW) { g_mot = owMot; g_owNatRec = &g_owNat[g_motIdx]; }
       CtWorldTraceEnd(wd.wram);                       // (CT_OWVEHTRACE: the frame as it ends, the main thread included)
       worldCompose(&wd, fb);
-      if (owGaugePh == 3 || owGaugePh == 4) worldComposeGauge(&wd, fb);   // the time gauge's own picture (mode 7)
-      else if (owMapPh == 3 || owMapPh == 4) worldComposeMap(&wd, fb);    // the world map's (mode 7)
+      if (owGaugePh == 3 || owGaugePh == 4) worldComposeGauge(&wd, fb, CAMW, 0);   // the time gauge's own picture (mode 7)
+      else if (owMapPh == 3 || owMapPh == 4) worldComposeMap(&wd, fb, CAMW, 0);    // the world map's (mode 7)
       else if (owGaugePh == 2 || owGaugePh == 5 || owMapPh == 2 || owMapPh == 5) {   // the NMI-off stretches: black ($1C = 80)
         static int said = 0;
         if (!said) { said = 1; printf("owgauge: the NMI-off stretches draw black\n"); }
         memset(fb, 0, (size_t)CAMW * CAMH * 3);
+      }
+      // The widescreen's sides on these screens: VRAM holds their own plane, not the world's tiles (which came out as a
+      // chequered pattern beside the time gauge), so the sides are that plane too, and black while the view is.
+      if (owWideW > CAMW && ((owGaugePh >= 2 && owGaugePh <= 5) || (owMapPh >= 2 && owMapPh <= 5))) {
+        if (owGaugePh == 3 || owGaugePh == 4) worldComposeGauge(&wd, g_wfb, owWideW, owWideX);
+        else if (owMapPh == 3 || owMapPh == 4) worldComposeMap(&wd, g_wfb, owWideW, owWideX);
+        else memset(g_wfb, 0, (size_t)owWideW * CAMH * 3);
+        memset(g_wipeOn, 0, sizeof g_wipeOn);         // (a window recorded for the world's picture is not this screen's)
       }
       g_mot = NULL; g_owNatRec = NULL;
       if (owWideW == CAMW) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);
