@@ -61,10 +61,10 @@ cp "$repo/motor/CREDITS.md" "$R/motor/CREDITS.md"
 printf 'Fonte: %s\nMinGW-w64 (%s), CMake Release, CT_DATAFREE=ON, CT_SO_JOGO=ON, alvo TheRainbowShell\nSDL2 2.30.10 oficial para MinGW (zlib) ao lado\n' \
   "$rev" "$(x86_64-w64-mingw32-gcc -dumpversion)" > "$R/motor/BUILD.txt"
 (cd "$R/motor" && sha256sum TheRainbowShell-motor.exe SDL2.dll CREDITS.md BUILD.txt > SHA256SUMS)
-# só DLLs do próprio Windows e o SDL2 ao lado
+# só DLLs do próprio Windows (msvcrt ou UCRT, que vem no Windows 10 ou mais novo) e o SDL2 ao lado
 dlls="$(x86_64-w64-mingw32-objdump -p "$R/motor/TheRainbowShell-motor.exe" | sed -n 's/.*DLL Name: //p' | tr 'A-Z' 'a-z' | sort -u | tr '\n' ' ')"
 echo "motor importa: $dlls"
-for d in $dlls; do case "$d" in sdl2.dll|kernel32.dll|msvcrt.dll|user32.dll|shell32.dll|comdlg32.dll|dbghelp.dll|advapi32.dll|gdi32.dll|ole32.dll|winmm.dll|imm32.dll|version.dll|oleaut32.dll|setupapi.dll) ;; *) echo "motor depende de $d (não vai no pacote)"; exit 3;; esac; done
+for d in $dlls; do case "$d" in sdl2.dll|kernel32.dll|msvcrt.dll|user32.dll|shell32.dll|comdlg32.dll|dbghelp.dll|advapi32.dll|gdi32.dll|ole32.dll|winmm.dll|imm32.dll|version.dll|oleaut32.dll|setupapi.dll|api-ms-win-crt-*.dll|ucrtbase.dll) ;; *) echo "motor depende de $d (não vai no pacote)"; exit 3;; esac; done
 
 # ---- kit da primeira abertura: fonte do motor desta revisão + oráculo pronto + Python embutido ----
 python3 -I "$repo/tools/trs_kit_motor.py" --repo "$repo" --out "$R/kit/setup/kit"
