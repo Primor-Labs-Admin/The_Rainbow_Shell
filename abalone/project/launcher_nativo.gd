@@ -64,6 +64,7 @@ const VOZES_ANTERIORES := [
 	"eb4066f092b8667d8c606b6d1a6adb4c0a4a3d8788a191824180338add163815",
 	"cd462ed54e9dcff7b9234feda71733e5e3c8b4fa9c078350451a357ac7f08d23",
 	"355bdcac0548a8955eab52c78bcb46f3edbcd33e0773cda5b9aae2b43cc30c1b",
+	"af6e2801aa2997c092957f82fec1fc27425520e08e7e392a7d1800df7d9e12a2",
 ]
 # 1.1.6: Inimigos 2a9dbd03 is the 1.1.5 one. An installed older one is replaced like the other bundled packages.
 const INIMIGOS_ANTERIORES := [
@@ -88,8 +89,10 @@ const IDIOMA_ANTERIORES := [
 	"5a6be4fc7c0d684ac6a89975ade9a4c4d8716d23ac4a0e0682cf7029fd910680",
 	"87d7115a4de29781ea63a8f4be6b66ecc7500fd7a624b2f50974adc3902f6e08",
 	"abd5aec1bee9bde945eb7289dabb9d481faf04bfe616e93c64aad13c6df506f4",
+	"b487ed3cf07e4c3dd8c233f0377b710d1c5afc866566324e448475d9bb593685",
 ]
 # 27/12 (2): English tech names in the new interfaces (Thunderstorm, Glacier Fall, Firestorm, Deluge, Great Cure, Healing Tongue, Tongue Slash, Toad Drop, Gatling Punch, Rolling Kick): Idioma b487ed3c = abd5aec1 + idioma_textos_jogo/textos_en.txt (CT_NOMES_EN); Vozes af6e2801 = 355bdcac + 8 new English shouts (Crono t5, Marle t14/t15, Magus t49-51, Robo t30 with the robot effect, Ayla t42). Frog and Lucca English shouts still say the old names.
+# 27/12 (3): Marle Provocar says "Você não me pega!" and Ayla Charme "Vamos ver o que você tem aí, coração" (new cast voices); Marle+Ayla dupla t81 renamed "Dupla Sedução" (menus, new dialogue and unison shouts): Idioma 9153964c = b487ed3c with TECNICA 81; Vozes 8b54fc56 = af6e2801 with those voices.
 # 27/12: Marle tech 14 (Ice 2) is now "Tempestade de Gelo" (Abalone) / "Gelo Duplo" (classic) and Crono tech 4 "Salto Fatal": Idioma abd5aec1 = 5a6be4fc + those names; Vozes cd462ed5 = e671d442 + their new shouts. Magus tech 50 stays Nevasca.
 # 26/12 (1.1.6): Vozes e671d442 = 362f6321 (1.1.5, still accepted) with the new Portuguese cast voices. Inimigos a967685c = new
 # voices for Spekkio, Gato, Masa, Mune and more varied pain reactions for every boss.
@@ -99,8 +102,8 @@ const IDIOMA_ANTERIORES := [
 # 22/12: Vozes R14.13 = R14.12 (979f14d4…, still accepted) with the 203 synthesized sound effects redone softer and at the original's loudness.
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "b487ed3cf07e4c3dd8c233f0377b710d1c5afc866566324e448475d9bb593685",
-	"Vozes.trsmod": "af6e2801aa2997c092957f82fec1fc27425520e08e7e392a7d1800df7d9e12a2",
+	"Idioma.trsmod": "9153964c96d47969d8f464fc3966634cfa981796a0341c21e56cdfd1bc6d8342",
+	"Vozes.trsmod": "8b54fc5610a91ec31e47132b39742cd0198b3ec32d2303edba8be84f58ee892e",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
