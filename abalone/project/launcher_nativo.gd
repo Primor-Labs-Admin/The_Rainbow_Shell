@@ -61,6 +61,7 @@ const VOZES_ANTERIORES := [
 	"3e64beaabd803114585f5dd62ad9c8ea9a4cc2bd064148cbe768b14f0112605c",
 	"362f6321f5b1570f819183795bb3700aed3353c00347eb0ff3becf737f2e9045",
 	"e671d442004a2538e32f09aca173ee4fd8d1d42d7e98a99b3a29dcb95f17e981",
+	"eb4066f092b8667d8c606b6d1a6adb4c0a4a3d8788a191824180338add163815",
 ]
 # 1.1.6: Inimigos 2a9dbd03 is the 1.1.5 one. An installed older one is replaced like the other bundled packages.
 const INIMIGOS_ANTERIORES := [
@@ -83,6 +84,7 @@ const IDIOMA_ANTERIORES := [
 	"23db99585b7dbbe9987f264cec36fbd5f2906a41f5a1c4e95507bb21eec09548",
 	"d9ebc124d7d7c4398e336075c9803e9cb7e1caff829855b4ca1e99d94f97a818",
 	"5a6be4fc7c0d684ac6a89975ade9a4c4d8716d23ac4a0e0682cf7029fd910680",
+	"87d7115a4de29781ea63a8f4be6b66ecc7500fd7a624b2f50974adc3902f6e08",
 ]
 # 27/12: Marle tech 14 (Ice 2) is now "Tempestade de Gelo" (Abalone) / "Gelo Duplo" (classic) and Crono tech 4 "Salto Fatal": Idioma abd5aec1 = 5a6be4fc + those names; Vozes cd462ed5 = e671d442 + their new shouts. Magus tech 50 stays Nevasca.
 # 26/12 (1.1.6): Vozes e671d442 = 362f6321 (1.1.5, still accepted) with the new Portuguese cast voices. Inimigos a967685c = new
