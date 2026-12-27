@@ -441,7 +441,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		"CT_MODS": "", "CT_MODS_DIR": "", "CT_MODS_DADOS": _dados.path_join("mods"),
 		"CT_MODS_LOG": _dados.path_join("mods-motor.log"), "CT_MODS_REQUIRE_CTMD": "1",
 		"CT_SPRITES_MODS": "", "CT_SPRITE_MOD": "", "CT_SPRITES_DIR": "", "CT_SPRITES_EDITADOS": "", "CT_VOZES": "0", "CT_VOZ_MAPA": "", "CT_VOZ_RAIZ": "",
-		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_TEXTO_ABALONE": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_ORQ_MOD": "", "TRS_RETRATOS_MOD": "", "CT_SPRITES_HD": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
+		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_TEXTO_ABALONE": "", "CT_NOMES_EN": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_ORQ_MOD": "", "TRS_RETRATOS_MOD": "", "CT_SPRITES_HD": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
 	for k in mod_env:
 		if not env.has(k) or k in ["CT_DATA_DIR", "CT_SETTINGS", "CT_MODS_REQUIRE_CTMD", "CT_SPRITES", "CT_SPRITES_DIR", "CT_SPRITES_EDITADOS"]:
 			erro_jogo = "Configuração de extensão não permitida."
@@ -695,6 +695,11 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["CT_TEXTO_ABALONE"]=""
 	if env["TRS_UI_ABALONE"]=="1" and String(env["CT_TEXTO_JOGO"]) == String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_jogo.txt") and preload("res://mods_audio.gd").arquivo_seguro(String(env["CT_MODS_DIR"]), "idioma_textos_jogo/textos_abalone.txt"):
 		env["CT_TEXTO_ABALONE"] = String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_abalone.txt")
+	# 27/12: nomes de técnicas em inglês (Thunderstorm, Glacier Fall...) nas interfaces novas, com o jogo em inglês e sem a
+	# tabela PT. Modo Original e clássico (sem Abalone) ficam com os nomes da ROM.
+	env["CT_NOMES_EN"]=""
+	if env["TRS_UI_ABALONE"]=="1" and String(env["CT_TEXTO_JOGO"]) == "" and String(env["CT_IDIOMA"]) == "en" and String(env["CT_MODS_DIR"]) != "" and preload("res://mods_audio.gd").arquivo_seguro(String(env["CT_MODS_DIR"]), "idioma_textos_jogo/textos_en.txt"):
+		env["CT_NOMES_EN"] = String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_en.txt")
 	env["TRS_UI_BATALHA"]="compacto" if menu_batalha_compacto and env["TRS_UI_ABALONE"]=="1" else ""
 	# O catálogo opcional pertence ao módulo de textos instalado do pacote Idioma.
 	env["TRS_CRONO_CATALOGO"]=""

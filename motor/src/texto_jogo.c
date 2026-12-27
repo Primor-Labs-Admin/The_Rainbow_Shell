@@ -38,7 +38,7 @@ static int g_cont[CT_TXT_N];
 static char* g_arena;                                // the table's texts (one allocation; pointers stay valid)
 typedef struct { const char* k; const char* t; int linha; } Sis;
 static Sis* g_sis; static int g_nsis;
-static int g_carregou, g_ativo;
+static int g_carregou, g_ativo, g_en;      // g_en: the table is the English-names one (CT_NOMES_EN), see CtTextoJogoNomesEn
 
 // ---------------------------------------------------------------------------------------------------- UTF-8 helpers
 static int utf8Valido(const unsigned char* s, size_t n) {
@@ -83,7 +83,7 @@ static int normalizar(const char* s, char* out, int cap) {
 // ---------------------------------------------------------------------------------------------------- the table
 static void limpar(void) {
   free(g_arena); g_arena = NULL; free(g_txt); g_txt = NULL; free(g_sis); g_sis = NULL; g_nsis = 0;
-  memset(g_cont, 0, sizeof g_cont); g_ativo = 0;
+  memset(g_cont, 0, sizeof g_cont); g_ativo = 0; g_en = 0;
 }
 static int sisCmp(const void* a, const void* b) {
   const Sis* x = (const Sis*)a; const Sis* y = (const Sis*)b;
@@ -196,14 +196,23 @@ int CtTextoJogoCarregarArquivo(const char* caminho) {
 void CtTextoJogoCarregar(void) {
   if (g_carregou) return;
   const char* p = getenv("CT_TEXTO_JOGO");
-  if (!p || !*p) { g_carregou = 1; return; }
+  if (!p || !*p) {
+    // 27/12: no PT table. The English-names table (CT_NOMES_EN: a few tech names, e.g. "Ice 2" -> "Glacier Fall") loads in
+    // its own mode: names and the replacement of drawn text work, but CtTextoJogoAtivo() stays 0 (nothing else of the PT mode).
+    const char* e = getenv("CT_NOMES_EN");
+    if (e && *e && CtTextoJogoCarregarArquivo(e) > 0) g_en = 1;
+    g_carregou = 1;
+    return;
+  }
   // CT_TEXTO_ABALONE (only set with the Abalone interface on): the same table with the words free of the game's letter
   // limit (full item names, fuller descriptions). Classic windows never get it. Unreadable: fall back to CT_TEXTO_JOGO.
   const char* a = getenv("CT_TEXTO_ABALONE");
   if (a && *a && CtTextoJogoCarregarArquivo(a) > 0) return;
   CtTextoJogoCarregarArquivo(p);
 }
-int CtTextoJogoAtivo(void) { if (!g_carregou) CtTextoJogoCarregar(); return g_ativo; }
+int CtTextoJogoAtivo(void) { if (!g_carregou) CtTextoJogoCarregar(); return g_ativo && !g_en; }
+int CtTextoJogoNomesEn(void) { if (!g_carregou) CtTextoJogoCarregar(); return g_ativo && g_en; }
+int CtTextoJogoTroca(void) { if (!g_carregou) CtTextoJogoCarregar(); return g_ativo; }
 int CtTextoJogoContagem(int cat) { if (!g_carregou) CtTextoJogoCarregar(); return (cat >= 0 && cat < CT_TXT_N) ? g_cont[cat] : 0; }
 
 static const char* porId(int cat, int idx) {

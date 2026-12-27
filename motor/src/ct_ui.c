@@ -100,7 +100,7 @@ static void piece(int x, int y, int cells, int size, int color, int align, const
   char buf[2048], out[2048];
   if (n >= sizeof buf) n = sizeof buf - 1;
   memcpy(buf, s, n); buf[n] = 0;
-  const char* pt = CtTextoJogoAtivo() ? CtTextoJogoTrocarCat(buf, g_pref) : NULL;
+  const char* pt = CtTextoJogoTroca() ? CtTextoJogoTrocarCat(buf, g_pref) : NULL;
   if (!pt) {
     int antes = g_nrec;
     textRec(x, y, cells, size, color, align, lead ? s - lead : buf);
@@ -149,7 +149,7 @@ void CtUiText(int x, int y, int cells, int size, int color, int align, const cha
     }
     return;
   }
-  if (!CtTextoJogoAtivo()) { textRec(x, y, cells, size, color, align, utf8); return; }
+  if (!CtTextoJogoTroca()) { textRec(x, y, cells, size, color, align, utf8); return; }
   const char* s = utf8; while (*s == ' ' || *s == '\n') s++;
   size_t n = strlen(s); while (n && (s[n - 1] == ' ' || s[n - 1] == '\n')) n--;
   if (!n) return;
