@@ -1002,7 +1002,7 @@ func atualizar() -> void:
 		var selected_id := String(selected.get("id", ""))
 		if selected_id.begins_with("native_slot:") and host.has_method("_native_slot_preview"):
 			live=host._native_slot_preview(int(selected_id.trim_prefix("native_slot:")))
-			if live==null: play_context.text += "\nSem captura vinculada a este slot."
+			if live==null: play_context.text += "\n"+tr("Sem captura vinculada a este slot.")
 		if selected_id.begins_with("pause_slot:") and host.has_method("_estado_previa_textura"):
 			live=host._estado_previa_textura(int(selected_id.trim_prefix("pause_slot:")))
 		if selected_id=="load_state" and host.has_method("_estado_latest"):
