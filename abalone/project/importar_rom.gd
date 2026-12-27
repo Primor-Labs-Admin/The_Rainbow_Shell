@@ -640,7 +640,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["TRS_BOOT_SLOT_SHA"] = boot_sha
 	fechar_sessao()
 	var session_base := _dados
-	if embedded and OS.get_name() == "Windows":
+	if embedded and OS.get_name() in ["Windows","macOS"]:
+		# macOS (experimental): também sem /dev/shm; a mesma regra, em ~/Library/Caches/the-rainbow-shell.
 		# Windows: sem /dev/shm; a sessão fica na pasta local do usuário (%LOCALAPPDATA%\the-rainbow-shell), fora dos
 		# saves. Os arquivos da sessão são trocados por nome e marcados como temporários: o Windows os
 		# mantém no cache de memória.

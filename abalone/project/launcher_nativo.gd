@@ -204,8 +204,8 @@ const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":5
 
 
 func _ready() -> void:
-	# Janela única (o motor desenha no quadro do Abalone): Linux e, desde a 1.0.1, Windows.
-	converter.embedded = OS.get_name() in ["Linux","Windows"] and DisplayServer.get_name()!="headless"
+	# Janela única (o motor desenha no quadro do Abalone): Linux, Windows (desde a 1.0.1) e macOS (experimental).
+	converter.embedded = OS.get_name() in ["Linux","Windows","macOS"] and DisplayServer.get_name()!="headless"
 	get_tree().auto_accept_quit = false
 	get_window().gui_embed_subwindows = true
 	get_window().close_requested.connect(_embed_close_window)
