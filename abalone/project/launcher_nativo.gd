@@ -84,7 +84,7 @@ const IDIOMA_ANTERIORES := [
 	"d9ebc124d7d7c4398e336075c9803e9cb7e1caff829855b4ca1e99d94f97a818",
 	"5a6be4fc7c0d684ac6a89975ade9a4c4d8716d23ac4a0e0682cf7029fd910680",
 ]
-# 27/12: Marle tech 14 (Ice 2) is now "Tempestade de Gelo" (Abalone) / "Gelo Duplo" (classic): Idioma 87d7115a = 5a6be4fc + those two names; Vozes eb4066f0 = e671d442 + her new shout (voz_marle/nevasca_voz.mp3). Magus tech 50 stays Nevasca.
+# 27/12: Marle tech 14 (Ice 2) is now "Tempestade de Gelo" (Abalone) / "Gelo Duplo" (classic) and Crono tech 4 "Salto Fatal": Idioma abd5aec1 = 5a6be4fc + those names; Vozes cd462ed5 = e671d442 + their new shouts. Magus tech 50 stays Nevasca.
 # 26/12 (1.1.6): Vozes e671d442 = 362f6321 (1.1.5, still accepted) with the new Portuguese cast voices. Inimigos a967685c = new
 # voices for Spekkio, Gato, Masa, Mune and more varied pain reactions for every boss.
 # 24/12: Vozes R14.15 = R14.14 (3e64beaa…, still accepted) with the 175 battle effects redone from the originals, softer (the ElevenLabs ones were far from the originals).
@@ -93,8 +93,8 @@ const IDIOMA_ANTERIORES := [
 # 22/12: Vozes R14.13 = R14.12 (979f14d4…, still accepted) with the 203 synthesized sound effects redone softer and at the original's loudness.
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "87d7115a4de29781ea63a8f4be6b66ecc7500fd7a624b2f50974adc3902f6e08",
-	"Vozes.trsmod": "eb4066f092b8667d8c606b6d1a6adb4c0a4a3d8788a191824180338add163815",
+	"Idioma.trsmod": "abd5aec1bee9bde945eb7289dabb9d481faf04bfe616e93c64aad13c6df506f4",
+	"Vozes.trsmod": "cd462ed54e9dcff7b9234feda71733e5e3c8b4fa9c078350451a357ac7f08d23",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
