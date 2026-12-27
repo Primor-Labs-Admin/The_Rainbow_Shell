@@ -46,7 +46,9 @@ const char* CtTextoJogo(int cat, int idx);          // UTF-8 text, or NULL = kee
 // always drew. Returns the table's text or the fallback.
 const char* CtTextoSistema(const char* chave, const char* fallback);
 int         CtTextoJogoContagem(int cat);           // entries loaded in a category (tests)
-int         CtTextoJogoAtivo(void);                 // 1 when a table is loaded
+int         CtTextoJogoAtivo(void);                 // 1 when the PT table is loaded (the whole PT mode)
+int         CtTextoJogoNomesEn(void);               // 1 when only the English-names table (CT_NOMES_EN) is loaded
+int         CtTextoJogoTroca(void);                 // 1 when any table can replace drawn text (PT or English names)
 
 // The PT of a finished line the game draws (UTF-8), or NULL = keep it. The answer lives until the 8th next call.
 // An empty answer ("") = draw nothing: a 2nd/3rd line of a text whose PT took fewer lines (it went to the 1st).
