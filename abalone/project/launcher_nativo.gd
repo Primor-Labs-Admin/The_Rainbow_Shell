@@ -2669,7 +2669,7 @@ func _slot_desc(bytes: PackedByteArray, slot: int) -> String:
 	var levels: Array[String]=[]
 	for i in range(3):
 		var member:=int(bytes[base+0x580+i])
-		if member<names.size(): levels.append("%s Nv. %d" % [names[member],bytes[base+0x200+0x50*member+0x12]])
+		if member<names.size(): levels.append(InterfaceLanguage.compose("%s Nv. %d") % [names[member],bytes[base+0x200+0x50*member+0x12]])
 	var digits:=bytes.slice(base+0x5e5,base+0x5e9)
 	var time_text:="Não identificado"
 	if digits.size()==4 and digits[0]<=9 and digits[1]<=5 and digits[2]<=9 and digits[3]<=9:
