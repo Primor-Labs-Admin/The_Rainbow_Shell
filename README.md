@@ -11,7 +11,8 @@
 
 <p align="center">
   <b>Executive production and creative direction / Produção executiva e direção criativa: Capivara Elétrica</b> ·
-  <a href="https://www.youtube.com/@CapivaraEletricaLab">YouTube @CapivaraEletricaLab</a>
+  <a href="https://www.youtube.com/@CapivaraEletricaLab">YouTube @CapivaraEletricaLab</a> ·
+  <a href="#support-capivara-elétrica">☕ Support / Apoie</a>
 </p>
 
 *English first · [Português mais abaixo](#português)*
@@ -213,6 +214,14 @@ never bytes of the game. Format, rules and how to make your own: [`docs/MODS.md`
 
 Bug reports and code are welcome. **Never** attach ROMs, saves, game art, game audio or game text. Read
 [`CONTRIBUTING.md`](CONTRIBUTING.md) first.
+
+## Support Capivara Elétrica
+
+If you enjoy my work, you can buy me a coffee. Support is optional: it goes to the creator and the channel, not to the
+game or its trademarks, and it unlocks nothing. The project stays free for everyone.
+
+- ☕ Ko-fi: <https://ko-fi.com/capivaraeletrica>
+- 🇧🇷 Pix (Brazil): `d15385fa-50a0-49a7-b07d-3de0e30ea5e9`
 
 ## Credits and licenses
 
@@ -426,6 +435,14 @@ ajustes), nunca bytes do jogo. Formato, regras e como fazer o seu: [`docs/MODS.m
 
 Relatos de erro e código são bem-vindos. **Nunca** anexe ROM, saves, arte, áudio ou texto do jogo. Leia antes o
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+### Apoie a Capivara Elétrica
+
+Se você gosta do meu trabalho, pode me pagar um café. O apoio é voluntário: vai para o criador e o canal, não para o
+jogo nem para as marcas dele, e não libera nada em troca. O projeto continua gratuito para todos.
+
+- 🇧🇷 Pix (chave aleatória): `d15385fa-50a0-49a7-b07d-3de0e30ea5e9`
+- ☕ Ko-fi: <https://ko-fi.com/capivaraeletrica>
 
 ### Créditos e licenças
 
