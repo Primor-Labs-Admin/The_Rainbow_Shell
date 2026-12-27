@@ -62,6 +62,7 @@ const VOZES_ANTERIORES := [
 	"362f6321f5b1570f819183795bb3700aed3353c00347eb0ff3becf737f2e9045",
 	"e671d442004a2538e32f09aca173ee4fd8d1d42d7e98a99b3a29dcb95f17e981",
 	"eb4066f092b8667d8c606b6d1a6adb4c0a4a3d8788a191824180338add163815",
+	"cd462ed54e9dcff7b9234feda71733e5e3c8b4fa9c078350451a357ac7f08d23",
 ]
 # 1.1.6: Inimigos 2a9dbd03 is the 1.1.5 one. An installed older one is replaced like the other bundled packages.
 const INIMIGOS_ANTERIORES := [
@@ -96,7 +97,7 @@ const IDIOMA_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "abd5aec1bee9bde945eb7289dabb9d481faf04bfe616e93c64aad13c6df506f4",
-	"Vozes.trsmod": "cd462ed54e9dcff7b9234feda71733e5e3c8b4fa9c078350451a357ac7f08d23",
+	"Vozes.trsmod": "355bdcac0548a8955eab52c78bcb46f3edbcd33e0773cda5b9aae2b43cc30c1b",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
