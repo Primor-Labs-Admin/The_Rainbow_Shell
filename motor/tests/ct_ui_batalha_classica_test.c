@@ -17,6 +17,7 @@ uint8_t CtRomByte(const uint8_t* rom, long romLen, long off) { return (off >= 0 
 const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chave; return fallback; }
 int CtTextoJogoAtivo(void) { return 0; }
 int CtTextoJogoTroca(void) { return 1; }
+int CtIdioma(void) { return 0; }
 int CtBattleEnemyName(int id, char* out, int cap) { return snprintf(out, (size_t)cap, "Foe%d", id); }
 const char* CtTextoJogo(int cat, int id) { (void)cat; (void)id; return NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }

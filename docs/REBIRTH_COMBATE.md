@@ -11,6 +11,7 @@ Com o menu de combate compacto (o padrão) e o tema Rebirth, o motor publica a l
 - As listas de técnicas e de itens mostram até seis linhas (`RB_ROWS`), com setas quando há mais. O jogo continua com a janela dele, de três: o desenho lê a lista inteira e o cursor na memória da luta e mantém uma janela própria, que só anda quando o cursor sairia dela. L/R nos itens continua pulando de três em três.
 - Ao lado de cada técnica dupla ou tripla, os rostos de quem participa, com quem escolhe primeiro. Vêm de `retratos_novos/retratos/rosto/` (o mesmo mod das figuras do menu); escurecem quando a técnica não pode ser usada. Sem o mod, valem os retratos do próprio jogo. O motor só diz quem participa (`rebirthFaces`); o recorte e o desenho são de `rebirth/personagens.gd`.
 - Embaixo da lista de técnicas ou de itens, a descrição da linha escolhida, em até duas linhas, com o menu em cima ou embaixo; na mira ela continua sob a ação. O motor lê o texto na tabela do jogo (`rebirthNote`), não na janela de mensagens: essa o jogo fecha quando o jogador muda o menu de lugar. A janela deixa de mostrar a descrição da técnica neste tema.
+- Com a lista de técnicas ou de itens aberta, a equipe ganha o mesmo painel prateado, com o título Membros (Members em inglês) à direita, e os três cartões se alinham sobre ele (painel 9 do TUI1). Nos comandos e na mira, volta ao fio com losangos.
 - Durante a mira, fica só a ação escolhida (o nome da técnica ou do item, quando há).
 - Quando o jogo põe a faixa de combate em cima, os dois grupos também vão para cima.
 

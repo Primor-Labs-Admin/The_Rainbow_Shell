@@ -16,7 +16,8 @@ enum { CT_UI_FIELD = 0, CT_UI_MENU = 1, CT_UI_BATTLE = 2, CT_UI_TITLE = 3 };
 // Panel kinds: menu window, dialogue box, battle command window, battle message / help bar, selection bar,
 // a place-name / chapter banner.
 enum { CT_UI_P_MENU = 0, CT_UI_P_DIALOGUE = 1, CT_UI_P_COMMAND = 2, CT_UI_P_MESSAGE = 3, CT_UI_P_SELECT = 4, CT_UI_P_BANNER = 5,
-       CT_UI_P_NOTE = 8 };   // (6, 7: the Y menu's frame and divider) 8: the words under the Rebirth theme's battle lists (only that arrangement sends it)
+       CT_UI_P_NOTE = 8,     // 9: the Rebirth party's panel, behind the cards, while a list is open
+       CT_UI_P_MEMBERS = 9 };   // (6, 7: the Y menu's frame and divider) 8: the words under the Rebirth theme's battle lists (only that arrangement sends it)
 // Text colours (the host maps them to the Abalone palette): normal, dim/disabled, highlight (the game's yellow: usable
 // item / current), cyan (raised stat), title (gold), warning (red), lowered stat.
 enum { CT_UI_C_NORMAL = 0, CT_UI_C_DIM = 1, CT_UI_C_HIGHLIGHT = 2, CT_UI_C_CYAN = 3, CT_UI_C_TITLE = 4, CT_UI_C_WARN = 5, CT_UI_C_LOW = 6 };

@@ -17,6 +17,8 @@ const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chav
 int CtTextoJogoAtivo(void) { return 0; }
 int CtTextoJogoTroca(void) { return 1; }
 int CtBattleEnemyName(int id, char* out, int cap) { return snprintf(out, (size_t)cap, "Foe%d", id); }
+static int g_idioma;
+int CtIdioma(void) { return g_idioma; }
 static int g_known = -1;
 int CtBattleFoeBeaten(int id) { return id == g_known; }
 static int g_localized;
@@ -312,6 +314,18 @@ static void rebirth(void) {
     }
     ck(tall == 1 && dark == 1 && sb && sb->x + sb->w > RB_EDGE + RB_LIST, "rebirth: submenu num painel só, linha escura só onde há técnica, a escolhida salta");
     ck(findText("Tech") && findText("MP 30 / 60") && findText("MP 2"), "rebirth: submenu com título, MP e custo"); }
+  for (int top = 0; top < 2; top++) {                        // the party's own panel while the list is open
+    h.y0 = h.bandTop = top ? 8 : 160; publish(&h);
+    const Rec* p = NULL; int in = 0;
+    for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_MEMBERS) p = &g_rec[i];
+    for (int i = 0; p && i < g_nrec; i++) {
+      const Rec* r = &g_rec[i];
+      if (r->type == 1 && r->h == RB_H && r->w == RB_W && r > p && r->x == p->x - RB_OUT && r->y >= p->y + RB_HEAD && r->y + r->h <= p->y + p->h) in++;
+    }
+    ck(p && in == 3 && p->y >= 0 && count(1, CT_UI_P_MEMBERS) == 1, top ? "rebirth: painel da equipe em cima" : "rebirth: painel da equipe embaixo");
+  }
+  g_idioma = CT_IDIOMA_PT; publish(&h); ck(findText("Membros") && !findText("Members"), "rebirth: Membros em português");
+  g_idioma = CT_IDIOMA_EN; publish(&h); ck(findText("Members") != NULL, "rebirth: Members em inglês");
   { const Rec *list = NULL, *note = NULL;
     for (int top = 0; top < 2; top++) {                      // the menu at the bottom, then at the top
       h.y0 = h.bandTop = top ? 8 : 160; publish(&h); list = note = NULL;
@@ -322,6 +336,7 @@ static void rebirth(void) {
     ck(findText("Tech nine whose words need a") && findText("second line"), "rebirth: descrição longa em duas linhas");
     mem[0x95DF] = 0; }
   mem[0x95DB] = 0; openWindow(0, 0); h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(!count(1, CT_UI_P_MEMBERS) && !findText("Members"), "rebirth: nos comandos, sem o painel da equipe");
   ck(!count(1, CT_UI_P_NOTE), "rebirth: nos comandos, sem descrição de técnica");
   ck(!findText("MP 30 / 60") && countText("Crono") == 2, "rebirth: de volta aos comandos, a faixa com o nome");
 }

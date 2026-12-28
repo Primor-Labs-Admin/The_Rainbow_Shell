@@ -93,3 +93,14 @@ A pedido do usuário, com imagens de referência (`docs/REBIRTH_EXPLORACAO.md`):
 - Gameplay pelo launcher no macOS, em cópia dos dados: mapa-múndi e floresta, parado e andando, abertura e fechamento do menu, e entrada em luta. A troca do rótulo para o do controle foi vista com um evento simulado, sem controle físico.
 - Sem teste: diálogo e cena ao vivo (a condição é a mesma que impede o menu de abrir), Época em voo, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Painel "Membros" com a lista aberta, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: ao abrir técnicas ou itens na luta, a equipe ganha um painel prateado com o título Membros, como o da lista (`docs/REBIRTH_COMBATE.md`).
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo `rebirth` com 28 verificações (5 novas); os outros modos (6, 59, 16, 6 e 8) e o cursor clássico (16) sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 43, `rebirth/test_campo` 14, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior.
+- Gameplay pelo launcher no macOS, em cópia dos dados: técnicas com o menu em cima e itens com o menu embaixo.
+- Sem teste: o título em inglês ao vivo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

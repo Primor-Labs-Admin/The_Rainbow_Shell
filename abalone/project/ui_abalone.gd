@@ -885,7 +885,7 @@ func _em_painel(r: Dictionary) -> bool:
 # O nome sobre a faixa clara do alto da lista é escuro.
 func _sobre_faixa(r: Dictionary) -> bool:
 	for o in atual.get("recs", []):
-		if int(o["t"]) == 1 and int(o["a"]) == 5 and int(o["h"]) > 4 and Rect2(o["x"], o["y"], o["w"], minf(o["h"], 9.0)).has_point(Vector2(r["x"], r["y"])): return true   # só o título; as linhas do submenu são escuras
+		if int(o["t"]) == 1 and int(o["a"]) in [5, 9] and int(o["h"]) > 4 and Rect2(o["x"], o["y"], o["w"], minf(o["h"], 9.0)).has_point(Vector2(r["x"], r["y"])): return true   # só o título; as linhas do submenu são escuras
 	return false
 
 func dialogo_rebirth() -> bool:
