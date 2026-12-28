@@ -347,3 +347,13 @@ A pedido do usuário, só no tema Rebirth: o que foi feito no menu do jogo (meda
 - Uso pelo launcher no macOS, em cópia dos dados: pausa real com Start, Salvar estado, Encerrar partida, menu do app e Configurações, na janela larga; e em 4:3 com o texto em 125%. No Abalone, pausa, diálogo e menu aparecem como antes. Sem erros de script.
 - Sem teste: `test_ui_abalone` (precisa de sessões gravadas que não estão aqui), Madrepérola e Time Egg em uso, a tela de Jogar, controle, inglês, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Arte da tela inicial no Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, a tela inicial do app no tema Rebirth ganhou a arte que ele forneceu, no lugar das três figuras: `fundos/menu_rebirth_inicio.jpg`, 1938x811. É imagem gerada: o arquivo original traz a assinatura C2PA da OpenAI. Não vem da ROM nem de material comercial.
+
+- Só o launcher mudou. Configurações, partida pausada e os outros temas ficam como estavam.
+- Launcher, em cópia isolada: `rebirth/test_inicio` 19 (4 novas) e as outras 15 suítes do lote anterior, com os mesmos números, sem falhas.
+- Capturas no macOS em 2,39:1, 16:9 e 4:3, e com a partida pausada. Em 4:3 o corte deixa a Lucca quase toda fora.
+- Sem teste: pacote exportado, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

@@ -536,10 +536,12 @@ func definir_cena_visivel(ativa: bool) -> void:
 		estudio_logo.visible = not ativa
 	rebirth_emblema()
 
-# Rebirth: as figuras dos personagens, quando existem, ficam no lugar do emblema.
+# Rebirth: a arte da tela inicial, ou, sem ela, as figuras dos personagens, ou o emblema. Com a partida pausada, a cena do jogo.
 func rebirth_emblema() -> void:
 	if tema_visual != "rebirth" or concha == null or casa_hero == null: return
-	var livre := not cena_visivel and not inicio_rebirth.com_elenco()
+	fundo_img.visible = fundo_img.texture != null and not cena_visivel
+	if rodape != null: rodape.visible = false              # o cenário tem o rodapé dele
+	var livre: bool = not cena_visivel and fundo_img.texture == null and not inicio_rebirth.com_elenco()
 	concha.visible = livre
 	casa_hero.visible = livre
 
@@ -1514,6 +1516,7 @@ func _carregar_fundo(tema: String) -> void:
 	if concha != null:                                  # com arte de fundo, a concha desenhada e o titulo grande saem de cena
 		concha.visible = tex == null and not cena_visivel
 		casa_hero.visible = tex == null and not cena_visivel
+	rebirth_emblema()
 
 
 func _gradiente_madre_claro() -> Texture2D:

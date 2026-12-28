@@ -72,6 +72,8 @@ No Rebirth, a tela inicial, a de Jogar e as Configurações do app usam a mesma 
 
 A pausa tem o título com a engrenagem num medalhão e as órbitas em volta, e a opção escolhida leva o feixe com o pulso do menu do jogo, no lugar da barra (`Cena`, em `rebirth/janela.gd`). Os diálogos são uma janela azul funda, com um losango no alto ("!" ou, nos estados, o ícone de salvar ou carregar), o texto no meio e os botões de pontas redondas um embaixo do outro; se o texto for longo demais para isso, ficam lado a lado. No menu do app, o título tem o círculo de "Menu principal", e o feixe marca a opção da tela inicial e a categoria aberta nas Configurações (`rebirth/inicio.gd`). Com efeitos reduzidos, tudo fica parado.
 
+O fundo da tela inicial é `fundos/menu_rebirth_inicio.jpg`, pelo mesmo caminho dos outros temas (um arquivo de mesmo nome em `user://fundos/` o substitui). As Configurações continuam sem arte e, com a partida pausada, o que aparece atrás é a cena do jogo. Sem o arquivo, voltam as figuras dos personagens ou o emblema.
+
 ## Rostos nas linhas
 Com o mod "Retratos e figuras novos", o rosto do personagem aparece esmaecido na ponta direita da linha dele em Grupo, e num disco em Equipar e Técnicas, e no cabeçalho dos comandos e das listas da luta. O motor pede o rosto por um ícone (`E000 | altura << 4 | 8 numa etiqueta de pontas | personagem`) e `rebirth/personagens.gd` faz o recorte. Na troca com a reserva, as linhas ficam mais altas e o MP desce para baixo do HP.
 
