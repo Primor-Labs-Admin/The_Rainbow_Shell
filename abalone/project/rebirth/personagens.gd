@@ -122,7 +122,7 @@ func rostos(ci: CanvasItem, codigo: int, o: Vector2, s: Vector2) -> void:
 	var x := o.x
 	for k in 3:
 		var id := codigo >> (3 * k) & 7
-		var tex := tira(id, roundi(lado.x))
+		var tex := tira(id, roundi(lado.x * nitidez(ci)))
 		if tex == null: continue
 		var r := Rect2(Vector2(x, o.y), lado)
 		ci.draw_texture_rect(tex, r, false, cor)
@@ -146,12 +146,12 @@ func tira(id: int, largura: int) -> Texture2D:
 ## etiqueta de pontas agudas (`etiqueta`) some também à direita.
 func na_faixa(ci: CanvasItem, id: int, r: Rect2, etiqueta := false) -> void:
 	r.size.y -= maxf(r.size.y * 0.04, 1.0)             # o fio escuro de baixo continua à vista
-	var tex := faixa(id, Vector2i(r.size.round()), etiqueta)
+	var tex := faixa(id, Vector2i((r.size * nitidez(ci)).round()), etiqueta)
 	if tex != null: ci.draw_texture_rect(tex, r, false)
 
 ## O rosto num disco com aro. `aceso` = o escolhido; os outros ficam apagados.
 func redondo(ci: CanvasItem, id: int, r: Rect2, aceso: bool) -> void:
-	var tex := disco(id, roundi(r.size.y))
+	var tex := disco(id, roundi(r.size.y * nitidez(ci)))
 	if tex == null: return
 	var c := r.get_center()
 	var raio := r.size.y * 0.5
@@ -185,24 +185,36 @@ func faixa(id: int, lado: Vector2i, etiqueta := false) -> Texture2D:
 	var alto := mini(roundi(float(n) * lado.y / lado.x), n)
 	img = img.get_region(Rect2i(0, clampi(roundi(OLHOS[id] * n - alto * 0.5), 0, n - alto), n, alto))
 	_ajustar(img, lado.x, lado.y)
+	img.convert(Image.FORMAT_RGBA8)
+	var dados := img.get_data()                        # direto nos bytes: numa janela grande são muitos pixels
 	for x in lado.x:
 		var f := float(x) / lado.x
 		var a := 0.94 * smoothstep(0.0, 0.42, f) * (1.0 - smoothstep(0.72, 1.0, f) if etiqueta else 1.0)
-		for y in lado.y: img.set_pixel(x, y, Color(img.get_pixel(x, y), a))
+		for i in range(x * 4 + 3, dados.size(), lado.x * 4): dados[i] = roundi(a * 255.0)
+	img = Image.create_from_data(lado.x, lado.y, false, Image.FORMAT_RGBA8, dados)
 	_faixas[chave] = ImageTexture.create_from_image(img)
 	return _faixas[chave]
 
-## `pe` = o ponto do chão; `altura` = a altura reservada, em pixels da janela: cada um ocupa a sua estatura.
+## Quantos pixels da tela valem um do desenho: a janela estica o canvas, que tem uns 720 de altura. As imagens são
+## reduzidas para os pixels da tela; na medida do canvas, chegariam pequenas e a janela as borraria ao esticar.
+static func nitidez(ci: CanvasItem) -> float:
+	return maxf(ci.get_viewport_transform().get_scale().y * ci.get_global_transform().get_scale().y, 0.01)
+
+## `pe` = o ponto do chão; `altura` = a altura reservada, na medida do desenho: cada um ocupa a sua estatura.
 func desenhar(ci: CanvasItem, id: int, pe: Vector2, altura: float) -> void:
 	if not tem(id): return
-	var tex := textura(id, roundi(altura * ESTATURA[id]))
+	var k := nitidez(ci)
+	var alto := roundi(altura * ESTATURA[id] * k)
+	var tex := textura(id, alto)
 	if tex == null: return
+	var tam := Vector2(float(tex.get_width()) / tex.get_height(), 1.0) * alto / k
 	preload("res://rebirth/menu.gd").brilho(ci, Rect2(pe - Vector2(altura * 0.26, altura * 0.035), Vector2(altura * 0.52, altura * 0.07)), Color(0, 0.01, 0.04, 0.75))
-	ci.draw_texture(tex, (pe + Vector2(-tex.get_width() * PES[id], altura * 0.015 - tex.get_height())).round())
+	ci.draw_texture_rect(tex, Rect2(((pe + Vector2(-tam.x * PES[id], altura * 0.015 - tam.y)) * k).round() / k, tam), false)
 
-## Reduzida uma vez para o tamanho exato: nítida e sem serrilhado, sem depender do filtro da tela.
+## Reduzida uma vez para o tamanho exato, no máximo o do arquivo: nítida e sem serrilhado, sem depender do filtro da tela.
 func textura(id: int, altura: int) -> Texture2D:
 	if altura < 1 or _figura(id) == null: return null
+	altura = mini(altura, _imagens[id].get_height())
 	var pronta: Array = _texturas.get(id, [])
 	if pronta.size() == 2 and pronta[0] == altura: return pronta[1]
 	var img: Image = _imagens[id].duplicate()

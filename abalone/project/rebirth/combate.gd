@@ -208,7 +208,7 @@ static func troca(ci: CanvasItem, pessoas, codigo: int, o: Vector2, largura: flo
 		var pronto := codigo & (0x40 << lado) != 0
 		var r := Rect2(o + Vector2(0.0 if lado == 0 else (largura - FOTO.x) * s.x, 0), FOTO * s)
 		_caixa(ci, r, Color(0.02, 0.03, 0.05, 0.85))
-		var tex: Texture2D = pessoas.tira(id, roundi(r.size.x))
+		var tex: Texture2D = pessoas.tira(id, roundi(r.size.x * pessoas.nitidez(ci)))
 		if tex != null: ci.draw_texture_rect(tex, r, false, Color.WHITE if pronto else Color(0.36, 0.38, 0.44))
 		ci.draw_rect(r, Color(0.85, 0.90, 0.96, 0.85 if pronto else 0.35), false, fio, true)
 		if not pronto: continue

@@ -381,3 +381,13 @@ A pedido do usuário, só no tema Rebirth: as sete figuras de corpo inteiro que 
 - Numa captura da troca, a janela saiu preta por dois quadros do roteiro; o mesmo roteiro, repetido duas vezes, não mostrou isso. Causa não encontrada.
 - Sem teste: Frog e Magus lado a lado, a Loja, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Figuras e rostos nítidos em janela grande, no Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+O usuário apontou que a figura perdia qualidade no jogo. Causa: ela era reduzida para a medida do canvas (406 pixels de altura) e a janela, de 2794, a esticava quase 4 vezes. Agora figuras e rostos saem na resolução da tela.
+
+- Só o launcher mudou.
+- Launcher, em cópia isolada: `rebirth/test_menu` 79 (2 novas) e as outras 16 suítes, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados, em 6674x2794: a figura do Crono passou de 406 para 1493 pixels, o arquivo inteiro. Menu principal, Equipar e Grupo comparados com a versão anterior. O pior quadro ao abrir Grupo levou 64 ms. Ao mudar a janela para 1600x900, a figura foi refeita com 508.
+- Sem teste: os rostos na luta, os rostos da Abalone e do Time Egg, que ainda usam a medida do canvas, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
