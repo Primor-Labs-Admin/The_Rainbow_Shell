@@ -49,7 +49,7 @@ func _init() -> void:
 	var fonte_c := fonte_c_menu()
 	if fonte_c != "": ck(fonte_c.contains("RB_ICON_ELEM = 0x78") and MenuRebirth.ELEMENTOS.size() == 4, "motor e app concordam nos quatro elementos")
 	if fonte_c != "":
-		ck(fonte_c.contains("RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT, RB_ICON_GEAR") and fonte_c.contains("RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW") and fonte_c.contains("RB_ICON_TECH = 0x7C, RB_ICON_SETUP, RB_ICON_PARTY, RB_ICON_SAVE"), "motor e app concordam nas peças das páginas")
+		ck(fonte_c.contains("RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT, RB_ICON_GEAR") and fonte_c.contains("RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW, RB_KEY, RB_DOT, RB_DOT_ON") and fonte_c.contains("RB_ICON_TECH = 0x7C, RB_ICON_SETUP, RB_ICON_PARTY, RB_ICON_SAVE"), "motor e app concordam nas peças das páginas")
 		ck(fonte_c.contains("passo[4] = { 0, 7, 20, 36 }") and fonte_c.contains("CtUiMPanel(ax, 106, 36, 72, RB_ARC)"), "os discos das peças estão onde o teste do arco os confere")
 	for i in 4: ck(MenuRebirth.arco(Rect2(0, 0, 36, 72), i / 3.0).distance_to(Vector2([0, 7, 20, 36][i], 24 * i)) < 0.6, "o arco passa pelo disco %d" % i)
 	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 12), 10, -30.0) == Rect2(-30, 10, 30, 12), "o feixe da opção escolhida nasce na borda da janela")

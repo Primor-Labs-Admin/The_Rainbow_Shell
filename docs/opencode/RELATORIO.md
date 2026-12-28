@@ -317,3 +317,13 @@ A pedido do usuário, só no tema Rebirth: a primeira letra de "Menu principal" 
 - Gameplay pelo launcher no macOS, em cópia dos dados: menu principal, Ajustes, Grupo e Salvar em 2,39:1 e 4:3, sem erros de script.
 - Sem teste: a página Carregar e a troca com a reserva (usam o mesmo título), 16:9, o jogo em inglês, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Troca de personagem com L e R nas páginas do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: L e R trocam o personagem também na lista de Técnicas (`field.c`), e as páginas Equipar e Técnicas mostram os botões e um ponto por personagem sob o nome.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: as mesmas 16 suítes do lote anterior, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: a volta completa nos dois sentidos com três personagens (2,39:1 e 4:3) e com sete (2,39:1), nas duas páginas; a aba é mantida e, ao voltar, a lista marca o personagem certo. No Abalone, R não troca nada em Técnicas, como antes. Sem erros de script.
+- Sem teste: a página de equipar da loja (mesmo desenho), aba vazia, botões remapeados, 16:9, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

@@ -84,6 +84,12 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) 
 		18:                                      # linha azul de uma técnica
 			Combate._coluna(ci, r, [Color(0.13, 0.22, 0.50, 0.94), Color(0.16, 0.27, 0.58, 0.92), Color(0.19, 0.32, 0.66, 0.90)])
 			ci.draw_line(Vector2(r.position.x, r.end.y), r.end, Color(0.70, 0.84, 1.0, 0.35), fio, true)
+		19:                                      # a tecla de um botão
+			Combate._caixa(ci, r, Color(0.0, 0.012, 0.03, 0.96))
+			ci.draw_rect(r, Color(D.PEARL, 0.75), false, fio, true)
+		20, 21:                                  # um ponto por personagem; aceso = o da página
+			ci.draw_circle(r.get_center(), r.size.y * 0.5, Color(0.0, 0.012, 0.05, 0.96), true, -1.0, true)
+			if kind == 21: ci.draw_circle(r.get_center(), r.size.y * 0.34, Color("#FFC928"), true, -1.0, true)
 		15:                                      # faixa preta do nome, que esmaece para a direita
 			Combate._faixa(ci, r, [ETIQUETA, Color(ETIQUETA, 0.92), Color(ETIQUETA, 0.55), Color(ETIQUETA, 0.0)])
 		_:                                       # vidro
