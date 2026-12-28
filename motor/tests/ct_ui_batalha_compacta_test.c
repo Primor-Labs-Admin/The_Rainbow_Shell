@@ -482,16 +482,51 @@ static void tecnicas(int rebirthOn) {
   }
 }
 
+// The Abalone's and the Time Egg's arrangements (docs/INTERFACES_ABALONE_TIME_EGG.md): places of their own on every width.
+static void fixo(int tema) {
+  const int egg = tema == 'E';
+  for (int W = 256; W <= 398; W += 142) for (int alto = 0; alto < 2; alto++) for (int foot = 0; foot < 2; foot++) {
+    int cx, cb = CtUiBattleCardsBottom(W, &cx);
+    ck(cx == W && cb == 0, "fixo: nada reservado no canto de cima");
+    fight(); openWindow(0, 0);
+    CtUiBattleHud h = hud(0x0CC0, foot ? 40 : 200, 150); h.spaceW = W; if (alto) { h.y0 = 8; h.bandTop = 8; }
+    publish(&h);
+    const Rec* sb = NULL; const Rec* lista = NULL; int fora = 0, cobre = 0, cards = 0;
+    for (int i = 0; i < g_nrec; i++) {
+      const Rec* r = &g_rec[i];
+      if (r->type == 1 && r->a == CT_UI_P_MENU) lista = r;
+      if (r->type == 1 && r->a == CT_UI_P_SELECT && (egg || r->x < W / 2)) sb = r;
+      if (r->type == 1 && r->h == (egg ? EG_H : 3 * AB_ROW + 4)) cards++;
+      if (r->x < 0 || r->y < 0 || (r->type != 2 && (r->x + r->w > W || r->y + r->h > 224))) fora++;
+    }
+    for (int i = 0; lista && i < g_nrec; i++) {
+      const Rec* r = &g_rec[i];
+      if (r->type == 1 && r->h == (egg ? EG_H : 3 * AB_ROW + 4) && r != lista && r->x < lista->x + lista->w && lista->x < r->x + r->w && r->y < lista->y + lista->h && lista->y < r->y + r->h) cobre++;
+    }
+    ck(cards == (egg ? 3 : 1) && !fora, "fixo: a equipe inteira na tela");
+    ck(lista && sb && !cobre, "fixo: a lista não cobre a equipe");
+    if (egg) ck(lista && lista->x == eggLeft(W, 0) && (alto ? lista->y < 60 : lista->y > 100), "Time Egg: a lista sai do cartão de quem age");
+    else ck(lista && lista->x == AB_EDGE && lista->y > 120, "Abalone: comandos embaixo à esquerda, sempre");
+    ck(findText("400") && findText("450") && findText("500"), "fixo: HP dos três");
+    ck(findText("Golp") && findText("Tecn") && findText("Bols"), "fixo: os três comandos");
+    ck(count(3, CT_UI_K_HAND) == 1 && count(3, CT_UI_K_ARROW) == 0, "fixo: uma marca na linha, nenhuma seta");
+  }
+  mem[0x96F5 + 1] = 0; mem[0x96F5 + 2] = 0; CtUiBattleHud h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(!findText("450") && findText("400"), "fixo: equipe de um só");
+  h.bandLines = 0; publish(&h); ck(CtUiCount() == 0, "fixo: menu escondido = nada");
+}
+
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
-  if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); tecnicas(0); }
+  if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1 && !CtUiBattleFixo(), "TRS_UI_BATALHA=compacto e TRS_UI_THEME=madreperola: o menu compacto ao lado de quem age"); compacto(); tecnicas(0); }
   else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); tecnicas(1); }
+  else if (!strcmp(modo, "abalone") || !strcmp(modo, "timeegg")) { ck(CtUiBattleFixo() == 1, "tema com lugar próprio na luta"); fixo(*modo == 'a' ? 'A' : 'E'); }
   else if (!strcmp(modo, "classico")) { ck(CtUiBattleCompact() == 0, "sem TRS_UI_BATALHA: menu clássico"); classico(); }
   else if (!strcmp(modo, "inimigos")) inimigos();
   else if (!strcmp(modo, "derrotados")) derrotados();
   else if (!strcmp(modo, "equipe")) equipe();
-  else { fprintf(stderr, "uso: %s classico|compacto|rebirth|inimigos|derrotados\n", argv[0]); return 2; }
+  else { fprintf(stderr, "uso: %s classico|compacto|rebirth|abalone|timeegg|inimigos|derrotados|equipe\n", argv[0]); return 2; }
   printf("menu_batalha %s: %d ok, %d falhas\n", modo, g_ok, g_falhas);
   return g_falhas ? 1 : 0;
 }

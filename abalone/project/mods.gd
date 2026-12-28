@@ -1250,9 +1250,9 @@ static func relacoes_texto(mods: Array, m: Dictionary, requer_rot: String, confl
 		if o["id"] != m["id"] and m["id"] in _conf(o) and not (o["id"] in cf):
 			cf = cf + [o["id"]]
 	if not rq.is_empty():
-		t += " %s %s." % [requer_rot, ", ".join(rq.map(func(i): return _nome(mods, i)))]
+		t += " %s %s." % [requer_rot, ", ".join(rq.map(func(i): return String(TranslationServer.translate(_nome(mods, i)))))]
 	if not cf.is_empty():
-		t += " %s %s." % [conflita_rot, ", ".join(cf.map(func(i): return _nome(mods, i)))]
+		t += " %s %s." % [conflita_rot, ", ".join(cf.map(func(i): return String(TranslationServer.translate(_nome(mods, i)))))]
 	return t
 
 

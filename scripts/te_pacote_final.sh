@@ -99,11 +99,14 @@ cp "$R/motor/licencas/"* "$R/LICENCAS/"
 # Fonte da interface: cópia original e licença SIL OFL 1.1 no índice central.
 cmp "$repo/abalone/project/madreperola/fonts/CrimsonPro.ttf" "$R/abalone/project/madreperola/fonts/CrimsonPro.ttf"
 cp "$R/abalone/project/madreperola/fonts/OFL.txt" "$R/LICENCAS/LICENSE.CrimsonPro.OFL.txt"
+for f in abalone_ui/OFL-Marcellus abalone_ui/OFL-Rosario timeegg/OFL-AlegreyaSC timeegg/OFL-AlegreyaSans; do
+  cp "$R/abalone/project/$f.txt" "$R/LICENCAS/LICENSE.${f##*/OFL-}.OFL.txt"
+done
 cp "$repo/docs/MADREPEROLA_USO.md" "$R/MADREPEROLA.txt"
 
 # Versão
 {
-  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.1.6}" "$(date -u +%Y-%m-%d)"
+  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.1.7}" "$(date -u +%Y-%m-%d)"
   printf 'Commit: %s (alterações locais não commitadas: %s)\n' "$rev" "$dirty"
   printf 'Godot: %s\n' "$("$R/runtime/godot" --version)"
   printf 'Motor sha256: %s\n' "$(sha256sum "$R/motor/TheRainbowShell-motor" | cut -d' ' -f1)"

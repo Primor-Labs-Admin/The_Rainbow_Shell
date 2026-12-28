@@ -33,3 +33,8 @@ nem ElevenLabs). Vão num pacote próprio, `Inimigos.trsmod` (mod `inimigos_sons
 - **Vozes novas de Spekkio, Gato, Masa e Mune (26/12/2026):** vozes próprias (ElevenLabs, aprovadas pelo produtor) em todas as falas dos quatro.
   Antes o Spekkio usava a mesma voz do Dalton. Fundidos (`masamune`), os irmãos falam juntos: `Masamune_*_voz.mp3` sobrepõe as duas vozes, mais
   graves (-3 semitons, com uma camada uma oitava abaixo) e com reverberação. Pior caso do mapa somado: 502 dos 512 eventos.
+- **Falas dos chefes em inglês (27/12/2026):** 78 arquivos em `vozes/inimigos_sons/vozes_en/`, com o mesmo nome da fala em português (ElevenLabs,
+  as mesmas vozes, 14 gravações, uma por personagem, cortadas; a Mãe Cérebro leva o efeito frio e `Masamune_*` a mesma fusão). Cobrem ataque, derrota
+  e as dores com palavras; gemidos, risos e grunhidos servem aos dois idiomas (lista em `mods_audio.gd`, `fala_em_portugues`). Os mapas não mudam:
+  com o jogo em inglês, `mods_nativo.gd` troca cada fala pela de `vozes_en/`, e sem gravação em inglês a fala não toca. Texto conferido por
+  transcrição automática; falta ouvir em luta real. Flow: "ctport chefes: falas em INGLÊS" (`wOMNFy2gSXmHEtD8GQmx`).

@@ -78,6 +78,6 @@ func run():
 		ck(m._casa_count()==3 and not m.casa_nos[3].caixa.visible and m.estudio_logo.is_visible_in_tree(),"home ratio "+str(resolution))
 	m.aplicar_acessibilidade(true,1.25); await process_frame
 	for i in range(1,3):
-		ck(m.casa_nos[i].caixa.position.y>=m.casa_nos[i-1].caixa.position.y+m.casa_nos[i-1].caixa.size.y,"125 percent no overlap")
+		ck(not m.casa_nos[i].caixa.get_rect().intersects(m.casa_nos[i-1].caixa.get_rect()),"125 percent no overlap")
 	m.definir_cena_visivel(true);ck(not m.estudio_logo.visible,"logo hidden during pause")
 	print("DEV05.13 navigation: ",checks," checks passed");quit(0)

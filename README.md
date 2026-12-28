@@ -38,6 +38,14 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
+## Version 1.1.7 — what is new
+
+- **Two redrawn interfaces.** Abalone is now minimal, words over the live scene; Time Egg is a watchmaker's panel. Each has its own menu, battle and launcher layout. Rebirth gained the technique name over the hero, a panel with the party and the character switch over the list.
+- **Enemy HP bars** (off by default): always, or with a `?` until you beat that enemy for the first time.
+- **Voices.** Robo re-recorded, new Frog, Crono, Marle and Ayla lines, new boss voices, boss lines in English and a *Mixed* mode for double and triple techniques. Bosses speak less often and after the hero.
+- **English.** One language option for the whole game and English technique names.
+- The Epoch is drawn in HD on the world map, and the HD map figures are lighter to run.
+
 ## Next version — 1.1.0 (candidate, not published)
 
 The producer chose the number 1.1.0 for the next publication (2026-12-18). It is the 1.0.9 handover work R05–R09 on
@@ -268,6 +276,14 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 **Nada do jogo é distribuído.** Na primeira vez você indica a **sua** ROM. O programa confere o arquivo e monta os dados
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
+
+### Versão 1.1.7 — o que tem de novo
+
+- **Duas interfaces redesenhadas.** A Abalone agora é minimalista, com palavras sobre a cena viva; o Time Egg é um painel de relojoeiro. Cada uma tem menu, luta e launcher próprios. A Rebirth ganhou o nome da técnica sobre o personagem, um painel com o grupo e a troca de personagem sobre a lista.
+- **Barra de vida dos inimigos** (vem desligada): sempre, ou com um `?` até você derrotar aquele inimigo pela primeira vez.
+- **Vozes.** Robo regravado, falas novas de Frog, Crono, Marle e Ayla, vozes novas de chefes, falas dos chefes em inglês e o modo *Misto* para as técnicas duplas e triplas. Os chefes falam menos e depois do herói.
+- **Inglês.** Uma opção só de idioma para o jogo todo e nomes de técnicas em inglês.
+- A Epoch aparece em HD no mapa-múndi, e os bonecos em HD do mapa ficaram mais leves.
 
 ### Próxima versão — 1.1.0 (candidata, não publicada)
 

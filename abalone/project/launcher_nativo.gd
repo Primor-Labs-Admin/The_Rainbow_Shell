@@ -39,7 +39,10 @@ var marked := {}
 var inbox := ""
 var inbox_entries: Array = []
 const SOURCE_RECEIPT := ".trs-source-sha256"
+# 27/12: Vozes 6cdd36d9 (R14.16) = e671d442 plus voz_crono/en/t7.mp3: Confuse now says its own name in English.
+# 27/12: Vozes 67becd9b (R14.17) = 6cdd36d9 plus clearer English: Crono's Slash, and the X-Strike and Antipode 1-3 unisons.
 const VOZES_ANTERIORES := [
+	"6cdd36d9e70b84ce132ab85784de4eb20b2cda609eed71ec3480d4d4c0b05420",
 	"642bae7d387d0c26ccf54ece52ccfc301bf7409674ebfef6a5fc11bf8dd41bac",
 	"24a3ebf65dfce0828b6e38ee72669ac27de14c5cad3bc6552c42fbe978f4e3ec",
 	"8496ad62d9ff5f8ef21a8ab42398702e2293b94b227db624d8a7e9e1d5e14953",
@@ -68,11 +71,16 @@ const VOZES_ANTERIORES := [
 	"8b54fc5610a91ec31e47132b39742cd0198b3ec32d2303edba8be84f58ee892e",
 	"a58011fdc6ceafaa4c916a0f59bc4d12c86d1ee45e51d590b905d6551dfdbb49",
 	"440fefddd03d96dedc8584a46268ef9cf0d9e6dd3261296f219b00125f794727",
+	"67becd9b1c727d4769f7885aa897fa0228f62f0b37ead373c960fed7e828e00d",
+	"b4f2f7fc15a8c99e9a570098495a515ff9a9b6cbab4bd4c2730824ac34c79263",
 ]
+# 27/12: Inimigos a096c373 = a967685c (1.1.6) plus vozes_en/: the bosses' spoken lines in English, used by the English game.
 # 1.1.6: Inimigos 2a9dbd03 is the 1.1.5 one. An installed older one is replaced like the other bundled packages.
 const INIMIGOS_ANTERIORES := [
 	"2a9dbd030dfca15de9876a26d3b3e435789edb1cc7c78d97c6053fd19dbf234a",
-	"a967685c78bbfd36b4171efd0862ff7f31a1e406ab3a6d308bf1e8fa8146350a",
+	"a967685c78bbfd36b4171efd0862ff7f31a1e406ab3a6d308bf1e8fa8146350a",   # 1.1.6
+	"a591ae9a051487ed58c5d742845dc9e07b47bd07e7fe10b17a5b57cebb37e90c",
+	"a096c3732c575b553d22c6613e11bfad8c591519013f4fdfc8e2f430150be161",
 ]
 # 28/12 (later): Inimigos a591ae9a = a967685c with the approved boss voice effects and fixes: Azala lizard voice, Flea brighter and
 # more flamboyant, Mae Cerebro strong robot effect, Zeal "Ajoelhem-se" with the closed e, Masa "Juntos"/"Ventania" re-recorded (and the Masa+Mune mixes).
@@ -97,6 +105,7 @@ const IDIOMA_ANTERIORES := [
 	"abd5aec1bee9bde945eb7289dabb9d481faf04bfe616e93c64aad13c6df506f4",
 	"b487ed3cf07e4c3dd8c233f0377b710d1c5afc866566324e448475d9bb593685",
 	"9153964c96d47969d8f464fc3966634cfa981796a0341c21e56cdfd1bc6d8342",
+	"b99a293b5da1af0cd69e06e0c5c122feb13799d5f22b2486658f283ce81c7ce4",
 ]
 # 28/12 (later): all Robo lines re-recorded with the Andhy voice, energetic delivery and the doubled-distortion robot effect (solo PT/EN, dialogue PT/EN with recomputed delays, reactions); Vozes b4f2f7fc = a58011fd with those lines ("Sôco" re-recorded with the closed ô).
 # 28/12: Robo tech 29 is now "Reparo Total" (Abalone) / "Reparo" (classic) with a new voice line, and the 8 Portuguese Frog spell shouts were re-recorded with one voice and one delivery: Idioma b99a293b = 9153964c with TECNICA 29; Vozes a58011fd = 8b54fc56 with those voices.
@@ -109,17 +118,18 @@ const IDIOMA_ANTERIORES := [
 # 24/12: Inimigos 2a9dbd03 = softer synthesized sounds (robot blips were square waves, 2x louder than the rest).
 # 22/12: Vozes R14.14 = R14.13 (e3900314…, still accepted) with the repeating field effects looped on their real cycle (up to 2 s).
 # 22/12: Vozes R14.13 = R14.12 (979f14d4…, still accepted) with the 203 synthesized sound effects redone softer and at the original's loudness.
+# 1.1.7: Vozes 18c159e3, Inimigos 7f2ec6dd and Idioma d26d3fc8 join the two lines of work of 27-28/12 (new cast and boss voices + English boss lines and clearer English), rebuilt from vozes/.
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "b99a293b5da1af0cd69e06e0c5c122feb13799d5f22b2486658f283ce81c7ce4",
-	"Vozes.trsmod": "b4f2f7fc15a8c99e9a570098495a515ff9a9b6cbab4bd4c2730824ac34c79263",
+	"Idioma.trsmod": "d26d3fc829dca33377b82bb7be11874087f5873cb7a4cf63f81c7aee61b05815",
+	"Vozes.trsmod": "18c159e3e29bf4eb62f37cc7d451976b78a572351ab5205a775c6c80678a4557",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
 # 23/12: pacotes opcionais que podem vir na pasta mods junto dos quatro (hash fixado, como os outros). Nunca impedem a
 # instalação dos quatro; instalam e já vêm ligados ("Todos os ataques e dor" nas vozes dos inimigos e chefes).
 const PLAY_OPCIONAIS := {
-	"Inimigos.trsmod": "a591ae9a051487ed58c5d742845dc9e07b47bd07e7fe10b17a5b57cebb37e90c",
+	"Inimigos.trsmod": "7f2ec6dd7e6e72ae4c39f33a074cf9947064a4df040eb0e256427f7e1fe16233",
 }
 
 var converter = Converter.new()
@@ -566,6 +576,10 @@ func _load_choices() -> void:
 				choices[m["id"]] = want
 	# Voices on: the duo/trio module follows the "Falas das técnicas em dupla e trio" preference, so a choices file
 	# from 1.0.4 (no preference yet, duo module on "ligado") moves to the new default; voices off stay off.
+	# 27/12: the interface and game languages became one option; a file from before with the two apart follows the
+	# interface once (individual Idioma modules changed later under Mods stay as chosen).
+	if v.get(".idioma_unico",false) != true and _jogo_em_ingles() != (converter.interface_language == "en"):
+		_language_set(converter.interface_language != "en")
 	_vozes_duplas_atualiza()
 	_group_set("profundidade",false)
 	if choices.has("efeitos_video") and not _native_effect_valid(String(choices["efeitos_video"])):
@@ -594,6 +608,7 @@ func _save_choices() -> void:
 	saved[".filtro_abalone"] = filtro_abalone
 	saved[".dedither"] = dedither_on
 	saved[".interface_language"] = converter.interface_language
+	saved[".idioma_unico"] = true
 	saved[".ui_abalone"] = converter.ui_abalone
 	saved[".menu_batalha"] = "compacto" if converter.menu_batalha_compacto else "classico"
 	saved[".crono_falante"] = converter.crono_falante
@@ -638,6 +653,9 @@ func _refresh_mods() -> void:
 	mods = []
 	for m in scan["mods"]:
 		if hashes.has(_source_receipt(m["id"])):
+			if m["id"] == "magias_rapidas":   # 27/12: no longer experimental; the published package still says so
+				m["name"] = String(m["name"]).replace(" (experimental)","")
+				for opt in m["options"]: opt["name"] = String(opt["name"]).replace(" experimental","")
 			mods.append(m)
 	errors = scan["errors"]
 	var known := {}
@@ -1127,14 +1145,10 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("tema_visual","Tema da interface",_tema_nome(tema_visual),"escolha","Altera a aparência do menu. Os quatro temas também vestem as janelas do jogo; o Time Egg (azul-índigo e âmbar) traz as abas no alto. Não muda as regras."))
 				rows.append(_line("secao","Idioma","","secao"))
 				if original:
-					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
+					rows.append(_line("interface_language","Idioma","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher; o jogo original permanece em inglês."))
 				else:
-					rows.append(_line("interface_language","Idioma da interface","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Idioma do launcher e das telas próprias do motor. Não altera o idioma dos diálogos."))
-					var has_pt := false
-					for m in mods:
-						if not _option_for(m,"texto_nativo").is_empty() or not _option_for(m,"catalogo_interface").is_empty() or not _option_for(m,"textos_jogo").is_empty():
-							has_pt = true
-					rows.append(_line("idioma","Idioma do jogo","Português (diálogos)" if _group_on("texto_nativo") else ("Português (interface)" if _group_on("catalogo_interface") else "Inglês"),"escolha" if has_pt else "info","Alterna textos e interface entre inglês original e português brasileiro, conforme os recursos instalados."))
+					# 27/12: one language option. It switches the launcher, the in-game screens, the dialogue and the voices together.
+					rows.append(_line("interface_language","Idioma","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Troca tudo de uma vez: menus, telas do jogo, diálogos e vozes. Vale na próxima partida."))
 					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
 			elif original:
 				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, modo profundidade, voxel e alterações de combate ficam desativados no modo Original. Para ligar, use Geral › Modo de jogo."))
@@ -1227,7 +1241,7 @@ func _feature_description(id: String, blocked: bool) -> Array:
 		"personagens_hd": return ["Personagens em HD","Crono e companheiros redesenhados em alta definição nas cenas de campo: cada passo segue a pose do sprite original. Mapa-múndi e batalhas continuam com os sprites do jogo. Vale na próxima partida."]
 		"modo_25d": return ["Modo profundidade","Simula profundidade, sombras e luz no campo. Leve ou forte ajusta a intensidade; o modo luz e profundidade é experimental. Não é voxel 3D."]
 		"janelas_transparentes": return ["Aparência das janelas de diálogo e combate","Altera a transparência dos painéis ou aplica o tema perolado Abalone. Os textos e comandos originais são preservados."]
-		"magias_rapidas": return ["Velocidade das animações de magia","Acelera animações de técnicas (150% ou 200%, experimental). Não é um ajuste de dano ou dificuldade."]
+		"magias_rapidas": return ["Velocidade das animações de magia","Acelera animações de técnicas (150% ou 200%). Não é um ajuste de dano ou dificuldade."]
 		"temporizacao": return ["Sincronização de som e carregamento","Original mantém a sincronização quadro a quadro. As alternativas experimentais podem mudar a espera pelo áudio; use Original em caso de falhas."]
 	if blocked:
 		return ["Sprites em alta definição","Ainda não homologado; os sprites originais permanecem ativos."]
@@ -1409,7 +1423,7 @@ func _configuracao_recomendada() -> void:
 	native_effect="original"; native_wide="16:9"; native_depth="off"; native_voxel=false
 	converter.mmpx = false
 	filtro_abalone = ""
-	_language_set(true)
+	_language_set(converter.interface_language != "en")   # restoring never turns an English setup into Portuguese
 	_group_set("mapa_voz",true)
 	_wide_set(true)
 	# R65: 2.5D remains off by default. 1.0.2: the new battle hits, cursor and full time bar (golpes_novos, in Vozes)
@@ -1445,7 +1459,7 @@ func _req_ui(que: String) -> String:
 	if converter.ui_abalone:
 		return ""
 	converter.ui_abalone = true
-	return " Interface moderna no jogo ligada junto: %s precisa dela." % que
+	return InterfaceLanguage.compose(" Interface moderna no jogo ligada junto: %s precisa dela.") % InterfaceLanguage.compose(que)
 
 func _ui_desliga_dependentes() -> String:
 	var nomes: Array = []
@@ -1462,7 +1476,7 @@ func _ui_desliga_dependentes() -> String:
 		if not _option_for(m,"retratos").is_empty() and Mods.ativo(m,choices):
 			choices[m["id"]] = m["options"][0]["id"]
 			nomes.append("Retratos e figuras novos")
-	return "" if nomes.is_empty() else " Desligados junto (dependem dela): %s." % ", ".join(nomes)
+	return "" if nomes.is_empty() else InterfaceLanguage.compose(" Desligados junto (dependem dela): %s.") % ", ".join(nomes.map(func(n): return InterfaceLanguage.compose(n)))
 
 var _regras_msg := ""
 
@@ -1634,14 +1648,13 @@ func _menu_mudar(id: String, delta: int) -> void:
 	var before := Bridge.conflitos_escolha(mods,previous)
 	if id in ["video_style","video_scale","video_motion","video_crop"]:
 		_video_change(id,delta)
-	elif id == "interface_language":
+	elif id == "interface_language" or id == "idioma":   # "idioma": the old id of the separate game language row
 		converter.interface_language = "pt" if converter.interface_language == "en" else "en"
 		InterfaceLanguage.apply(converter.interface_language)
+		_language_set(converter.interface_language != "en")
 		_save_choices()
-		_msg("Idioma da interface atualizado. O motor aplica na próxima partida.")
+		_msg("Idioma atualizado: menus, diálogos e vozes. Vale na próxima partida.")
 		return
-	elif id == "idioma":
-		_language_set(not (_group_on("catalogo_interface") or _group_on("texto_nativo") or _group_on("textos_jogo")))
 	elif id == "vozes":
 		_group_set("mapa_voz",not _group_on("mapa_voz"))
 	elif id == "widescreen":
@@ -1891,6 +1904,8 @@ func _import_mod(path: String) -> void:
 		moved.append(id)
 	DirAccess.remove_absolute(stage)
 	_refresh_mods()
+	if "idioma_ptbr_nativo" in result["ids"] and converter.interface_language != "en":
+		_language_set(true)   # one language option: the Idioma package follows the language already chosen
 	_msg("Pacote instalado. As opções iniciam desligadas.")
 
 func _remove_confirm() -> void:
@@ -2186,7 +2201,7 @@ func _estado_carregar_escolher() -> void:
 	var rows: PackedStringArray=[]
 	for slot in range(1,4):
 		var info:=_estado_info(slot)
-		rows.append("Estado %d — %s" % [slot,"Vazio ou inválido" if info.is_empty() else info["quando"]])
+		rows.append(InterfaceLanguage.compose("Estado %d — %s" % [slot,"Vazio ou inválido" if info.is_empty() else info["quando"]]))
 	dialog.dialog_text=InterfaceLanguage.compose("Escolha um estado salvo.\n\n"+"\n".join(rows))
 	dialog.ok_button_text=InterfaceLanguage.compose("Estado %d" % states[0]["slot"])
 	for i in range(1,states.size()):
@@ -2415,7 +2430,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	if not errors.is_empty():
 		_launch_error("Manifestos inválidos: "+str(errors),active,boot_pick,boot_sha)
 		return
-	var plan: Dictionary = Bridge.planejar(mods,choices,root,data,converter.ui_abalone and converter.embedded)
+	var plan: Dictionary = Bridge.planejar(mods,choices,root,data,converter.ui_abalone and converter.embedded,_jogo_em_ingles())
 	if not plan["ok"]:
 		var res: Dictionary = {}
 		if plan.has("preparar"):
@@ -2649,7 +2664,7 @@ func _sprite_lab_open() -> void:
 		_msg("Pasta de mods indisponível.")
 		return
 	var script: String = String(ex["script"]).get_base_dir().path_join("sprite_lab.py")
-	sprite_lab_pid = OS.create_process(String(ex["python"]), PackedStringArray(["-I", script, "servir", "--dados", data, "--mods", root, "--abrir"]))
+	sprite_lab_pid = OS.create_process(String(ex["python"]), PackedStringArray(["-I", script, "servir", "--dados", data, "--mods", root, "--abrir", "--idioma", "en" if converter.interface_language == "en" else "pt"]))
 	if sprite_lab_pid > 0:
 		_msg("Laboratório de sprites aberto no navegador. Depois de usar um sprite, ligue o mod Meus sprites em Mods (reinicie o jogo se ele estiver aberto).")
 	else:
@@ -2692,7 +2707,7 @@ func _slot_desc(bytes: PackedByteArray, slot: int) -> String:
 	var time_text:="Não identificado"
 	if digits.size()==4 and digits[0]<=9 and digits[1]<=5 and digits[2]<=9 and digits[3]<=9:
 		time_text="%d%d:%d%d" % [digits[3],digits[2],digits[1],digits[0]]
-	return "Equipe: %s\nTempo: %s · Ouro: %d G\nRegistros: %d\nLocal (ID): %03X" % [", ".join(levels) if not levels.is_empty() else "Não identificada",time_text,gold,bytes.decode_u16(base+0x59c),bytes.decode_u16(base+0x5f3)&0x1ff]
+	return InterfaceLanguage.compose("Equipe: %s\nTempo: %s · Ouro: %d G\nRegistros: %d\nLocal (ID): %03X") % [", ".join(levels) if not levels.is_empty() else InterfaceLanguage.compose("Não identificada"),InterfaceLanguage.compose(time_text),gold,bytes.decode_u16(base+0x59c),bytes.decode_u16(base+0x5f3)&0x1ff]
 
 func _srm_dir() -> String:
 	return ProjectSettings.globalize_path("user://importar_srm").simplify_path()
@@ -2856,12 +2871,12 @@ func _play_rows() -> Array:
 				var sig:=bytes.decode_u16(0x1ff8+(n%3)*2)
 				free=sig in [0,65535] and (b.count(0)==0xa00 or b.count(255)==0xa00)
 			var occupied:=_slot_valid(bytes,n%3)
-			var detail:=("Origem Rainbow: %s\n%s" % [srm_name,rsave_summary]) if rsave_selected else ("Origem %s, slot %d. Os demais slots ficam intactos." % [srm_name,srm_slot+1])
+			var detail:=InterfaceLanguage.compose(("Origem Rainbow: %s\n%s" % [srm_name,rsave_summary]) if rsave_selected else ("Origem %s, slot %d. Os demais slots ficam intactos." % [srm_name,srm_slot+1]))
 			if occupied: detail+="\n\nPartida atual:\n"+_slot_desc(bytes,n%3)+"\nSubstituição exige confirmação."
 			rows.append(_line("srm_dst:%d" % n,"Destino %d" % (n+1),"Livre" if free else ("Ocupado" if occupied else "Protegido"),"acao" if free or occupied else "info",detail))
 		rows.append(_line("play_back","Voltar","","acao","Cancela a seleção de destino."))
 	elif play_mode=="srm_confirm":
-		var detail:=("Origem Rainbow: %s\nDestino: jogo %d\n" % [srm_name,srm_dest+1]) if rsave_selected else ("Origem: %s, slot %d\nDestino: jogo %d\n" % [srm_name,srm_slot+1,srm_dest+1])
+		var detail:=InterfaceLanguage.compose(("Origem Rainbow: %s\nDestino: jogo %d\n" % [srm_name,srm_dest+1]) if rsave_selected else ("Origem: %s, slot %d\nDestino: jogo %d\n" % [srm_name,srm_slot+1,srm_dest+1]))
 		if srm_overwrite: detail+="ATENÇÃO: substitui a partida abaixo. Uma cópia de segurança será preservada.\n"+srm_dest_desc
 		else: detail+="O espaço está livre. O arquivo original e os demais slots serão preservados."
 		rows.append(_line("play_back","Cancelar","","acao","Volta aos destinos sem alterar arquivos.\n"+detail))
@@ -2873,7 +2888,7 @@ func _play_rows() -> Array:
 		var estado_linha:=_line("load_state","Continuar de onde parei",String(estado["quando"]),"acao","O jogo salvo pela pausa (Salvar ou Salvar e sair), à parte dos 9 jogos.\n"+String(estado["desc"])+"\nVolta ao mesmo lugar; a música e os inimigos do lugar recomeçam.") if not estado.is_empty() else \
 			_line("load_state","Continuar de onde parei","Nenhum","info","Na partida, aperte Start e escolha Salvar (ou Salvar e sair): o jogo fica guardado onde você está, à parte dos 9 jogos, e volta por aqui.")
 		if _estados_disponiveis().size()>1:
-			estado_linha["valor"]="%d estados" % _estados_disponiveis().size()
+			estado_linha["valor"]=InterfaceLanguage.compose("%d estados" % _estados_disponiveis().size())
 		if slots==0:
 			if not estado.is_empty(): rows.append(estado_linha)
 			rows.append(_line("new_game","Novo jogo","","acao","Inicia o motor para uma nova aventura."))
@@ -3637,6 +3652,7 @@ func _embed_frame() -> void:
 		embed_texture=ImageTexture.create_from_image(img)
 		view.texture=embed_texture
 	else: embed_texture.update(img)
+	ui_abalone.guardar_cena(img,embed_logico)
 	embed_seq=seq
 	embed_last_frame_ms=Time.get_ticks_msec()
 	embed_loading.hide()
@@ -3800,7 +3816,7 @@ func _start_pause_build() -> void:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation",8)
 	start_pause_panel.add_child(list)
-	var title := Menu._titulo_arco("PAUSA",32,6)
+	var title := Menu._titulo_arco(tr("Pausa").to_upper(),32,6)
 	list.add_child(title)
 	list.add_child(PainelAbalone.Fio.new())
 	# "Menu do Rainbow Shell" (índice 5, no fim para não mudar os outros): o mesmo que o Home. No Windows a Xbox Game Bar
@@ -3837,11 +3853,12 @@ func _start_pause_build() -> void:
 
 func _start_pause_aplicar_tema() -> void:
 	if start_pause_panel == null or start_pause_veu == null: return
+	# Written every time: the language may have changed since the panel was built.
+	(start_pause_panel.get_child(0).get_child(0) as Label).text=tr("Pausa") if tema_visual=="rebirth" else tr("Pausa").to_upper()
 	var appearance := "%s:%d" % [tema_visual,acess_escala]
 	var previous: String=start_pause_panel.get_meta("start_appearance","abalone:100")
 	if appearance!=previous:
 		var rebirth := tema_visual=="rebirth"             # lá a pausa é a coluna azul da esquerda, como o menu do jogo
-		(start_pause_panel.get_child(0).get_child(0) as Label).text="Pausa" if rebirth else "PAUSA"
 		PainelAbalone.aplicar_start(start_pause_panel,tema_visual,acess_escala)
 		PainelAbalone.aplicar_start(start_pause_veu,tema_visual,acess_escala)
 		start_pause_panel.set_meta("start_appearance",appearance)
@@ -4223,6 +4240,7 @@ func _acess_aplicar() -> void:
 	if menu != null and menu.has_method("aplicar_acessibilidade"):
 		menu.aplicar_acessibilidade(acess_reduzir,acess_escala / 100.0)
 	if ui_abalone != null:
+		ui_abalone.reduzir_efeitos = acess_reduzir
 		ui_abalone.aplicar_escala_texto(acess_escala / 100.0)
 		ui_abalone.efeitos_reduzidos = acess_reduzir
 	_tema_aplicar_paineis()

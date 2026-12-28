@@ -47,8 +47,14 @@ Before each release every package is scanned against the ROM (24-byte windows) a
 characters): no part of the game is inside. · Antes de cada versão, cada pacote é varrido contra a ROM e contra o
 roteiro do jogo: nenhuma parte do jogo vai dentro.
 
-The interface uses Godot's built-in font; no other font is shipped. · A interface usa a fonte que vem com o Godot;
-nenhuma outra fonte é distribuída.
+Fonts shipped with the interface, all under the SIL Open Font License 1.1 (texts beside each font and in `LICENCAS/`). ·
+Letras distribuídas com a interface, todas na licença SIL Open Font License 1.1 (textos ao lado de cada letra e em `LICENCAS/`).
+
+| Font · Letra | Where · Onde | Theme · Tema |
+|---|---|---|
+| Crimson Pro | `abalone/project/madreperola/fonts/` | Madrepérola |
+| Marcellus, by Astigmatic; Rosario, by The Rosario Project Authors | `abalone/project/abalone_ui/` | Abalone |
+| Alegreya SC, by The Alegreya Project Authors; Alegreya Sans, by The Alegreya Sans Project Authors | `abalone/project/timeegg/` | Time Egg |
 
 ## Ideas and published methods · Ideias e métodos publicados
 

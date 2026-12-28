@@ -18,6 +18,7 @@
 static int g_traduz;
 const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chave; return fallback; }
 int CtTextoJogoAtivo(void) { return g_traduz; }
+int CtTextoJogoTroca(void) { return g_traduz; }
 const char* CtTextoJogo(int cat, int id) { (void)cat; (void)id; return NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) {
   (void)cat;

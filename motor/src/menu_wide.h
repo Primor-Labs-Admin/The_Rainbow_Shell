@@ -52,6 +52,8 @@ typedef struct CtMenuWideState {
   const CtMenuShop* shop;       // the shop, whose equip sub-mode shows the Equip page (NULL = the X menu's)
   const CtMenuWideNome* name;   // screens 9 and 10
   int prompt;                   // Save: the overwrite question, 3 = on Yes, 4 = on No, 0 = not up
+  const uint8_t* savePage[3];   // Save and load, the Abalone's grid: the other pages' battery images (NULL = unreadable)
+  const char (*saveDates)[17];  // and the nine dates, "" = none; NULL = not given
 } CtMenuWideState;
 
 void CtMenuWideSetDir(const char* dir);   // the mod bridge: the layout folder of an applied mod
