@@ -169,6 +169,7 @@ static CtEmbedInput g_embedInput;
 #include "ct_ui.h"            // DEV09 interface Abalone (TUI1): the boxes, names and placards as records
 #include "ct_ui_d.h"          // ...the field's (frente D): text conversions, the box queue
 #include "texto_jogo.h"      // ...and the PT words (CtTextoJogo / CtTextoSistema)
+#include "idioma.h"          // CtIdioma: the fixed message boxes follow the interface language
 #include "ct_owobj.h"        // (the placard is an overworld object)
 
 #define CAMW 256
@@ -5378,7 +5379,7 @@ static int g_cfgPhase = 0, g_cfgNameN = -1, g_cfgValN = -1;
 // How much of the line the menus show. The Rebirth theme shows it whole from the first character: typed, a line only
 // matches the language table at its last one, so the English was seen typed and then replaced. The task's own state and
 // timing are untouched.
-static int menuStrShown(int kind) { return g_strKind != kind ? 0 : g_strN > 0 && CtTeUiTema() == 'R' ? 255 : g_strN; }
+static int menuStrShown(int kind) { return g_strKind != kind ? 0 : g_strN > 0 && (CtTeUiTema() && CtTeUiTema() != 'M') ? 255 : g_strN; }
 static void menuStrF2F3(uint8_t* m, int id, int kind, int x, int per) {
   if (!(m[0x0D78] & 0x80) && id == m[0x0D77]) return;       // 2F2F8 / 2BE44 BIT $0D78 / BMI; CMP $0D77 / BEQ
   m[0x0D77] = (uint8_t)id; m[0x0D78] = 0;                    // STA $0D77 / STZ $0D78
@@ -6770,6 +6771,27 @@ static void fieldSaveDates(const uint8_t* bytes,long len) {
   CtMenuSaveDates(dates);
 #else
   (void)bytes;(void)len;CtMenuSaveDates(NULL);
+#endif
+}
+
+/* The Abalone's grid shows the nine saves at once: the pages not selected are read here, never written. */
+static void fieldSaveGrid(CtMenuWideState* ws) {
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+  static uint8_t img[3][CT_SRAM_BYTES]; static char dates[9][17]; static int ok[3], lastPage=-1; static unsigned lastRevision;
+  if(CtTeUiTema()!='A'||!fieldSavePages())return;
+  if(lastPage!=g_sramPage||lastRevision!=g_saveDateRevision){
+    lastPage=g_sramPage;lastRevision=g_saveDateRevision;
+    for(int p=0;p<3;p++){
+      char path[4096]; const char* at=fieldSramBase();
+      if(p)at=CtTeSavePagePath(fieldSramBase(),p,path,sizeof path)?path:NULL;
+      ok[p]=at&&CtSramRead(at,img[p],CT_SRAM_BYTES)==1;
+      for(int i=0;i<3;i++){dates[p*3+i][0]=0;if(ok[p])CtTeSaveDateRead(at,i,img[p],CT_SRAM_BYTES,dates[p*3+i]);}
+    }
+  }
+  for(int p=0;p<3;p++)ws->savePage[p]=ok[p]?img[p]:NULL;
+  ws->saveDates=(const char(*)[17])dates;
+#else
+  (void)ws;
 #endif
 }
 
@@ -11828,7 +11850,7 @@ static void battleBracketRender(uint8_t* fb, const uint8_t* mem, const CtBattleH
   if (g_bUiCap) {                                         // DEV09 interface Abalone: the bracket as the host's cursor,
     int x0 = 999, x1 = -999, y0 = 999;                    //  over the middle of its four corners' span
     for (int k = 0; k < 4; k++) { if (e[k].x < x0) x0 = e[k].x; if (e[k].x + 16 > x1) x1 = e[k].x + 16; if (e[k].y < y0) y0 = e[k].y; }
-    if (g_bCellMode != 1 && (!CtUiBattleCompact() || CtUiBattleRebirth()))   // (the compact menu's list beside the seat marks it)
+    if (g_bCellMode != 1 && (!CtUiBattleCompact() || CtUiBattleRebirth() || CtUiBattleFixo()))   // (the compact menu's list beside the seat marks it)
       CtUiCursor((x0 + x1) / 2 - 3 + g_bUiDx, y0 - 10 + g_bUiDy, CT_UI_K_ARROW);
   }
   g_bUiNoDraw = g_bUiCap;                                 // (its cells keep their place in the line limits' walk)
@@ -19318,7 +19340,9 @@ int main(int argc, char** argv) {
               if(valid && checkpointQuickReq && qu && !strcmp(qu,"1")) {
                 int ok=fieldCheckpoint(".quick",s7,loc,inWorld,inWorld?wd.mv.posX:0,inWorld?wd.mv.posY:0);
                 SDL_ShowSimpleMessageBox(ok?SDL_MESSAGEBOX_INFORMATION:SDL_MESSAGEBOX_ERROR,"The Rainbow Shell",
-                    ok?"Checkpoint rapido salvo. Recupere pela aba Estados do Abalone.":"Falha no checkpoint rapido. Save normal preservado.",NULL);
+                    CtTextoJogoAtivo()||CtIdioma()==CT_IDIOMA_PT
+                      ?(ok?"Checkpoint rapido salvo. Recupere pela aba Estados do Abalone.":"Falha no checkpoint rapido. Save normal preservado.")
+                      :(ok?"Quick checkpoint saved. Recover it from Saved games in the launcher.":"Quick checkpoint failed. Your normal save is untouched."),NULL);
               }
             }
             if (menuSavePrompt) {
@@ -19347,7 +19371,7 @@ int main(int argc, char** argv) {
             }
             if(fieldSavePages() && ((lHeld&&!prevLBtn)||(rHeld&&!prevRBtn))) {
               int page=(g_sramPage+((rHeld&&!prevRBtn)?1:2))%3;
-              if(fieldSramPageSelect(page)){menuSaveRowsHold=menuSavePanelHold=0;menuSaveCur=0;}
+              if(fieldSramPageSelect(page)){menuSaveRowsHold=menuSavePanelHold=0;if(CtTeUiTema()!='A')menuSaveCur=0;}   // (the Abalone's grid: the same line)
               goto menuSaveDone;
             }
             { int svWas = menuSaveCur;
@@ -19410,7 +19434,9 @@ int main(int argc, char** argv) {
                   ok=0;
                   fprintf(stderr,"[save] write failed; previous battery retained where atomic store supported\n");
                   if(g_hostInteractive) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"The Rainbow Shell",
-                      "Nao foi possivel gravar o save. Confira a pasta de dados, permissoes e copia .bak.",NULL);
+                      CtTextoJogoAtivo()||CtIdioma()==CT_IDIOMA_PT
+                      ?"Nao foi possivel gravar o save. Confira a pasta de dados, permissoes e copia .bak."
+                      :"Could not write the save. Check the data folder, its permissions and the .bak copy.",NULL);
                 }
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
                 if (ok && !selftest) {
@@ -19666,7 +19692,7 @@ int main(int argc, char** argv) {
           for (int c = 0; c < 7; c++) lh2.partySpr[c] = mnPartySpr[c];
           { // the Rebirth page
             int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
-            if (mw) { CtMenuWideState ws = {0}; ws.screen = 7; ws.cell = ws.picked = -1;
+            if (mw) { CtMenuWideState ws = {0}; ws.screen = 7; ws.cell = ws.picked = -1; fieldSaveGrid(&ws);
               ws.cell = ldrCur;
               int uimMk = CtUiMMark();
               if (CtMenuWideRender(&lh2, g_mwFb, mw, &ws)) { g_mwW = mw; CtUiMDrop(0, uimMk); }
@@ -19861,7 +19887,7 @@ int main(int argc, char** argv) {
         }
         else if (menuScreen == 4) { if (menuCfgFresh) CtMenuChromeRibbonWindow(&mh, 1);   // CONFIG
                                     CtMenuChrome(fb, 4, menuOpt, 0); CtMenuChromeRibbonWindow(&mh, 0);
-                                    int inteiro = CtTeUiTema() == 'R';   // (as menuStrShown)
+                                    int inteiro = CtTeUiTema() && CtTeUiTema() != 'M';   // (as menuStrShown)
                                     CtMenuRenderConfig(&mh, fb, menuCfgCur, menuCfgSub, menuCfgFresh, inteiro ? -1 : g_cfgNameN, inteiro ? -1 : g_cfgValN);
           { // the Rebirth page
             int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
@@ -19947,7 +19973,7 @@ int main(int argc, char** argv) {
                                                            : menuSavePromptHold > 0 ? menuSavePromptShown : 0);     // Save (C2/CED4)
           { // the Rebirth page
             int mw = CtMenuWideRebirth(hostWideW()) ? mwWidth() : 0;
-            if (mw) { CtMenuWideState ws = {0}; ws.screen = 6; ws.cell = ws.picked = -1;
+            if (mw) { CtMenuWideState ws = {0}; ws.screen = 6; ws.cell = ws.picked = -1; fieldSaveGrid(&ws);
               ws.cell = menuSaveCur;
               ws.prompt = menuSavePrompt ? menuSavePrompt : menuSavePromptHold > 0 ? menuSavePromptShown : 0;
               int uimMk = CtUiMMark();

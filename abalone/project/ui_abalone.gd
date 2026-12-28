@@ -28,10 +28,11 @@ const MADRE_CORES := {0:Madre.PEARL, 1:Madre.SILVER, 2:Madre.GOLD, 3:Madre.JADE,
 # 23/12: o menu do Y (tela 1) usa a paleta da interface escolhida, a mesma do launcher: Madrepérola = creme perolado com letra
 # escura e bronze (menu.gd CL_*); Time Egg = noite índigo com âmbar (EGG_*); Abalone = o turquesa de sempre.
 const Y_CLARO := {0: Color("2f241b"), 1: Color("6f5d4d"), 2: Color("8a5a1c"), 3: Color("3d6d86"), 4: Color("7a5320"), 5: Color("a3321f"), 6: Color("8a3f84")}
-const Y_EGG := {0: Color("f7f0e0"), 1: Color("a9a5cc"), 2: Color("ffd98a"), 3: Color("8fa6ea"), 4: Color("f0b84a"), 5: Color("ff9a8a"), 6: Color("e595c5")}
+const Y_EGG := {0: Color("f4ead4"), 1: Color("aeb0bf"), 2: Color("f2cd86"), 3: Color("9fd0b4"), 4: Color("e6bd78"), 5: Color("ff9a86"), 6: Color("ef9a90")}
 const MapaRebirth = preload("res://rebirth/mapa.gd")
 const JanelaRebirth = preload("res://rebirth/janela.gd")
 const Egg = preload("res://timeegg/janela.gd")
+const Laca = preload("res://abalone_ui/janela.gd")
 const TELA_CAMPO := 0
 const TELA_MENU := 1
 const TELA_COMBATE := 2
@@ -139,6 +140,8 @@ func aplicar_tema(id: String) -> void:
 			_fonte_madre = null
 		tema_visual = target
 		tema_arte = arte
+		if _entrada_tw != null: _entrada_tw.kill()
+		_entrada = 1.0
 		_redesenhar()
 
 
@@ -179,6 +182,7 @@ func aplicar_escala_texto(escala: float) -> void:
 	var target := 1.15 if is_equal_approx(escala, 1.15) else (1.25 if is_equal_approx(escala, 1.25) else 1.0)
 	if target != escala_texto:
 		escala_texto = target
+		if letra_propria() and not atual.get("recs", []).is_empty(): atual["recs"][0].erase("_res_s")   # refaz a conta das colunas
 		_redesenhar()
 
 ## Madrepérola: painéis claros e letra escura em todas as janelas do jogo (menu do Y, diálogos, combate, títulos).
@@ -188,6 +192,10 @@ func y_claro() -> bool:
 ## Time Egg: placas de latão, astrolábio e ovo de âmbar em todas as janelas do jogo (timeegg/janela.gd).
 func y_egg() -> bool:
 	return tema_visual == "timeegg"
+
+## Abalone: laca azul com filete de concha (abalone_ui/janela.gd).
+func y_laca() -> bool:
+	return tema_visual == "abalone"
 
 ## O tema atual desenha com um design (temas.gd), e não com o traço próprio do Abalone ou do Time Egg.
 func _com_design() -> bool:
@@ -206,6 +214,7 @@ func madre_ativa() -> bool:
 	return madre_menu() or madre_combate() or madre_exploracao()
 
 func cor_texto(id: int) -> Color:
+	if y_laca(): return Laca.CORES.get(id, Laca.PEROLA)
 	if y_claro(): return Y_CLARO.get(id, Y_CLARO[0])
 	if y_egg(): return Y_EGG.get(id, Y_EGG[0])
 	return _cores_design.get(id, D.PEARL) if madre_ativa() else CORES.get(id, TEXTO)
@@ -238,9 +247,9 @@ func _redesenhar() -> void:
 	# Brilho da tela do jogo (0-15, como o INIDISP do SNES): as esmaecidas do jogo (fuga, derrota, fim de combate)
 	# escurecem também os painéis e as letras, como a imagem.
 	var k := float(atual.get("brilho", 15)) / 15.0
-	modulate = Color(k, k, k, 1.0)
+	modulate = Color(k, k, k, _entrada)
 	_anima = not efeitos_reduzidos and combate_rebirth() and atual["recs"].any(func(r): return int(r["t"]) == 1 and int(r["a"]) == 4)
-	if fundo != null: fundo.modulate = modulate
+	if fundo != null: fundo.modulate = Color(k, k, k, 1.0)
 	queue_redraw()
 	if fundo != null: fundo.queue_redraw()
 
@@ -321,7 +330,49 @@ func atualizar(sessao: String, seq_quadro: int) -> void:
 	if not atual.is_empty() and seq_quadro >= 0 and int(atual["seq"]) > seq_quadro:
 		atual = {}
 		mudou = true
-	if mudou: _redesenhar()
+	if mudou:
+		_ver_entrada()
+		_redesenhar()
+
+
+## Passagem curta quando a página ou a janela de fala muda: 160 ms na Abalone, 110 ms no Time Egg. Só as letras, os
+## cartões e as marcas aparecem aos poucos; o fundo do menu já está inteiro, e nada espera a passagem para responder.
+var reduzir_efeitos := false
+var _entrada := 1.0
+var _entrada_chave := ""
+var _entrada_tw: Tween
+func _chave_entrada() -> String:
+	if atual.is_empty(): return ""
+	var t := tela()
+	if t == TELA_MENU:
+		var nome := ""
+		var maior := 0
+		for r in atual["recs"]:
+			if int(r["t"]) == 2 and int(r["b"]) == 4 and int(r["a"]) > maior and int(r["y"]) < 48:
+				maior = int(r["a"])
+				nome = r["txt"]
+		return "menu " + nome
+	if t == TELA_CAMPO and atual["recs"].any(func(r): return int(r["t"]) == 1 and int(r["a"]) == 1): return "fala"
+	return str(t)
+
+func _ver_entrada() -> void:
+	if not letra_propria():
+		_entrada = 1.0
+		_entrada_chave = ""
+		return
+	var c := _chave_entrada()
+	if c == _entrada_chave: return
+	_entrada_chave = c
+	if _entrada_tw != null: _entrada_tw.kill()
+	_entrada = 1.0
+	if reduzir_efeitos or not is_inside_tree() or not (c == "fala" or c.begins_with("menu")): return
+	_por_entrada(0.0)
+	_entrada_tw = create_tween()
+	_entrada_tw.tween_method(_por_entrada, 0.0, 1.0, 0.11 if y_egg() else 0.16)
+
+func _por_entrada(k: float) -> void:
+	_entrada = k
+	modulate.a = k
 
 
 ## Passa a mostrar `u`. Devolve se o desenho muda (outro conteúdo); mesmo conteúdo com outro número não redesenha.
@@ -364,7 +415,8 @@ static func ler(b: PackedByteArray) -> Dictionary:
 	if tela_ != TELA_COMBATE: _marcar_vizinhas(recs)      # (na luta as janelas se sobrepõem de passagem: vale só a própria)
 	# byte 16: brilho + 1 (1-16); 0 = arquivo sem o campo = tela cheia
 	var brilho := clampi(int(b[16]) - 1, 0, 15) if b[16] > 0 else 15
-	return {"seq": int(b.decode_u32(4)), "w": sw, "h": sh, "tela": tela_, "recs": recs, "brilho": brilho}
+	return {"seq": int(b.decode_u32(4)), "w": sw, "h": sh, "tela": tela_, "recs": recs, "brilho": brilho,
+		"paineis": recs.filter(func(r): return r["t"] == 1), "barras": recs.filter(func(r): return r["t"] == 4)}
 
 
 ## Texto de menu com outro texto de menu colado em cima ou embaixo (as telas clássicas empilham linhas a cada 8 px:
@@ -375,24 +427,27 @@ static func _marcar_apertados(recs: Array) -> void:
 	for r in recs:
 		if int(r["t"]) == 2 and (int(r["a"]) == 0 or int(r["a"]) <= 8) and not String(r["txt"]).contains("\n"):
 			menu.append(r)
+	# Os números de cada linha, uma vez só: comparar os registros inteiros par a par custava milissegundos por página.
+	# (O próprio registro sai na conta dos centros: a diferença é zero.)
+	var n := menu.size()
+	var ys := PackedFloat64Array(); var cls := PackedFloat64Array(); var x0s := PackedFloat64Array(); var x1s := PackedFloat64Array()
 	for r in menu:
-		var x0 := float(r["x"])
-		var x1 := x0 + _extensao(r)
-		for o in menu:
-			if o == r: continue
+		var x := float(r["x"])
+		ys.append(float(r["y"])); cls.append(_classe(r)); x0s.append(x); x1s.append(x + _extensao(r))
+	for i in n:
+		var x0 := x0s[i]
+		var x1 := x1s[i]
+		var ry := ys[i]
+		var cr := ry + cls[i] * 0.5
+		for j in n:
 			# Mesma linha: os centros na mesma altura (letras de tamanhos diferentes lado a lado, como "HP 623" do menu
 			# de combate compacto). Encostam: o de baixo começa antes de a letra do de cima acabar (1,25 × a classe do
 			# de cima; na classe 8 do jogo, os 10 de sempre).
-			var cr := float(r["y"]) + _classe(r) * 0.5
-			var co := float(o["y"]) + _classe(o) * 0.5
-			if absf(cr - co) < 1.0: continue
-			var dy := absf(float(o["y"]) - float(r["y"]))
-			var de_cima: Dictionary = r if float(r["y"]) < float(o["y"]) else o
-			if dy > 1.25 * _classe(de_cima): continue
-			var ox0 := float(o["x"])
-			var ox1 := ox0 + _extensao(o)
-			if ox0 < x1 and x0 < ox1:
-				r["apertado"] = true
+			var oy := ys[j]
+			if absf(cr - (oy + cls[j] * 0.5)) < 1.0: continue
+			if absf(oy - ry) > 1.25 * (cls[i] if ry < oy else cls[j]): continue
+			if x0s[j] < x1 and x0 < x1s[j]:
+				menu[i]["apertado"] = true
 				break
 
 
@@ -475,6 +530,15 @@ static func _marcar_vizinhas(recs: Array) -> void:
 ## seguir pelo espaço vazio à sua direita: até o próximo registro na mesma linha (texto, cursor, barra ou ícone) ou até
 ## a borda do menor painel que o contém. Fora de painel, nada muda (a célula continua sendo o limite).
 static func _marcar_folga(recs: Array) -> void:
+	var paineis: Array[Rect2] = []
+	var xs := PackedFloat64Array()
+	var ys := PackedFloat64Array()
+	for o in recs:
+		if int(o["t"]) == 1: paineis.append(Rect2(float(o["x"]), float(o["y"]), float(o["w"]), float(o["h"])))
+		else:
+			xs.append(float(o["x"]))
+			ys.append(float(o["y"]))
+	if paineis.is_empty(): return
 	for r in recs:
 		if int(r["t"]) != 2 or int(r["c"]) != 0 or int(r["a"]) > 8 or String(r["txt"]).contains("\n"):
 			continue
@@ -482,18 +546,14 @@ static func _marcar_folga(recs: Array) -> void:
 		var y0 := float(r["y"])
 		var lim := INF
 		var area := INF
-		for o in recs:
-			if int(o["t"]) != 1: continue
-			var px := float(o["x"]); var py := float(o["y"]); var pw := float(o["w"]); var ph := float(o["h"])
+		for q in paineis:
+			var px := q.position.x; var py := q.position.y; var pw := q.size.x; var ph := q.size.y
 			if x0 >= px and x0 < px + pw and y0 + 4.0 >= py and y0 + 4.0 < py + ph and pw * ph < area:
 				area = pw * ph
 				lim = px + pw - 4.0
 		if lim == INF: continue
-		for o in recs:
-			if o == r or int(o["t"]) == 1: continue
-			if absf(float(o["y"]) - y0) >= 8.0: continue
-			var ox := float(o["x"])
-			if ox > x0: lim = minf(lim, ox - 3.0)
+		for i in xs.size():
+			if xs[i] > x0 and absf(ys[i] - y0) < 8.0: lim = minf(lim, xs[i] - 3.0)
 		var folga := lim - x0
 		if folga > float(r["w"]): r["folga"] = folga
 
@@ -556,7 +616,60 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 
 
 # Fundo da tela de menu cheio: o degradê do Abalone em toda a janela (sem tarjas pretas), um véu nas bordas.
+## A cena de onde o menu foi aberto, guardada do campo: o fundo dos menus do Time Egg (desfocada) e da Abalone (nítida).
+## Só guarda a referência da imagem que o launcher já criou, duas por segundo; nada é copiado até o menu abrir.
+var _cenas: Array[Image] = []
+var _cena_ms := -1000
+var _cena_tex: Texture2D
+var _cena_de: Image
+var _cena_logico := Vector2.ZERO
+func guardar_cena(im: Image, logico: Vector2) -> void:
+	if not letra_propria() or tela() != TELA_CAMPO or atual.is_empty() or int(atual.get("brilho", 15)) < 15: return
+	var agora := Time.get_ticks_msec()
+	if agora - _cena_ms < 450: return
+	_cena_ms = agora
+	_cenas.append(im)
+	if _cenas.size() > 2: _cenas.pop_front()
+	_cena_logico = logico
+
+func _fundo_cena(ci: CanvasItem, janela: Rect2) -> bool:
+	if not letra_propria() or _cenas.is_empty(): return false
+	if _cena_de != _cenas[0]:
+		_cena_de = _cenas[0]
+		var im: Image = _cena_de.duplicate()
+		if y_egg():       # desfoque barato: encolhe com média e cresce liso
+			im.resize(maxi(im.get_width() / 6, 8), maxi(im.get_height() / 6, 8), Image.INTERPOLATE_LANCZOS)
+			im.resize(im.get_width() * 6, im.get_height() * 6, Image.INTERPOLATE_CUBIC)
+		_cena_tex = ImageTexture.create_from_image(im)
+	var ts := _cena_tex.get_size()
+	var prop := janela.size.x / janela.size.y
+	var src := Rect2(Vector2.ZERO, ts)
+	if ts.x / ts.y > prop: src = Rect2((ts.x - ts.y * prop) * 0.5, 0, ts.y * prop, ts.y)
+	else: src = Rect2(0, (ts.y - ts.x / prop) * 0.5, ts.x, ts.x / prop)
+	RenderingServer.canvas_item_set_default_texture_filter(ci.get_canvas_item(), RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_LINEAR)
+	ci.draw_texture_rect_region(_cena_tex, janela, src)
+	if y_egg():
+		ci.draw_rect(janela, Color(0.03, 0.04, 0.10, 0.52))
+		return true
+	# Abalone: a cena continua à vista; escurece só do lado das letras e no alto
+	ci.draw_rect(janela, Color(Laca.ABISSO, 0.34))
+	var m := janela.position.x + janela.size.x * 0.62
+	ci.draw_polygon(PackedVector2Array([janela.position, Vector2(m, janela.position.y), Vector2(m, janela.end.y), Vector2(janela.position.x, janela.end.y)]),
+		PackedColorArray([Color(Laca.ABISSO, 0.62), Color(Laca.ABISSO, 0.0), Color(Laca.ABISSO, 0.0), Color(Laca.ABISSO, 0.62)]))
+	# ... e onde há letras à direita (hora e dinheiro no alto; atributos, técnicas e jogos salvos no meio)
+	var alto := janela.position.y + janela.size.y * 0.20
+	ci.draw_polygon(PackedVector2Array([janela.position, Vector2(janela.end.x, janela.position.y), Vector2(janela.end.x, alto), Vector2(janela.position.x, alto)]),
+		PackedColorArray([Color(Laca.ABISSO, 0.80), Color(Laca.ABISSO, 0.80), Color(Laca.ABISSO, 0.0), Color(Laca.ABISSO, 0.0)]))
+	if _letras_a_direita(): ci.draw_rect(janela, Color(Laca.ABISSO, 0.52))
+	return true
+
+func _letras_a_direita() -> bool:
+	var w := float(atual.get("w", 398))
+	var h := float(atual.get("h", 224))
+	return atual.get("recs", []).any(func(r): return int(r["t"]) == 2 and float(r["x"]) > w * 0.58 and float(r["y"]) > h * 0.16 and float(r["y"]) < h * 0.76)
+
 func _fundo_menu(ci: CanvasItem) -> void:
+	if _fundo_cena(ci, Rect2(-get_global_position(), get_viewport_rect().size)): return
 	if menu_rebirth():
 		MenuRebirth.fundo(ci, Rect2(-get_global_position(), get_viewport_rect().size))
 		return
@@ -601,7 +714,7 @@ func _filete(ci: CanvasItem, r: Rect2, largura: float) -> void:
 
 func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> void:
 	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxi(int(r["w"]), 1), maxi(int(r["h"]), 1)) * s)
-	if int(r["a"]) == 6 and not menu_rebirth():    # 1.1.5: a moldura do menu do Y (cantos, fio interno e o botão X)
+	if int(r["a"]) == 6 and not menu_rebirth() and not y_egg() and not y_laca():    # 1.1.5: a moldura do menu do Y (cantos, fio interno e o botão X)
 		_moldura(ci, rect, s.y)
 		return
 	if int(r["a"]) == 7:    # 1.1.5: o divisor do menu do Y (um fio na cor da interface)
@@ -614,6 +727,12 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 	var raio := clampf(u * 2.4, 3.0, minf(rect.size.x, rect.size.y) * 0.5)
 	if y_egg():
 		Egg.painel(ci, rect, int(r["a"]), 1.0 if sob_quadro else op, u)
+		return
+	if y_laca():
+		if sob_quadro and int(r["a"]) == 3 and int(r["w"]) >= int(atual["w"]) - 1:    # a legenda vai de borda a borda da janela
+			rect.position.x = -get_global_position().x
+			rect.size = Vector2(get_viewport_rect().size.x, get_viewport_rect().size.y - get_global_position().y - rect.position.y)
+		Laca.painel(ci, rect, int(r["a"]), op, u, sob_quadro)
 		return
 	if y_claro():
 		_painel_y(ci, rect, int(r["a"]), op, u, raio)
@@ -716,9 +835,6 @@ func _moldura(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	st.draw(ci.get_canvas_item(), rect)
 	var ench: Color = c["ench"]
 	_pergaminho(ci, rect.grow(-3.0), 0.85)
-	if y_egg():      # a régua do astrolábio embaixo, entre os cantos
-		var lc0 := clampf(minf(rect.size.x, rect.size.y) * 0.20, 44.0, 260.0)
-		Egg.graduacao(ci, Vector2(rect.position.x + lc0, rect.end.y - u * 2.0), Vector2(rect.end.x - lc0, rect.end.y - u * 2.0), Vector2.UP, u * 4.0, u * 1.8, Color(Egg.AMBAR, 0.45), maxf(u * 0.22, 1.0))
 	ci.draw_rect(rect.grow(-maxf(u * 2.0, 3.0)), Color(ench, 0.40), false, maxf(u * 0.3, 1.0))
 	var canto := _canto_dourado()
 	if canto != null:    # arte do Alysson: canto de latão com pérola, espelhado nos quatro cantos (Madrepérola)
@@ -759,6 +875,9 @@ func _divisor(ci: CanvasItem, rect: Rect2, u: float) -> void:
 	if y_egg():
 		Egg.divisor(ci, rect, u)
 		return
+	if y_laca():
+		Laca.divisor(ci, rect, u)
+		return
 	var c := _cores_moldura()
 	var y := rect.position.y + rect.size.y * 0.5
 	var arte := Icones.arte("divisor") if (y_claro() or madre_ativa()) else null
@@ -797,7 +916,28 @@ func _painel_madre(ci: CanvasItem, rect: Rect2, kind: int, op: float, u: float) 
 	elif op >= 0.95 and rect.size.x >= 24.0 and rect.size.y >= 24.0:
 		D.draw_frame(ci, rect, madre_combate() or kind != 0 or rect.size.y < 80.0)
 
+## As letras do Time Egg e da Abalone (OFL), com algarismos alinhados e de largura igual. `titulo` = a dos títulos.
+var _letras := {}
+func _letra(titulo: bool) -> Font:
+	var c: String = (Egg.FONTE_TITULO if titulo else Egg.FONTE_TEXTO) if y_egg() else (Laca.FONTE_TITULO if titulo else Laca.FONTE_TEXTO)
+	if not _letras.has(c):
+		var f := FontFile.new()
+		f.data = FileAccess.get_file_as_bytes(c)
+		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		f.fallbacks = [get_theme_default_font()]
+		var v := FontVariation.new()
+		v.base_font = f
+		var ts := TextServerManager.get_primary_interface()
+		v.opentype_features = {ts.name_to_tag("lnum"): 1, ts.name_to_tag("tnum"): 1}
+		if c == Laca.FONTE_TEXTO: v.variation_opentype = {ts.name_to_tag("wght"): 500}
+		_letras[c] = v if not f.data.is_empty() else null
+	return _letras[c]
+
+func letra_propria() -> bool:
+	return y_egg() or y_laca()
+
 func _fonte() -> Font:
+	if letra_propria() and _letra(false) != null: return _letra(false)
 	var f := get_theme_default_font()
 	return f if f != null else ThemeDB.fallback_font
 
@@ -817,7 +957,7 @@ func _limite_vertical_texto(r: Dictionary, s: Vector2, linhas: int, classe: int)
 	var area := INF
 	var x0 := float(r["x"])
 	var x1 := x0 + maxf(float(r["w"]), float(r.get("folga", 0.0)))
-	for o in atual.get("recs", []):
+	for o in _paineis():
 		if int(o["t"]) != 1 or int(o["a"]) == 4: continue
 		var px := float(o["x"])
 		var py := float(o["y"])
@@ -828,11 +968,11 @@ func _limite_vertical_texto(r: Dictionary, s: Vector2, linhas: int, classe: int)
 			cima = py
 			baixo = py+ph
 	for o in atual.get("recs", []):
-		if o == r or int(o["t"]) == 1: continue
+		if int(o["t"]) == 1: continue
 		var ox := float(o["x"])
 		var ow := maxf(float(o["w"]), float(o.get("folga", 0.0)))
 		if ow <= 0.0: ow = 8.0
-		if ox >= x1 or ox+ow <= x0: continue
+		if ox >= x1 or ox+ow <= x0 or o == r: continue
 		var oy := float(o["y"])
 		var oh := maxf(float(o["h"]), 1.0)
 		if int(o["t"]) == 2:
@@ -887,14 +1027,18 @@ func _numero_claro(ci: CanvasItem, r: Dictionary, s: Vector2) -> bool:
 	ci.draw_string(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
 	return true
 
+## Só os painéis (separados na leitura): cada letra os procura, e percorrer todos os registros por letra custava caro.
+func _paineis() -> Array:
+	return atual.get("paineis", atual.get("recs", []))
+
 func _em_painel(r: Dictionary) -> bool:
-	for o in atual.get("recs", []):
+	for o in _paineis():
 		if int(o["t"]) == 1 and Rect2(o["x"], o["y"], o["w"], o["h"]).has_point(Vector2(r["x"], r["y"])): return true
 	return false
 
 # O nome sobre a faixa clara do alto da lista é escuro.
 func _sobre_faixa(r: Dictionary) -> bool:
-	for o in atual.get("recs", []):
+	for o in _paineis():
 		if int(o["t"]) == 1 and int(o["a"]) in [5, 9] and int(o["h"]) > 4 and Rect2(o["x"], o["y"], o["w"], minf(o["h"], 9.0)).has_point(Vector2(r["x"], r["y"])): return true   # só o título; as linhas do submenu são escuras
 	return false
 
@@ -902,7 +1046,7 @@ func dialogo_rebirth() -> bool:
 	return tema_visual == "rebirth" and tela() == TELA_CAMPO
 
 func _caixa_da_fala(r: Dictionary) -> Dictionary:
-	for o in atual.get("recs", []):
+	for o in _paineis():
 		if int(o["t"]) == 1 and int(o["a"]) == 1 and int(r["x"]) >= int(o["x"]) and int(r["x"]) < int(o["x"]) + int(o["w"]) \
 				and int(r["y"]) + 6 >= int(o["y"]) and int(r["y"]) + 6 < int(o["y"]) + int(o["h"]):
 			return o
@@ -975,7 +1119,7 @@ func _letras_fala(ci: CanvasItem, txt: String, x: float, y: float, direita: floa
 ## Texto sobre a placa de lugar ou época do Rebirth.
 func _na_placa(r: Dictionary) -> bool:
 	if tema_visual != "rebirth" or menu_rebirth() or combate_rebirth(): return false
-	return atual.get("recs", []).any(func(p): return int(p["t"]) == 1 and int(p["a"]) == 5 and Rect2(p["x"], p["y"], p["w"], p["h"]).grow(2.0).has_point(Vector2(r["x"], r["y"])))
+	return _paineis().any(func(p): return int(p["t"]) == 1 and int(p["a"]) == 5 and Rect2(p["x"], p["y"], p["w"], p["h"]).grow(2.0).has_point(Vector2(r["x"], r["y"])))
 
 func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var txt: String = r["txt"]
@@ -983,7 +1127,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if combate_rebirth() and _numero_rebirth(ci, r, s): return
 	if _numero_claro(ci, r, s): return
 	if menu_rebirth():
-		var selo := MenuRebirth.selo_do_texto(atual.get("recs", []), r)
+		var selo := MenuRebirth.selo_do_texto(atual.get("barras", atual.get("recs", [])), r)
 		if not selo.is_empty():
 			MenuRebirth.nivel(ci, _fonte(), Rect2(Vector2(selo["x"], selo["y"]) * s, Vector2(selo["w"], selo["h"]) * s), txt)
 			return
@@ -999,11 +1143,13 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if menu_rebirth() and int(r["b"]) == 3: cor = MenuRebirth.ROTULO
 	if _na_placa(r): cor = D.PEARL                 # época no mapa: branca, como o nome do lugar
 	var na_faixa := combate_rebirth() and _sobre_faixa(r)
-	if menu_rebirth() and MenuRebirth.sobre_prata(atual.get("recs", []), r):
+	if menu_rebirth() and MenuRebirth.sobre_prata(_paineis(), r):
 		na_faixa = true                            # letra escura e sem sombra nas linhas prateadas
 		cor = Color(MenuRebirth.TINTA, 0.62 if int(r["b"]) == 1 else 1.0)
 	elif na_faixa: cor = Color("#0B1420")
-	var arco := int(r["b"]) == 4 and not madre_ativa() and not y_egg()
+	var arco := false
+	if letra_propria() and int(r["b"]) == 4 and _letra(true) != null: fonte = _letra(true)
+	var fator_letra := 1.10 if y_egg() else (1.05 if y_laca() else 1.0)    # o olho destas letras é menor que o da letra do app
 	# v1 bit 0: título pequeno dos menus do Abalone ("MENU PRINCIPAL"): maiúsculas, letras espaçadas
 	var caps := (int(r.get("v1", 0)) & 1) != 0
 	# Serif only on explicit, large, non-spaced headings; dense cells retain the existing font.
@@ -1017,7 +1163,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		var linha: String = linhas[i]
 		if linha.strip_edges().is_empty(): continue
 		if caps: linha = linha.to_upper()
-		var fs := tamanho_fonte(classe, s.y) * (0.84 if r.get("apertado", false) else 1.0) * float(r.get("esc", 1.0))
+		var fs := tamanho_fonte(classe, s.y) * fator_letra * (0.84 if r.get("apertado", false) else 1.0) * float(r.get("esc", 1.0))
 		var tam := maxi(int(roundf(fs)), 6)
 		var largura := _largura_linha(fonte, linha, tam, caps)
 		var caixa := float(r["w"]) * s.x
@@ -1029,7 +1175,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		if escala_texto > 1.0 and not r.get("apertado", false) and caixa > 0.0:
 			var base_tam := tam
 			var limite_vertical := _limite_vertical_texto(r, s, linhas.size(), classe)
-			var candidato := roundi(float(base_tam) * escala_texto)
+			var candidato := roundi(float(base_tam) * minf(escala_texto, float(r.get("teto", escala_texto))))
 			while candidato > base_tam:
 				var largura_nova := _largura_linha(fonte, linha, candidato, caps)
 				if largura_nova + maxf(s.y * 0.30, 1.0) <= cabe and fonte.get_height(candidato) <= limite_vertical:
@@ -1038,6 +1184,7 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 					largura = largura_nova
 					break
 				candidato -= 1
+			if _simulando: r["cresce"] = float(tam) / float(base_tam)
 		var x := float(r["x"]) * s.x
 		if caixa > 0.0:
 			if int(r["c"]) == 1: x = (float(r["x"]) + float(r["w"])) * s.x - largura
@@ -1093,7 +1240,8 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 func _resolver_colisoes(s: Vector2) -> void:
 	var recs: Array = atual["recs"]
 	if recs.is_empty() or recs[0].get("_res_s", Vector2.ZERO) == s: return
-	for r in recs: r.erase("esc")
+	for r in recs:
+		for campo in ["esc", "teto", "cresce"]: r.erase(campo)
 	recs[0]["_res_s"] = s
 	var combate := tela() == TELA_COMBATE
 	var guarda := medidas
@@ -1108,12 +1256,12 @@ func _resolver_colisoes(s: Vector2) -> void:
 		var mudou := false
 		for i in caixas.size():
 			for j in range(i + 1, caixas.size()):
-				if medidas[i]["r"] == medidas[j]["r"]: continue
-				if combate and not _mesma_janela(medidas[i]["r"], medidas[j]["r"]): continue
-				if se_encostam(caixas[i], caixas[j]):
+				if se_encostam(caixas[i], caixas[j]):            # (a conta barata primeiro: quase nenhum par se encosta)
+					if medidas[i]["r"] == medidas[j]["r"]: continue
+					if combate and not _mesma_janela(medidas[i]["r"], medidas[j]["r"]): continue
 					for k in [i, j]:
 						var rr: Dictionary = medidas[k]["r"]
-						var e := maxf(float(rr.get("esc", 1.0)) * 0.9, 0.7)
+						var e := maxf(float(rr.get("esc", 1.0)) * 0.9, 0.62 if letra_propria() else 0.7)   # (as letras do Time Egg e da Abalone são mais altas)
 						if e != float(rr.get("esc", 1.0)):
 							rr["esc"] = e
 							mudou = true
@@ -1128,6 +1276,16 @@ func _resolver_colisoes(s: Vector2) -> void:
 		if int(r["t"]) != 2: continue
 		var k := "%d/%d/%d/%d" % [int(r["a"]), int(r["w"]), int(r["c"]), int(r["x"])]
 		if menor.has(k): r["esc"] = menor[k]
+	# Texto ampliado nos temas de letra própria: a coluna cresce junta, até onde cabe a linha mais apertada dela (antes só a
+	# primeira ou a última linha da lista achava espaço e ficava maior que as outras).
+	if escala_texto > 1.0 and letra_propria():
+		var teto := {}
+		for r in recs:
+			if int(r["t"]) != 2: continue
+			var k := "%d/%d/%d" % [int(r["a"]), int(r["c"]), int(r["x"]) + (int(r["w"]) if int(r["c"]) == 1 else 0)]
+			teto[k] = minf(float(teto.get(k, escala_texto)), float(r.get("cresce", 1.0)))
+		for r in recs:
+			if int(r["t"]) == 2: r["teto"] = teto["%d/%d/%d" % [int(r["a"]), int(r["c"]), int(r["x"]) + (int(r["w"]) if int(r["c"]) == 1 else 0)]]
 	medidas = guarda
 
 
@@ -1271,7 +1429,10 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		return
 	var esc := 0.8 if tipo == 1 else 1.0
 	if y_egg():
-		Egg.ponteiro(ci, o + Vector2(7.0, 4.0) * s, s.y * esc * 1.15)
+		Egg.ponteiro(ci, o + Vector2(8.0, 4.0) * s, s.y * esc)
+		return
+	if y_laca():
+		Laca.marca(ci, o, s, esc)
 		return
 	# Mesmo encaixe do desenho de referência (tools/tui1_ver.py): ponta em (x+6, y+4), base de y a y+8.
 	var pts := PackedVector2Array([
@@ -1302,7 +1463,10 @@ func _seta_alvo(ci: CanvasItem, o: Vector2, s: Vector2) -> void:
 	var pulso := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 140.0)
 	var tip := o + Vector2(6.4 + 3.0 * pulso, 4.0) * s
 	if y_egg():
-		Egg.ponteiro(ci, tip, s.y * 3.4, pulso)
+		Egg.ponteiro(ci, tip, s.y * 2.0, pulso)
+		return
+	if y_laca():
+		Laca.alvo(ci, tip, s.y, pulso)
 		return
 	var k := 2.6
 	var pts := PackedVector2Array([
@@ -1333,6 +1497,9 @@ func _seta_rolagem(ci: CanvasItem, o: Vector2, s: Vector2, sobe: bool) -> void:
 	var c := o + Vector2(4.0, 4.0) * s
 	if y_egg():
 		Egg.rolagem(ci, c, s.y, sobe)
+		return
+	if y_laca():
+		Laca.rolagem(ci, c, s.y, sobe)
 		return
 	var dy := -1.0 if sobe else 1.0
 	var pts := PackedVector2Array([
@@ -1399,6 +1566,9 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		return
 	if y_egg():
 		Egg.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
+		return
+	if y_laca():
+		Laca.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
 		return
 	if y_claro():
 		_caixa(Color(Menu.CL_BRONZE, 0.20), Color(Menu.CL_BRONZE, 0.45), 1.0, raio).draw(ci.get_canvas_item(), rect.grow(1.0))
@@ -1542,6 +1712,32 @@ func _arte_rosto(ci: CanvasItem, tex: Texture2D, caixa: Rect2) -> void:
 			Menu.Desenho.borda_arco(ci, caixa.grow(larg * 0.5), raio + larg * 0.5, larg, 0.0)
 
 
+## O retrato pedido pelas páginas do Time Egg (redondo, num mostrador) e da Abalone (inteiro, com o pé desfeito na cena).
+var _rostos_tema := {}
+func _rosto_tema(ci: CanvasItem, id: int, r: Rect2) -> void:
+	var base: Image = personagens._rosto(id)
+	var lado := int(roundf(r.size.y * (0.79 if y_egg() else 1.0)))
+	if base == null or lado < 4: return
+	var chave := [tema_visual, id, lado, base.get_instance_id()]
+	if not _rostos_tema.has(chave):
+		if _rostos_tema.size() > 40: _rostos_tema.clear()
+		var im: Image = base.duplicate()
+		personagens._ajustar(im, lado, lado)
+		var m := float(lado) * 0.5
+		for y in lado:
+			var pe := clampf((1.0 - float(y) / lado) / 0.22, 0.0, 1.0) if lado > 120 else 1.0
+			for x in lado:
+				var c := im.get_pixel(x, y)
+				if y_egg(): c.a *= clampf(m - Vector2(x + 0.5 - m, y + 0.5 - m).length() + 0.5, 0.0, 1.0)
+				else: c.a *= pe
+				im.set_pixel(x, y, c)
+		_rostos_tema[chave] = ImageTexture.create_from_image(im)
+	if y_egg():
+		Egg.mostrador_rosto(ci, _rostos_tema[chave], r)
+		return
+	ci.draw_texture_rect(_rostos_tema[chave], r, false)
+
+
 # Ícones do jogo (20–2F), desenho vetorial próprio numa célula 8×8.
 func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var o := Vector2(r["x"], r["y"]) * s
@@ -1557,6 +1753,9 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		return
 	if c >= 0xE000:                                # um rosto na ponta direita de uma faixa ou linha (só o Rebirth pede)
 		var alto := float(c >> 4 & 0xFF)
+		if letra_propria():
+			_rosto_tema(ci, c & 7, Rect2(o, Vector2(alto, alto) * s))
+			return
 		personagens.na_faixa(ci, c & 7, Rect2(o, Vector2(maxf(personagens.FAIXA_LARGURA, alto), alto) * s), c & 8 != 0)
 		return
 	if c >= 0xD000:                                # a troca de personagem sobre a lista (só a luta do Rebirth pede)

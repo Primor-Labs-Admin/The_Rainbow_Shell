@@ -216,10 +216,10 @@ static func _pequeno_cod(codigo: int) -> bool:
 
 
 # Vetor liso no tamanho da tela, uma cara por interface:
-#   abalone           traço no arco turquesa → azul → magenta com um véu de cor por dentro; escolhido = pastilha escura de borda em arco;
+#   abalone           traço fino verde-água; escolhido = o mesmo traço em ouro, sem caixa;
 #   madreperola       medalhão escuro de traço pérola (painéis escuros); escolhido = pérola com aro de ouro;
 #   madreperola_claro traço bronze com véu de pergaminho e realce jade, sobre o creme do menu do Y; escolhido = medalhão pérola com aro de ouro;
-#   timeegg           traço âmbar com realce lilás sobre a noite índigo; escolhido = placa âmbar com traço índigo.
+#   timeegg           traço de latão com realce de osso; escolhido = plaqueta de latão com traço escuro, quina de 2.
 static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto: int) -> Image:
 	var vb_alto := int(g.get("alto", 24))
 	var sel := escolhido(codigo)
@@ -257,28 +257,21 @@ static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto:
 		"timeegg":
 			if not pequeno:
 				if sel:
-					corpo += '<rect x="1" y="1" width="22" height="22" rx="6" fill="#F0B84A" stroke="#FFD98A" stroke-width="1.1"/>'
-					corpo += (cx % "0.78") + _traco(d, "#0A0D24", 2.2) + _traco(d2, "#261B4E", 2.2) + '</g>'
+					corpo += '<rect x="1" y="1" width="22" height="22" rx="2" fill="#C9984F" stroke="#F2CD86" stroke-width="1"/>'
+					corpo += (cx % "0.78") + _traco(d, "#141A30", 2.2) + _traco(d2, "#4A3010", 2.2) + '</g>'
 				else:
-					corpo += (cx % "0.84") + _traco(d, "#F0B84A", 1.9, 1.0, "#F0B84A", 0.16) + _traco(d2, "#C6C2E2", 1.9) + '</g>'
+					corpo += (cx % "0.84") + _traco(d, "#E0B56E", 1.9, 1.0, "#C9984F", 0.0) + _traco(d2, "#E9DDC0", 1.9) + '</g>'
 			else:
 				if item:
-					corpo += _traco(d, "#F0B84A", 2.0, 1.0, "#F0B84A", 0.16) + _traco(d2, "#C6C2E2", 2.0)
+					corpo += _traco(d, "#E0B56E", 2.0, 1.0, "#C9984F", 0.0) + _traco(d2, "#E9DDC0", 2.0)
 				else:
-					corpo += _traco(d, "#C6C2E2", 1.6) + _traco(d2, "#F0B84A", 2.1 if codigo == CAIXA_ON else 1.6)
+					corpo += _traco(d, "#E9DDC0", 1.6) + _traco(d2, "#E0B56E", 2.1 if codigo == CAIXA_ON else 1.6)
 		_:
-			corpo += '<defs><linearGradient id="g" x1="2" y1="3" x2="22" y2="%d" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#53d5b6"/><stop offset="0.5" stop-color="#79bfe8"/><stop offset="1" stop-color="#e595c5"/></linearGradient></defs>' % (vb_alto - 3)
-			if sel:
-				corpo += '<rect x="1" y="1" width="22" height="22" rx="6" fill="#10352f" fill-opacity="0.9" stroke="url(#g)" stroke-width="1.3"/>'
-				corpo += (cx % "0.8") + _traco(d, "url(#g)", 2.2) + _traco(d2, "#e4c58b", 2.2) + '</g>'
-			elif fita:
-				corpo += (cx % "0.84") + _traco(d, "#b9d8d6", 1.9, 0.95, "#79bfe8", 0.12) + _traco(d2, "#b9d8d6", 1.9, 0.95) + '</g>'
-			elif _pequeno_cod(codigo):
-				corpo += _traco(d, "#b9d8d6", 1.5, 0.85) + _traco(d2, "url(#g)", 2.4)
-			elif item:
-				corpo += _traco(d, "url(#g)", 2.1, 1.0, "#79bfe8", 0.14) + _traco(d2, "#e4c58b", 2.1)
-			else:
-				corpo += _traco(d, "url(#g)", 1.8) + _traco(d2, "#e4c58b", 1.8)
+			var tom := "#E2C68D" if sel else ("#AEBCCA" if fita or _pequeno_cod(codigo) else "#70D4C1")
+			var grosso := 1.6 if fita or item else 1.4
+			if not pequeno: corpo += cx % "0.84"
+			corpo += _traco(d, tom, grosso) + _traco(d2, "#E2C68D" if codigo == CAIXA_ON or sel else "#EBF0F4", 2.0 if codigo == CAIXA_ON else grosso)
+			if not pequeno: corpo += '</g>'
 	return _svg(largo, alto, vb_alto, corpo)
 
 
@@ -291,13 +284,10 @@ static func _solto(g: Dictionary, estilo: String, largo: int, alto: int, ativo: 
 		"madreperola_claro", "madreperola":
 			corpo = _traco(d, "#7A5320" if ativo else "#8A5A1C", 1.9, 1.0 if ativo else 0.8, "#D9BE7E", 0.45 if ativo else 0.2) + _traco(d2, "#2F7F76", 1.9, 1.0 if ativo else 0.8)
 		"timeegg":
-			corpo = _traco(d, "#F0B84A" if ativo else "#C6C2E2", 1.9, 1.0, "#F0B84A" if ativo else "none", 0.18 if ativo else 0.0) + _traco(d2, "#C6C2E2" if ativo else "#8FA6EA", 1.9)
+			corpo = _traco(d, "#F2CD86" if ativo else "#C3B79C", 1.8) + _traco(d2, "#F2CD86" if ativo else "#A9793C", 1.8)
 		_:
-			corpo = '<defs><linearGradient id="g" x1="2" y1="3" x2="22" y2="21" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#53d5b6"/><stop offset="0.5" stop-color="#79bfe8"/><stop offset="1" stop-color="#e595c5"/></linearGradient></defs>'
-			if ativo:
-				corpo += _traco(d, "url(#g)", 1.9, 1.0, "#53d5b6", 0.14) + _traco(d2, "#e4c58b", 1.9)
-			else:
-				corpo += _traco(d, "#9fb8d8", 1.8, 0.9) + _traco(d2, "#9fb8d8", 1.8, 0.9)
+			var tom := "#E2C68D" if ativo else "#AEBCCA"
+			corpo = _traco(d, tom, 1.6) + _traco(d2, tom, 1.6)
 	return _svg(largo, alto, 24, corpo)
 
 

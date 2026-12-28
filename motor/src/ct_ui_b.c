@@ -298,6 +298,15 @@ int CtUiBattleCompact(void) {
 // Same rows, words and hand as the compact menu. Asked anew every call: the theme may change during the fight.
 int CtUiBattleRebirth(void) { return CtUiBattleCompact() && CtTeUiTema() == 'R'; }
 static int g_rebParty;                                       // the Tech / Item list is open: the party gets its panel too
+// The Time Egg's and the Abalone's arrangements (docs/INTERFACES_ABALONE_TIME_EGG.md): the same rows, words, hand and sources
+// as the compact menu in other places. Time Egg: the party in a dock of three cards along the strip's edge, and the
+// list comes out of the chooser's card. Abalone: the list in the lower left corner, the party three plain lines at the right.
+static int fixedTheme(void) { const int t = CtUiBattleCompact() && CtUiOn() ? CtTeUiTema() : 0; return t == 'A' || t == 'E' ? t : 0; }
+int CtUiBattleFixo(void) { return fixedTheme() != 0; }
+static int g_fix, g_fixTop;                             // this publish: the theme, and 1 = the groups stand at the top
+enum { EG_H = 32, EG_GAP = 6, EG_EDGE = 4, AB_ROW = 14, AB_EDGE = 10, AB_LIST = 76 };
+static int eggWidth(int spaceW) { const int w = (spaceW - 12 - 2 * EG_GAP) / 3; return w > 112 ? 112 : w; }
+static int eggLeft(int spaceW, int s) { const int w = eggWidth(spaceW); return (spaceW - 3 * w - 2 * EG_GAP) / 2 + s * (w + EG_GAP); }
 static int g_reb, g_rebTop;                             // this publish: on, and the first line of both groups
 enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_LIST = 100, RB_Y = 148, RB_HEAD = 11, RB_FACE_UP = 5,
        RB_SWITCH_H = 14, RB_SWITCH_TOP = 12 };               // the strip over the list, and how far it pushes the list at the top
@@ -308,7 +317,7 @@ enum { CL_ALPHA = 224 };   // the list's least opacity: the Abalone menus' near-
 enum { CT_S_SMALL = 4, CT_S_NAME = 5, CT_S_ROW = 6, CT_S_HP = 7 };   // text sizes (the menu grid's 8 is the strip's)
 
 int CtUiBattleCardsBottom(int spaceW, int* x) {        // the cards' left edge and the line under them (3 seats)
-  if (CtUiBattleRebirth()) { if (x) *x = spaceW; return 0; }   // (none at the top)
+  if (CtUiBattleRebirth() || CtUiBattleFixo()) { if (x) *x = spaceW; return 0; }   // (none at the top)
   if (x) *x = spaceW - CK_EDGE - CK_W;
   return CK_TOP + 3 * (CK_H + CK_GAP);
 }
@@ -352,7 +361,46 @@ static void rebirthCards(const CtUiBattleHud* in, int chooser, int readyMask, in
     y += RB_H + RB_GAP;
   }
 }
+static void fixedCards(const CtUiBattleHud* in, int chooser, int readyMask, int techCost) {
+  const uint8_t* m = in->mem; const int egg = g_fix == 'E', lay = m[0x9F20], nar = in->spaceW < 340;
+  const int w = egg ? eggWidth(in->spaceW) : nar ? 118 : 164, y0 = g_fixTop ? (egg ? EG_EDGE : AB_EDGE) : egg ? 224 - EG_EDGE - EG_H : 224 - AB_EDGE - 3 * AB_ROW;
+  int row = 3 - !!m[0x96F5] - !!m[0x96F6] - !!m[0x96F7];                  // (a smaller party stands on the last lines)
+  if (!egg && row < 3) CtUiPanel(in->spaceW - AB_EDGE - w - 4, y0 + row * AB_ROW - 3, w + 10, (3 - row) * AB_ROW + 4, CT_UI_P_COMMAND, in->alpha);
+  for (int s = 0; s < 3; s++) {
+    if (!m[0x96F5 + s]) continue;
+    const int blk = seatBlock(s), hp = r16(m, 0x5E30 + blk), hpMax = r16(m, 0x5E32 + blk), mp = r16(m, 0x5E34 + blk), mpMax = r16(m, 0x5E36 + blk);
+    const int on = s == chooser, low = hp == 0 || (hpMax >> 3) >= hp, fill = atbFill(m, s), id = m[0x2980 + s] & 7;
+    const int ready = hp > 0 && ((readyMask >> s & 1) || (lay && fill >= 32)), cost = techCost ? rowNumber(in->vram, 2 + 2 * s, 29, 2) : -1;
+    const int ink = hp == 0 ? CT_UI_C_DIM : on ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL;
+    char nm[48], t[32], c[32]; seatName(m, s, nm, sizeof nm);
+    snprintf(c, sizeof c, "\xE2\x88\x92%d %s", cost, sis("batalha.mp", "MP"));
+    if (egg) {
+      const int x = eggLeft(in->spaceW, s), face = CtUiRosto(id) ? 26 : 0, tx = x + 5 + (face ? face + 3 : 0), tw = x + w - 6 - tx;
+      CtUiPanel(x, y0, w, EG_H, on ? CT_UI_P_FRAME : CT_UI_P_COMMAND, on ? 255 : in->alpha);
+      if (face) CtUiIcon(x + 4, y0 + 3, 0xE000 | face << 4 | id);
+      CtUiText(tx, y0 + 4, tw / 8, CT_S_ROW, ink, CT_UI_A_LEFT, nm);
+      if (cost >= 0 && tw > 60) CtUiText(tx + tw - 32, y0 + 5, 4, CT_S_SMALL, CT_UI_C_LOW, CT_UI_A_RIGHT, c);
+      else if (ready && tw > 60) CtUiText(tx + tw - 40, y0 + 5, 5, CT_S_SMALL, CT_UI_C_HIGHLIGHT, CT_UI_A_RIGHT, sis("batalha.pronto", "READY"));
+      snprintf(t, sizeof t, "%d", hp); CtUiText(tx, y0 + 12, 3, CT_S_HP, low ? CT_UI_C_WARN : CT_UI_C_NORMAL, CT_UI_A_LEFT, t);
+      snprintf(t, sizeof t, "%d", mp); CtUiText(tx + tw - 16, y0 + 12, 2, CT_S_HP, CT_UI_C_CYAN, CT_UI_A_RIGHT, t);
+      CtUiGauge(tx, y0 + 21, tw * 3 / 5 - 2, 1, hp, hpMax, CT_UI_G_HP); CtUiGauge(tx + tw * 3 / 5 + 2, y0 + 21, tw - tw * 3 / 5 - 2, 1, mp, mpMax, CT_UI_G_MP);
+      if (lay) CtUiGauge(tx, y0 + 25, tw, 2, fill, 32, CT_UI_G_ATB);
+    } else {
+      const int x = in->spaceW - AB_EDGE - w, y = y0 + row++ * AB_ROW;
+      if (on) CtUiPanel(x - 4, y - 1, w + 6, AB_ROW - 1, CT_UI_P_SELECT, 255);
+      CtUiText(x + 2, y + 3, 5, CT_S_HP, ink, CT_UI_A_LEFT, nm);
+      snprintf(t, sizeof t, "%d", hp); CtUiText(x + 42, y + 2, 3, CT_UI_S_MENU, low ? CT_UI_C_WARN : CT_UI_C_NORMAL, CT_UI_A_RIGHT, t);
+      CtUiGauge(x + 42, y + 11, 24, 1, hp, hpMax, CT_UI_G_HP);
+      snprintf(t, sizeof t, "%d", mp); CtUiText(x + 74, y + 3, 2, CT_S_HP, CT_UI_C_CYAN, CT_UI_A_RIGHT, t);
+      CtUiGauge(x + 74, y + 11, 16, 1, mp, mpMax, CT_UI_G_MP);
+      if (cost >= 0) CtUiText(x + w - (nar ? 24 : 40), y + 4, nar ? 3 : 5, CT_S_NAME, CT_UI_C_LOW, CT_UI_A_RIGHT, c);
+      else if (lay) CtUiGauge(x + 98, y + 6, w - 98, 2, fill, 32, CT_UI_G_ATB);
+      else if (ready) CtUiText(x + w - (nar ? 24 : 40), y + 4, nar ? 3 : 5, CT_S_SMALL, CT_UI_C_HIGHLIGHT, CT_UI_A_RIGHT, sis("batalha.pronto", "READY"));
+    }
+  }
+}
 static int compactCards(const CtUiBattleHud* in, int chooser, int readyMask, int techCost) {
+  if (g_fix) { fixedCards(in, chooser, readyMask, techCost); return 0; }
   if (g_reb) { rebirthCards(in, chooser, readyMask, techCost); return 0; }
   const uint8_t* m = in->mem; const uint8_t* v = in->vram;
   int x = in->spaceW - CK_EDGE - CK_W, y = CK_TOP, lay = m[0x9F20];
@@ -405,7 +453,7 @@ static int coverScore(const CtUiBattleHud* in, int seat, int x, int y, int w, in
   return score + 4 * boxOverlap(x, y, w, h, cx, 0, in->spaceW - cx, cb);
 }
 static void hintPlace(const CtUiBattleHud* in, int side, int x, int y, int w, int h, int hw, int* hx, int* hy) {
-  *hx = side == 0 ? x + w - hw : side == 1 ? x : x + (w - hw) / 2;
+  *hx = side == 0 ? x + w - hw : side == 1 || g_fix == 'A' ? x : x + (w - hw) / 2;
   *hy = y + h + 2;
   if (*hy + CL_HINT > 222) *hy = y - CL_HINT - 2;
   if (*hx + hw > in->spaceW - 4) *hx = in->spaceW - 4 - hw;
@@ -421,6 +469,12 @@ static void clOffDescription(const CtUiBattleHud* in, int on) {
   g_clTop = on && in->y0 >= 100 ? CL_TOP_TECH : CL_TOP; g_clFoot = on && in->y0 < 100 ? CL_FOOT_TECH : CL_FOOT;
 }
 static int compactPlace(const CtUiBattleHud* in, int seat, int w, int h, int hw, int* ox, int* oy) {
+  if (g_fix) {                                               // a place of its own, not beside the seat
+    const int hh = hw ? CL_HINT + 2 : 0;
+    if (g_fix == 'A') { *ox = AB_EDGE; *oy = g_fixTop ? AB_EDGE : 224 - AB_EDGE - h - hh; return 2; }
+    *ox = eggLeft(in->spaceW, seat) + (w > eggWidth(in->spaceW) && seat ? (eggWidth(in->spaceW) - w) / (seat == 1 ? 2 : 1) : 0);
+    *oy = g_fixTop ? EG_EDGE + EG_H + 3 : 224 - EG_EDGE - EG_H - 3 - h - hh; return 2;
+  }
   int fx = in->footX[seat], fy = in->footY[seat];
   int cx, cb = CtUiBattleCardsBottom(in->spaceW, &cx);
   const int want[4][2] = { { fx - 14 - 8 - w, fy - 16 - h / 2 }, { fx + 14 + 4, fy - 16 - h / 2 },
@@ -497,8 +551,9 @@ static int rebirthSubFrame(const CtUiBattleHud* in, int seat, int w, int rows) {
   }
   return y + CL_HEAD;
 }
+static int g_head = CL_HEAD;                            // the open list's own first line
 static int compactFrame(const CtUiBattleHud* in, int seat, int w, int rows, const char* hint, int* ox, int* side) {
-  if (g_reb && g_rebSub) { *ox = RB_EDGE; *side = 2; return rebirthSubFrame(in, seat, w, rows); }
+  if (g_reb && g_rebSub) { g_head = CL_HEAD; *ox = RB_EDGE; *side = 2; return rebirthSubFrame(in, seat, w, rows); }
   if (g_reb) {                                               // a light band with the name, a dark box per row, the hint
     char who[48]; seatName(in->mem, seat, who, sizeof who);
     const int sw = g_rebSwitch;
@@ -515,10 +570,11 @@ static int compactFrame(const CtUiBattleHud* in, int seat, int w, int rows, cons
       CtUiPanel(rx, hy, w + 20, CL_HINT, CT_UI_P_MESSAGE, 255);
       CtUiText(rx + 5, hy + 2, (w + 12) / 8, CT_S_NAME, CT_UI_C_NORMAL, CT_UI_A_LEFT, hint);
     }
-    *ox = rx; *side = 2;                                     // (not beside the seat: no arrow to it)
+    g_head = CL_HEAD; *ox = rx; *side = 2;                                     // (not beside the seat: no arrow to it)
     return ry + CL_HEAD;
   }
-  const int h = CL_HEAD + rows * CL_ROW + (rows - 1) * CL_GAP + CL_PAD;
+  g_head = g_fix == 'E' ? 6 : CL_HEAD;                      // (the Time Egg's list hangs from the card that has the name)
+  const int h = g_head + rows * CL_ROW + (rows - 1) * CL_GAP + CL_PAD;
   int hw = 0;
   if (hint && *hint) {                                       // its width from its letters (size 5: ~4 px each)
     int n = 0; for (const char* c = hint; *c; c++) if ((*c & 0xC0) != 0x80) n++;
@@ -529,14 +585,14 @@ static int compactFrame(const CtUiBattleHud* in, int seat, int w, int rows, cons
   const int a = in->alpha > CL_ALPHA ? in->alpha : CL_ALPHA;
   char nm[48]; seatName(in->mem, seat, nm, sizeof nm);
   CtUiPanel(x, y, w, h, CT_UI_P_MENU, a);
-  CtUiHeading(x + 6, y + 2, (w - 10) / 8, CT_S_SMALL, CT_UI_C_TITLE, CT_UI_A_LEFT, nm);
+  if (g_fix != 'E') CtUiHeading(x + 6, y + 2, (w - 10) / 8, CT_S_SMALL, CT_UI_C_TITLE, CT_UI_A_LEFT, nm);
   if (hw) {
     int hx, hy; hintPlace(in, *side, x, y, w, h, hw, &hx, &hy);
     CtUiPanel(hx, hy, hw, CL_HINT, CT_UI_P_MESSAGE, a);
     CtUiText(hx + 5, hy + 2, (hw - 8) / 8, CT_S_SMALL + 1, CT_UI_C_NORMAL, CT_UI_A_LEFT, hint);
   }
   *ox = x;
-  return y + CL_HEAD;
+  return y + g_head;
 }
 // The row taken: the Abalone's highlight (the selection bar with its turquoise-to-magenta stripe, inside the panel)
 // and the hand (no hand while the target is chosen: the bar dims); with the list on the seat's left, the mock-up's
@@ -570,7 +626,7 @@ static void compactCommands(const CtUiBattleHud* in, int seat, int mask, int com
   const int isCombo = known && (combo >> seat & 1);
   const char* hint = target ? NULL
                    : (sel == 1 && isCombo) ? sis("batalha.dica.combo", "Double or triple tech") : sis(dica[sel], dicaEn[sel]);
-  const int w = g_reb ? RB_LIST : 54;
+  const int w = g_reb ? RB_LIST : g_fix == 'A' ? AB_LIST : g_fix ? eggWidth(in->spaceW) : 54;
   int x, side, ry0 = compactFrame(in, seat, w, 3, hint, &x, &side);
   for (int r = 0; r < 3; r++) {
     int ry = ry0 + r * (CL_ROW + CL_GAP);
@@ -655,7 +711,7 @@ static void rebirthTech(const CtUiBattleHud* in, int seat) {
   int first = rebirthWindow(seat, cur, count, rows), g, c;
   if (first > 0 && first == cur && CtBattleTechListEntry(m, seat, first - 1, &g, &c) >= 0xFC) first = --g_rebFirst;   // its heading too
   int x, side, ry = compactFrame(in, seat, w, rows, NULL, &x, &side);
-  if (first > 0) CtUiCursor(rebirthFace(in, seat) >= 0 ? x + 28 : x + w / 2 - 4, ry - CL_HEAD + 1, CT_UI_K_SCROLL_UP);   // (between the name and the MP)
+  if (first > 0) CtUiCursor(rebirthFace(in, seat) >= 0 ? x + 28 : x + w / 2 - 4, ry - g_head + 1, CT_UI_K_SCROLL_UP);   // (between the name and the MP)
   if (first + rows < count) CtUiCursor(x + w / 2 - 4, ry + rows * CL_ROW - 1, CT_UI_K_SCROLL_DOWN);
   { int gr, co, id = CtBattleTechListEntry(m, seat, cur, &gr, &co);
     if (cur < count && id < 0xFB) rebirthNote(CT_TXT_DESC_TECNICA, id, ry + rows * CL_ROW + 7); }
@@ -688,7 +744,7 @@ static void rebirthItems(const CtUiBattleHud* in, int seat) {
   for (int k = 0; k <= 0xFC; k++) if (m[0x1580 + 5 * k] && m[0x1583 + 5 * k]) count = k + 1;
   const int rows = rebirthRows(count), first = rebirthWindow(seat, cur, count, rows);
   int x, side, ry = compactFrame(in, seat, w, rows, NULL, &x, &side);
-  if (first > 0) CtUiCursor(x + w - 11 - (rebirthFace(in, seat) >= 0 ? RB_FACE_W : 0), ry - CL_HEAD + 1, CT_UI_K_SCROLL_UP);
+  if (first > 0) CtUiCursor(x + w - 11 - (rebirthFace(in, seat) >= 0 ? RB_FACE_W : 0), ry - g_head + 1, CT_UI_K_SCROLL_UP);
   if (first + rows < count) CtUiCursor(x + w - 11, ry + rows * CL_ROW - 1, CT_UI_K_SCROLL_DOWN);
   if (cur <= 0xFC && m[0x1580 + 5 * cur] && m[0x1583 + 5 * cur]) rebirthNote(CT_TXT_DESC_ITEM, m[0x1580 + 5 * cur], ry + rows * CL_ROW + 7);
   for (int k = 0; k < rows && first + k <= 0xFC; k++, ry += CL_ROW) {
@@ -758,7 +814,7 @@ static void compactItems(const CtUiBattleHud* in, int seat) {
     int cnt = rowNumber(v, lo, 15, 2);
     if (cnt >= 0) { char t[16]; snprintf(t, sizeof t, "%d", cnt); CtUiText(x + w - 7 - 16, ry + 3, 2, CT_S_ROW, col, CT_UI_A_RIGHT, t); }
   }
-  if (cellCode(v, 2, 30) == 0x7F) CtUiCursor(x + w - 11, ry0 - CL_HEAD + 1, CT_UI_K_SCROLL_UP);   // (C1/18B0's arrows: on
+  if (cellCode(v, 2, 30) == 0x7F) CtUiCursor(x + w - 11, ry0 - g_head + 1, CT_UI_K_SCROLL_UP);   // (C1/18B0's arrows: on
   //  the heading's line and on the panel's lower edge)
   if (cellCode(v, 6, 30) == 0x7F) CtUiCursor(x + w - 11, ry0 + 3 * CL_ROW + 2 * CL_GAP + CL_PAD - 4, CT_UI_K_SCROLL_DOWN);
 }
@@ -833,6 +889,7 @@ static void compactTarget(const CtUiBattleHud* in, int seat, int level) {
 // list, 2 the items) and $9609 (the target's choice). The lists' contents are the strip's (src A6E1 / 0E80).
 static void compactPublish(const CtUiBattleHud* in) {
   const uint8_t* m = in->mem;
+  g_fix = fixedTheme(); g_fixTop = g_fix == 'E' && in->y0 < 100;       // (the Abalone's commands stay in the lower left corner)
   g_rebSub = 0; g_reb = CtUiBattleRebirth(); g_rebTop = in->y0 < 100 ? 10 : RB_Y;
   int combo = 0, mask = in->src == 0x0CC0 ? cmdWindows(in->vram, &combo) : 0;
   int chooser = m[0x95D5];
@@ -1053,6 +1110,7 @@ void CtUiBattleHudPublish(const CtUiBattleHud* in) {
 void CtUiBattleMessage(int top, int lines, int spaceW, int alpha, const char* text) {
   if (!CtUiOn() || lines <= 0) return;
   int x0, w; CtUiBattleFrame(spaceW, &x0, &w);
+  if (fixedTheme() == 'A') top = AB_EDGE;                       // (the Abalone's commands and party are at the foot)
   if (CtUiBattleCompact()) {                                   // the compact menu: beside the party cards, not under them
     int cx, cb = CtUiBattleCardsBottom(spaceW, &cx);
     if (top < cb + 2 && x0 + w > cx - 4) w = cx - 4 - x0;

@@ -376,12 +376,13 @@ jobs:
       - name: Retrieve previously published mod packages
         run: |
           mkdir -p "$RUNNER_TEMP/mods"
-          gh release download v1.08 --repo "$GITHUB_REPOSITORY" --pattern '*.trsmod' --dir "$RUNNER_TEMP/mods"
+          gh release download v1.1.7 --repo "$GITHUB_REPOSITORY" --pattern '*.trsmod' --dir "$RUNNER_TEMP/mods"
           cd "$RUNNER_TEMP/mods"
           sha256sum -c <<'EOF'
-          6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d  Extensoes.trsmod
-          8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499  Idioma.trsmod
-          98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1  Vozes.trsmod
+          209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4  Extensoes.trsmod
+          d26d3fc829dca33377b82bb7be11874087f5873cb7a4cf63f81c7aee61b05815  Idioma.trsmod
+          7f2ec6dd7e6e72ae4c39f33a074cf9947064a4df040eb0e256427f7e1fe16233  Inimigos.trsmod
+          18c159e3e29bf4eb62f37cc7d451976b78a572351ab5205a775c6c80678a4557  Vozes.trsmod
           9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18  Widescreen.trsmod
           EOF
       - name: Audit every distributed mod package (no ROM)
@@ -424,12 +425,13 @@ jobs:
       - name: Retrieve previously published mod packages
         run: |
           mkdir -p "$RUNNER_TEMP/mods"
-          gh release download v1.08 --repo "$GITHUB_REPOSITORY" --pattern '*.trsmod' --dir "$RUNNER_TEMP/mods"
+          gh release download v1.1.7 --repo "$GITHUB_REPOSITORY" --pattern '*.trsmod' --dir "$RUNNER_TEMP/mods"
           cd "$RUNNER_TEMP/mods"
           sha256sum -c <<'EOF'
-          6b3f14d6ff1514dab8d938d56223b94114bfc17550b0128b99c45cdaeffce72d  Extensoes.trsmod
-          8728800347cecf06be4d063b096168fdda0d3bc16c469244d0e75876bac44499  Idioma.trsmod
-          98dde596ed1eadc3eeeadc0f9a3736e345ce0df6379d8b8e8d03530cd6127eb1  Vozes.trsmod
+          209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4  Extensoes.trsmod
+          d26d3fc829dca33377b82bb7be11874087f5873cb7a4cf63f81c7aee61b05815  Idioma.trsmod
+          7f2ec6dd7e6e72ae4c39f33a074cf9947064a4df040eb0e256427f7e1fe16233  Inimigos.trsmod
+          18c159e3e29bf4eb62f37cc7d451976b78a572351ab5205a775c6c80678a4557  Vozes.trsmod
           9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18  Widescreen.trsmod
           EOF
       - name: Build and package Windows

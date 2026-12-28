@@ -6,6 +6,7 @@ const Madre = preload("res://madreperola/design.gd")
 const Temas = preload("res://temas.gd")
 const Janela = preload("res://rebirth/janela.gd")
 const Egg = preload("res://timeegg/janela.gd")
+const Laca = preload("res://abalone_ui/janela.gd")
 
 const PAINEL := Color("0b1a22")            # painel opaco (fundo do launcher, um tom acima do FUNDO_ESCURO)
 
@@ -57,7 +58,7 @@ class Estilo:
 			if Janela.ativo(c): Janela.painel(c)
 			elif c.get_meta("start_madre",false): moldura_clara(c,c.size)
 			elif c.get_meta("start_egg",false): Egg.moldura(c,c.size)
-			else: Menu.Desenho.borda_arco(c, Rect2(Vector2.ZERO, c.size), 8.0, 2.0, 0.0, 0.9))
+			else: Laca.filete(c, Rect2(0, 0, c.size.x, 3), 1.0))
 
 	## Madrepérola (igual ao menu do Y): fundo creme, borda dupla de bronze e uma pérola em cada canto.
 	static func moldura_clara(c: CanvasItem, tam: Vector2) -> void:
@@ -88,7 +89,7 @@ class Estilo:
 		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
 		b.draw.connect(func():
 			if not Janela.ativo(b) and (b.has_focus() or b.get_meta("escolhido", false)):
-				var colors := PackedColorArray([Menu.CL_BRONZE, Menu.CL_TITULO]) if b.get_meta("start_madre",false) else (PackedColorArray([Menu.EGG_AMBAR, Menu.EGG_OURO]) if b.get_meta("start_egg",false) else PackedColorArray([Menu.TURQ, Menu.MAGENTA]))
+				var colors := PackedColorArray([Menu.CL_BRONZE, Menu.CL_TITULO]) if b.get_meta("start_madre",false) else (PackedColorArray([Menu.EGG_AMBAR, Menu.EGG_OURO]) if b.get_meta("start_egg",false) else PackedColorArray([Menu.TURQ, Menu.TURQ]))
 				b.draw_polyline_colors(PackedVector2Array([Vector2(2.0, 6), Vector2(2.0, b.size.y - 6)]), colors, 4.0, true))
 		b.focus_entered.connect(b.queue_redraw)
 		b.focus_exited.connect(b.queue_redraw)
@@ -100,7 +101,11 @@ class Estilo:
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for p in pares:
 			h.add_child(Menu._rotulo(String(p[0]), 15, Menu.TEXTO))
-			h.add_child(Menu._rotulo(String(p[1]) + "   ", 14, Menu.AZUL))
+			h.add_child(Menu._rotulo(String(p[1]), 14, Menu.AZUL))   # no trailing spaces: the text is the translation key
+			var folga := Control.new()
+			folga.custom_minimum_size = Vector2(6, 0)
+			folga.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.add_child(folga)
 		return h
 
 

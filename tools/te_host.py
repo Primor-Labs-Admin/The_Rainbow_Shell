@@ -27,7 +27,7 @@ from pathlib import Path
 BITS = {"up": 16, "down": 32, "left": 64, "right": 128, "a": 256, "b": 1, "x": 512, "y": 2, "l": 1024, "r": 2048,
         "select": 4, "start": 8}
 ORDER = sorted(BITS, key=lambda k: BITS[k].bit_length())          # counter i = bit i
-AJUSTES_TRS = ("TRS_UI_BATALHA", "TRS_CURSOR_SEGUE", "TRS_UI_ICONES", "TRS_UI_RETRATOS")                 # TRS_* settings --env may pass (docs/MENU_BATALHA_COMPACTO.md)
+AJUSTES_TRS = ("TRS_UI_THEME", "TRS_UI_BATALHA", "TRS_CURSOR_SEGUE", "TRS_UI_ICONES", "TRS_UI_RETRATOS")                 # TRS_* settings --env may pass (docs/MENU_BATALHA_COMPACTO.md)
 
 
 class Host:
@@ -167,6 +167,7 @@ def main():
                 size = frame_png(raw, out / (t[1] + ".png")) if raw else None
                 if size: (out / (t[1] + ".taf")).write_bytes(raw)   # the frame as sent (for the Abalone's own drawing)
                 if ui.exists(): shutil.copy(ui, out / (t[1] + ".tui"))
+                if (sess / "rostos").exists(): shutil.copy(sess / "rostos", out / "rostos")   # the game's portraits
                 if size and ui.exists():
                     subprocess.run([sys.executable, "-I", str(ver), str(out / (t[1] + ".png")), str(out / (t[1] + ".tui")),
                                     str(out / (t[1] + "-ui.png"))], check=False)
