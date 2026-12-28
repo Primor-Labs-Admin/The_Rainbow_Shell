@@ -327,3 +327,13 @@ A pedido do usuário, só no tema Rebirth: L e R trocam o personagem também na 
 - Gameplay pelo launcher no macOS, em cópia dos dados: a volta completa nos dois sentidos com três personagens (2,39:1 e 4:3) e com sete (2,39:1), nas duas páginas; a aba é mantida e, ao voltar, a lista marca o personagem certo. No Abalone, R não troca nada em Técnicas, como antes. Sem erros de script.
 - Sem teste: a página de equipar da loja (mesmo desenho), aba vazia, botões remapeados, 16:9, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Etiqueta preta em 4:3 no menu do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+O usuário apontou que, em 4:3, a etiqueta preta ("Arma", "Atributos") virava uma faixa até a borda da janela. Agora ela fica junto do conteúdo. As letras L e R também ficaram no centro das teclas.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 63 (1 nova; uma verificação que exigia a faixa até a borda foi trocada) e as outras 15 suítes do lote anterior, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal e Equipar em 4:3 e em 2,39:1, sem erros de script.
+- Sem teste: 16:9, a escolha do modo de batalha (usa a mesma etiqueta), Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

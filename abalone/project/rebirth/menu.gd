@@ -33,7 +33,13 @@ const RODAPE := Color(0, 0.01, 0.03, 0.72)       # e o rodapé
 
 ## Janela mais larga que a imagem: a faixa lateral e o rodapé, que nascem na borda da imagem, seguem até a da janela (`x`).
 static func sobra(r: Rect2, kind: int, x: float) -> Rect2:
-	return Rect2(x, r.position.y, r.position.x - x, r.size.y) if x < r.position.x and kind in [1, 3, 5, 10] else Rect2()
+	return Rect2(x, r.position.y, r.position.x - x, r.size.y) if x < r.position.x and kind in [1, 3, 10] else Rect2()
+
+## A etiqueta que nasce na borda da imagem: encostada na da janela (`x`) ou, se sobra espaço até lá, solta junto do conteúdo.
+static func etiqueta_da_borda(r: Rect2, u: float, x: float) -> Rect2:
+	if x >= r.position.x: return r
+	var de := r.position.x + 6.0 * u if r.position.x - x > 4.0 * u else x
+	return Rect2(de, r.position.y, r.end.x - de, r.size.y)
 
 ## `borda` = o lado esquerdo da janela, para as peças que nascem na borda da imagem.
 static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) -> void:
@@ -41,7 +47,7 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) 
 	if kind == 10:                               # o feixe não tem emenda: nasce na borda da janela
 		_feixe(ci, Rect2(resto.position, r.size + Vector2(resto.size.x, 0)) if resto.size.x > 0.0 else r, u)
 		return
-	if resto.size.x > 0.0: ci.draw_rect(resto, {1: FAIXA, 5: ETIQUETA}.get(kind, RODAPE))
+	if resto.size.x > 0.0: ci.draw_rect(resto, FAIXA if kind == 1 else RODAPE)
 	var fio := maxf(u * 0.25, 1.0)
 	match kind:
 		1:                                       # faixa azul lateral
@@ -69,7 +75,8 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) 
 			if r.size.x <= 5.0 * u:              # marcador de opção
 				Combate._losango(ci, r.get_center(), r.size.y * 0.5, Color(0.72, 0.86, 1.0, 0.75))
 				return
-			_etiqueta(ci, r, u, borda < INF)
+			var et := etiqueta_da_borda(r, u, borda)
+			_etiqueta(ci, et, u, borda < INF and et.position.x <= r.position.x)
 		11: _titulo(ci, r, u, borda if borda < INF else r.position.x - 4.0 * u)
 		12: medalha(ci, r, u)
 		13:                                      # a ação escolhida

@@ -1270,8 +1270,8 @@ static int rbSwitch(const CtMenuHost* h, const CtMenuWideState* s, int live) {
   const int x = 49, end = x + (n - 1) * 6;
   for (int i = 0; i < 2 && live; i++) if (k[i]) {
     const char t[2] = { k[i], 0 }; const int kx = i ? end + 12 : 30;
-    CtUiMPanel(kx, 14, 8, 7, RB_KEY); CtUiMTextLiteral(kx, 15, 1, 5, CT_UI_C_NORMAL, CT_UI_A_CENTER, t);
-    rbText(i ? end + 4 : 38, 13, 8, 8, CT_UI_C_NORMAL, CT_UI_A_CENTER, i ? "\xC2\xBB" : "\xC2\xAB");
+    CtUiMPanel(kx, 14, 9, 7, RB_KEY); CtUiMTextLiteral(kx, 15, 1, 5, CT_UI_C_NORMAL, CT_UI_A_CENTER, t);
+    rbText(i ? end + 4 : 39, 13, 8, 8, CT_UI_C_NORMAL, CT_UI_A_CENTER, i ? "\xC2\xBB" : "\xC2\xAB");
   }
   for (int i = 0; i < n; i++) CtUiMPanel(x + i * 6 - 1, 16, 3, 3, i == s->memScroll + s->memRow ? RB_DOT_ON : RB_DOT);
   return 1;
