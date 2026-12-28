@@ -113,3 +113,13 @@ A pedido do usuário, com imagem de referência: rostos dos vizinhos em cima do 
 - Gameplay pelo launcher no macOS, em cópia dos dados: troca nos comandos, nos itens e nas técnicas, com o menu em cima e embaixo. Na troca dentro dos itens, a lista ficou desenhada nos 50 quadros observados.
 - Sem teste: equipe de dois, membro ainda não pronto ao vivo (só sintético), controle físico, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Troca de personagem só nos comandos, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, a troca do lote anterior fica só no menu de comandos. Nas listas de técnicas e de itens, esquerda e direita voltam à regra do jogo, e os rostos dos vizinhos não aparecem. O código que trocava de personagem dentro das listas foi retirado: `motor/src/battle.c` e `battle.h` voltam a ser os de antes.
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo `rebirth` com 37 verificações; os outros modos (6, 59, 16, 6 e 8) e o cursor clássico (16) sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior.
+- Gameplay pelo launcher no macOS, em cópia dos dados: troca nos comandos; nos itens e nas técnicas a seta não troca de personagem.
+- Sem teste: controle físico, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
