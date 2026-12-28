@@ -307,3 +307,13 @@ A pedido do usuário, só no tema Rebirth: esquerda e direita trocam entre Simpl
 - Gameplay pelo launcher no macOS, em cópia dos dados: no Rebirth, a volta completa pelas três abas nos dois sentidos, a lista de Duplas rolando e a entrada em Triplas. No Abalone, a aba não muda dentro da lista, como antes.
 - Sem teste: aba vazia, Time Egg, Madrepérola, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Título alinhado ao círculo e medalhões de Ajustes, Grupo e Salvar no Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: a primeira letra de "Menu principal" fica no centro do círculo, e as três páginas que faltavam ganharam o medalhão com o ícone da opção.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: as mesmas 16 suítes do lote anterior, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal, Ajustes, Grupo e Salvar em 2,39:1 e 4:3, sem erros de script.
+- Sem teste: a página Carregar e a troca com a reserva (usam o mesmo título), 16:9, o jogo em inglês, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

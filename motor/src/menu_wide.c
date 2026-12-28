@@ -1006,7 +1006,7 @@ static void rbSprite(const CtMenuHost* h, uint8_t* fb, int charId, int cx, int f
 enum { RB_ICON = 0x60, RB_ICON_ON = 0x70 };   // the main list's icons, in its order; ON = the option taken
 // The member's element as a seal of RB_SELO square, drawn by the host (0x78 lightning, water, fire, shadow): the
 // character's own, as the game's plaque has it (menu.c mDetailArt, C2:A2C6). Robo and Ayla have none.
-enum { RB_ICON_ELEM = 0x78, RB_ICON_TECH = 0x7C, RB_SELO = 10 };
+enum { RB_ICON_ELEM = 0x78, RB_ICON_TECH = 0x7C, RB_ICON_SETUP, RB_ICON_PARTY, RB_ICON_SAVE, RB_SELO = 10 };
 static void rbElement(int charId, int x, int y) {
   static const int8_t of[7] = { 0, 1, 2, -1, 1, -1, 3 };
   if (charId >= 0 && charId < 7 && of[charId] >= 0) CtUiMIcon(x, y, RB_ICON_ELEM + of[charId]);
@@ -1108,11 +1108,13 @@ static void rbFooter(const CtMenuHost* h, int W, const char* hint) {   // the hi
   snprintf(v, sizeof v, "%s  %02d:%02d", lt, hh, mm); rbL1(22, 211, 72, 7, CT_UI_C_DIM, CT_UI_A_LEFT, v, 1);
   snprintf(v, sizeof v, "%d %s", m[0x2C53] | (m[0x2C54] << 8) | (m[0x2C55] << 16), lg); rbL1(90, 211, 72, 7, CT_UI_C_DIM, CT_UI_A_LEFT, v, 1);
 }
+// A page's title: its icon in the medal, the name beside it.
+static void rbTitle(int icon) { CtUiMPanel(8, 2, 18, 18, RB_MEDAL); CtUiMIcon(13, 7, icon); }
 static void rebirthMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   const int nar = rbNarrow(W), sw = nar ? 100 : 118, sel = s->selChar >= 0 ? s->selChar : h->mem[0x2980] & 7;
   CtUiMPanel(0, 0, sw + 24, WH, CT_UI_P_DIALOGUE);
   CtUiMPanel(4, 5, 19, 18, RB_DIAL);                         // centred over the options' bullets
-  rbText(12, 8, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.titulo", "Menu principal"));
+  rbText(8, 8, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.titulo", "Menu principal"));   // its first letter in the middle of the dial
   for (int i = 0; i < 6; i++) {
     int y = 27 + i * 12;
     if (i == s->opt) CtUiMPanel(0, y - 2, sw + 34, 11, RB_BEAM);   // (past the band, over the scene)
@@ -1545,7 +1547,7 @@ static void rebirthForm(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
   if (!s->sub) {                                               // the X menu: the three in the party change places
     const int lw = rbNarrow(W) ? 156 : 182;
     CtUiMPanel(0, 0, lw + 30, WH, CT_UI_P_DIALOGUE);
-    rbL1(12, 7, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(4), 0);
+    rbTitle(RB_ICON_PARTY); rbL1(30, 5, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(4), 0);
     CtUiMPanel(8, 29, lw - 2, 3 * 54 + 5, CT_UI_P_MENU);
     for (int i = 0; i < 3; i++) rbMemberRow(h, i, 11, 32 + i * 54, lw - 14, 54, s);
     if (!rbNarrow(W)) rbParty(h, fb, lw + 14, W - 6, 134, 3, s->cell, s);
@@ -1560,7 +1562,7 @@ static void rebirthForm(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
   int res = 0; for (int i = 3; i < 9; i++) res += !(h->mem[0x2980 + i] & 0x80);
   const int rh = (CtUiRosto(0) || CtUiRosto(1)) && res <= 4 ? 32 : 25;   // taller with the faces
   CtUiMPanel(0, 0, rx + 20, WH, CT_UI_P_DIALOGUE);
-  rbL1(12, 7, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(4), 0);
+  rbTitle(RB_ICON_PARTY); rbL1(30, 5, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(4), 0);
   for (int c = 0; c < 2; c++) {
     const int x = 8 + c * (cw + 6), n = c ? 6 : 3; int row = 0, have = 0;
     for (int i = 0; i < n; i++) have += !(h->mem[0x2980 + c * 3 + i] & 0x80);
@@ -1585,8 +1587,9 @@ static void rebirthSaves(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWi
   const int nar = rbNarrow(W), load = s->screen == 7, lw = nar ? 158 : 182, rx = lw + (nar ? 10 : 18), page = CtMenuSavePageShown(), top = load ? 50 : 32, rh = load ? 48 : 54;
   char t[96], u[96];
   CtUiMPanel(0, 0, lw + 30, WH, CT_UI_P_DIALOGUE);
-  if (load) rbText(12, 7, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.carregar", "Carregar"));
-  else rbL1(12, 7, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(5), 0);
+  rbTitle(RB_ICON_SAVE);
+  if (load) rbText(30, 5, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.carregar", "Carregar"));
+  else rbL1(30, 5, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(5), 0);
   if (page >= 0) {                                             // Left / Right turn the pages of slots
     snprintf(t, sizeof t, "\xC2\xAB  %d-%d  \xC2\xBB", page * 3 + 1, page * 3 + 3);
     rbText(lw - 60, 11, 56, 8, CT_UI_C_DIM, CT_UI_A_RIGHT, t);
@@ -1788,7 +1791,7 @@ static void rebirthConfig(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuW
   char t[24];
   if (!edit) for (int i = 0; i < CT_MENU_CONFIG_ROWS; i++) if (CtMenuConfigRowCell[i] == (s->cell == 5 ? 10 : s->cell)) cur = i;
   CtUiMPanel(0, 0, lw + 30, WH, CT_UI_P_DIALOGUE);
-  rbL1(12, 7, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(3), 0);
+  rbTitle(RB_ICON_SETUP); rbL1(30, 5, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(3), 0);
   CtUiMPanel(8, top - 3, lw - 2, CT_MENU_CONFIG_ROWS * rh + 5, CT_UI_P_MENU);
   for (int i = 0; i < CT_MENU_CONFIG_ROWS; i++) {
     const int y = top + i * rh, on = i == cur, cell = CtMenuConfigRowCell[i], vx = nar ? 112 : 124, vw = lw - 6 - vx, steps = cell == 10 ? c[5] : cell == 11 ? c[10] : cell == 6 ? c[6] : -1;

@@ -125,7 +125,7 @@ static func _titulo(ci: CanvasItem, r: Rect2, u: float, x: float) -> void:
 	brilho(ci, Rect2(c - Vector2.ONE * raio * 1.2, Vector2.ONE * raio * 2.4), Color(0.45, 0.65, 1.0, 0.55))
 	for k in [1.0, 0.93, 0.50, 0.36]: ci.draw_arc(c, raio * k, 0, TAU, 72, Color(0.85, 0.93, 1.0, 0.55), fio, true)
 	for i in 48: ci.draw_circle(c + Vector2.from_angle(TAU * i / 48.0) * raio * 0.80, fio * 0.8, Color(0.92, 0.97, 1.0, 0.75), true, -1.0, true)
-	ci.draw_line(Vector2(x, c.y), Vector2(c.x - raio * 0.55, c.y), Color(1, 1, 1, 0.95), maxf(u * 0.7, 1.0), true)
+	ci.draw_line(Vector2(x, c.y), Vector2(c.x - raio * 0.72, c.y), Color(1, 1, 1, 0.95), maxf(u * 0.7, 1.0), true)
 
 ## Disco preto com aro claro e quatro agulhas, onde fica um ícone.
 static func medalha(ci: CanvasItem, r: Rect2, u: float) -> void:
@@ -215,6 +215,7 @@ static func _item(ci: CanvasItem, qual: int, o: Vector2, e: float, cor: Color) -
 		0: _icone(ci, 1, o, e, cor)
 		4: _icone(ci, 0, o, e, cor)
 		5: _icone(ci, 2, o, e, cor)
+		6, 7, 8: _icone(ci, qual - 3, o, e, cor)
 		1:
 			traco.call([12, 1.5, 17, 6.5, 12, 11.5, 7, 6.5, 12, 1.5, 13, 2.5], 2.4)
 			traco.call([12, 11.5, 12, 23], 2.6)
