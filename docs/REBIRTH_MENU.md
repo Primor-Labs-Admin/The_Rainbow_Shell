@@ -6,6 +6,8 @@ Todo o desenho é vetorial e próprio; nenhuma imagem de outro jogo entra no pro
 
 Em tela larga (a versão 4:3 está mais abaixo):
 
+- **Janela inteira**: o menu é montado na largura da janela, até 544 pontos por 224 (cerca de 2,43:1), e não na da imagem do jogo. O app publica o formato da área de apresentação em `ui-janela`, na sessão integrada: nove bytes, `TRSJ1` e a largura × 1000 ÷ altura em quatro algarismos (1000 a 6000), regravado quando a janela muda. O motor o lê em `CtTeUiJanela` e alarga a página em `CtMenuWideFill`. Só vale no Rebirth; sem o registro, o menu fica na largura da imagem. O campo e a luta continuam na proporção escolhida.
+- **Peças**: a faixa lateral é azul cheia, com corte inclinado à direita e losangos em fio; a etiqueta preta que nasce em x = 0 sai reta da borda da janela, com ponta só à direita e um fio que a repete. Os sete atributos, ataque, defesa, tempo e ouro têm ícones vetoriais (códigos 50 a 5A). A tela inicial, a pausa e o mapa usam as mesmas peças.
 - **Menu principal**: faixa azul à esquerda com as opções em lista vertical, cada uma com um ícone vetorial próprio, o grupo de pé na cena com um cartão por personagem, e o rodapé com a dica, o tempo e o ouro. Numa janela mais larga que a imagem, a faixa e o rodapé seguem até a borda esquerda. Equipar mostra os atributos do personagem e Itens mostra a prévia da bolsa.
 - **Itens**: linhas prateadas com letra escura, barra azul no escolhido, etiqueta preta com o nome e a descrição ao lado. Ao usar um item a página continua a mesma: o alvo é marcado no grupo, o número recuperado aparece sobre ele e o PV muda ali.
 

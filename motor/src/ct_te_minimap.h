@@ -53,6 +53,24 @@ static inline char CtTeUiTema(void){  /* A Abalone, M Madreperola, E Time Egg, R
 #endif
  return inicial;
 }
+/* The shape of the host's window, width x 1000 / height, from the same session: a fixed 9-byte record ("TRSJ1" and
+ * four digits). 0 = absent or out of range. Presentation only: a menu page is laid out as wide as the window. */
+static inline int CtTeUiJanela(void){
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+ char path[4096]; uint8_t r[9]; struct stat st;
+ if(!CtEmbedEnabled()||!CtEmbedPath("ui-janela",path))return 0;
+ int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+ if(fd<0)return 0;
+ int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&st.st_size==sizeof r;
+ ssize_t n=ok?read(fd,r,sizeof r):-1;
+ close(fd);
+ if(n==sizeof r&&!memcmp(r,"TRSJ1",5)){
+  int v=0; for(int i=5;i<9;i++){ if(r[i]<'0'||r[i]>'9')return 0; v=v*10+r[i]-'0'; }
+  if(v>=1000&&v<=6000)return v;
+ }
+#endif
+ return 0;
+}
 /* The minimap has three palettes. Rebirth has none: its host draws the map itself (CtUiMapa). */
 static inline int CtTeMinimapTheme(void){ char t=CtTeUiTema(); return t=='M'?1:t=='E'?2:0; }
 static inline int CtTeMinimapDraw(const uint8_t* src,uint8_t* out,size_t cap,int w,int h,

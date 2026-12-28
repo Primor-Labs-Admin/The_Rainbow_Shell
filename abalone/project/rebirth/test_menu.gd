@@ -11,6 +11,9 @@ func ck(ok: bool, nome: String) -> void:
 		falhas += 1
 		print("FAIL: ", nome)
 
+func fonte_c_menu() -> String:
+	return FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../../motor/src/menu_wide.c"))
+
 func _init() -> void:
 	var linha := {"t": 1, "a": 2, "x": 11, "y": 42, "w": 168, "h": 14}
 	var barra := {"t": 1, "a": 4, "x": 11, "y": 42, "w": 168, "h": 14}
@@ -37,10 +40,13 @@ func _init() -> void:
 		ck(not ui.menu_rebirth(), "fora do menu, nada muda")
 	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 50), 1, -30.0) == Rect2(-30, 10, 30, 50), "janela larga: a faixa vai até a borda")
 	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 50), 1, 0.0).size.x == 0.0 and MenuRebirth.sobra(Rect2(0, 10, 100, 50), 2, -30.0).size.x == 0.0, "janela 16:9, ou outra peça: nada a mais")
+	ck(MenuRebirth.sobra(Rect2(0, 10, 80, 11), 5, -30.0) == Rect2(-30, 10, 30, 11), "a etiqueta da borda também segue até a janela")
+	if fonte_c_menu() != "":
+		ck(fonte_c_menu().contains("RB_ICON_STAT = 0x50, RB_ICON_ATK = 0x57, RB_ICON_DEF, RB_ICON_TIME, RB_ICON_GOLD"), "motor e app concordam nos ícones dos atributos, do tempo e do ouro")
 	var aro := {"t": 4, "a": 2, "x": 100, "y": 100, "w": 30, "h": 30}
 	ck(MenuRebirth.selo_do_texto([aro], {"x": 107, "y": 107, "w": 16, "h": 5}) == aro, "o nível é desenhado dentro do medalhão")
 	ck(MenuRebirth.selo_do_texto([aro], {"x": 134, "y": 107, "w": 16, "h": 7}).is_empty(), "o PV ao lado, não")
-	var fonte_c := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../../motor/src/menu_wide.c"))
+	var fonte_c := fonte_c_menu()
 	if fonte_c != "": ck(fonte_c.contains("RB_ICON_ELEM = 0x78") and MenuRebirth.ELEMENTOS.size() == 4, "motor e app concordam nos quatro elementos")
 	var orb = ui.orbitas
 	ck(not orb.is_processing(), "sem medalhão, as órbitas ficam paradas")

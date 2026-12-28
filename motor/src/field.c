@@ -3229,7 +3229,7 @@ static void fieldNameUiFade(uint8_t* fb, int bri) {
     CtUiSetBrilho(bri);
   }
 }
-static int mwWidth(void) { int w = CtMenuWideWidth(hostWideW()); return w > FIELD_WMAX ? 0 : w; }
+static int mwWidth(void) { int w = CtMenuWideFill(CtMenuWideWidth(hostWideW())); return w > FIELD_WMAX ? 0 : w; }
 static void menuLayoutSelect(void) {
   const char* selected = getenv("CT_MENU_MOD"), *root = getenv("CT_MODS_DIR");
   CtMenuWideSetDir(NULL);

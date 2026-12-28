@@ -226,3 +226,14 @@ A pedido do usuário. Um conflito, em `_redesenhar` (`abalone/project/ui_abalone
 - Gameplay pelo launcher no macOS, em cópia dos dados: uma luta no tema Rebirth, sem erros de script, com o brilho e a borda do painel Membros no lugar.
 - Sem teste: `test_ui_abalone` (precisa do Pillow, que não está instalado), as interfaces novas da 1.1.7 no jogo, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Menu do Rebirth na janela inteira (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, só no tema Rebirth: o menu ocupa a janela toda, e a faixa azul, as etiquetas pretas e os atributos ficaram mais próximos da referência. Detalhes em `docs/REBIRTH_MENU.md`.
+
+- Compilação: motor no macOS, sem erros.
+- Teste sintético em C: `ct_te_janela_test` 10 (novo: só o registro exato é aceito), sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_menu` 26 (com a etiqueta na borda e os códigos de ícone), `test_global_ui_theme` 41 (com `ui-janela` publicado e apagado), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas. `test_ui_abalone` não roda aqui (precisa do Pillow).
+- Gameplay pelo launcher no macOS, em cópia dos dados: em janela 2,39:1 o quadro do menu passou de 398 para 534 pontos, nas seis opções e com volta ao menu em todas; em 16:9 continua 398 e no menu 4:3, 298. A mudança de proporção com o menu aberto vale na hora. No Abalone o quadro segue em 398. Uma luta no Rebirth, sem erros de script.
+- Sem teste: Loja, Dar nome e a tela de formação e modo de batalha no jogo; Madrepérola e Time Egg ao vivo; Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
