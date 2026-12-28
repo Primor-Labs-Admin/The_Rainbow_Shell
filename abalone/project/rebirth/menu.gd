@@ -81,6 +81,9 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) 
 			ci.draw_circle(r.get_center(), r.size.x * 0.5, Color(0.0, 0.012, 0.05, 0.96), true, -1.0, true)
 			ci.draw_arc(r.get_center(), r.size.x * 0.5, 0, TAU, 64, Color(0.85, 0.92, 1.0, 0.80), maxf(u * 0.35, 1.0), true)
 		17: _arco(ci, r, u)
+		18:                                      # linha azul de uma técnica
+			Combate._coluna(ci, r, [Color(0.13, 0.22, 0.50, 0.94), Color(0.16, 0.27, 0.58, 0.92), Color(0.19, 0.32, 0.66, 0.90)])
+			ci.draw_line(Vector2(r.position.x, r.end.y), r.end, Color(0.70, 0.84, 1.0, 0.35), fio, true)
 		15:                                      # faixa preta do nome, que esmaece para a direita
 			Combate._faixa(ci, r, [ETIQUETA, Color(ETIQUETA, 0.92), Color(ETIQUETA, 0.55), Color(ETIQUETA, 0.0)])
 		_:                                       # vidro
@@ -195,7 +198,7 @@ static func opcao(ci: CanvasItem, qual: int, o: Vector2, lado: float, aceso: boo
 	ci.draw_polyline(l.call(2.5), Color(0.82, 0.90, 1.0, 0.75), maxf(u * 0.35, 1.0), true)
 	ci.draw_circle(c, u * 0.85, Color(0.92, 0.96, 1.0, 0.95), true, -1.0, true)
 
-## Ícones das páginas: frasco, chave, usar, ordenar, equipar. `tinta` = sobre a linha prateada.
+## Ícones das páginas: frasco, chave, usar, ordenar, equipar, técnica. `tinta` = sobre a linha prateada.
 static func item(ci: CanvasItem, qual: int, o: Vector2, lado: float, tinta: bool) -> void:
 	var e := lado / 24.0
 	if not tinta: _item(ci, qual, o + Vector2.ONE * e * 1.4, e, Color(0, 0.01, 0.05, 0.45))
@@ -211,6 +214,7 @@ static func _item(ci: CanvasItem, qual: int, o: Vector2, e: float, cor: Color) -
 	match qual:
 		0: _icone(ci, 1, o, e, cor)
 		4: _icone(ci, 0, o, e, cor)
+		5: _icone(ci, 2, o, e, cor)
 		1:
 			traco.call([12, 1.5, 17, 6.5, 12, 11.5, 7, 6.5, 12, 1.5, 13, 2.5], 2.4)
 			traco.call([12, 11.5, 12, 23], 2.6)

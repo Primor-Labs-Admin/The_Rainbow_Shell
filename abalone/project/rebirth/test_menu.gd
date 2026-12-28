@@ -49,7 +49,7 @@ func _init() -> void:
 	var fonte_c := fonte_c_menu()
 	if fonte_c != "": ck(fonte_c.contains("RB_ICON_ELEM = 0x78") and MenuRebirth.ELEMENTOS.size() == 4, "motor e app concordam nos quatro elementos")
 	if fonte_c != "":
-		ck(fonte_c.contains("RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT, RB_ICON_GEAR") and fonte_c.contains("RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC"), "motor e app concordam nas peças das páginas")
+		ck(fonte_c.contains("RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT, RB_ICON_GEAR") and fonte_c.contains("RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW") and fonte_c.contains("RB_ICON_TECH = 0x7C"), "motor e app concordam nas peças das páginas")
 		ck(fonte_c.contains("passo[4] = { 0, 7, 20, 36 }") and fonte_c.contains("CtUiMPanel(ax, 106, 36, 72, RB_ARC)"), "os discos das peças estão onde o teste do arco os confere")
 	for i in 4: ck(MenuRebirth.arco(Rect2(0, 0, 36, 72), i / 3.0).distance_to(Vector2([0, 7, 20, 36][i], 24 * i)) < 0.6, "o arco passa pelo disco %d" % i)
 	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 12), 10, -30.0) == Rect2(-30, 10, 30, 12), "o feixe da opção escolhida nasce na borda da janela")
@@ -72,6 +72,15 @@ func _init() -> void:
 	feixe = Luzes.do_quadro([titulo, {"t": 1, "a": 10, "x": 0, "y": 38, "w": 150, "h": 12}, disco], Vector2.ONE, 0.0)
 	ck(feixe.size() == 1 and feixe[0][3].get_center() == Vector2(16, 44), "o pulso é do disco sobre o feixe, não do rosto do título")
 	ck(is_equal_approx(feixe[0][3].size.x * MenuRebirth.ARO, 6.0), "o aro do pulso nasce na beira do disco")
+	var lateral := {"t": 1, "a": 1, "x": 0, "y": 0, "w": 194, "h": 224}
+	var medalha := {"t": 1, "a": 12, "x": 8, "y": 2, "w": 18, "h": 18}
+	var etiqueta := {"t": 1, "a": 5, "x": 0, "y": 24, "w": 88, "h": 11}
+	var quad: Array = Luzes.do_quadro([lateral, medalha, titulo, etiqueta], Vector2.ONE, -30.0)
+	ck(quad.size() == 1 and quad[0][0] == Luzes.QUADRADOS and quad[0][4] == 1, "com um rosto no título, saem dele os quadrados")
+	ck(quad[0][3][2].size() == 2 and quad[0][3][2][1] == PackedVector2Array([Vector2(-30, 24), Vector2(88, 24), Vector2(88, 35), Vector2(-30, 35)]), "a etiqueta tapa os quadrados até a borda da janela")
+	ck(Luzes.do_quadro([lateral, medalha, etiqueta], Vector2.ONE, 0.0)[0][0] == 12, "sem rosto, ficam as órbitas")
+	for k in Luzes.QUANTOS - 1: ck(Luzes.quadrado(k)[0].length() < Luzes.quadrado(k + 1)[0].length(), "cada quadrado é maior que o anterior (%d)" % k)
+	ck(Luzes.quadrado(Luzes.QUANTOS - 1)[0].normalized().distance_to(Vector2.DOWN) < 0.001, "o último fica de pé, em losango")
 	var luz: Control = ui.luzes
 	ck(luz.get_parent() == ui.fundo, "as luzes ficam atrás das letras")
 	ck(not luz.is_processing(), "sem menu, as luzes ficam paradas")

@@ -1006,7 +1006,7 @@ static void rbSprite(const CtMenuHost* h, uint8_t* fb, int charId, int cx, int f
 enum { RB_ICON = 0x60, RB_ICON_ON = 0x70 };   // the main list's icons, in its order; ON = the option taken
 // The member's element as a seal of RB_SELO square, drawn by the host (0x78 lightning, water, fire, shadow): the
 // character's own, as the game's plaque has it (menu.c mDetailArt, C2:A2C6). Robo and Ayla have none.
-enum { RB_ICON_ELEM = 0x78, RB_SELO = 10 };
+enum { RB_ICON_ELEM = 0x78, RB_ICON_TECH = 0x7C, RB_SELO = 10 };
 static void rbElement(int charId, int x, int y) {
   static const int8_t of[7] = { 0, 1, 2, -1, 1, -1, 3 };
   if (charId >= 0 && charId < 7 && of[charId] >= 0) CtUiMIcon(x, y, RB_ICON_ELEM + of[charId]);
@@ -1015,8 +1015,8 @@ enum { RB_ICON_STAT = 0x50, RB_ICON_ATK = 0x57, RB_ICON_DEF, RB_ICON_TIME, RB_IC
 enum { RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT, RB_ICON_GEAR };   // a potion, a key; the Items page's two actions; Equip
 // Panels only the Rebirth host knows: the beam of light behind the main list's option, the dial behind the title, the
 // black disc an icon sits in, the blue disc of the action taken, a tag pointed at both ends, a name's fading band; a
-// black disc with a thin ring, and the arc of light through the discs of the pieces worn.
-enum { RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC };
+// black disc with a thin ring, the arc of light through the discs of the pieces worn, a blue row.
+enum { RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW };
 enum { RB_STRIP = 6 };   // a row's dark strip, fading to the right (known to the Rebirth host only)
 // Under a member: the level's medallion with the name, HP and MP beside it and, on the main page, the EXP below.
 // A square ATB gauge is a medallion (its value the way to the next level); a MESSAGE panel one line high is the name's
@@ -1211,28 +1211,6 @@ static const uint8_t kGear[4] = { 0x29, 0x27, 0x28, 0x2A };   // the sheet's gea
 static int rbPanelOf(const CtMenuHost* h, int charId, CtMenuPanel* p) {
   for (int k = 0; k < 9; k++) if (!(h->mem[0x2980 + k] & 0x80) && CtMenuPanelData(h->mem, k, p) && p->charId == charId) return 1;
   return 0;
-}
-// The three-row window over the members the menu lists (the party and, past it, the reserve).
-static void rbMembers(const CtMenuHost* h, uint8_t* fb, int y, int rh, int w, const CtMenuWideState* s) {
-  const uint8_t* m = h->mem; int n = s->shop ? s->shop->nParty : 0; char t[24];
-  while (!s->shop && n < 9 && n < m[0x0085] && m[0x0D5F + n] != 0xFF) n++;
-  CtUiMPanel(8, y - 3, w, 3 * rh + 5, CT_UI_P_MENU);
-  for (int r = 0; r < 3 && s->memScroll + r < n; r++) {
-    CtMenuPanel p; int yy = y + r * rh, on = r == s->memRow, ty = yy + (rh - 9) / 2;
-    if (s->shop) { if (!rbPanelOf(h, s->shop->roster[s->memScroll + r] & 7, &p)) continue; }   // (the shop's own roster)
-    else if (!CtMenuPanelData(m, m[0x0D68 + s->memScroll + r], &p)) continue;
-    CtUiMPanel(11, yy, w - 8, rh - 1, !on ? CT_UI_P_COMMAND : s->sub ? CT_UI_P_BANNER : CT_UI_P_SELECT);
-    const int tag = on && s->sub, face = rbFace(p.charId, w + 3 - (tag ? 4 : 0), yy, rh - 1, tag), back = face ? face - (tag ? 6 : 10) : 0;
-    if (on && !s->sub) CtUiMCursor(12, ty, CT_UI_K_ARROW);
-    rbL1(22, ty, 72, 8, on && s->sub ? CT_UI_C_HIGHLIGHT : CT_UI_C_NORMAL, CT_UI_A_LEFT, p.name ? p.name : "", 1);
-    snprintf(t, sizeof t, "%s %d", rbWord("menu.grupo.nivel", L.nv), p.lv);
-    rbText(w - 40 - back, ty, 32, 7, on ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_RIGHT, t);
-  }
-  if (n > 3) {
-    static const uint8_t trilho[3] = { 0x12, 0x20, 0x34 }, dedo[3] = { 0x8F, 0xE6, 0xF5 };
-    int hh = 3 * rh - 1, th = hh * 3 / n, ty = y + (hh - th) * s->memScroll / (n - 3);
-    fillA(fb, w + 4, y, w + 6, y + hh, trilho, 255); fillA(fb, w + 4, ty, w + 6, ty + th, dedo, 255);
-  }
 }
 // A gear piece on its row: the game's type glyph and the name.
 static void rbPiece(const CtMenuHost* h, uint8_t* fb, int id, int x, int y, int w, int col) {
@@ -1448,38 +1426,56 @@ static void renderEquip(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
   else if (!s->sub) txt(fb, L.dica[0], 0, d.x0 + 10, (d.y0 + d.y1) / 2 - 4, L.cor[C_FRACO], d.x1 - 8);
 }
 static void rebirthTech(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
-  const int nar = rbNarrow(W), lw = nar ? 156 : 182, rx = lw + (nar ? 12 : 18), ch = s->selChar & 7, top = 84, rh = 14, tab = (lw - 2) / 3;
+  const int nar = rbNarrow(W), lw = nar ? 158 : 164, rx = lw + (nar ? 14 : 34), ch = s->selChar & 7, tab = (lw - 6) / 3;
   int ids[64], mp[64], grp[64], dim[64], n = CtMenuTechList(h, ch, s->tab, ids, mp, grp, dim, 64);
   const int cur = s->sub && s->cell >= 0 && s->cell < n ? s->cell : -1;
-  char t[64];
-  CtUiMPanel(0, 0, lw + 30, WH, CT_UI_P_DIALOGUE);
-  rbL1(12, 7, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(2), 0);
-  rbMembers(h, fb, 26, 13, lw - 2, s);
   static const char* const key[3] = { "menu.rebirth.simples", "menu.rebirth.duplas", "menu.rebirth.triplas" };
   static const char* const nome[3] = { "Simples", "Duplas", "Triplas" };
+  char t[64]; CtMenuPanel me; int have = 0;
+  for (int k = 0; k < 9 && !have; k++) have = CtMenuPanelData(h->mem, k, &me) && me.charId == ch;
+  CtUiMPanel(0, 0, lw + 30, WH, CT_UI_P_DIALOGUE);
+  CtUiMPanel(8, 2, 18, 18, RB_MEDAL);
+  if (!s->sub) {                                               // whose techs: the whole party, as on the Equip page
+    CtUiMIcon(13, 7, RB_ICON_TECH);
+    rbL1(30, 5, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(2), 0);
+    rbRoster(h, 25, 72, lw + 24, s);
+  } else {
+    if (!rbRound(ch, 9, 3, 16, 1)) CtUiMIcon(13, 7, RB_ICON_TECH);
+    if (have) rbL1(30, 5, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, me.name ? me.name : "", 1);
+  }
+  const int ty = s->sub ? 25 : 99, top = s->sub ? 41 : 113, rh = s->sub ? 18 : 10;
   for (int i = 0; i < 3; i++) {                                // Left / Right
-    int x = 9 + i * tab, on = i == s->tab;
-    CtUiMPanel(x, 69, tab - 3, 11, on ? CT_UI_P_SELECT : CT_UI_P_BANNER);
-    rbText(x + 4, 71, nar ? 40 : 48, 7, on ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_CENTER, rbWord(key[i], nome[i]));
+    const int x = 9 + i * tab, on = i == s->tab;
+    if (on) CtUiMPanel(x, ty, tab - 2, 11, RB_TAG);
+    rbText(x + (tab - 2) / 2 - 20, ty + 2, 40, 7, on ? CT_UI_C_HIGHLIGHT : CT_UI_C_DIM, CT_UI_A_CENTER, rbWord(key[i], nome[i]));
   }
   CtUiMPanel(8, top - 2, lw - 2, 8 * rh + 3, CT_UI_P_MENU);
   for (int r = 0; r < 8 && s->scroll + r < n; r++) {
     int k = s->scroll + r, y = top + r * rh, on = k == cur; char nm[32]; long rec = 0x0C15C4L + 11L * ids[k];
     const int star = h->rom && h->romLen > rec && CtRomByte(h->rom, 0x400000L, rec) == 0x2F, col = dim[k] && !on ? CT_UI_C_DIM : CT_UI_C_NORMAL;
-    // the one still to be learned lies on a dark strip
-    CtUiMPanel(11, y, lw - 14, rh - 1, on ? CT_UI_P_SELECT : dim[k] ? RB_STRIP : CT_UI_P_COMMAND);
-    if (on && s->sub == 1) CtUiMCursor(12, y + 2, CT_UI_K_ARROW);
-    if (star) gameGlyph(h, fb, 0x2F, 22, y + 3);
     CtMenuTechName(h->rom, h->romLen, ids[k], nm, sizeof nm);
-    rbL1(33, y + 3, nar ? 80 : 104, 8, col, CT_UI_A_LEFT, nm, 1);
     snprintf(t, sizeof t, "%d %s", mp[k], rbWord("menu.grupo.mp", L.pm));
-    rbText(lw - 45, y + 3, 40, 7, on ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_RIGHT, t);
+    if (!s->sub) {                                             // a look at them, before going in
+      if (r) CtUiMPanel(12, y, lw - 10, 1, RB_STRIP);
+      if (star) CtUiMIcon(14, y + 1, 0x2F);
+      rbL1(26, y + 1, 88, 7, col, CT_UI_A_LEFT, nm, 1);
+      rbText(lw - 40, y + 1, 40, 7, CT_UI_C_DIM, CT_UI_A_RIGHT, t);
+      continue;
+    }
+    // the one still to be learned lies on a dark strip
+    CtUiMPanel(11, y, lw - 14, rh - 1, on ? CT_UI_P_SELECT : dim[k] ? RB_STRIP : RB_ROW);
+    if (on && s->sub == 1) CtUiMCursor(6, y + 4, CT_UI_K_ARROW);
+    if (star) CtUiMIcon(17, y + 4, 0x2F);
+    rbL1(29, y + 4, 88, 8, col, CT_UI_A_LEFT, nm, 1);
+    rbText(lw - 49, y + 4, 40, 7, on ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_RIGHT, t);
   }
-  rbScroll(fb, lw + 1, top, 8 * rh - 1, 8, n, s->scroll);
+  if (s->sub) rbScroll(fb, lw + 1, top, 8 * rh - 1, 8, n, s->scroll);
   if (cur >= 0) {
     char nm[32], desc[64];
     CtMenuTechName(h->rom, h->romLen, ids[cur], nm, sizeof nm);
-    CtUiMPanel(rx, 10, 120, 13, CT_UI_P_BANNER); rbL1(rx + 12, 12, 96, 8, CT_UI_C_HIGHLIGHT, CT_UI_A_LEFT, nm, 1);
+    CtUiMPanel(rx + 10, 9, W - 16 - rx, 14, RB_NAME);
+    CtUiMPanel(rx, 7, 18, 18, RB_MEDAL); CtUiMIcon(rx + 5, 12, RB_ICON_TECH);
+    rbL1(rx + 22, 11, nar ? 88 : 112, nar ? 8 : 10, CT_UI_C_NORMAL, CT_UI_A_LEFT, nm, 1);
     if (dim[cur] && s->tab == 0) {                             // the points it still needs, as the sheet says
       const uint8_t* sh = h->mem + 0x2600 + (size_t)ch * 0x50;
       snprintf(t, sizeof t, "%s %d", rbWord("menu.rebirth.faltam", "Pontos que faltam:"), sh[0x2D] | sh[0x2E] << 8);
@@ -1489,7 +1485,12 @@ static void rebirthTech(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
       rbDesc(rx, W, desc, -1);
     }
   }
-  if (s->sub == 2) {                                           // who receives it
+  if (!s->sub) {                                               // the member, as on the Equip page
+    const int mid = (lw + 30 + W) / 2 + 30, cx = mid > W - 46 ? W - 46 : mid;
+    if (nar) {} else if (rbPicture(ch)) CtUiMIcon(cx, 192, 168 << 8 | 0x80 | ch); else rbSprite(h, fb, ch, cx, 186, 3);
+    if (have) rbCard(h, &me, lw + (nar ? 30 : 56), 108, 22, 1, 0);
+  }
+  else if (s->sub == 2) {                                      // who receives it
     CtMenuWideState st = *s; st.all = cur >= 0 && CtMenuTechAllParty(ids[cur]);
     rbParty(h, fb, rx - 4, W - 6, nar ? 57 : 142, 2, s->slot, &st);
   }

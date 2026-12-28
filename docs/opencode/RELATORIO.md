@@ -287,3 +287,13 @@ A pedido do usuário, só no tema Rebirth: a faixa azul clareia até a borda, co
 - Gameplay pelo launcher no macOS, em cópia dos dados: menu principal, Equipar, Itens, Técnicas e pausa em 2,39:1. Sem erros de script; 93 e 94 quadros por segundo.
 - Sem teste: a borda nova em 16:9 e 4:3, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Quadrados do retrato e página de Técnicas do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: ao escolher um personagem em Equipar ou Técnicas, quadrados em fio saem do retrato; a página de Técnicas foi refeita no molde da de Equipar. Detalhes em `docs/REBIRTH_MENU.md`.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 62 (15 novas), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 41, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: Equipar e Técnicas em 2,39:1 e 4:3, com a escolha do personagem, as abas e a escolha de quem recebe a técnica. Sem erros de script; 85 quadros por segundo.
+- Sem teste: técnica ainda não aprendida e lista com mais de oito (o jogo salvo não tem na aba Simples), 16:9, o jogo em inglês, sem os retratos, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
