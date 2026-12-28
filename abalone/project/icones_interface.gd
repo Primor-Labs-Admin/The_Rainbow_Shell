@@ -9,7 +9,7 @@ extends RefCounted
 ##   retro        azulejo de pixels (grade de 16), para a terceira interface.
 ## Desenhos próprios (caminhos escritos para este projeto): nenhum pixel do jogo. Um código desconhecido = nada
 ## desenhado aqui (quem chama cai no losango de sempre).
-const ESTILOS: Array[String] = ["abalone", "madreperola", "retro", "madreperola_claro", "timeegg"]
+const ESTILOS: Array[String] = ["abalone", "madreperola", "retro", "madreperola_claro", "timeegg", "rebirth", "rebirth_tinta"]
 const FITA := 0x30          # +0 personagem, +1 itens, +2 técnicas, +3 ajustes, +4 troca, +5 salvar, +7 equipar
 const FITA_SEL := 0x38      # os mesmos, escolhidos
 const FITA_N := 8           # 1.1.5: +7 = Equipar (o escudo), usado na lista do menu do Y
@@ -266,6 +266,9 @@ static func _vetor(codigo: int, g: Dictionary, estilo: String, largo: int, alto:
 					corpo += _traco(d, "#E0B56E", 2.0, 1.0, "#C9984F", 0.0) + _traco(d2, "#E9DDC0", 2.0)
 				else:
 					corpo += _traco(d, "#E9DDC0", 1.6) + _traco(d2, "#E0B56E", 2.1 if codigo == CAIXA_ON else 1.6)
+		"rebirth", "rebirth_tinta":          # só os tipos de item: um tom, claro no azul e escuro na linha prateada
+			var tinta := "#F4F8FF" if estilo == "rebirth" else "#101C2C"
+			corpo += _traco(d, tinta, 2.2, 1.0, tinta, 0.35) + _traco(d2, tinta, 2.0)
 		_:
 			var tom := "#E2C68D" if sel else ("#AEBCCA" if fita or _pequeno_cod(codigo) else "#70D4C1")
 			var grosso := 1.6 if fita or item else 1.4
