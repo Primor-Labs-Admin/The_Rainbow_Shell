@@ -83,6 +83,11 @@ func _init() -> void:
 	var paradas := [Color.RED, Color.BLUE]
 	var luz := Combate._luz(paradas, 1.0)
 	ck(luz[0].g < 0.01 and luz[-1].g < 0.01 and luz[0].r > 0.99 and luz[-1].b > 0.99 and luz[8].r > 0.9 and luz[8].g > 0.9, "a luz fica no meio da barra e não chega às pontas")
+	var apagada: Color = Combate._acao(0.0)[8]
+	var acesa: Color = Combate._acao(1.0)[8]
+	ck(acesa.get_luminance() - apagada.get_luminance() > 0.35, "o pulso da barra cheia se vê: o meio vai do azul ao branco")
+	ck(absf(Combate._acao(0.0)[0].g - Combate._acao(1.0)[0].g) < 0.01, "as pontas não piscam")
+	ck(Combate._halo(0.5)[8].a > 0.45 and Combate._halo(0.5)[0].a < 0.01 and Combate._halo(0.0)[8].a == 0.0, "o clarão sai só do meio e apaga por inteiro")
 	ui.atual = {"tela": Ui.TELA_CAMPO, "recs": [], "w": 256, "h": 224}
 	ck(not ui.combate_rebirth(), "fora da luta não vale")
 	ui.free()
