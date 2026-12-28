@@ -215,3 +215,14 @@ O usuário não via o brilho. A animação rodava, mas o meio da barra já era c
 - Gameplay pelo launcher no macOS, em cópia dos dados: em seis capturas, o meio foi de (33, 156, 221) a (235, 253, 254). 70 quadros por segundo com e sem o movimento, com os testes do launcher rodando ao mesmo tempo.
 - Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Junção da main 1.1.7 (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário. Um conflito, em `_redesenhar` (`abalone/project/ui_abalone.gd`): ficaram o esmaecer da entrada, da 1.1.7, e a condição de animação desta branch.
+
+- Compilação: motor no macOS, sem erros.
+- Teste sintético em C: classico 6, compacto 63 (com `TRS_UI_THEME=madreperola`; sem o tema falha em 29, igual na main), rebirth 63, abalone 60, timeegg 60, inimigos 16, derrotados 6, equipe 8 e `ct_ui_menu_novo_test` 18, 1 e 2, sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: uma luta no tema Rebirth, sem erros de script, com o brilho e a borda do painel Membros no lugar.
+- Sem teste: `test_ui_abalone` (precisa do Pillow, que não está instalado), as interfaces novas da 1.1.7 no jogo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

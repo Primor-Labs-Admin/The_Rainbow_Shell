@@ -63,6 +63,9 @@ func mostrar(nome: String, filtro: String = "nitido") -> String:
 
 
 func captura(nome: String) -> Image:
+	# a passagem de 160 ms entre páginas termina antes da foto (com a máquina cheia ela leva mais quadros)
+	var fim := Time.get_ticks_msec() + 3000
+	while h != null and h.get("ui_abalone") != null and h.ui_abalone.modulate.a < 1.0 and Time.get_ticks_msec() < fim: await process_frame
 	if not tela: return null
 	await RenderingServer.frame_post_draw
 	var img: Image = root.get_texture().get_image()
@@ -681,9 +684,31 @@ func run() -> void:
 	var crono_pos := -1
 	var idioma_pos := -1
 	for i in range(idioma_linhas.size()):
-		if idioma_linhas[i]["id"] == "idioma": idioma_pos = i
+		if idioma_linhas[i]["id"] == "interface_language": idioma_pos = i
 		if idioma_linhas[i]["id"] == "crono_falante": crono_pos = i
-	ck(idioma_pos >= 0 and crono_pos == idioma_pos + 1, "Crono falante imediatamente abaixo de Idioma do jogo")
+	ck(idioma_pos >= 0 and crono_pos == idioma_pos + 1, "Crono falante imediatamente abaixo de Idioma")
+	# 27/12: uma opção só: interface, diálogos, textos e vozes trocam juntos, nos dois sentidos, com o launcher aberto.
+	ck(not idioma_linhas.any(func(l): return l["id"] == "idioma"), "sem a linha separada Idioma do jogo")
+	var mods_antes: Array = h.mods
+	var escolhas_antes: Dictionary = h.choices.duplicate()
+	h.mods = [
+		{"id":"voz_crono","name":"Voz","description":"","options":[{"id":"desligado","name":"x","patches":[]},{"id":"ligado","name":"x","patches":[],"mapa_voz":"eventos_voz.txt"},{"id":"en","name":"x","patches":[],"mapa_voz":"eventos_voz_en.txt"}]},
+		{"id":"idioma_ptbr_nativo","name":"Idioma","description":"","options":[{"id":"off","name":"x","patches":[]},{"id":"ptbr","name":"x","patches":[],"texto_nativo":"texto.ctxt"}]}]
+	h.choices = {"voz_crono":"ligado","idioma_ptbr_nativo":"ptbr"}
+	h.converter.interface_language = "pt"
+	h._menu_mudar("interface_language", 1)
+	h._start_pause_aplicar_tema()
+	var pausa_titulo: Label = h.start_pause_panel.get_child(0).get_child(0)
+	ck(h.converter.interface_language == "en" and TranslationServer.get_locale().begins_with("en"), "Idioma em inglês: interface")
+	ck(h._jogo_em_ingles() and h.choices.get("voz_crono","") == "en", "Idioma em inglês: diálogos e vozes juntos")
+	ck(pausa_titulo.text.to_upper() == "PAUSE", "Idioma em inglês: título da pausa acompanha (%s)" % pausa_titulo.text)
+	h._menu_mudar("interface_language", 1)
+	h._start_pause_aplicar_tema()
+	ck(h.converter.interface_language == "pt" and not h._jogo_em_ingles() and h.choices.get("voz_crono","") == "ligado", "Idioma em português: interface, diálogos e vozes juntos")
+	ck(pausa_titulo.text.to_upper() == "PAUSA", "Idioma em português: título da pausa volta")
+	h.mods = mods_antes
+	h.choices = escolhas_antes
+	h._save_choices()
 	h.converter.crono_falante = false
 	h._save_choices()
 	h._menu_mudar("crono_falante", 1)

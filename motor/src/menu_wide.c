@@ -294,7 +294,8 @@ static int geometryOK(int W) {
 }
 // The Rebirth pages need no layout of a mod, and in a picture of 256 columns they take a 4:3 one of square pixels.
 enum { RB_W43 = 298 };
-static int rbTheme(void) { return CtUiOn() && CtTeUiTema() == 'R'; }
+// (since the Time Egg and the Abalone have pages of their own too -- menu_wide_temas.h -- this is every theme but the Madreperola)
+static int rbTheme(void) { const char t = CtTeUiTema(); return CtUiOn() && (t == 'R' || t == 'E' || t == 'A'); }
 int CtMenuWideWidth(int hostW) {
   if (rbTheme()) return hostW <= 256 ? RB_W43 : hostW <= WMAXW ? hostW : 0;
   return hostW >= 256 && hostW <= WMAXW && CtMenuWideReady() && geometryOK(hostW) ? hostW : 0;
@@ -1662,22 +1663,36 @@ static void rebirthShop(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
 }
 
 // ---- The settings ----
+static const struct { const char *key, *nome, *kd, *dica; } rbAjuste[CT_MENU_CONFIG_ROWS] = {
+  { "menu.rebirth.aj.som", "Som", "menu.rebirth.aj.som.d", "Est\xC3\xA9reo para fones ou duas caixas; mono para uma s\xC3\xB3." },
+  { "menu.rebirth.aj.modo", "Modo de batalha", "menu.rebirth.aj.modo.d", "Ativo: a luta n\xC3\xA3o para. Espera: o tempo para enquanto voc\xC3\xAA escolhe nas listas." },
+  { "menu.rebirth.aj.menu", "Lembrar op\xC3\xA7\xC3\xA3o do menu", "menu.rebirth.aj.menu.d", "O menu guarda o lugar em que voc\xC3\xAA parou." },
+  { "menu.rebirth.aj.comando", "Lembrar comando da luta", "menu.rebirth.aj.comando.d", "Na luta, cada um come\xC3\xA7" "a no \xC3\xBAltimo comando que usou." },
+  { "menu.rebirth.aj.tecnica", "Lembrar t\xC3\xA9" "cnica e item", "menu.rebirth.aj.tecnica.d", "Na luta, as listas abrem na \xC3\xBAltima escolha." },
+  { "menu.rebirth.aj.descricao", "Descri\xC3\xA7\xC3\xA3o na luta", "menu.rebirth.aj.descricao.d", "Mostra o que faz cada t\xC3\xA9" "cnica e item durante a luta." },
+  { "menu.rebirth.aj.luta", "Velocidade da luta", "menu.rebirth.aj.luta.d", "1 \xC3\xA9 a mais r\xC3\xA1pida, 8 a mais lenta." },
+  { "menu.rebirth.aj.mensagem", "Velocidade das mensagens", "menu.rebirth.aj.mensagem.d", "Mensagens da luta: 1 \xC3\xA9 a mais r\xC3\xA1pida, 8 a mais lenta." },
+  { "menu.rebirth.aj.cor", "Cor das janelas", "menu.rebirth.aj.cor.d", "Cor das janelas do visual original. As telas do Rebirth n\xC3\xA3o mudam." },
+  { "menu.rebirth.aj.barra", "Barra de tempo", "menu.rebirth.aj.barra.d", "Estilo da barra de tempo na luta, ou nenhuma." },
+  { "menu.rebirth.aj.controle", "Controles", "menu.rebirth.aj.controle.d", "Os bot\xC3\xB5" "es do jogo ou os que voc\xC3\xAA escolher." } };
+static const char* rbAjusteValor(int cell, const uint8_t* c, char* t, int cap) {   // what a setting is now
+  const char* const sim = rbWord("menu.rebirth.sim", "Sim"), * const nao = rbWord("menu.rebirth.nao", "N\xC3\xA3o");
+  const char* v = "";
+  switch (cell) {
+    case 0: v = c[0] ? rbWord("menu.rebirth.mono", "Mono") : rbWord("menu.rebirth.estereo", "Est\xC3\xA9reo"); break;
+    case 1: v = c[3] ? rbWord("menu.rebirth.ativo", "Ativo") : rbWord("menu.rebirth.espera", "Espera"); break;
+    case 2: v = c[2] ? sim : nao; break;
+    case 3: v = c[7] ? sim : nao; break;
+    case 4: v = c[8] ? sim : nao; break;
+    case 9: v = c[9] ? sim : nao; break;
+    case 7: if (c[4] & 3) snprintf(t, (size_t)cap, "%s %d", rbWord("menu.rebirth.estilo", "Estilo"), c[4] & 3); v = c[4] & 3 ? t : rbWord("menu.rebirth.nenhuma", "Nenhuma"); break;
+    case 8: v = c[1] ? rbWord("menu.rebirth.pessoal", "Personalizados") : rbWord("menu.rebirth.padrao", "Padr\xC3\xA3o"); break;
+  }
+  return v;
+}
 static void rebirthConfig(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
-  static const struct { const char *key, *nome, *kd, *dica; } R[CT_MENU_CONFIG_ROWS] = {
-    { "menu.rebirth.aj.som", "Som", "menu.rebirth.aj.som.d", "Est\xC3\xA9reo para fones ou duas caixas; mono para uma s\xC3\xB3." },
-    { "menu.rebirth.aj.modo", "Modo de batalha", "menu.rebirth.aj.modo.d", "Ativo: a luta n\xC3\xA3o para. Espera: o tempo para enquanto voc\xC3\xAA escolhe nas listas." },
-    { "menu.rebirth.aj.menu", "Lembrar op\xC3\xA7\xC3\xA3o do menu", "menu.rebirth.aj.menu.d", "O menu guarda o lugar em que voc\xC3\xAA parou." },
-    { "menu.rebirth.aj.comando", "Lembrar comando da luta", "menu.rebirth.aj.comando.d", "Na luta, cada um come\xC3\xA7" "a no \xC3\xBAltimo comando que usou." },
-    { "menu.rebirth.aj.tecnica", "Lembrar t\xC3\xA9" "cnica e item", "menu.rebirth.aj.tecnica.d", "Na luta, as listas abrem na \xC3\xBAltima escolha." },
-    { "menu.rebirth.aj.descricao", "Descri\xC3\xA7\xC3\xA3o na luta", "menu.rebirth.aj.descricao.d", "Mostra o que faz cada t\xC3\xA9" "cnica e item durante a luta." },
-    { "menu.rebirth.aj.luta", "Velocidade da luta", "menu.rebirth.aj.luta.d", "1 \xC3\xA9 a mais r\xC3\xA1pida, 8 a mais lenta." },
-    { "menu.rebirth.aj.mensagem", "Velocidade das mensagens", "menu.rebirth.aj.mensagem.d", "Mensagens da luta: 1 \xC3\xA9 a mais r\xC3\xA1pida, 8 a mais lenta." },
-    { "menu.rebirth.aj.cor", "Cor das janelas", "menu.rebirth.aj.cor.d", "Cor das janelas do visual original. As telas do Rebirth n\xC3\xA3o mudam." },
-    { "menu.rebirth.aj.barra", "Barra de tempo", "menu.rebirth.aj.barra.d", "Estilo da barra de tempo na luta, ou nenhuma." },
-    { "menu.rebirth.aj.controle", "Controles", "menu.rebirth.aj.controle.d", "Os bot\xC3\xB5" "es do jogo ou os que voc\xC3\xAA escolher." } };
   const uint8_t* const c = h->mem + 0x0D86;                    // the working settings
   const int nar = rbNarrow(W), lw = nar ? 180 : 212, rx = lw + (nar ? 10 : 18), rw = W - (nar ? 4 : 6) - rx, top = 29, rh = 15, edit = s->sub == 2; int cur = CT_MENU_CONFIG_ROWS - 1;
-  const char* const sim = rbWord("menu.rebirth.sim", "Sim"), * const nao = rbWord("menu.rebirth.nao", "N\xC3\xA3o");
   char t[24];
   if (!edit) for (int i = 0; i < CT_MENU_CONFIG_ROWS; i++) if (CtMenuConfigRowCell[i] == (s->cell == 5 ? 10 : s->cell)) cur = i;
   CtUiMPanel(0, 0, lw + 30, WH, CT_UI_P_DIALOGUE);
@@ -1687,30 +1702,20 @@ static void rebirthConfig(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuW
     const int y = top + i * rh, on = i == cur, cell = CtMenuConfigRowCell[i], vx = nar ? 112 : 124, vw = lw - 6 - vx, steps = cell == 10 ? c[5] : cell == 11 ? c[10] : cell == 6 ? c[6] : -1;
     CtUiMPanel(11, y, lw - 8, rh - 1, on ? CT_UI_P_SELECT : CT_UI_P_COMMAND);
     if (on && !edit) CtUiMCursor(12, y + 3, CT_UI_K_ARROW);
-    rbText(22, y + 3, vx - 24, nar ? 7 : 8, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord(R[i].key, R[i].nome));
+    rbText(22, y + 3, vx - 24, nar ? 7 : 8, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord(rbAjuste[i].key, rbAjuste[i].nome));
     if (on && !edit) { rbText(vx, y + 3, 8, 8, CT_UI_C_NORMAL, CT_UI_A_CENTER, "\xC2\xAB"); rbText(vx + vw - 8, y + 3, 8, 8, CT_UI_C_NORMAL, CT_UI_A_CENTER, "\xC2\xBB"); }
     if (steps >= 0) for (int k = 0; k < 8; k++) {              // 1..8, the one in use lit
       const int x = vx + 9 + k * (vw - 18) / 8; snprintf(t, sizeof t, "%d", k + 1);
       rbText(x, y + (k == steps ? 2 : 4), 8, k == steps ? 10 : 6, k == steps ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_CENTER, t);
     } else {
-      const char* v = "";
-      switch (cell) {
-        case 0: v = c[0] ? rbWord("menu.rebirth.mono", "Mono") : rbWord("menu.rebirth.estereo", "Est\xC3\xA9reo"); break;
-        case 1: v = c[3] ? rbWord("menu.rebirth.ativo", "Ativo") : rbWord("menu.rebirth.espera", "Espera"); break;
-        case 2: v = c[2] ? sim : nao; break;
-        case 3: v = c[7] ? sim : nao; break;
-        case 4: v = c[8] ? sim : nao; break;
-        case 9: v = c[9] ? sim : nao; break;
-        case 7: if (c[4] & 3) snprintf(t, sizeof t, "%s %d", rbWord("menu.rebirth.estilo", "Estilo"), c[4] & 3); v = c[4] & 3 ? t : rbWord("menu.rebirth.nenhuma", "Nenhuma"); break;
-        case 8: v = c[1] ? rbWord("menu.rebirth.pessoal", "Personalizados") : rbWord("menu.rebirth.padrao", "Padr\xC3\xA3o"); break;
-      }
+      const char* v = rbAjusteValor(cell, c, t, sizeof t);
       rbText(vx + 8, y + 3, vw - 16, 8, CT_UI_C_NORMAL, CT_UI_A_CENTER, v);
     }
   }
   CtUiMPanel(rx, 10, nar ? rw : rw - 12, 13, CT_UI_P_BANNER);  // the setting pointed at
-  rbText(rx + (nar ? 8 : 12), 12, nar ? rw - 16 : rw - 36, nar ? 7 : 8, CT_UI_C_HIGHLIGHT, CT_UI_A_LEFT, rbWord(R[cur].key, R[cur].nome));
+  rbText(rx + (nar ? 8 : 12), 12, nar ? rw - 16 : rw - 36, nar ? 7 : 8, CT_UI_C_HIGHLIGHT, CT_UI_A_LEFT, rbWord(rbAjuste[cur].key, rbAjuste[cur].nome));
   CtUiMPanel(rx, 27, rw, nar ? 47 : 38, CT_UI_P_MESSAGE);
-  rbWrap(rx + (nar ? 5 : 8), 31, nar ? rw - 6 : rw - 12, nar ? 6 : 7, nar ? 10 : 11, nar ? 4 : 3, CT_UI_C_NORMAL, rbWord(R[cur].kd, R[cur].dica));
+  rbWrap(rx + (nar ? 5 : 8), 31, nar ? rw - 6 : rw - 12, nar ? 6 : 7, nar ? 10 : 11, nar ? 4 : 3, CT_UI_C_NORMAL, rbWord(rbAjuste[cur].kd, rbAjuste[cur].dica));
   static const char* const bk[6] = { "menu.ajustes.botao.confirmar", "menu.ajustes.botao.cancelar", "menu.ajustes.botao.menu",
                                      "menu.ajustes.botao.correr", "menu.ajustes.botao.mapa", "menu.ajustes.botao.teleporte" };
   static const char* const bn[6] = { "Confirmar", "Cancelar", "Menu", "Correr", "Mapa", "Trocar grupo" };
@@ -1786,6 +1791,9 @@ static void rebirthNome(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
          : rbWord("menu.rebirth.dica_nome", "A: p\xC3\xB4r a letra   B: apagar   Start: confirmar"));
 }
 
+#include "menu_wide_temas.h"
+#include "menu_wide_abalone.h"
+
 int CtMenuWideRender(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   if (!h || !h->mem || !fb || !s || !CtMenuWideWidth(W) || s->opt < 0 || s->opt > 5 || s->scroll < 0 || s->scroll > 232 || s->descId < 0 || s->descId > 255) return 0;
   const int rb = CtUiMOn() && CtMenuWideRebirth(W);
@@ -1802,7 +1810,7 @@ int CtMenuWideRender(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideSt
     rbLabels();
     static void (*const page[11])(const CtMenuHost*, uint8_t*, int, const CtMenuWideState*) = { rebirthMain, rebirthEquip, rebirthItem, rebirthTech,
                                                                                                               rebirthConfig, rebirthForm, rebirthSaves, rebirthSaves, rebirthShop, rebirthModo, rebirthNome };
-    page[s->screen](h, fb, W, s); return 1;
+    (CtTeUiTema() == 'R' ? page : CtTeUiTema() == 'A' ? abPages : tmPages)[s->screen](h, fb, W, s); return 1;
   }
   if (s->screen == 0) renderMain(h, fb, W, s); else if (s->screen == 1) renderEquip(h, fb, W, s); else renderItem(h, fb, W, s);
   return 1;

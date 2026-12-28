@@ -22,6 +22,15 @@ const MAPA_UNISSONO_EN := "eventos_voz_unissono_en.txt"
 const MAPA_MISTO := "eventos_voz_misto.txt"
 const MAPA_MISTO_EN := "eventos_voz_misto_en.txt"
 
+# Boss files without any words (grunts, laughs, silences): they serve both languages. Every other vozes/ file of the
+# Inimigos package is speech in Portuguese; its English recording has the same name in vozes_en/.
+static func fala_em_portugues(personagem: String, arquivo: String) -> bool:
+	if personagem != "inimigo" or not arquivo.begins_with("vozes/"):
+		return false
+	var sem_palavras := RegEx.new()
+	sem_palavras.compile("^(Silencio[0-9]*|[A-Za-z_]+_Gemido[0-9]+|Flea_Fufufu|Dalton_Hohoho|Ozzie_Dor[23]|Flea_Dor2|(Slash|Magus|Yakra)_Dor[124]|(Azala|Zeal|Mae_Cerebro)_Dor[13]|Dalton_Dor[24]|(Gato|Johnny)_Dor3|Spekkio_Dor2)_voz\\.mp3$")
+	return sem_palavras.search(arquivo.get_file()) == null
+
 static func mapa_voz_ok(nome) -> bool:
 	return nome is String and MAPAS_VOZ.has(nome)
 static func parsear(txt: String) -> Dictionary:

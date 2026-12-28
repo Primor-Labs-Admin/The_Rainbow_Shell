@@ -35,6 +35,9 @@ func run() -> void:
 	for f in DirAccess.get_files_at(sess):
 		if f.ends_with(".tui"): nomes.append(f.trim_suffix(".tui"))
 	nomes.sort()
+	if nomes.has("campo"):         # a cena de fundo dos menus vem do campo
+		nomes.erase("campo")
+		nomes.push_front("campo")
 	var temas: PackedStringArray = OS.get_environment("TRS_CAP_TEMAS").split(",") if OS.get_environment("TRS_CAP_TEMAS") != "" else PackedStringArray(["abalone", "madreperola", "timeegg"])
 	for tema in temas:
 		h.tema_visual = tema
@@ -44,6 +47,7 @@ func run() -> void:
 			DirAccess.make_dir_recursive_absolute(d)
 			DirAccess.copy_absolute(sess.path_join(nome + ".taf"), d.path_join("frame"))
 			DirAccess.copy_absolute(sess.path_join(nome + ".tui"), d.path_join("ui"))
+			if FileAccess.file_exists(sess.path_join("rostos")): DirAccess.copy_absolute(sess.path_join("rostos"), d.path_join("rostos"))
 			h.converter.session_dir = d
 			h.menu.hide()
 			h.start_pause_panel.hide()
@@ -60,6 +64,7 @@ func run() -> void:
 			fu.store_buffer(bu)
 			fu.close()
 			h.ui_abalone.atualizar(d, h.embed_seq)
+			if nome == "campo": h.ui_abalone.guardar_cena(h.embed_texture.get_image(), h.embed_logico)
 			h.view.show()
 			h.embed_loading.hide()
 			for i in 3: await process_frame

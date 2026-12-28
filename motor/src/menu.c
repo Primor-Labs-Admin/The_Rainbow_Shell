@@ -6586,7 +6586,7 @@ void CtMenuRenderShop(const CtMenuHost* h, uint8_t* fb, const CtMenuShop* s) {
   if (s->descCur && s->descN > 0) {
     char desc[48];
     if (mItemDesc(s->descCur, desc, sizeof desc)) {
-      if (mUi(fb)) { mUiVwfTyped(desc, CtTeUiTema() == 'R' ? (int)strlen(desc) : s->descN, SHOP_DESC_X, SHOP_DESC_Y, CT_UI_C_NORMAL); desc[0] = 0; }   // (interface Abalone; Rebirth: whole)
+      if (mUi(fb)) { mUiVwfTyped(desc, (CtTeUiTema() && CtTeUiTema() != 'M') ? (int)strlen(desc) : s->descN, SHOP_DESC_X, SHOP_DESC_Y, CT_UI_C_NORMAL); desc[0] = 0; }   // (interface Abalone; Rebirth: whole)
       if (s->descN < (int)strlen(desc)) desc[s->descN] = 0;                     // the characters typed so far
       if (!desc[0]) { }
       else if (h->vwfDraw) h->vwfDraw(fb, desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // C2/FA49 is a VWF render

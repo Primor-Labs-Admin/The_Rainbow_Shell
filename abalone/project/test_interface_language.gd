@@ -36,16 +36,16 @@ func _initialize() -> void:
 	composed["Extrair os dados (35%)"] = "Extract the data (35%)"
 	composed["Voz da Lucca"] = "Lucca's voice"
 	# Messages the 1.1.6 catalog left in Portuguese, whole or in part.
-	composed["Velocidade do texto: rápida (duas por quadro). Vale na próxima partida."] = "Text speed: fast (two per frame). Applies on the next session."
-	composed["Velocidade do texto: original (uma letra por quadro). Vale na próxima partida."] = "Text speed: original (one letter per frame). Applies on the next session."
-	composed["Velocidade do texto: muito rápida (três por quadro). Vale na próxima partida."] = "Text speed: very fast (three per frame). Applies on the next session."
-	composed["Barra de vida dos inimigos: aparece embaixo de cada inimigo. Vale na próxima partida."] = "Enemy HP bars: shown under each enemy. Applies on the next session."
-	composed["Barra de vida dos inimigos: a vida fica com um ? até você derrotar aquele inimigo pela primeira vez. Vale na próxima partida."] = "Enemy HP bars: HP reads ? until you beat that enemy for the first time. Applies on the next session."
+	composed["Velocidade do texto: rápida (duas por quadro). Vale na próxima partida."] = "Text speed: fast (two per frame). Applies next session."
+	composed["Velocidade do texto: original (uma letra por quadro). Vale na próxima partida."] = "Text speed: original (one letter per frame). Applies next session."
+	composed["Velocidade do texto: muito rápida (três por quadro). Vale na próxima partida."] = "Text speed: very fast (three per frame). Applies next session."
+	composed["Barra de vida dos inimigos: aparece embaixo de cada inimigo. Vale na próxima partida."] = "Enemy HP bars: shown under each enemy. Applies next session."
+	composed["Barra de vida dos inimigos: a vida fica com um ? até você derrotar aquele inimigo pela primeira vez. Vale na próxima partida."] = "Enemy HP bars: HP reads ? until you beat that enemy for the first time. Applies next session."
 	composed["Com ? até derrotar"] = "? until beaten"
-	composed["Barra de vida dos inimigos: desligada, a luta não mostra a vida deles. Vale na próxima partida."] = "Enemy HP bars: off, battles do not show their HP. Applies on the next session."
-	composed["Ataque automático: desligado, você escolhe todos os comandos. Vale na próxima partida."] = "Auto attack: off, you choose every command. Applies on the next session."
-	composed["Ataque automático: o personagem pronto que você não toca ataca sozinho; aperte qualquer tecla no card dele para assumir. Vale na próxima partida."] = "Auto attack: a ready character you leave alone attacks by itself; press any key on their card to take over. Applies on the next session."
-	composed["Preferência gravada. Requer falas homologadas. Vale na próxima partida."] = "Preference saved. Requires approved lines. Applies on the next session."
+	composed["Barra de vida dos inimigos: desligada, a luta não mostra a vida deles. Vale na próxima partida."] = "Enemy HP bars: off, battles do not show their HP. Applies next session."
+	composed["Ataque automático: desligado, você escolhe todos os comandos. Vale na próxima partida."] = "Auto attack: off, you choose every command. Applies next session."
+	composed["Ataque automático: o personagem pronto que você não toca ataca sozinho; aperte qualquer tecla no card dele para assumir. Vale na próxima partida."] = "Auto attack: a ready character you leave alone attacks by itself; press any key on their card to take over. Applies next session."
+	composed["Preferência gravada. Requer falas homologadas. Vale na próxima partida."] = "Preference saved. Requires approved voices. Applies next session."
 	composed["Preferência gravada. Interface moderna no jogo ligada junto: o menu de combate compacto precisa dela."] = "Preference saved. Modern in-game interface turned on as well, required by the compact battle menu."
 	composed["Preferência gravada. Interface moderna no jogo ligada junto: os retratos novos precisa dela."] = "Preference saved. Modern in-game interface turned on as well, required by the new portraits."
 	composed["Laboratório de sprites já aberto. Se a página não apareceu, abra http://127.0.0.1:8765/ no navegador."] = "Sprite lab already open. If the page did not appear, open http://127.0.0.1:8765/ in the browser."
@@ -66,6 +66,9 @@ func _initialize() -> void:
 	composed["3 estados"] = "3 states"
 	composed["A (baixo)"] = "A (bottom)"
 	composed["✓ Marcado"] = "✓ Selected"
+	# English review, 27/12: texts that were still showing in Portuguese
+	composed["%s Nv. %d"] = "%s Lv. %d"
+	composed["Estado 2 — 24/12/2026 20:31"] = "State 2 — 24/12/2026 20:31"
 	for src in composed:
 		if Language.compose(src) != composed[src]:
 			printerr("FAIL compose: ", src, " -> ", Language.compose(src))

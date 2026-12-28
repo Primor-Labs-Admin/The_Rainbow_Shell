@@ -218,6 +218,34 @@ func run() -> void:
 	d.vozes_duplas = "unissono"
 	d._vozes_duplas_atualiza()
 	ck(d.choices.get("voz_duplas", "") == "unissono", "R14.12 Portuguese game, unison: Portuguese unison")
+	# 27/12: boss lines with Portuguese words stay out of the English game; grunts, moans and laughs serve both.
+	for f in ["Ozzie_Me_Acuda","Azala_Ajoelhe-se","Slash_Derrota","Mae_Cerebro_Alvo_Detectado","Azala_Dor2","Gato_Dor2","Masamune_Dor1","Yakra_Dor3"]:
+		ck(AudioMapa.fala_em_portugues("inimigo","vozes/%s_voz.mp3" % f), "spoken in Portuguese: " + f)
+	for f in ["Ozzie_Dor2","Azala_Dor3","Yakra_Dor4","Azala_Gemido2","Flea_Fufufu","Dalton_Hohoho","Silencio1"]:
+		ck(not AudioMapa.fala_em_portugues("inimigo","vozes/%s_voz.mp3" % f), "no words: " + f)
+	# Every boss line of the source package has its English recording (same name, vozes_en/), in both maps.
+	var pacote_ini := ProjectSettings.globalize_path("res://").path_join("../../vozes/inimigos_sons").simplify_path()
+	if DirAccess.dir_exists_absolute(pacote_ini):
+		for m in ["eventos_inimigos.txt","eventos_inimigos_todos.txt"]:
+			var faltam: Array = []
+			for l in AudioMapa.parsear(FileAccess.get_file_as_string(pacote_ini.path_join(m)))["linhas"]:
+				var p: PackedStringArray = String(l).split("\t")
+				if AudioMapa.fala_em_portugues(p[0],p[3]) and not FileAccess.file_exists(pacote_ini.path_join("vozes_en/"+p[3].get_file())): faltam.append(p[3])
+			ck(faltam.is_empty(), "English recording for every line of %s: %s" % [m, str(faltam)])
+	# Each solo tech says its own name in English: one recording per tech, none borrowed from another (Confuse used Slash and Cyclone).
+	var vozes_dir := ProjectSettings.globalize_path("res://").path_join("../../vozes").simplify_path()
+	if DirAccess.dir_exists_absolute(vozes_dir):
+		for quem in ["crono","marle","lucca","robo","frog","ayla","magus"]:
+			var dir_ := vozes_dir.path_join("voz_"+quem)
+			var dono := {}
+			var ruins: Array = []
+			for l in AudioMapa.parsear(FileAccess.get_file_as_string(dir_.path_join("eventos_voz_en.txt")))["linhas"]:
+				var p: PackedStringArray = String(l).split("\t")
+				if not p[1].begins_with("t"): continue
+				if dono.get(p[3],p[1]) != p[1] or not FileAccess.file_exists(dir_.path_join(p[3])): ruins.append(String(l))
+				dono[p[3]] = p[1]
+			ck(ruins.is_empty() and dono.size() >= 8, "one English recording per tech: %s %s" % [quem, str(ruins)])
+	ck(not AudioMapa.fala_em_portugues("inimigo","sons/chefe_heckran_rugido.mp3") and not AudioMapa.fala_em_portugues("crono","vozes/x_voz.mp3"), "sounds and party voices untouched")
 	d.free()
 	h.free()
 	misto()

@@ -44,7 +44,7 @@ R="$out/TheRainbowShell"
 B="$out/compilacao"
 rev="$(git -C "$repo" rev-parse HEAD)"
 dirty="$(git -C "$repo" status --porcelain --untracked-files=no | wc -l)"
-versao="${TRS_VERSAO:-1.1.6}"
+versao="${TRS_VERSAO:-1.1.7}"
 [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "TRS_VERSAO deve ser N.N.N (veio $versao)"; exit 2; }
 rcver() { printf '#define TRS_VERSAO_NUM %s,0\n#define TRS_VERSAO_TXT "%s"\n' "${versao//./,}" "$versao"; }
 tc="$repo/motor/platform/windows/mingw-w64-x86_64.cmake"
@@ -123,6 +123,9 @@ cp "$R/kit/setup/python/LICENSE.txt" "$R/LICENCAS/LICENSE.Python.txt"
 # Fonte da interface: cópia original e licença SIL OFL 1.1 no índice central.
 cmp "$repo/abalone/project/madreperola/fonts/CrimsonPro.ttf" "$R/abalone/project/madreperola/fonts/CrimsonPro.ttf"
 cp "$R/abalone/project/madreperola/fonts/OFL.txt" "$R/LICENCAS/LICENSE.CrimsonPro.OFL.txt"
+for f in abalone_ui/OFL-Marcellus abalone_ui/OFL-Rosario timeegg/OFL-AlegreyaSC timeegg/OFL-AlegreyaSans; do
+  cp "$R/abalone/project/$f.txt" "$R/LICENCAS/LICENSE.${f##*/OFL-}.OFL.txt"
+done
 cp "$repo/docs/MADREPEROLA_USO.md" "$R/MADREPEROLA.txt"
 for f in "$R"/LICENCAS/*; do crlf "$f" "$f.tmp" && mv "$f.tmp" "$f"; done
 

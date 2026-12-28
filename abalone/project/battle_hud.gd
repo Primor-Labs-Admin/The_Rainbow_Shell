@@ -4,6 +4,7 @@ const Madre = preload("res://madreperola/design.gd")
 const Menu = preload("res://menu.gd")
 const Temas = preload("res://temas.gd")
 const Egg = preload("res://timeegg/janela.gd")
+const Laca = preload("res://abalone_ui/janela.gd")
 var D: GDScript = Madre
 var tema_visual := "abalone"
 const BG := Color(0.035,0.075,0.12,0.86)
@@ -59,16 +60,10 @@ func panel_at(r: Rect2, accent: Color) -> void:
 		st.draw(get_canvas_item(),r)
 		draw_rect(r.grow(-4),Color(Menu.CL_BRONZE,0.40),false,1.0)
 		return
-	var x:=r.position.x;var y:=r.position.y;var w:=r.size.x;var h:=r.size.y
 	if egg:
 		Egg.painel(self,r,2 if accent==CYAN else 0,1.0,720.0/224.0)
 		return
-	var points:=PackedVector2Array([Vector2(x+10,y),Vector2(x+w-10,y),Vector2(x+w,y+10),Vector2(x+w,y+h-10),Vector2(x+w-10,y+h),Vector2(x+10,y+h),Vector2(x,y+h-10),Vector2(x,y+10)])
-	draw_colored_polygon(points,BG)
-	for i in points.size():
-		var c:=accent.lerp(PURPLE,float(i)/7.0)
-		draw_line(points[i],points[(i+1)%points.size()],Color(c,0.7),1.5,true)
-	draw_line(Vector2(x,y+11),Vector2(x,y+h-11),accent,3.0,true)
+	Laca.painel(self,r,2 if accent==CYAN else 0,1.0,720.0/224.0,false)
 func gauge(x: float,y: float,w: float,v: float,c: Color) -> void:
 	if egg:
 		Egg.barra(self,Rect2(x,y,w,5),0 if c==CYAN else (1 if c==PURPLE else 2),clampf(v,0.0,1.0))
