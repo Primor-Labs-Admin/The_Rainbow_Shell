@@ -22,6 +22,7 @@ const MenuRebirth = preload("res://rebirth/menu.gd")
 const Personagens = preload("res://rebirth/personagens.gd")
 var personagens := Personagens.new()
 var orbitas: Control = preload("res://rebirth/orbitas.gd").new()
+var campo: Control = preload("res://rebirth/campo.gd").new()     # a equipe e o botão do menu, com o jogador parado
 const MADRE_CORES := {0:Madre.PEARL, 1:Madre.SILVER, 2:Madre.GOLD, 3:Madre.JADE, 4:Madre.GOLD, 5:Madre.WARNING, 6:Color("D5A5D9")}
 
 # 23/12: o menu do Y (tela 1) usa a paleta da interface escolhida, a mesma do launcher: Madrepérola = creme perolado com letra
@@ -103,6 +104,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR    # o quadro usa vizinho mais próximo; as letras não
 	add_child(orbitas)
+	add_child(campo)
 	fundo = Camada.new()
 	fundo.name = "InterfaceAbaloneFundo"
 	fundo.dono = self
@@ -338,7 +340,7 @@ static func ler(b: PackedByteArray) -> Dictionary:
 		if p + 20 + ln > b.size():
 			return {}
 		var t := int(b[p])
-		if t >= 1 and t <= 7:
+		if t >= 1 and t <= 8:
 			recs.append({"t": t, "a": int(b[p + 1]), "b": int(b[p + 2]), "c": int(b[p + 3]),
 				"x": b.decode_s16(p + 4), "y": b.decode_s16(p + 6), "w": b.decode_s16(p + 8), "h": b.decode_s16(p + 10),
 				"v1": b.decode_u16(p + 12), "v2": b.decode_u16(p + 14),
@@ -489,6 +491,8 @@ static func _marcar_folga(recs: Array) -> void:
 func _draw() -> void:
 	_desenhar(self, false)
 	orbitas.mostrar(_selos())
+	if ligado and dialogo_rebirth() and _quadro_ok(): campo.mostrar(atual, size, _fonte(), escala_texto)
+	else: campo.esconder()                                    # outra tela ou outro tema: some na hora
 
 
 ## Os medalhões do quadro atual (só o menu do Rebirth tem).

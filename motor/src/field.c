@@ -3305,6 +3305,8 @@ static void hostDepthCheck(const CtMotFrame* m, const uint8_t* fb, int w, int k,
 static const uint8_t* g_hostLastUp; static int g_hostLastUpW, g_hostLastUpH;   // what went to the screen last (F5's picture)
 static int g_capturePngRequested=0;
 static int g_mapMode=1,g_mapVisible=0;
+enum { PARADO_MIN = 30 };                          // frames standing still before the party shows (half a second)
+static int g_parado=0;                             // the frames the player has had control with no direction held
 static unsigned g_mapPx,g_mapPy;
 static uint8_t g_mapMask[4096];
 static uint8_t* g_mapPic;static size_t g_mapPicCap;
@@ -3691,6 +3693,7 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
     if (nc) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
   if (g_mapVisible && g_mapMode && CtUiOn() && CtTeUiTema() == 'R') CtUiMapa(g_mapMask, g_mapPx, g_mapPy, g_mapMode, g_mapTerreno);
+  if (g_parado >= PARADO_MIN && CtUiOn() && CtTeUiTema() == 'R') CtUiEquipe(CtWramSys(fieldWram()), CtGetName);
   CtUiSeal();                                        // (TUI1: this game frame's records, for each of its presents)
   { static FILE* gv = (FILE*)1; static int de, gw;            // CT_GRAVA=<arquivo ou fifo>: cada quadro mostrado, RGB puro, CT_GRAVA_L de largura
     if (gv == (FILE*)1) { const char* e = getenv("CT_GRAVA"); gv = (e && *e) ? fopen(e, "wb") : NULL;
@@ -16501,6 +16504,10 @@ int main(int argc, char** argv) {
       // X (C2/45BD) writes the same `$027C = 5` -- so on the map the menu opens on the module-0 poll, or on that store.
       int owEpochMenu = inWorld && s7[0x027E] != 0 && s7[0x027C] == 5;
       if (inWorld && s7[0x027E] != 0) xFire = 0;
+      // The Rebirth theme's party and menu prompt: only where the menu would open, and while no direction is held.
+      if (menuPhase == 0 && !battlePhase && !gameOver && menuFb && modGate && !fade && !pendKind
+          && !(fieldKeyPad() & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT))) { if (g_parado < PARADO_MIN) g_parado++; }
+      else g_parado = 0;
       if (menuPhase == 0 && !battlePhase && (xFire || owEpochMenu) && !gameOver && menuFb
           && (modGate || owEpochMenu)
           && !fade && !pendKind) {                           // engine transfer boundary (see above)

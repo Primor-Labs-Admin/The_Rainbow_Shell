@@ -3174,6 +3174,7 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	_display_cursor(event)
+	_dica_do_menu(event)
 	if embed_dialog!=null:
 		# Use the player's configured A/B buttons first (then Enter/Esc and the pad's A/B), never the OS defaults.
 		if embed_dialog.entrada(event,self):
@@ -3451,6 +3452,20 @@ func _embed_load_bindings() -> void:
 		for b in range(JOY_BUTTON_MAX):
 			if not ctrl_pad_nome(b).is_empty() and ctrl_pad_nome(b)==embed_pads[a]: button=b
 		embed_pads[a]=button
+	_dica_do_menu()
+
+## O botão que abre o menu, como o jogador o configurou e no aparelho que ele usou por último (dica do tema Rebirth).
+const PAD_CURTO := {"a":"A","b":"B","x":"X","y":"Y","back":"Select","start":"Start","leftstick":"L3","rightstick":"R3","leftshoulder":"LB","rightshoulder":"RB","dpup":"↑","dpdown":"↓","dpleft":"←","dpright":"→","misc1":"+"}
+var dica_no_controle := false
+func _dica_do_menu(event: InputEvent = null) -> void:
+	if event is InputEventKey and event.pressed: dica_no_controle=false
+	elif (event is InputEventJoypadButton and event.pressed) or (event is InputEventJoypadMotion and absf(event.axis_value)>0.5): dica_no_controle=true
+	elif event!=null: return
+	if ui_abalone==null or not embed_keys.has("y"): return
+	var teclas: Array=embed_keys["y"]
+	var nome: String="" if teclas.is_empty() else ctrl_tecla_nome(int(teclas[0]))
+	if dica_no_controle or nome.is_empty(): nome=String(PAD_CURTO.get(ctrl_pad_nome(int(embed_pads["y"])),nome))
+	ui_abalone.campo.definir_botao(nome)
 
 func _embed_sample_pad() -> int:
 	if not get_window().has_focus(): return 0
