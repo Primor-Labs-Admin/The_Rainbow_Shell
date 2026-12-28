@@ -195,3 +195,11 @@ A pedido do usuário: o brilho da barra de ação pulsa no meio, em vez de atrav
 - Gameplay pelo launcher no macOS, em cópia dos dados: barra cheia e enchendo, comandos e lista de técnicas. 97,5 quadros por segundo com o movimento e 93,8 sem ele: a diferença é variação da medida.
 - Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Borda do painel Membros igual à da lista, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: a sobra branca à direita dos cartões passa de 2 para 4 pixels do jogo, a mesma que a lista tem à esquerda (`RB_RIM`, em `ct_ui_b.c`).
+
+- Teste sintético em C: classico 6, compacto 63, rebirth 63, inimigos 16, derrotados 6 e equipe 8, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: na captura da lista de técnicas, as duas bordas medem o mesmo. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
