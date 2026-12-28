@@ -1111,8 +1111,8 @@ static void rbFooter(const CtMenuHost* h, int W, const char* hint) {   // the hi
 static void rebirthMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   const int nar = rbNarrow(W), sw = nar ? 100 : 118, sel = s->selChar >= 0 ? s->selChar : h->mem[0x2980] & 7;
   CtUiMPanel(0, 0, sw + 24, WH, CT_UI_P_DIALOGUE);
-  CtUiMPanel(4, 3, 22, 22, RB_DIAL);
-  rbText(13, 8, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.titulo", "Menu principal"));
+  CtUiMPanel(4, 5, 19, 18, RB_DIAL);                         // centred over the options' bullets
+  rbText(12, 8, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.titulo", "Menu principal"));
   for (int i = 0; i < 6; i++) {
     int y = 27 + i * 12;
     if (i == s->opt) CtUiMPanel(0, y - 2, sw + 34, 11, RB_BEAM);   // (past the band, over the scene)
