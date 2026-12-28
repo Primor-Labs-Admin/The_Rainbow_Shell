@@ -73,6 +73,10 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) 
 			ci.draw_circle(r.get_center(), r.size.x * 0.5, Color("#2418C8"), true, -1.0, true)
 			ci.draw_arc(r.get_center(), r.size.x * 0.5, 0, TAU, 64, Color(0.92, 0.96, 1.0, 0.95), maxf(u * 0.45, 1.0), true)
 		14: _tarja(ci, r, u)
+		16:                                      # disco preto de uma peça
+			ci.draw_circle(r.get_center(), r.size.x * 0.5, Color(0.0, 0.012, 0.05, 0.96), true, -1.0, true)
+			ci.draw_arc(r.get_center(), r.size.x * 0.5, 0, TAU, 64, Color(0.85, 0.92, 1.0, 0.80), maxf(u * 0.35, 1.0), true)
+		17: _arco(ci, r, u)
 		15:                                      # faixa preta do nome, que esmaece para a direita
 			Combate._faixa(ci, r, [ETIQUETA, Color(ETIQUETA, 0.92), Color(ETIQUETA, 0.55), Color(ETIQUETA, 0.0)])
 		_:                                       # vidro
@@ -129,6 +133,27 @@ static func medalha(ci: CanvasItem, r: Rect2, u: float) -> void:
 		var l := v.orthogonal() * raio * 0.10
 		Combate._poli(ci, PackedVector2Array([c + v * raio * 0.74, c + v * raio * 0.95 + l, c + v * raio * 1.18, c + v * raio * 0.95 - l]), FIO_CLARO)
 
+## O arco de luz das peças vestidas. `r` vai do centro do primeiro disco ao do último; `t` = 0 a 1 entre eles.
+static func arco(r: Rect2, t: float) -> Vector2:
+	return r.position + Vector2(r.size.x * pow(maxf(t, 0.0), 1.5), r.size.y * t)
+
+static func _arco(ci: CanvasItem, r: Rect2, u: float) -> void:
+	var a := r.position
+	var pts := PackedVector2Array()
+	var cores := PackedColorArray()
+	for i in 41:                                 # a volta de cima, que nasce apagada
+		var f := i / 40.0
+		pts.append((a + Vector2(118, -74) * u).bezier_interpolate(a + Vector2(70, -104) * u, a + Vector2(-8, -112) * u, a, f))
+		cores.append(Color(0.80, 0.86, 1.0, 0.90 * smoothstep(0.0, 0.45, f)))
+	for i in range(1, 31):                       # a descida pelos discos, que se apaga depois do último
+		var t := i / 30.0 * 1.24
+		pts.append(arco(r, t))
+		cores.append(Color(0.80, 0.86, 1.0, 0.90 * (1.0 - smoothstep(1.0, 1.24, t))))
+	for halo in [[4.5, 0.10], [2.2, 0.20], [0.5, 1.0]]:
+		var tom := PackedColorArray()
+		for c in cores: tom.append(c if halo[1] == 1.0 else Color(0.25, 0.38, 1.0, c.a * halo[1]))
+		ci.draw_polyline_colors(pts, tom, maxf(u * halo[0], 1.0), true)
+
 ## Etiqueta de duas pontas, cada uma num meio aro.
 static func _tarja(ci: CanvasItem, r: Rect2, u: float) -> void:
 	var p := r.size.y * 0.5
@@ -166,7 +191,7 @@ static func opcao(ci: CanvasItem, qual: int, o: Vector2, lado: float, aceso: boo
 	ci.draw_polyline(l.call(2.5), Color(0.82, 0.90, 1.0, 0.75), maxf(u * 0.35, 1.0), true)
 	ci.draw_circle(c, u * 0.85, Color(0.92, 0.96, 1.0, 0.95), true, -1.0, true)
 
-## Ícones da página de Itens: frasco, chave, usar, ordenar. `tinta` = sobre a linha prateada.
+## Ícones das páginas: frasco, chave, usar, ordenar, equipar. `tinta` = sobre a linha prateada.
 static func item(ci: CanvasItem, qual: int, o: Vector2, lado: float, tinta: bool) -> void:
 	var e := lado / 24.0
 	if not tinta: _item(ci, qual, o + Vector2.ONE * e * 1.4, e, Color(0, 0.01, 0.05, 0.45))
@@ -181,6 +206,7 @@ static func _item(ci: CanvasItem, qual: int, o: Vector2, e: float, cor: Color) -
 	var traco := func(v: Array, l: float) -> void: ci.draw_polyline(pts.call(v), cor, l * e, true)
 	match qual:
 		0: _icone(ci, 1, o, e, cor)
+		4: _icone(ci, 0, o, e, cor)
 		1:
 			traco.call([12, 1.5, 17, 6.5, 12, 11.5, 7, 6.5, 12, 1.5, 13, 2.5], 2.4)
 			traco.call([12, 11.5, 12, 23], 2.6)

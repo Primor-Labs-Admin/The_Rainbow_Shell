@@ -34,9 +34,6 @@ static func do_quadro(recs: Array, s: Vector2, borda: float) -> Array:
 		var q := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
 		if int(r["a"]) == 1: area = Rect2(minf(borda, q.position.x), q.position.y, q.end.x - minf(borda, q.position.x) - 20.0 * s.y, q.size.y)
 		elif q.position.x < area.end.x and q.position.y < area.end.y: area.size.y = maxf(q.position.y - area.position.y, 0.0)
-	var icone := Rect2()                             # o da opção escolhida
-	for r in recs:
-		if int(r["t"]) == 5 and int(r["v1"]) >= 0x70 and int(r["v1"]) <= 0x76: icone = Rect2(Vector2(r["x"], r["y"]) * s, Vector2.ONE * 9.0 * s.y)
 	for r in recs:
 		if int(r["t"]) != 1 or int(r["a"]) not in [4, 10, 11, 12]: continue
 		if int(r["a"]) == 12:
@@ -44,8 +41,22 @@ static func do_quadro(recs: Array, s: Vector2, borda: float) -> Array:
 			disco = true
 		var q := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
 		if int(r["a"]) == 10 and borda < q.position.x: q = Rect2(borda, q.position.y, q.end.x - borda, q.size.y)
-		out.append([int(r["a"]), q, s.y, icone if int(r["a"]) == 10 else area])
+		out.append([int(r["a"]), q, s.y, _icone(recs, s, q) if int(r["a"]) == 10 else area])
 	return out
+
+## O ícone aceso sobre o feixe: a opção escolhida, o rosto redondo ou o disco da peça. Devolve a caixa em que o aro cabe.
+static func _icone(recs: Array, s: Vector2, feixe: Rect2) -> Rect2:
+	for r in recs:
+		var c := int(r.get("v1", 0))
+		var lado := 0.0
+		if int(r["t"]) == 5 and c >= 0x70 and c <= 0x76: lado = 9.0
+		elif int(r["t"]) == 5 and c >= 0xE800 and c < 0xF000 and c & 8: lado = float(c >> 4 & 0x7F)
+		elif int(r["t"]) == 1 and int(r["a"]) == 13: lado = float(r["w"])
+		if lado <= 0.0: continue
+		var q := Rect2(Vector2(r["x"], r["y"]) * s, Vector2.ONE * lado * s.y)
+		if q.get_center().y < feixe.position.y or q.get_center().y > feixe.end.y: continue
+		return q if c >= 0x70 and c <= 0x76 else q.grow(q.size.x * (0.5 / Menu.ARO - 1.0) * 0.5)
+	return Rect2()
 
 func _draw() -> void:
 	var t := 0.0 if parado else fmod(Time.get_ticks_msec() / 1000.0, 3600.0)
@@ -116,8 +127,8 @@ func _feixe(r: Rect2, u: float, t: float, icone: Rect2) -> void:
 		var cores := PackedColorArray()
 		for i in 41:
 			var f := i / 40.0
-			pts.append(Vector2(r.position.x + r.size.x * f * 0.9, r.get_center().y + sin(f * (3.4 + 1.3 * k) - t * (0.55 + 0.22 * k) + k * 2.1) * r.size.y * (0.34 - 0.06 * k)))
-			cores.append(Color(0.55, 0.80, 1.0, 0.50 * sin(PI * minf(f * 1.15, 1.0)) * (0.65 + 0.35 * sin(t * 0.8 + k * 1.9 + f * 4.0))))
+			pts.append(Vector2(r.position.x + r.size.x * f * 0.9, r.get_center().y + sin(f * (3.4 + 1.3 * k) - t * (0.55 + 0.22 * k) + k * 2.1) * r.size.y * (0.42 - 0.07 * k) * (1.0 - 0.8 * f)))   # juntam-se na ponta
+			cores.append(Color(0.55, 0.80, 1.0, 0.70 * sin(PI * minf(0.12 + f * 0.95, 1.0)) * (0.65 + 0.35 * sin(t * 0.8 + k * 1.9 + f * 4.0))))
 		draw_polyline_colors(pts, cores, maxf(u * (0.55 - 0.12 * k), 1.0), true)
 	if icone.size.x <= 0.0: return
 	var c := icone.get_center()

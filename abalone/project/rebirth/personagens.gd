@@ -20,6 +20,7 @@ var _sessao := ""
 var _lido := true        # os do jogo já foram procurados nesta sessão
 var _tiras := {}         # [personagem, largura em pixels] -> recorte já reduzido
 var _faixas := {}        # [personagem, tamanho em pixels, etiqueta] -> recorte que esmaece
+var _discos := {}            # [personagem, lado] -> rosto redondo
 var _texturas := {}      # personagem -> [altura em pixels, textura já reduzida]
 
 ## `mods` = a pasta dos mods instalados. Devolve os personagens encontrados, um algarismo cada ("0" = Crono).
@@ -127,6 +128,32 @@ func na_faixa(ci: CanvasItem, id: int, r: Rect2, etiqueta := false) -> void:
 	r.size.y -= maxf(r.size.y * 0.04, 1.0)             # o fio escuro de baixo continua à vista
 	var tex := faixa(id, Vector2i(r.size.round()), etiqueta)
 	if tex != null: ci.draw_texture_rect(tex, r, false)
+
+## O rosto num disco com aro. `aceso` = o escolhido; os outros ficam apagados.
+func redondo(ci: CanvasItem, id: int, r: Rect2, aceso: bool) -> void:
+	var tex := disco(id, roundi(r.size.y))
+	if tex == null: return
+	var c := r.get_center()
+	var raio := r.size.y * 0.5
+	ci.draw_circle(c, raio, Color(0.02, 0.05, 0.14), true, -1.0, true)
+	ci.draw_texture_rect(tex, r, false, Color.WHITE if aceso else Color(0.50, 0.53, 0.62))
+	ci.draw_arc(c, raio, 0, TAU, 64, Color.WHITE if aceso else Color(0.62, 0.70, 0.84, 0.80), maxf(raio * (0.13 if aceso else 0.08), 1.0), true)
+
+func disco(id: int, lado: int) -> Texture2D:
+	if _rosto(id) == null or lado < 4: return null
+	var chave := [id, lado]
+	if _discos.has(chave): return _discos[chave]
+	if _discos.size() >= 32: _discos.clear()           # tamanhos de janela que já não servem
+	var img := _rosto(id).duplicate() as Image
+	_ajustar(img, lado, lado)
+	var m := lado * 0.5
+	for y in lado:
+		for x in lado:
+			var c := img.get_pixel(x, y)
+			c.a *= clampf(m - Vector2(x + 0.5 - m, y + 0.5 - m).length(), 0.0, 1.0)
+			img.set_pixel(x, y, c)
+	_discos[chave] = ImageTexture.create_from_image(img)
+	return _discos[chave]
 
 func faixa(id: int, lado: Vector2i, etiqueta := false) -> Texture2D:
 	if _rosto(id) == null or lado.x < 2 or lado.y < 2: return null

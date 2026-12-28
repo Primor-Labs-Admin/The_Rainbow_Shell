@@ -1762,7 +1762,7 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if menu_rebirth() and c >= 0x20 and c <= 0x2F and Icones.conhece(c):   # tipo do item
 		Icones.desenhar(ci, c, Rect2(o, Vector2(8, 8) * s), "rebirth_tinta" if MenuRebirth.sobre_prata(_paineis(), r) else "rebirth")
 		return
-	if menu_rebirth() and c >= 0x5B and c <= 0x5E: # frasco, chave, usar, ordenar
+	if menu_rebirth() and c >= 0x5B and c <= 0x5F: # frasco, chave, usar, ordenar, equipar
 		MenuRebirth.item(ci, c - 0x5B, o - Vector2.ONE * 0.8 * s.y, 9.6 * s.y, MenuRebirth.sobre_prata(_paineis(), r))
 		return
 	if menu_rebirth() and c >= 0x50 and c <= 0x5A: # atributos, tempo e ouro
@@ -1776,6 +1776,9 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		return
 	if c >= 0xE000:                                # um rosto na ponta direita de uma faixa ou linha (só o Rebirth pede)
 		var alto := float(c >> 4 & 0xFF)
+		if menu_rebirth() and alto >= 128.0:       # rosto redondo: o bit 11 marca, os de baixo dão o lado
+			personagens.redondo(ci, c & 7, Rect2(o, Vector2.ONE * (alto - 128.0) * s.y), c & 8 != 0)
+			return
 		if letra_propria():
 			_rosto_tema(ci, c & 7, Rect2(o, Vector2(alto, alto) * s))
 			return
