@@ -123,3 +123,15 @@ A pedido do usuário, a troca do lote anterior fica só no menu de comandos. Nas
 - Gameplay pelo launcher no macOS, em cópia dos dados: troca nos comandos; nos itens e nas técnicas a seta não troca de personagem.
 - Sem teste: controle físico, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Nome da técnica sobre quem a usa, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagens de referência: o nome aparece em cima do personagem, em azul, e dos inimigos, em vermelho (`docs/REBIRTH_COMBATE.md`). A letra foi reduzida depois que o usuário a achou grande.
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modos `rebirth` 52 e `compacto` 61 (os outros temas recusam o nome); os demais modos (6, 16, 6 e 8) e o cursor clássico (16) sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 46, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior. Nessa luta ninguém usa técnica.
+- Gameplay pelo launcher no macOS, em cópia dos dados: três técnicas simples e uma dupla.
+- Inimigos: os da floresta não têm técnica com nome. O vermelho foi visto numa cópia do motor, fora do projeto, que os obriga a anunciar um nome do jogo durante o ataque comum. Falta ver um inimigo que use técnica por conta própria.
+- Sem teste: técnica tripla, chefes, contra-ataques com nome, inglês ao vivo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

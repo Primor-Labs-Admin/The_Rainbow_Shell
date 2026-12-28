@@ -103,7 +103,7 @@ static func _da_cena(r: Dictionary) -> bool:
 	match int(r.get("t", 0)):
 		2: return int(r["a"]) == 12 and int(r["c"]) == 2
 		3: return int(r["a"]) == 1 or int(r["a"]) == 2
-		4: return int(r["a"]) == 3
+		4: return int(r["a"]) >= 3
 	return false
 
 static func _da_mensagem(r: Dictionary) -> bool:
@@ -259,3 +259,34 @@ static func numero(ci: CanvasItem, fonte: Font, centro: Vector2, txt: String, ta
 	for f in [[0.50, 0.16], [0.32, 0.30], [0.16, 0.85]]:
 		ci.draw_string_outline(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(tam * f[0]), 2), Color(brilho, f[1]))
 	ci.draw_string(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#F2FFF6") if cura else Color("#FFF1F0"))
+
+## Nome da técnica sobre quem a usa: letra clara numa luz que some para os lados, azul na equipe e vermelha nos inimigos.
+## `base` = o meio da linha de baixo; `largura` = a da tela, para o nome não sair dela.
+static func tecnica(ci: CanvasItem, fonte: Font, base: Vector2, txt: String, tam: int, inimigo: bool, alfa: float, largura: float, u: float) -> void:
+	var larg := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var c := Vector2(clampf(base.x, larg * 0.5 + u * 3.0, maxf(largura - larg * 0.5 - u * 3.0, larg * 0.5 + u * 3.0)), base.y)
+	var meio := larg * 0.5 + u * 9.0
+	var luz := Color("#D4170F") if inimigo else Color("#1787E0")
+	var fio := Color("#FF6A4A") if inimigo else Color("#8FE3FF")
+	const COLUNAS := 32
+	for f in [[tam * 1.3, Color(0.0, 0.01, 0.03), 0.42], [tam * 1.0, luz, 0.85]]:   # sombra atrás da letra, depois a luz
+		for i in COLUNAS:                          # a altura e a força caem juntas até as pontas, sem quina
+			var xs := [lerpf(-1.0, 1.0, float(i) / COLUNAS), lerpf(-1.0, 1.0, float(i + 1) / COLUNAS)]
+			var pts := PackedVector2Array()
+			var cores := PackedColorArray()
+			for t in xs:
+				var k := 0.5 + 0.5 * cos(PI * t)
+				pts.append(Vector2(c.x + t * meio, c.y - float(f[0]) * (0.25 + 0.75 * k)))
+				cores.append(Color(f[1], 0.0))
+			for t in [xs[1], xs[0]]:
+				pts.append(Vector2(c.x + t * meio, c.y))
+				cores.append(Color(f[1], float(f[2]) * alfa * (0.5 + 0.5 * cos(PI * t))))
+			ci.draw_polygon(pts, cores)
+	var e := maxf(u * 0.55, 1.0)
+	for lado in [-1.0, 1.0]:
+		var ponta: float = c.x + lado * meio
+		ci.draw_polygon(PackedVector2Array([Vector2(c.x, c.y - e * 0.5), Vector2(ponta, c.y - e * 0.5), Vector2(ponta, c.y + e * 0.5), Vector2(c.x, c.y + e * 0.5)]),
+			PackedColorArray([Color(fio, alfa), Color(fio, 0.0), Color(fio, 0.0), Color(fio, alfa)]))
+	var o := Vector2(c.x - larg * 0.5, c.y - tam * 0.26)
+	ci.draw_string_outline(fonte, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(u * 0.9), 2), Color(0.02, 0.04, 0.08, 0.6 * alfa))
+	ci.draw_string(fonte, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0.97, 0.98, 1.0, alfa))

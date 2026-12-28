@@ -100,6 +100,8 @@ Cada registro: 20 bytes + texto UTF-8.
   novas (caixa 16×16; 4C e 4D 16×8): 30–35 a fita do menu (personagem, itens, técnicas, ajustes, troca, salvar),
   38–3D os mesmos escolhidos, 40–49 os dez ícones da tela de ajustes, 4A caixa vazia, 4B caixa marcada, 4C e 4D as
   pontas "veloz" e "lento" da régua. Código desconhecido: o Abalone não desenha nada.
+  Barra (tipo 4) com a = 4 ou 5: o nome da técnica sobre quem a usa, 4 na equipe e 5 num inimigo, só no arranjo Rebirth: x = o
+  meio, y = a linha de baixo, v1 = opacidade (0–255), texto = o nome já traduzido.
   D000 + bits = a troca de personagem da luta, só no arranjo Rebirth: w = largura; 3 bits para quem está à esquerda, 3 para a
   direita (7 = ninguém), 40/80 = o da esquerda/direita está pronto, bits 8–9 o lugar de quem escolhe, 10–11 quantos são.
 - Arte de personagem (tipo 6, só com `TRS_UI_RETRATOS=1`): a = 0 retrato (48×48 ou rostinho 16×16) ou 1 figura de

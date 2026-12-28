@@ -3765,7 +3765,9 @@ static const uint8_t* g_bCellKeep; static int g_bCellX, g_bCellY;
 // keeps its place in the line limits' walk (battleObjCellBegin / End, so every other sprite keeps its slivers) but
 // plots nothing. g_bUiDx / g_bUiDy: the compose's 256 view in the picture's space (the widescreen's x, the raise).
 static int g_bUiCap, g_bUiNoDraw, g_bUiDx, g_bUiDy;
+static int g_bUiHead[11], g_bUiHeadOf = -1;      // the top line of each combatant's cells (0 = none drawn); whose are drawn now
 static int battleObjCellBegin(int x, int y, int size) {
+  if (g_bUiHeadOf >= 0 && y > 0 && y < 224 && (!g_bUiHead[g_bUiHeadOf] || y < g_bUiHead[g_bUiHeadOf])) g_bUiHead[g_bUiHeadOf] = y;
   if (g_bCellMode == 1) {
     if (g_bCellN < 256) { g_bCell[g_bCellN].x = (int16_t)x; g_bCell[g_bCellN].y = (int16_t)y; g_bCell[g_bCellN].size = (uint8_t)size; g_bCellN++; }
     return 0;
@@ -10298,6 +10300,7 @@ static void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_
   if (band) boxTop = bandTop;
   if (g_bUiCap) {                                       // DEV09 interface Abalone: the window and its words to the host
     if (CtUiBattleFoeBars() && CtBattleUiMsgTarget()) return;   // (the name and HP stand over the enemy's bar)
+    if (CtBattleUiMsgSkill()) return;                             // (the name stands over the enemy: CtUiBattleSkill)
     if (CtUiBattleRebirth() && CtBattleUiMsgTech()) return;       // (the description stands under the list: rebirthNote)
     char words[600]; CtBattleUiMsgText(words, sizeof words);
     int a = g_uiOpacity * 255 / 100;
@@ -11773,11 +11776,13 @@ static void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBatt
     //  combatant's priority 2 the port's floor took the cloud's lower rows, 351 px.)
     if (g_bObjPrioMask) memcpy(prevFb, fb, sizeof prevFb);
     if (!hidden) {
+    if (g_bUiCap && g_bDrawOnly < 11) { g_bUiHeadOf = g_bDrawOnly; g_bUiHead[g_bDrawOnly] = 0; }
     battleGatoRender(fb, mem, h);                     // GATO idle bob/claw-swap or rear-up attack
     battleEnemyGenRender(fb, mem, h);                 // every other staged enemy id: ROM idle window
     battleDissolveRender(fb, mem, h);                 // dying-enemy corpse (dither+pal4)
     g_bHdCrit = h && h->actActive && h->actCrit && h->actAttacker == g_bDrawOnly && g_bDrawOnly < 3;   // (picture only)
     battleStanceRender(fb, mem, h);                   // PC stance: the published pose $9907 at the live foot
+    g_bUiHeadOf = -1;
     // An enemy's status icon: CF/EE2C runs for every combatant whose icon is armed, at its live foot ($1D0C/$1D23).
     if (g_bDrawOnly >= 3 && g_bDrawOnly <= 10 && h && h->mvInited)
       battleStatusIconRender(fb, mem, h, g_bDrawOnly, BT_LIVEX(h, g_bDrawOnly), BT_LIVEY(h, g_bDrawOnly));
@@ -24674,6 +24679,15 @@ int main(int argc, char** argv) {
         for (int s = 0; s < 11; s++) {                 // (the compact menu: each combatant's foot in the picture)
           hud.footX[s] = bs2[0x1D0C + s] + g_bUiDx;
           hud.footY[s] = bs2[0x1D23 + s] + g_bUiDy;
+        }
+        if (CtUiBattleRebirth()) {                     // (a technique's name stands over the figure as drawn)
+          const uint8_t* fm = bs2;
+          const int shown = CtBattleOamShown(&liveHost, &g_bOamHost, &fm) && g_bOamHost.mvInited;
+          for (int s = 0; s < 11; s++) {
+            hud.liveX[s] = (shown ? BT_LIVEX(&g_bOamHost, s) & 0xFF : bs2[0x1D0C + s]) + g_bUiDx;
+            hud.liveY[s] = (shown ? BT_LIVEY(&g_bOamHost, s) & 0xFF : bs2[0x1D23 + s]) + g_bUiDy;
+            hud.headY[s] = g_bUiHead[s] ? g_bUiHead[s] + g_bUiDy : 0;
+          }
         }
         if (CtUiBattleFoeBars()) {                     // (the bars stand where the sprites and their shadows are drawn)
           const uint8_t* fm = bs2;

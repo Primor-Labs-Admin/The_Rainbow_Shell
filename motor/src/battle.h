@@ -1208,6 +1208,7 @@ const uint8_t* CtBattleStripVramLive(void);
 int CtBattleStripSrc(void);
 int CtBattleUiMsgText(char* out, int cap);
 int CtBattleUiMsgTech(void);     // 1: the words are the description of the tech under the list's hand
+int CtBattleUiMsgSkill(void);    // 1: the words are a tech's name, shown over the enemy using it (CtUiBattleSkill)
 int CtBattleUiMsgTarget(void);   // 1: the words are the name (and HP) of the enemy being targeted
 
 // The battle module (the ROM's JSL C1/0000), split so the interactive host can drive it one frame

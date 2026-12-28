@@ -914,8 +914,64 @@ static void foeBars(const CtUiBattleHud* in) {
   }
 }
 
+// ---- the technique's name over who uses it (Rebirth theme; docs/REBIRTH_COMBATE.md) ----
+enum { SK_LIFE = 100, SK_IN = 6, SK_OUT = 20, SK_MAX = 30, SK_GAP = 4, SK_LINE = 10, SK_TOP = 10, SK_LEAP = 12, SK_CARDS = 67, SK_CARDS_W = 84, SK_LIST_W = 77 };   // frames; letters; pixels
+static struct { char name[96]; int t, h, up; } g_skill[11];   // t: frames left; h: the figure's height when it began; up: its leap
+int CtUiBattleSkill(int mask, const char* name) {
+  if (!mask) { memset(g_skill, 0, sizeof g_skill); return 0; }
+  if (!CtUiOn() || !CtUiBattleRebirth() || !name) return 0;
+  while (*name == ' ') name++;
+  int n = 0;
+  for (const char* p = name; *p; p++) { if (*p == '\n') return 0; n += (*p & 0xC0) != 0x80; }
+  if (!n || n > SK_MAX || strlen(name) >= sizeof g_skill[0].name) return 0;
+  for (int c = 0; c < 11; c++) if (mask >> c & 1) { snprintf(g_skill[c].name, sizeof g_skill[c].name, "%s", name); g_skill[c].t = SK_LIFE; g_skill[c].h = g_skill[c].up = 0; }
+  return 1;
+}
+void CtUiBattlePartySkill(const uint8_t* m, int seat, int tech) {
+  if (!CtUiOn() || !CtUiBattleRebirth() || !m || seat < 0 || seat > 2) return;
+  int mask = 1 << seat;
+  const int who = CtMenuTechMembers(tech);
+  for (int s = 0; s < 3; s++) if (m[0x96F5 + s] && m[0x2980 + s] < 7 && who & 0x80 >> m[0x2980 + s]) mask |= 1 << s;
+  char g[64]; const char* pt = CtTextoJogo(CT_TXT_TECNICA, tech);
+  romText(ROM_CC(0x15C4) + tech * 11L, 11, g, sizeof g);
+  CtUiBattleSkill(mask, pt && *pt ? pt : g);
+}
+static void skillNames(const CtUiBattleHud* in) {
+  int lx[11], ly[11], lw[11], n = 0;
+  for (int c = 0; c < 11; c++) {
+    if (g_skill[c].t <= 0) continue;
+    const int t = g_skill[c].t--, age = SK_LIFE - t;
+    if (!in->mem[0x96F5 + c] || in->liveY[c] <= 0) continue;
+    const int tall = in->liveY[c] - in->headY[c];
+    if (!g_skill[c].h && in->headY[c] && tall >= 16 && tall <= 120) g_skill[c].h = tall;
+    // A swing or a raised arm must not shake the name; a leap takes it along (the foot stays on the ground).
+    const int up = g_skill[c].h && in->headY[c] && tall > g_skill[c].h + SK_LEAP ? tall - g_skill[c].h : 0, d = up - g_skill[c].up;
+    g_skill[c].up += abs(d) < 3 ? d : d / 2;
+    int chars = 0; for (const char* p = g_skill[c].name; *p; p++) chars += (*p & 0xC0) != 0x80;
+    int x = in->liveX[c], w = 3 * chars + 16, y = in->liveY[c] - (g_skill[c].h ? g_skill[c].h : 38) - g_skill[c].up - SK_GAP;
+    if (y < SK_TOP) y = SK_TOP;
+    // Beside the panels, never under them: the party's cards on the right, the list on the left while somebody chooses.
+    // (SK_CARDS, SK_CARDS_W, SK_LIST_W: as the host draws them, at three quarters of this layout: combate.gd ESCALA)
+    const int half = 3 * chars / 2 + 6, atTop = in->y0 < 100;
+    if (atTop ? y < SK_CARDS : y > 224 - SK_CARDS) {
+      const int right = in->spaceW - RB_EDGE - SK_CARDS_W - half, left = RB_EDGE + SK_LIST_W + half;
+      if (x > right) x = right;
+      else if (in->mem[0x95D5] < 3 && x < left) x = left;
+    }
+    for (int k = 0, dir = -1, tries = 0; k < n && tries < 12; k++)   // two members side by side: one name over the other
+      if (abs(lx[k] - x) < (lw[k] + w) / 2 && abs(ly[k] - y) < SK_LINE) {
+        if (ly[k] + dir * SK_LINE < SK_TOP) dir = 1;        // (no room above: below, from there on)
+        y = ly[k] + dir * SK_LINE; k = -1; tries++;
+      }
+    lx[n] = x; ly[n] = y; lw[n++] = w;
+    CtUiSkillName(x, y, c >= 3, age < SK_IN ? 255 * (age + 1) / SK_IN : t < SK_OUT ? 255 * t / SK_OUT : 255, g_skill[c].name);
+  }
+}
+
 void CtUiBattleHudPublish(const CtUiBattleHud* in) {
-  if (!CtUiOn() || !in || !in->mem || !in->vram || in->bandLines <= 0) return;
+  if (!CtUiOn() || !in || !in->mem || !in->vram) return;
+  if (CtUiBattleRebirth()) skillNames(in);                    // (the strip may be away while a technique plays)
+  if (in->bandLines <= 0) return;
   int x0, w; CtUiBattleFrame(in->spaceW, &x0, &w);
   // The iris (battle_hud_band_anim.md): the band opens about the strip's centre; while it is not whole, only the panel
   // band shows, as the strip's window shows only its band.

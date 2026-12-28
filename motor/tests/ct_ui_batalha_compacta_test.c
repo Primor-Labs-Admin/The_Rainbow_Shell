@@ -28,7 +28,8 @@ const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)
 int CtBattleTechListEntry(const uint8_t* m, int seat, int i, int* grey, int* cost) {
   *grey = 0; *cost = 2; return i >= 0 && i < m[0xA02A + seat] ? m[0x94D0 + i] : 0xFF;
 }
-int CtMenuTechMembers(int techId) { (void)techId; return 0; }
+static int g_members;
+int CtMenuTechMembers(int techId) { (void)techId; return g_members; }
 int CtMenuDescText(int kind, int id, char* out, int cap) {
   return snprintf(out, (size_t)cap, id == 9 ? "%s nine whose words need a second line" : "%s %d", kind ? "Tech" : "Item", id);
 }
@@ -433,11 +434,59 @@ static void equipe(void) {
   ck(g_rec[1].len == 5 && !memcmp(g_pool + g_rec[1].text, "Marle", 5), "equipe: an unknown letter is left out");
 }
 
+// The technique's name over who uses it (CtUiBattleSkill), in the Rebirth theme; every other one refuses it.
+static const Rec* skill(int foe, int nth) {
+  for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 4 && g_rec[i].a == (foe ? CT_UI_G_SKILL_FOE : CT_UI_G_SKILL) && nth-- == 0) return &g_rec[i];
+  return NULL;
+}
+static void tecnicas(int rebirthOn) {
+  fight(); openWindow(0, 0);
+  CtUiBattleHud h = hud(0x0CC0, 120, 150);
+  for (int c = 0; c < 11; c++) { h.liveX[c] = 40 + 18 * c; h.liveY[c] = 150; h.headY[c] = 110; mem[0x96F5 + c] = 1; }
+  mem[0x2980] = 0; mem[0x2981] = 1; mem[0x2982] = 2;
+  h.liveX[0] = 40; h.liveX[1] = 200; h.liveX[2] = 120;
+  if (!rebirthOn) {
+    CtUiBattlePartySkill(mem, 0, 2);
+    ck(!CtUiBattleSkill(1 << 3, "Beijo"), "técnica: outro tema recusa o nome, a faixa do jogo fica com ele");
+    publish(&h); ck(!skill(0, 0) && !skill(1, 0), "técnica: outro tema não publica nada"); return;
+  }
+  g_localized = 1; g_members = 0x80 | 0x40;
+  CtUiBattlePartySkill(mem, 0, 2); publish(&h);
+  const Rec *a = skill(0, 0), *b = skill(0, 1);
+  ck(a && b && !skill(0, 2) && !skill(1, 0) && !strcmp(txt(a), "Localized action") && !strcmp(txt(b), txt(a)), "técnica dupla: o nome traduzido sobre os dois");
+  ck(a && b && a->x == 40 && b->x == 200 && a->y == 110 - SK_GAP && a->v1 > 0 && a->v1 < 255, "técnica: logo acima da figura, surgindo aos poucos");
+  h.headY[0] = 100; h.liveX[0] = 60; publish(&h); a = skill(0, 0);
+  ck(a && a->x == 60 && a->y == 110 - SK_GAP, "técnica: segue quem usa e não pula com o golpe");
+  h.headY[0] = 70; for (int i = 0; i < 12; i++) publish(&h);
+  a = skill(0, 0); ck(a && a->y == 70 - SK_GAP, "técnica: num salto, o nome sobe junto");
+  h.headY[0] = 110; for (int i = 0; i < 12; i++) publish(&h);
+  a = skill(0, 0); ck(a && a->y == 110 - SK_GAP, "técnica: e desce com a figura");
+  h.bandLines = 0; publish(&h); ck(skill(0, 0) != NULL, "técnica: aparece mesmo com a faixa da luta fechada"); h.bandLines = 48;
+  for (int i = 0; i < SK_LIFE; i++) publish(&h);
+  ck(!skill(0, 0), "técnica: some sozinha");
+  g_members = 0; g_localized = 0;
+  ck(CtUiBattleSkill(1 << 5, "  Beijo"), "técnica do inimigo aceita"); publish(&h); a = skill(1, 0);
+  ck(a && !skill(0, 0) && !strcmp(txt(a), "Beijo") && a->x == h.liveX[5], "técnica do inimigo: registro próprio, sobre ele");
+  mem[0x96F5 + 5] = 0; publish(&h); ck(!skill(1, 0), "técnica: quem saiu de campo não a mostra"); mem[0x96F5 + 5] = 1;
+  CtUiBattleSkill(0, NULL); publish(&h); ck(!skill(1, 0), "técnica: luta nova começa sem nomes");
+  ck(!CtUiBattleSkill(1 << 3, "") && !CtUiBattleSkill(1 << 3, "Uma\nfala") && !CtUiBattleSkill(1 << 3, "Uma fala comprida demais para uma etiqueta"), "técnica: vazio, duas linhas ou fala longa ficam na faixa");
+  for (int c = 0; c < 11; c++) { h.liveX[c] = 100; h.liveY[c] = 40; h.headY[c] = 10; }
+  CtUiBattleSkill(0x7FF, "Mesmo nome"); publish(&h);
+  ck(skill(0, 0) && skill(0, 1) && skill(0, 0)->y >= SK_TOP && abs(skill(0, 0)->y - skill(0, 1)->y) >= SK_LINE, "técnica: dois no mesmo lugar, um nome acima do outro, na tela");
+  CtUiBattleSkill(0, NULL);
+  for (int top = 0; top < 2; top++) {
+    h.y0 = top ? 8 : 160; h.liveX[4] = 240; h.liveY[4] = top ? 60 : 215; h.headY[4] = top ? 30 : 190;
+    CtUiBattleSkill(1 << 4, "Nome grande"); publish(&h); a = skill(1, 0);
+    ck(a && a->x + 2 * 11 <= 256 - RB_EDGE - (RB_W + RB_OUT) * 3 / 4, "técnica: o nome desvia dos cartões da equipe");
+    CtUiBattleSkill(0, NULL);
+  }
+}
+
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
-  if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); }
-  else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); }
+  if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); tecnicas(0); }
+  else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); tecnicas(1); }
   else if (!strcmp(modo, "classico")) { ck(CtUiBattleCompact() == 0, "sem TRS_UI_BATALHA: menu clássico"); classico(); }
   else if (!strcmp(modo, "inimigos")) inimigos();
   else if (!strcmp(modo, "derrotados")) derrotados();
