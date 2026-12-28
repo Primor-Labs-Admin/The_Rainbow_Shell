@@ -40,15 +40,31 @@ func run() -> void:
 	ck(not (pausa.get_theme_stylebox("panel") as StyleBoxFlat).draw_center, "sem a caixa preta")
 	ck((pausa.get_child(0).get_child(0) as Label).text == "Pausa", "título como os do menu")
 	ck(b.all(func(x): return x.has_meta("icone") and x.get_node(NodePath(Janela.FUNDO)).visible), "ícone em cada opção")
+	var cena = pausa.get_child(0).get_child(0).get_node(NodePath(Janela.FUNDO))
+	await process_frame
+	ck(cena.escolhido() == b[0] and is_equal_approx(cena.feixe().get_center().y + cena.global_position.y, b[0].get_global_rect().get_center().y), "o feixe fica na opção escolhida")
+	ck(cena.luzes.pecas.map(func(p): return p[0]) == [12, 10], "órbitas no título e pulso na opção")
+	pausa.set_meta("quieto", true); cena._process(0.0)
+	ck(cena.luzes.parado and not cena.luzes.is_processing(), "efeitos reduzidos: tudo parado")
+	pausa.set_meta("quieto", false); cena._process(0.0)
 	ck(b[0].has_focus() and b[0].text == "Continuar" and b[6].get_index() < b[2].get_index(), "ordem e foco iguais")
 	h._embed_confirm_exit(false)
 	var d = h.embed_dialog
 	ck(Janela.ativo(d.painel) and d.botoes[0].alignment == HORIZONTAL_ALIGNMENT_CENTER, "confirmação no Rebirth")
-	ck(d.botoes[0].get_theme_color("font_color") == Color.WHITE and d.botoes[1].get_theme_color("font_color") == Janela.Menu.TINTA, "escolhida branca, outra escura")
+	ck(d.botoes[0].get_theme_color("font_color") == Color.WHITE and d.botoes[1].get_theme_color("font_color") == Janela.ROTULO_BOTAO, "escolhida branca, outra apagada")
+	ck(d._linha.vertical and d._corpo.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER and not d._fio.visible, "diálogo: botões em pé e texto no meio")
 	d.escolher(1)
-	ck(d.botoes[1].get_theme_color("font_color") == Color.WHITE and d.botoes[0].get_theme_color("font_color") == Janela.Menu.TINTA, "a escolha muda as letras")
+	ck(d.botoes[1].get_theme_color("font_color") == Color.WHITE and d.botoes[0].get_theme_color("font_color") == Janela.ROTULO_BOTAO, "a escolha muda as letras")
+	h.size = Vector2(1280, 720)            # sem janela, a raiz fica sem tamanho
+	d.dialog_text = "linha\n".repeat(22); d.popup_centered()
+	for i in 3: await process_frame
+	ck(not d._linha.vertical and d.painel.size.x <= 660.0, "texto longo: os botões ficam lado a lado")
+	d.dialog_text = "curto"; d.popup_centered(); d.escolher(1)
+	for i in 3: await process_frame
+	ck(d._linha.vertical, "texto curto: voltam a ficar em pé")
 	tema(h, "madreperola")
 	ck(not Janela.ativo(d.painel) and d.foco == 1 and (d.painel.get_theme_stylebox("panel") as StyleBoxFlat).draw_center, "Madrepérola com a caixa dela")
+	ck(not d._linha.vertical and d._corpo.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT and d._fio.visible and d.botoes[0].custom_minimum_size.x == 220.0, "Madrepérola com os botões lado a lado")
 	d.canceled.emit()
 	tema(h, "rebirth")
 	h._captura_avisar("Teste")

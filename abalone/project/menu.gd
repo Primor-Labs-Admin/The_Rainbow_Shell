@@ -686,6 +686,7 @@ func _layout_casa() -> void:
 		var cx: PanelContainer = casa_nos[i]["caixa"]
 		var hb: HBoxContainer = cx.get_child(0)
 		casa_nos[i]["icone"].visible = not ab
+		casa_nos[i]["icone"].self_modulate.a = 0.0 if tema_visual == "rebirth" else 1.0   # lá o cenário os desenha
 		hb.alignment = BoxContainer.ALIGNMENT_BEGIN
 		if ab:
 			cx.position = Vector2(56 + i * 262, 546)
@@ -712,8 +713,7 @@ func _layout_casa() -> void:
 
 func _desenhar_casa(cx: Control, i: int) -> void:
 	if tema_visual == "rebirth":
-		InicioRebirth.linha(cx, casa_cursor == i, false, false, 1.0)
-		return
+		return                                 # o feixe e o ícone são do cenário (rebirth/inicio.gd)
 	if casa_cursor == i:
 		_filete(cx, 4.0)
 		if tema_visual in ["abalone", "timeegg"]: return
@@ -1279,7 +1279,7 @@ func _desenhar_linha(cx: Control, i: int) -> void:
 		if i < linhas.size() and linhas[i].get("tipo", "") == "secao":
 			InicioRebirth.grupo(cx)
 			return
-		InicioRebirth.linha(cx, i == cursor and not foco_abas, true, i < linhas.size() and linhas[i].get("tipo", "") == "info", 0.5)
+		InicioRebirth.linha(cx, i == cursor and not foco_abas, i < linhas.size() and linhas[i].get("tipo", "") == "info", 0.5)
 		return
 	if i == cursor and not foco_abas:
 		_filete(cx, 3.0)
@@ -1290,8 +1290,7 @@ func _desenhar_aba(cx: Control, i: int) -> void:
 	if i != aba:
 		return
 	if tema_visual == "rebirth":
-		InicioRebirth.linha(cx, true, false, false, 1.0 if foco_abas else 0.5)
-		return
+		return                                 # o feixe é do cenário
 	if tema_visual == "timeegg":                  # abas no alto: sublinhado ambar com losango no meio
 		Egg.painel(cx, Rect2(Vector2(2, 0), cx.size - Vector2(4, 2)), 4, 1.0 if foco_abas else 0.5, 720.0 / 224.0)
 		return

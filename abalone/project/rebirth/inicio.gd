@@ -3,17 +3,21 @@ extends Control
 ## continua dono do conteúdo, da navegação e do lugar de cada coisa. Fora do Rebirth fica escondido.
 const D = preload("res://rebirth/design.gd")
 const Menu = preload("res://rebirth/menu.gd")
+const Luzes = preload("res://rebirth/luzes.gd")
+const ICONES := [7, 3, 9, 8]                             # retomar ou jogar, configurações, sair, atualização
 const ELENCO := [[1, 610.0], [0, 800.0], [2, 985.0]]     # personagem e onde pisa, na medida do menu (1280 x 720)
 const CHAO := 458.0
 const ALTURA := 330.0
 var menu                                                 # o menu do app
 var _visto := []
+var luzes := Luzes.new()                                 # as órbitas do título e o feixe da opção escolhida
 
 func _init(dono) -> void:
 	menu = dono
 	name = "InicioRebirth"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(luzes)
 	hide()
 
 func _figuras():
@@ -30,11 +34,38 @@ func com_elenco() -> bool:
 
 func _process(_dt: float) -> void:
 	if not visible: return
-	var agora := [menu.palco.position, menu.palco.scale, size, menu.na_casa, menu.play_screen, menu.cena_visivel, com_elenco()]
+	var agora := [menu.palco.position, menu.palco.scale, size, menu.na_casa, menu.play_screen, menu.cena_visivel, com_elenco(), menu.casa_cursor, menu.aba, menu.foco_abas, menu.efeitos_reduzidos,
+		menu.casa_nos.map(func(n): return n["caixa"].visible), menu.abas_nos[menu.aba]["caixa"].global_position]
 	if agora == _visto: return
 	_visto = agora
 	menu.rebirth_emblema()
+	luzes.mostrar(_pecas(), menu.efeitos_reduzidos)
 	queue_redraw()
+
+## Na tela inicial: a caixa da opção `i` na medida da janela, o feixe dela e o quadrado do ícone.
+func _caixa(i: int) -> Rect2:
+	var c: Control = menu.casa_nos[i]["caixa"]
+	return Rect2(menu.palco.position + c.position * menu.palco.scale.x, c.size * menu.palco.scale.x)
+func _feixe() -> Rect2:
+	var k: float = menu.palco.scale.x
+	if not menu.na_casa:                                 # a categoria aberta das configurações
+		var c: Control = menu.abas_nos[menu.aba]["caixa"]
+		return Rect2(0, c.global_position.y - global_position.y + (c.size.y * 0.5 - 14.0) * k, menu.palco.position.x + 420.0 * k, 28.0 * k)
+	var q := _caixa(menu.casa_cursor)
+	return Rect2(0, q.get_center().y - 18.0 * k, menu.palco.position.x + 500.0 * k, 36.0 * k)
+func _icone(i: int) -> Rect2:
+	var lado: float = 29.0 * menu.palco.scale.x
+	return Rect2(menu.palco.position.x + 36.0 * menu.palco.scale.x - lado * 0.5, _caixa(i).get_center().y - lado * 0.5, lado, lado)
+func _mostrador() -> Rect2:                              # atrás da primeira letra do título
+	var k: float = menu.palco.scale.x
+	return Rect2(menu.palco.position + Vector2(71.0 - 31.0, 54.0 - 31.0) * k, Vector2(62, 62) * k)
+func _pecas() -> Array:
+	var k: float = menu.palco.scale.x
+	var u := k * 720.0 / 224.0
+	var faixa := 460.0 if menu.na_casa else (670.0 if menu.play_screen else 380.0)
+	var out := [[11, _mostrador(), u, Rect2(0, 0, menu.palco.position.x + faixa * k, menu.palco.position.y + 130.0 * k)]]
+	if menu.na_casa or (not menu.play_screen and menu.foco_abas): out.append([10, _feixe(), u, _icone(menu.casa_cursor) if menu.na_casa else Rect2()])
+	return out
 
 func _draw() -> void:
 	var k: float = menu.palco.scale.x
@@ -45,8 +76,15 @@ func _draw() -> void:
 	var faixa := 480.0 if menu.na_casa else (690.0 if menu.play_screen else 400.0)
 	Menu.painel(self, Rect2(0, 0, o.x + faixa * k, size.y), 1, u)
 	Menu.painel(self, Rect2(0, o.y + 668.0 * k, size.x * 0.8, size.y - o.y - 668.0 * k), 3, u)
+	Menu._titulo(self, _mostrador(), u, 0.0)             # como o de "Menu principal"
 	if menu.na_casa:
 		Menu.painel(self, em.call(20, 133, 230, 34), 5, u)
+		Menu.painel(self, _feixe(), 10, u)
+		for i in menu.casa_nos.size():
+			if not menu.casa_nos[i]["caixa"].visible: continue
+			var q := _icone(i)
+			if i == menu.casa_cursor: Menu.opcao(self, ICONES[i], q.position, q.size.x, true)
+			else: Menu.icone(self, ICONES[i], q.position + q.size * 0.06, q.size.x * 0.88, false)
 		if not menu.cena_visivel and com_elenco():
 			for e in ELENCO: _figuras().desenhar(self, e[0], o + Vector2(e[1], CHAO) * k, ALTURA * k)
 		Menu.painel(self, em.call(414, 476, 826, 176), 3, u)
@@ -54,6 +92,7 @@ func _draw() -> void:
 		Menu.painel(self, em.call(634, 181, 606, 473), 0, u)
 	else:
 		Menu.painel(self, em.call(20, 131, 200, 32), 5, u)
+		Menu.painel(self, _feixe(), 10, u)
 		Menu.painel(self, em.call(392, 122, 848, 40), 3, u)           # o que é a aba
 		Menu.painel(self, em.call(400, 164, 840, 396), 0, u)
 		Menu.painel(self, em.call(400, 574, 840, 74), 3, u)           # a descrição da opção escolhida
@@ -62,8 +101,8 @@ func _draw() -> void:
 static func grupo(c: Control) -> void:
 	c.draw_rect(Rect2(0, c.size.y - 1.0, c.size.x, 1.0), Color(Menu.ROTULO, 0.45))
 
-## A faixa de uma opção: `lista` = linha de ajustes (prateada) ou, falso, opção sobre a faixa azul.
-static func linha(c: Control, escolhida: bool, lista: bool, informativa: bool, k: float) -> void:
+## A faixa de uma linha de ajustes: azul a escolhida, prateadas as outras, escura a que só informa.
+static func linha(c: Control, escolhida: bool, informativa: bool, k: float) -> void:
 	var r := Rect2(Vector2.ZERO, c.size)
 	if escolhida: Menu.painel(c, r, 4, 720.0 / 224.0 * k)
-	elif lista: Menu.painel(c, r, 6 if informativa else 2, 720.0 / 224.0 * k)
+	else: Menu.painel(c, r, 6 if informativa else 2, 720.0 / 224.0 * k)
