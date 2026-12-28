@@ -123,7 +123,7 @@ static func transformacao(gs: Array, r: Dictionary, s: Vector2) -> Transform2D:
 static func cabeca(altura: float) -> float:
 	return 9.0 + fmod(roundf(altura) - 14.0, 12.0)
 
-static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float) -> void:
+static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float, tempo := 0.0) -> void:
 	var fio := maxf(u * 0.22, 1.0)
 	match kind:
 		2, 4:
@@ -133,8 +133,7 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float) -> 
 				return
 			_faixa(ci, r.grow_individual(u * 3.0, u * 0.6, 0, u * 0.6), [Color(CIANO, 0.0), Color(CIANO, 0.22 * op), Color(AZUL_B, 0.0)])
 			_faixa(ci, r, [Color(AZUL_A, 0.95 * op), Color(AZUL_B, 0.92 * op), Color(AZUL_C, 0.90 * op)])
-			if kind == 4:                            # o brilho que cruza a linha escolhida
-				_faixa(ci, Rect2(r.position + Vector2(r.size.x * 0.30, 0), Vector2(r.size.x * 0.36, r.size.y)), [Color(CIANO, 0.0), Color(CIANO, 0.55 * op), Color(CIANO, 0.0)])
+			if kind == 4: _correnteza(ci, r, op, u, tempo)
 			ci.draw_rect(r, Color(0.72, 0.87, 1.0, 0.85 * op), false, fio, true)
 			if kind == 2:
 				var c := Vector2(r.position.x, r.get_center().y)
@@ -290,3 +289,28 @@ static func tecnica(ci: CanvasItem, fonte: Font, base: Vector2, txt: String, tam
 	var o := Vector2(c.x - larg * 0.5, c.y - tam * 0.26)
 	ci.draw_string_outline(fonte, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(u * 0.9), 2), Color(0.02, 0.04, 0.08, 0.6 * alfa))
 	ci.draw_string(fonte, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0.97, 0.98, 1.0, alfa))
+
+## O que se move na linha escolhida: a luz na ponta esquerda respira, duas ondas finas correm para a direita e algumas
+## faíscas sobem e se apagam. Tudo sai de `tempo` (segundos) e fica dentro de `r`; parado em zero, é um desenho fixo.
+const FAISCAS := 7
+static func _correnteza(ci: CanvasItem, r: Rect2, op: float, u: float, tempo: float) -> void:
+	var sopro := 0.5 + 0.5 * sin(tempo * 1.7)
+	_faixa(ci, Rect2(r.position, Vector2(r.size.x * (0.30 + 0.06 * sopro), r.size.y)), [Color(0.62, 0.90, 1.0, (0.55 + 0.20 * sopro) * op), Color(CIANO, 0.20 * op), Color(CIANO, 0.0)])
+	var meio := r.get_center().y
+	for f in [[0.30, 5.2, 1.5, 0.0, 0.60, 0.34], [0.20, 7.6, 2.3, 2.1, 0.32, 0.26]]:   # altura, voltas, pressa, fase, força, grossura
+		var pts := PackedVector2Array()
+		var cores := PackedColorArray()
+		for i in 41:
+			var k := i / 40.0
+			var h: float = sin(k * float(f[1]) - tempo * float(f[2]) + float(f[3])) * (0.65 + 0.35 * sin(k * 2.3 + tempo * 0.6))
+			pts.append(Vector2(r.position.x + r.size.x * k, meio + h * r.size.y * float(f[0])))
+			cores.append(Color(0.66, 0.90, 1.0, float(f[4]) * op * smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.86, 1.0, k))))
+		ci.draw_polyline_colors(pts, cores, maxf(u * float(f[5]), 1.0), true)
+	for i in FAISCAS:
+		var vida := fposmod(tempo * (0.22 + 0.05 * (i % 3)) + i * 0.37, 1.0)
+		var volta := floorf(tempo * (0.22 + 0.05 * (i % 3)) + i * 0.37)      # cada volta nasce noutro lugar
+		var x := fposmod(sin((i + 1) * 12.99 + volta * 7.23) * 43.7, 1.0)
+		var p := Vector2(r.position.x + r.size.x * clampf(0.04 + 0.86 * x + 0.06 * vida, 0.0, 0.97), lerpf(r.end.y - r.size.y * 0.18, r.position.y + r.size.y * 0.18, vida))
+		var a := sin(vida * PI) * op
+		ci.draw_circle(p, u * 1.0, Color(0.55, 0.88, 1.0, 0.22 * a), true, -1.0, true)
+		ci.draw_circle(p, u * 0.38, Color(0.92, 0.98, 1.0, 0.85 * a), true, -1.0, true)

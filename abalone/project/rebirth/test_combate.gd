@@ -69,6 +69,13 @@ func _init() -> void:
 		ui.aplicar_tema(tema)
 		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [], "w": 256, "h": 224}
 		ck(ui.combate_rebirth() == (tema == "rebirth"), "desenho próprio só no Rebirth: " + tema)
+	for caso in [["rebirth", 4, false, true], ["rebirth", 4, true, false], ["rebirth", 2, false, false], ["abalone", 4, false, false]]:
+		ui.aplicar_tema(caso[0])
+		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [{"t": 1, "a": caso[1], "x": 8, "y": 20, "w": 90, "h": 11, "b": 255}], "w": 256, "h": 224}
+		ui.efeitos_reduzidos = caso[2]
+		ck(ui._anima == caso[3], "a linha escolhida só se move no Rebirth e sem \"Reduzir efeitos\": %s" % str(caso))
+	ui.efeitos_reduzidos = false
+	ui.aplicar_tema("rebirth")
 	ui.atual = {"tela": Ui.TELA_CAMPO, "recs": [], "w": 256, "h": 224}
 	ck(not ui.combate_rebirth(), "fora da luta não vale")
 	ui.free()

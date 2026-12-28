@@ -138,3 +138,12 @@ A pedido do usuário, com imagens de referência: o nome aparece em cima do pers
 - Inimigos: os da floresta não têm técnica com nome. O vermelho foi visto numa cópia do motor, fora do projeto, que os obriga a anunciar um nome do jogo durante o ataque comum. Falta ver um inimigo que use técnica por conta própria.
 - Sem teste: técnica tripla, chefes, contra-ataques com nome, inglês ao vivo, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Linha escolhida em movimento, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: o fundo azul da linha escolhida no menu da luta ganha ondas, faíscas e luz na ponta esquerda (`docs/REBIRTH_COMBATE.md`). Desenho próprio; o motor não mudou.
+
+- Launcher, em cópia isolada: `rebirth/test_combate` 50 (4 novas), `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: comandos e lista de técnicas. Em 4 segundos de cada, 93,5 quadros por segundo com o movimento e 95,5 sem ele.
+- Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

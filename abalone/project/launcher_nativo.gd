@@ -4215,6 +4215,7 @@ func _acess_aplicar() -> void:
 		menu.aplicar_acessibilidade(acess_reduzir,acess_escala / 100.0)
 	if ui_abalone != null:
 		ui_abalone.aplicar_escala_texto(acess_escala / 100.0)
+		ui_abalone.efeitos_reduzidos = acess_reduzir
 	_tema_aplicar_paineis()
 
 # ABALONE-UI-03: one host window; changes do not restart or send commands to the motor.
