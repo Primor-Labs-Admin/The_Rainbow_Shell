@@ -144,3 +144,14 @@ A pedido do usuário, com imagem de referência: o fundo azul da linha escolhida
 - Gameplay pelo launcher no macOS, em cópia dos dados: comandos e lista de técnicas. Em 4 segundos de cada, 93,5 quadros por segundo com o movimento e 95,5 sem ele.
 - Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Ganhos da luta empilhados à direita, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: experiência, dinheiro, itens, nível e técnica aprendida ficam em linhas empilhadas à direita, com ícone, em vez de passar uma por vez na faixa (`docs/REBIRTH_COMBATE.md`). Só no tema Rebirth.
+
+- Teste sintético em C: classico 6, compacto 63, rebirth 61, inimigos 16, derrotados 6, equipe 8, cursor_classico 16, sem falhas.
+- Luta fixa até a vitória (inimigos com 1 de HP), motor anterior contra o novo, no Original e no Rebirth: 100 imagens do motor em cada, nenhuma diferente, e registro da luta idêntico (ritmo das linhas e prêmio).
+- Launcher, em cópia isolada: `rebirth/test_combate` 51 (1 nova), `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: uma vitória com experiência, dinheiro e item; as linhas seguem no campo e somem.
+- Sem gameplay: nível, técnica aprendida e pontos de técnica (só o teste sintético), chefes, inglês, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

@@ -482,11 +482,32 @@ static void tecnicas(int rebirthOn) {
   }
 }
 
+// The rewards piled on the right (CtUiBattleReward), in the Rebirth theme.
+static const Rec* row(int nth) { for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 4 && g_rec[i].a == CT_UI_G_REWARD && nth-- == 0) return &g_rec[i]; return NULL; }
+static void ganhos(int rebirthOn) {
+  fight(); openWindow(0, 0);
+  CtUiBattleHud h = hud(0x0CC0, 120, 150);
+  if (!rebirthOn) { ck(!CtUiBattleReward(0, "9 EXP"), "ganhos: outro tema recusa, a faixa fica com a linha"); publish(&h); ck(!row(0), "ganhos: outro tema não publica nada"); return; }
+  ck(!CtUiBattleReward(0, " \n "), "ganhos: linha vazia recusada");
+  ck(CtUiBattleReward(0, "Got  9\nEXP!") && CtUiBattleReward(3, "Got 1x Tonic!"), "ganhos: linhas aceitas"); h.bandLines = 0; publish(&h);
+  const Rec *a = row(0), *b = row(1);
+  ck(a && b && !row(2) && !strcmp(txt(a), "Got 9 EXP!") && a->v2 == 0 && b->v2 == 3, "ganhos: as duas juntas, uma linha cada, com o tipo do ícone");
+  ck(a && b && b->y == a->y + RW_STEP && a->x == b->x && a->x > 100 && a->x + a->w <= 256 && a->v1 < 255, "ganhos: empilhadas à direita, surgindo aos poucos");
+  h.y0 = 8; publish(&h); a = row(0); ck(a && a->y >= 67, "ganhos: abaixo dos cartões, quando a equipe está em cima");
+  h.y0 = 160; for (int i = 0; i < 20; i++) CtUiBattleReward(4, "Level up!");
+  publish(&h); a = row(RW_ROWS - 1);
+  ck(a && !row(RW_ROWS) && a->y + a->h <= 148, "ganhos: muitas linhas, só as últimas, sem chegar à equipe embaixo");
+  int n = 0; for (; n < 400; n++) { CtUiFrameBegin(); CtUiBattleRewardsField(256, 0); if (!row(0)) break; }
+  ck(n >= 120 && n <= RW_STAY, "ganhos: de volta à exploração, ficam um pouco e somem");
+  CtUiBattleReward(0, "x"); CtUiFrameBegin(); CtUiBattleRewardsField(256, 1); ck(!row(0), "ganhos: uma fala os encerra");
+  CtUiBattleReward(0, "x"); CtUiBattleReward(-1, NULL); publish(&h); ck(!row(0), "ganhos: luta nova começa sem eles");
+}
+
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
-  if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); tecnicas(0); }
-  else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); tecnicas(1); }
+  if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); tecnicas(0); ganhos(0); }
+  else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); tecnicas(1); ganhos(1); }
   else if (!strcmp(modo, "classico")) { ck(CtUiBattleCompact() == 0, "sem TRS_UI_BATALHA: menu clássico"); classico(); }
   else if (!strcmp(modo, "inimigos")) inimigos();
   else if (!strcmp(modo, "derrotados")) derrotados();
