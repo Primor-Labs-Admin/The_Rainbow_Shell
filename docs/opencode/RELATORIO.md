@@ -167,7 +167,9 @@ A pedido do usuário: as linhas entram sozinhas, em sequência, e a pilha some a
 - Luta fixa até a vitória, sem apertar nada no fim. No Original, motor anterior contra o novo: 100 imagens iguais e registro idêntico (194 quadros por linha). No Rebirth, com o tema forçado em duas cópias descartáveis do motor: tudo igual até a vitória, depois 12 quadros por linha em vez de 194, com o mesmo prêmio e a mesma posição do sorteio. As 20 imagens diferentes, de 100, são desse trecho encurtado.
 - Limite das comparações anteriores: as lutas fixas "Rebirth" dos lotes de hoje rodaram sem o tema ligado no motor, então só provam o Original.
 - Gameplay pelo launcher no macOS, em cópia dos dados: três linhas em 0,4 segundo; pilha na tela por 2,5 segundos no total.
-- Sem gameplay: nível, técnica aprendida e pontos de técnica (só o teste sintético), chefes, inglês, Windows e Linux. Aprovação humana pendente.
+- Teste do usuário em 28/12/2026: subir de nível, aprovado.
+- Comparação refeita com o tema ligado (cópia descartável do motor, barra dos inimigos em 2, luta de 2500 quadros contra o motor antigo no Original): registro da luta idêntico. 78 das 80 imagens diferem, sempre da metade de cima; na que foi aberta, só o menu do jogo e os cantos em volta de quem age, que nesse tema o Abalone desenha.
+- Sem gameplay: técnica aprendida e pontos de técnica (só o teste sintético), chefes, inglês, Windows e Linux.
 - Próximo lote: ajustes depois do teste do usuário.
 
 ## Palavra "Menu" do tamanho dos nomes, no tema Rebirth (28/12/2026, branch `work/main-atual`)
