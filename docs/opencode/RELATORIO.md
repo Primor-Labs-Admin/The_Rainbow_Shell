@@ -166,3 +166,11 @@ A pedido do usuário: as linhas entram sozinhas, em sequência, e a pilha some a
 - Gameplay pelo launcher no macOS, em cópia dos dados: três linhas em 0,4 segundo; pilha na tela por 2,5 segundos no total.
 - Sem gameplay: nível, técnica aprendida e pontos de técnica (só o teste sintético), chefes, inglês, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Palavra "Menu" do tamanho dos nomes, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: com o jogador parado, a palavra "Menu" usa a mesma letra dos nomes da equipe (5,0 em vez de 7,0), e a faixa do botão tem a altura de um cartão (`rebirth/campo.gd`).
+
+- Launcher, em cópia isolada: `rebirth/test_campo` 14, `rebirth/test_combate` 51, `rebirth/test_menu` 25 e `rebirth/test_dialogo` 17, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: parado no mapa-múndi. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
