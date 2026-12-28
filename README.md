@@ -45,6 +45,7 @@ never modified and nothing is sent anywhere.
 - **Voices.** Robo re-recorded, new Frog, Crono, Marle and Ayla lines, new boss voices, boss lines in English and a *Mixed* mode for double and triple techniques. Bosses speak less often and after the hero.
 - **English.** One language option for the whole game and English technique names.
 - The Epoch is drawn in HD on the world map, and the HD map figures are lighter to run.
+- **Second build (2026-12-28).** The dialogue of the double and triple techniques says the new technique names (54 lines re-recorded in Portuguese), and the sound keeps a larger cushion, so small delays no longer cut it.
 
 ## Next version — 1.1.0 (candidate, not published)
 
@@ -284,6 +285,7 @@ alterada e nada é enviado para a internet.
 - **Vozes.** Robo regravado, falas novas de Frog, Crono, Marle e Ayla, vozes novas de chefes, falas dos chefes em inglês e o modo *Misto* para as técnicas duplas e triplas. Os chefes falam menos e depois do herói.
 - **Inglês.** Uma opção só de idioma para o jogo todo e nomes de técnicas em inglês.
 - A Epoch aparece em HD no mapa-múndi, e os bonecos em HD do mapa ficaram mais leves.
+- **Segunda montagem (28/12/2026).** Os diálogos das técnicas duplas e triplas dizem os nomes novos (54 falas regravadas), e o som guarda mais folga: atrasos pequenos não o cortam mais.
 
 ### Próxima versão — 1.1.0 (candidata, não publicada)
 
