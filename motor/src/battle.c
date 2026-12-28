@@ -27,6 +27,7 @@ static int battleBuildHitSet(CtBattleHost* h, int group, int primary, int* out, 
 #include "objslot.h"
 #include "vwf.h"         // C2/0003 / C2/0009: the message window's text (battleMsgVwfBegin / battleMsgVwfRun)
 #include "ct_ui.h"       // DEV09 interface Abalone: the message window's words for the host (uiMsgCapture)
+#include "ct_ui_b.h"     // CtUiBattleSkill: the name over who uses a technique (Rebirth theme)
 #include "texto_jogo.h"  // resolve complete technique descriptions before presenting them
 #include "move.h"       // ctVmC1Gate: C1/D005, the drops' AddItem
 void CtHdmaTableBuild(uint8_t* wram128);   // ct_vm.c: `JSL FD/C2C1`, the field's HDMA table builder
@@ -4975,11 +4976,11 @@ static uint8_t g_btMsg7F[0x201];
 // (0x8000 | the code the call ended on). The real calls then step a cursor over the units the same way (a quota of
 // glyphs, or up to a control code), so the words shown are the ones the strip has drawn.
 enum { UI_MSG_MAX = 640 };
-static struct { uint16_t u[UI_MSG_MAX]; int n, cur, techDesc, target, resolved; char localized[600]; } g_uiMsg;
+static struct { uint16_t u[UI_MSG_MAX]; int n, cur, techDesc, target, skill, resolved; char localized[600]; } g_uiMsg;
 static uint8_t g_uiMsgBank[0x10000], g_uiMsg7F[sizeof g_btMsg7F];
 static void uiMsgCapture(const CtBattleHost* h, const uint8_t* rom, long rl) {
   g_uiMsg.n = g_uiMsg.cur = 0;
-  g_uiMsg.resolved = 0; g_uiMsg.localized[0] = 0;
+  g_uiMsg.resolved = 0; g_uiMsg.localized[0] = 0; g_uiMsg.skill = 0;
   // The technique list posts its description through the system message bank CC:3A09.
   g_uiMsg.techDesc = h->mem[0x95DB] == 1 && !h->mem[0x9609] &&
     h->mem[0x020D] == 0x09 && h->mem[0x020E] == 0x3A && h->mem[0x020F] == 0xCC &&
@@ -5025,6 +5026,15 @@ static int uiMsgDecode(char* out, int cap, int end) {
 }
 int CtBattleUiMsgTech(void) { return g_uiMsg.techDesc; }
 int CtBattleUiMsgTarget(void) { return g_uiMsg.target; }
+int CtBattleUiMsgSkill(void) { return g_uiMsg.skill; }
+// The name box's words go over the enemy using the tech (`cmb`, 3-10) instead, in the Rebirth theme; -1, or words too long
+// for a label (a boss's line): the window keeps them. The box is captured already, or it is the one still up.
+static void uiMsgSkill(int cmb) {
+  if (!CtUiOn() || !CtUiBattleRebirth()) return;
+  char t[UI_MSG_MAX * 4 + 8];
+  uiMsgDecode(t, sizeof t, g_uiMsg.n);
+  g_uiMsg.skill = cmb >= 3 && CtUiBattleSkill(1 << cmb, t);
+}
 int CtBattleUiMsgText(char* out, int cap) {
   if (!out || cap < 8) return 0;
   // Translation is keyed by a complete phrase, not the typewriter prefix.
@@ -11918,7 +11928,7 @@ static void battleMoveInit(CtBattleHost* h) {
   h->mvInited = 1;
 }
 
-static int battleNameBoxPost(CtBattleHost* h, int id);
+static int battleNameBoxPost(CtBattleHost* h, int id, int cmb);
 static void battleNameBoxFrame(CtBattleHost* h);              // (below: CD/0295's waits, one a frame)
 // Open an action window: pick the target (a PC's target-selected slot; an enemy's AI decision,
 // battle_interp_verify.md T1/P2.A), compute the deferred damage now (RNG draws at dispatch, keeping the draw order),
@@ -11959,7 +11969,7 @@ static void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
       // A message (CD/0033 from the handler: 0B 0C 0D 0F 11 14 ...) holds the turn inside its handler while CD/0295's box
       // runs -- its waits, then the step and this tail (battleThinkTick's enMsgHold). A message already up returns at once.
       if (h->aiTurnMsg) {
-        int hold = battleNameBoxPost(h, h->aiTurnMsg);
+        int hold = battleNameBoxPost(h, h->aiTurnMsg, -1);
         h->aiTurnMsg = 0;
         if (hold > 0) {
           h->enMsgHold[slot] = hold;
@@ -11986,7 +11996,7 @@ static void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
         // the handler; only then does C1/8D8B return into C1/8DA4 and C1/8DCF's JMP C1/8E78, so the header, the mode and
         // $B242 land on the box's last frame (enGoneHold, battleThinkTick).
         if (h->aiTurnMsg) {
-          int hold = battleNameBoxPost(h, h->aiTurnMsg);
+          int hold = battleNameBoxPost(h, h->aiTurnMsg, op == 0x02 ? atk : -1);
           h->aiTurnMsg = 0;
           if (hold > 0) {
             h->enMsgHold[slot] = hold; h->enGoneHold[slot] = 1;
@@ -12041,7 +12051,7 @@ static void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
     h->mvPendTgtList[0] = tgt;                                        // (C1/8DF8: a re-drawn PC replaces $AD8E's first)
     h->mvPendHdr = h->aiTurnHdr; h->mvPendAee3 = s[0xAEE3];           // C1/AC57 at once (no C1/8DA4), and its $AEE3
     h->enThinkDelay[atk - 3] = CT_BATTLE_ENEMY_THINK;
-    if (isTech && h->aiTurnMsg) h->enThinkDelay[atk - 3] += battleNameBoxPost(h, h->aiTurnMsg);   // C1/9B35, before C1/4058
+    if (isTech && h->aiTurnMsg) h->enThinkDelay[atk - 3] += battleNameBoxPost(h, h->aiTurnMsg, h->aiTurnHdr ? -1 : atk);   // C1/9B35, before C1/4058
     h->aiTurnMsg = 0;                                                 //   (0A's message too: C1/9D0E, before C1/AC57)
     if (h->enThinkDelay[atk - 3] == CT_BATTLE_ENEMY_THINK && !h->actActive) {   // no name: C1/8DA4 + C1/4058 this frame
       if (h->mvPendHdr) h->mvPendDecoded = 1;
@@ -12370,6 +12380,7 @@ static void battleDispatchOpen(CtBattleHost* h) {
   if (itemId == 0 && techId > 0 && techId <= 116 && actor >= 0 && actor < 3 && s[0xAEFF + actor] < 7) {
     h->actVoicePending = 0x80;
     CtVozAcao(h->frames, s[0xAEFF + actor], techId, 0);
+    CtUiBattlePartySkill(s, actor, techId);                    // its name over everybody taking part (picture only)
   }
   if (techId == 0 && itemId == 0) battlePcAtkArm(h);           // physical: the op-18 engage walk (battlePcAtkArm)
   else { h->pcAtkAnchored = 0; h->pcAtkMvActive = 0; h->pcAtkArrRel = -1; h->pcAtkRetEndRel = -1; h->actPhysScript = 0; }
@@ -12418,7 +12429,7 @@ static int battleCounterDecode(CtBattleHost* h, int slot) {
     // A section with a message and no action (op 0B/0C/0D... with $B3C7, $B3B8 = 2) is the turn's "step alone" inside
     // C1/8CF9 -- CD/0033's box runs there, so the loop waits it out before its next victim (or C1/881C).
     if (h->aiTurnMsg) {
-      int hold = battleNameBoxPost(h, h->aiTurnMsg);
+      int hold = battleNameBoxPost(h, h->aiTurnMsg, -1);
       h->aiTurnMsg = 0;
       if (hold > 0) {
         h->ctrMsgHold = hold; h->ctrMsgSlot = slot; h->ctrMsgOp = 0; h->ctrMsgTgt = tgt;
@@ -12437,7 +12448,7 @@ static int battleCounterDecode(CtBattleHost* h, int slot) {
   // A tech's name box comes first, inside op 02's handler (C1/9B35 JSL CD/0033, CD/0295's waits), and only then C1/8D8B
   // returns into C1/8DA4 -- as on a turn.
   if (h->aiTurnMsg && (op == 0x02 || op == BT_AI_ACT_HDR)) {
-    int hold = battleNameBoxPost(h, h->aiTurnMsg);
+    int hold = battleNameBoxPost(h, h->aiTurnMsg, op == 0x02 ? atk : -1);
     h->aiTurnMsg = 0;
     if (hold > 0) {
       h->ctrMsgHold = hold; h->ctrMsgSlot = slot; h->ctrMsgOp = op; h->ctrMsgTgt = tgt;
@@ -15166,17 +15177,18 @@ static void battleAscTick(CtBattleHost* h, int rel) {
 // From the decision frame D: $CCEC = 10 at D + C + 2, $CCEB and $CE17 at D + C + 10, C1/4058 at D + C + 11, where C is
 // the frames C2/0009's render takes. Returns the frames the turn is held.
 // Not priced: C, the render's CPU time (oracle_logical_frames.md sec. 2); the box waits its 11 frames without it.
-static int battleNameBoxPost(CtBattleHost* h, int id) {
+static int battleNameBoxPost(CtBattleHost* h, int id, int cmb) {   // cmb: who uses the tech named (-1: a message)
   uint8_t* s = h->mem;
   s[0xCD1D]++;                                                     // CD/0295
   s[0x020D] = 0xC9; s[0x020E] = 0xCB; s[0x020F] = 0xCC;            // CD/0298-02A1
-  if (id == s[0xCE17]) return 0;                                   // CD/02A5 CMP $CE17 / BEQ ->02CA
+  if (id == s[0xCE17]) { uiMsgSkill(cmb); return 0; }              // CD/02A5 CMP $CE17 / BEQ ->02CA
   s[0xCE18] = (uint8_t)id;                                         // CD/02AA
   s[0x020C] = (uint8_t)id; s[0xCCED] = 0; s[0x02A1] = 0;           // CD/025E-0264
   s[0x0210] = 0x00; s[0x0211] = 0xB4; s[0x0212] = 0x7E; s[0x0214] = 0;   // CD/0267-0272
   for (int a = 0xB400; a < 0xB800; a++) s[a] = 0;                  // CD/0239: $B3FE + X (X = 80..2) in eight $80 stripes
   battleMsgVwfBegin(h);                                            // CD/0278 JSL C2/0003
   battleMsgVwfRun(h, 0x40);                                        // CD/027C-0282: `LDA #40 / STA $0213 / JSL C2/0009`
+  uiMsgSkill(cmb);
   h->nameBoxT = 0;
   if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "namebox f%d post id=%02X (CD/0295, CC:CBC9)\n", h->frames, id);
   return 11;                                                       // 2 (CD/3E7D x2) + 8 (CD/3E3B) + 1 (CD/3E75); C unpriced
@@ -16608,6 +16620,7 @@ static const uint8_t* gArenaFillMem;
 static int gPcTileHeld[3];                                         // (the ladder's, below)
 void CtBattleBegin(CtBattleHost* h) {
   if (!h || !h->mem || !h->glb) return;
+  CtUiBattleSkill(0, NULL);                                         // (no name left from the last fight)
   // D1/F210-F29E, the module's HDMA/window init at the field-to-battle transition (60 frames before the wipe): a
   // pre-battle seed carries the field's leftovers in the bytes the system-message box reads. The bytes taken from that
   // routine are the ones this port reads: `STZ $CCEA / STZ $CCEB / STX $CCEC` (16-bit: $CCEC/$CCED), `STX $CD02`,

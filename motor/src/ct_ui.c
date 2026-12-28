@@ -189,6 +189,15 @@ void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int tu
   else snprintf(t, sizeof t, "%s", pt && *pt ? pt : name);
   r->text = pooled(t, &r->len);
 }
+void CtUiSkillName(int x, int y, int foe, int alpha, const char* name) {
+  int n0 = g_nrec;
+  if (!name || !*name) return;
+  CtUiGauge(x, y, 0, 0, alpha, 255, foe ? CT_UI_G_SKILL_FOE : CT_UI_G_SKILL);
+  if (g_nrec == n0) return;
+  const char* pt = foe && CtTextoJogoTroca() ? CtTextoJogoTrocarCat(name, CT_TXT_BATALHA) : NULL;
+  Rec* r = &g_rec[n0];
+  r->text = pooled(pt && *pt ? pt : name, &r->len);
+}
 void CtUiArte(int x, int y, int w, int h, int kind, int charId, int flags) {
   if (w <= 0 || h <= 0 || charId < 0 || charId > 7) return;
   Rec* r = add(6); if (!r) return;

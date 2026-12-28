@@ -21,6 +21,8 @@ typedef struct {
   int footX[11], footY[11];
   int foeX[8], foeY[8];    // the enemies' feet where the picture draws them, for the HP bars (set only when they are on)
   int foeHand;             // the target hand: bit k = it points at enemy k now, bit 8 + k = enemy k is the first target
+  int liveX[11], liveY[11], headY[11];   // for the technique names (Rebirth): the feet as drawn, and the top of each figure's
+                                         // cells (0 = not drawn this frame)
 } CtUiBattleHud;
 
 // The compact battle menu (the producer's choice of 2026-12-13, "Lista ao lado", docs/MENU_BATALHA_COMPACTO.md): the
@@ -35,6 +37,11 @@ int CtUiBattleCardsBottom(int spaceW, int* x);
 // enemy, 2 every
 // enemy, with a "?" for the HP of the ones never beaten.
 int CtUiBattleFoeBars(void);
+// The Rebirth theme's technique name over whoever uses it: `mask` = the combatants (bit 0-2 the party, 3-10 the enemies).
+// 0 = refused (another theme, no words, or too long for a label). mask 0 forgets every name (a fight begins).
+int CtUiBattleSkill(int mask, const char* name);
+// The same for the party's technique `tech`, chosen by `seat`: over every member taking part.
+void CtUiBattlePartySkill(const uint8_t* mem, int seat, int tech);
 void CtUiBattleHudPublish(const CtUiBattleHud* in);
 
 // The message window (tech names, target names, descriptions, system messages, the victory's lines): the window's band

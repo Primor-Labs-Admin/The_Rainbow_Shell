@@ -1372,6 +1372,9 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if int(r["a"]) == 3:
 		_barra_inimigo(ci, r, s)
 		return
+	if int(r["a"]) >= 4:                           # o nome da técnica sobre quem a usa (só a luta do Rebirth pede)
+		Combate.tecnica(ci, _fonte(), Vector2(r["x"], r["y"]) * s, String(r["txt"]), maxi(roundi(5.3 * s.y * escala_texto), 9), int(r["a"]) == 5, float(r["v1"]) / 255.0, float(atual["w"]) * s.x, s.y)
+		return
 	var h := float(r["h"]) if int(r["h"]) > 0 and int(r["h"]) <= 8 else 2.0
 	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxf(float(r["w"]), 1.0) * s.x, maxf(h * s.y, 3.0)))
 	var raio := rect.size.y * 0.5
