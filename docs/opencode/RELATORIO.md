@@ -337,3 +337,13 @@ O usuário apontou que, em 4:3, a etiqueta preta ("Arma", "Atributos") virava um
 - Gameplay pelo launcher no macOS, em cópia dos dados: menu principal e Equipar em 4:3 e em 2,39:1, sem erros de script.
 - Sem teste: 16:9, a escolha do modo de batalha (usa a mesma etiqueta), Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Pausa, diálogos e menu do app no Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: o que foi feito no menu do jogo (medalhão, órbitas e feixe com pulso) passou para a pausa e para o menu do app, e os diálogos foram refeitos. Detalhes em `docs/REBIRTH_MENU.md`.
+
+- Só o launcher mudou; o motor é o mesmo.
+- Launcher, em cópia isolada: `rebirth/test_janela` 21 (7 novas; duas expectativas de cor trocadas), `rebirth/test_inicio` 15 (2 novas) e as outras 14 suítes do lote anterior, com os mesmos números, sem falhas. `test_estado_pausa` 68, sem falhas.
+- Uso pelo launcher no macOS, em cópia dos dados: pausa real com Start, Salvar estado, Encerrar partida, menu do app e Configurações, na janela larga; e em 4:3 com o texto em 125%. No Abalone, pausa, diálogo e menu aparecem como antes. Sem erros de script.
+- Sem teste: `test_ui_abalone` (precisa de sessões gravadas que não estão aqui), Madrepérola e Time Egg em uso, a tela de Jogar, controle, inglês, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

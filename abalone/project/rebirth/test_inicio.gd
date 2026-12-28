@@ -47,6 +47,8 @@ func run() -> void:
 	m.acao("down"); m.atualizar()
 	ck(m.casa_cursor == 1 and m.casa_titulo.text == "Configurações", "baixo leva a Configurações")
 	m.inicio_rebirth._process(0.0)
+	ck(m.inicio_rebirth.luzes.pecas.map(func(p): return p[0]) == [11, 10], "órbitas no título e feixe na opção")
+	ck(m.inicio_rebirth._feixe().has_point(m.inicio_rebirth._caixa(1).get_center()), "o feixe fica na opção escolhida")
 	ck(not m.inicio_rebirth.com_elenco() and m.concha.visible and m.casa_hero.visible, "sem figuras, o emblema")
 	var img := Image.create_empty(32, 64, false, Image.FORMAT_RGBA8)
 	img.fill_rect(Rect2i(8, 0, 16, 64), Color.RED)

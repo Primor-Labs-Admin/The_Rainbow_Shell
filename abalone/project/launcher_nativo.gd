@@ -2163,6 +2163,7 @@ func _estado_escolher(sair: bool) -> void:
 		return
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
+	dialog.painel.set_meta("icone",5)                 # o disquete no losango do Rebirth
 	dialog.title=InterfaceLanguage.compose("Salvar e sair" if sair else "Salvar estado")
 	var rows: PackedStringArray=[]
 	for slot in range(1,4):
@@ -2197,6 +2198,7 @@ func _estado_carregar_escolher() -> void:
 		return
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
+	dialog.painel.set_meta("icone",8)
 	dialog.title=InterfaceLanguage.compose("Carregar estado")
 	var rows: PackedStringArray=[]
 	for slot in range(1,4):
@@ -3819,7 +3821,9 @@ func _start_pause_build() -> void:
 	start_pause_panel.add_child(list)
 	var title := Menu._titulo_arco(tr("Pausa").to_upper(),32,6)
 	list.add_child(title)
-	list.add_child(PainelAbalone.Fio.new())
+	var fio_titulo := PainelAbalone.Fio.new()
+	fio_titulo.set_meta("sem_rebirth",true)
+	list.add_child(fio_titulo)
 	# "Menu do Rainbow Shell" (índice 5, no fim para não mudar os outros): o mesmo que o Home. No Windows a Xbox Game Bar
 	# toma o botão central do controle e o Home nunca chega ao jogo; por aqui qualquer controle abre o menu do Abalone.
 	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell","Carregar estado"]:
@@ -3841,6 +3845,8 @@ func _start_pause_build() -> void:
 	start_pause_buttons[6].pressed.connect(_estado_carregar_escolher)
 	var icones := [7,5,9,10,11,12,8]                  # os do tema Rebirth, na ordem dos botões
 	for i in icones.size(): start_pause_buttons[i].set_meta("icone",icones[i])
+	title.set_meta("medalha",true)
+	title.add_child(PainelAbalone.Janela.Cena.new(start_pause_panel,start_pause_buttons))
 	# Keep existing indices for controller mappings/regressions; display load next to save.
 	list.move_child(start_pause_buttons[6],start_pause_buttons[2].get_index())
 	list.add_child(PainelAbalone.Fio.new())
@@ -3854,6 +3860,7 @@ func _start_pause_build() -> void:
 
 func _start_pause_aplicar_tema() -> void:
 	if start_pause_panel == null or start_pause_veu == null: return
+	start_pause_panel.set_meta("quieto",acess_reduzir)
 	# Written every time: the language may have changed since the panel was built.
 	(start_pause_panel.get_child(0).get_child(0) as Label).text=tr("Pausa") if tema_visual=="rebirth" else tr("Pausa").to_upper()
 	var appearance := "%s:%d" % [tema_visual,acess_escala]
