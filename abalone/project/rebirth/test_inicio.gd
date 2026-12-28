@@ -68,6 +68,23 @@ func run() -> void:
 	ck(not m.concha.visible, "partida pausada: nada sobre a cena")
 	m.definir_cena_visivel(false)
 	m.ir_aba("opcoes"); m.foco_abas = false; m.atualizar()
+	m.abrir_jogar(false); h.play_ready = true; h.play_mode = "srm_files"; m.cursor = -1; m.atualizar()
+	for i in 3: await process_frame
+	m.inicio_rebirth._process(0.0)
+	var linha: Control = m.linhas_nos[m.cursor]["caixa"]
+	ck(absf(m.inicio_rebirth._feixe().get_center().y - linha.get_global_rect().get_center().y) < 1.0 and m.inicio_rebirth.luzes.pecas.size() == 2, "Jogar: o feixe fica na opção escolhida")
+	ck(m.category_label.visible and not m.desc.visible and linha.get_theme_stylebox("panel").content_margin_left == 46.0, "Jogar: etiqueta no alto e lugar para o ícone")
+	var alt: float = m.play_context.get_theme_font("font").get_height(15) * 9.0 + 30.0   # nove linhas no corpo 15
+	m.play_context.text = "linha\n".repeat(8) + "linha"; m._caber(m.play_context, alt)
+	await process_frame
+	ck(m.play_context.get_theme_font_size("font_size") < 19 and m.play_context.get_minimum_size().y <= alt, "texto longo: letra menor, dentro da caixa")
+	m.play_context.text = "curto"; m._caber(m.play_context, alt)
+	ck(m.play_context.get_theme_font_size("font_size") == 19, "texto curto: letra de sempre")
+	tema(h, "madreperola"); m.atualizar()
+	ck(m.desc.visible and not m.category_label.visible and m.lista_scroll.position.x == 54.0 and m.linhas_nos[0]["caixa"].get_theme_stylebox("panel").content_margin_left != 46.0, "Jogar na Madrepérola como antes")
+	tema(h, "rebirth"); h.play_mode = "main"
+	m.ir_aba("opcoes"); m.foco_abas = false; m.atualizar()
+	ck(m.category_label.text == "CATEGORIAS" and m.desc.visible, "Configurações com a etiqueta delas")
 	tema(h, "abalone")
 	ck(not m.inicio_rebirth.visible and m.concha.visible != m.fundo_img.visible and m.casa_hero.visible == m.concha.visible, "Abalone de volta")   # a arte de fundo dele, ou o emblema
 	m.abrir_inicio(); m.ir_aba("opcoes"); m.foco_abas = false; m.atualizar()   # (a casa escondida só se refaz ao aparecer)
