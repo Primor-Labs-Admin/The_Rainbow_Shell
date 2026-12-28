@@ -1765,8 +1765,8 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if menu_rebirth() and c >= 0x5B and c <= 0x5F: # frasco, chave, usar, ordenar, equipar
 		MenuRebirth.item(ci, c - 0x5B, o - Vector2.ONE * 0.8 * s.y, 9.6 * s.y, MenuRebirth.sobre_prata(_paineis(), r))
 		return
-	if menu_rebirth() and c == 0x7C:               # técnica
-		MenuRebirth.item(ci, 5, o - Vector2.ONE * 0.8 * s.y, 9.6 * s.y, false)
+	if menu_rebirth() and c >= 0x7C and c <= 0x7F: # técnica, ajustes, grupo, salvar
+		MenuRebirth.item(ci, 5 + c - 0x7C, o - Vector2.ONE * 0.8 * s.y, 9.6 * s.y, false)
 		return
 	if menu_rebirth() and c >= 0x50 and c <= 0x5A: # atributos, tempo e ouro
 		MenuRebirth.atributo(ci, c - 0x50, o, 8.0 * s.y)
