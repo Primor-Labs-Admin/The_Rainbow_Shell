@@ -69,11 +69,12 @@ static func do_quadro(recs: Array, s: Vector2, borda: float) -> Array:
 ## O contorno de um painel que tapa os quadrados: redondo nos discos; o que nasce na borda da imagem vai até a da janela.
 static func _forma(o: Dictionary, s: Vector2, borda: float) -> PackedVector2Array:
 	var q := Rect2(Vector2(o["x"], o["y"]) * s, Vector2(o["w"], o["h"]) * s)
+	if int(o["a"]) == 5 and int(o["x"]) == 0: q = Menu.etiqueta_da_borda(q, s.y, borda)
 	var pts := PackedVector2Array()
 	if int(o["a"]) in [12, 13, 16]:
 		for i in 32: pts.append(q.get_center() + Vector2.from_angle(TAU * i / 32.0) * (q.size.x * 0.5 + s.y * 0.2))
 		return pts
-	var x := minf(borda, q.position.x) if int(o["x"]) == 0 else q.position.x
+	var x := minf(borda, q.position.x) if int(o["x"]) == 0 and int(o["a"]) != 5 else q.position.x
 	return PackedVector2Array([Vector2(x, q.position.y), Vector2(q.end.x, q.position.y), q.end, Vector2(x, q.end.y)])
 
 ## Quem está no disco do título (o rosto redondo que cabe nele), -1 = ninguém.

@@ -40,7 +40,8 @@ func _init() -> void:
 		ck(not ui.menu_rebirth(), "fora do menu, nada muda")
 	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 50), 1, -30.0) == Rect2(-30, 10, 30, 50), "janela larga: a faixa vai até a borda")
 	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 50), 1, 0.0).size.x == 0.0 and MenuRebirth.sobra(Rect2(0, 10, 100, 50), 2, -30.0).size.x == 0.0, "janela 16:9, ou outra peça: nada a mais")
-	ck(MenuRebirth.sobra(Rect2(0, 10, 80, 11), 5, -30.0) == Rect2(-30, 10, 30, 11), "a etiqueta da borda também segue até a janela")
+	ck(MenuRebirth.etiqueta_da_borda(Rect2(0, 10, 80, 11), 1.0, -30.0) == Rect2(6, 10, 74, 11), "janela larga: a etiqueta fica junto do conteúdo, sem ir até a borda")
+	ck(MenuRebirth.etiqueta_da_borda(Rect2(0, 10, 80, 11), 1.0, -2.0) == Rect2(-2, 10, 82, 11) and MenuRebirth.etiqueta_da_borda(Rect2(0, 10, 80, 11), 1.0, 0.0) == Rect2(0, 10, 80, 11), "encostada na janela, a etiqueta nasce na borda")
 	if fonte_c_menu() != "":
 		ck(fonte_c_menu().contains("RB_ICON_STAT = 0x50, RB_ICON_ATK = 0x57, RB_ICON_DEF, RB_ICON_TIME, RB_ICON_GOLD"), "motor e app concordam nos ícones dos atributos, do tempo e do ouro")
 	var aro := {"t": 4, "a": 2, "x": 100, "y": 100, "w": 30, "h": 30}
@@ -77,7 +78,7 @@ func _init() -> void:
 	var etiqueta := {"t": 1, "a": 5, "x": 0, "y": 24, "w": 88, "h": 11}
 	var quad: Array = Luzes.do_quadro([lateral, medalha, titulo, etiqueta], Vector2.ONE, -30.0)
 	ck(quad.size() == 1 and quad[0][0] == Luzes.QUADRADOS and quad[0][4] == 1, "com um rosto no título, saem dele os quadrados")
-	ck(quad[0][3][2].size() == 2 and quad[0][3][2][1] == PackedVector2Array([Vector2(-30, 24), Vector2(88, 24), Vector2(88, 35), Vector2(-30, 35)]), "a etiqueta tapa os quadrados até a borda da janela")
+	ck(quad[0][3][2].size() == 2 and quad[0][3][2][1] == PackedVector2Array([Vector2(6, 24), Vector2(88, 24), Vector2(88, 35), Vector2(6, 35)]), "a etiqueta tapa os quadrados só onde está")
 	ck(Luzes.do_quadro([lateral, medalha, etiqueta], Vector2.ONE, 0.0)[0][0] == 12, "sem rosto, ficam as órbitas")
 	for k in Luzes.QUANTOS - 1: ck(Luzes.quadrado(k)[0].length() < Luzes.quadrado(k + 1)[0].length(), "cada quadrado é maior que o anterior (%d)" % k)
 	ck(Luzes.quadrado(Luzes.QUANTOS - 1)[0].normalized().distance_to(Vector2.DOWN) < 0.001, "o último fica de pé, em losango")
