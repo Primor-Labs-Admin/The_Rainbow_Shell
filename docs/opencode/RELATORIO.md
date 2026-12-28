@@ -17,3 +17,13 @@ Commit `4097c80`, na branch `work/main-atual`, feito com o Claude Code a pedido 
 - Pendente: aprovação humana, ajuste do equilíbrio, chefes, sono ou parada no meio do combo, controle físico, Windows e
   Linux.
 - Próximo lote: passo 2 (outros personagens, chefes e técnicas em dupla), só depois do teste do usuário.
+
+## 28/12/2026: combate de ação, golpe do Crono em paralelo
+
+A pedido do usuário, o Crono deixa de esperar o ataque dos inimigos. Regras e limites em `docs/COMBATE_ACAO.md`.
+
+- Teste sintético: `ct_acao_test.c`, 20 conferências, 0 falhas. Launcher, em cópia isolada: 64, 86 e 53, 0 falhas.
+- Opção desligada: a mesma luta de 2.500 quadros deu registro e 80 quadros idênticos aos do motor anterior ao combo.
+- Gameplay automatizado: combo em paralelo, troca de alvo, morte do alvo, técnica, fuga, volta quando um inimigo mira no
+  Crono, vitória, e uma luta aberta pelo launcher com o grupo de três (60 quadros por segundo).
+- Pendente: aprovação humana, equilíbrio, chefes, estados, controle físico, Windows e Linux.

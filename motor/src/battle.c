@@ -1305,6 +1305,16 @@ static int battleDeadFlagSweep(CtBattleHost* h, int from, int cont);  // fwd: C1
 static int battleThinkPending(const CtBattleHost* h);                 // fwd: a turn is inside C1/4058
 static void battleAcaoQuadro(CtBattleHost* h);                     // fwd: the Rainbow Shell's action combat
 static void battleAcaoDispara(CtBattleHost* h);
+static void battleAcaoCamada(CtBattleHost* h);
+static uint16_t battleW16(const uint8_t* s, int a);                     // fwd: what the parallel hit borrows
+static int battleComputeDamage(CtBattleHost* h, int atk, int* tgt);
+static void battleApplyHpED1A(CtBattleHost* h, int tgt, int dmg);
+static int battleFlashPal(int idx);
+static void battlePopupOrigin(const CtBattleHost* h, int tgt, int* cx, int* ry);
+static void battlePopupRise(CtBattleHost* h, CtFxPopup* p, int cmb);
+static int battleAscAnimEntry(int id, int anim, int facing, int cursor, int* pose, int* dwell);
+static void battleAcaoAplica(CtBattleHost* h);
+static void battleAcaoMostra(const CtBattleHost* live, CtBattleHost* out, const uint8_t** mem);
 static void battleAcaoAbre(CtBattleHost* h);
 static int battleAcaoEmenda(CtBattleHost* h, int rel);
 static void battleAcaoFecha(CtBattleHost* h, int seat);
@@ -6787,27 +6797,188 @@ static int battleAcaoAlvoVale(const uint8_t* s, int c) {          // what the ta
   return c >= 3 && c < 11 && s[0xAF02 + c - 3] != 0xFF && s[0x96F5 + c] && !(s[0x9FF7 + c] & 0x80) && !s[0xA0A8 + c]
          && !s[0xA09B + c];
 }
+static int battleAcaoLugar(const uint8_t* s) {                     // Crono, wherever he stands in the party
+  int seat = -1;
+  for (int k = 0; k < 3; k++) if (s[0xAEFF + k] == 0) seat = k;
+  return seat;
+}
+static int battleAcaoAlvoVivo(const CtBattleHost* h, int c) {      // ...and the hits it already took leave it standing
+  return battleAcaoAlvoVale(h->mem, c) && battleW16(h->mem, battleBlock(c) + 3) > h->camada.pend[c];
+}
+static int battleAcaoPerto(const CtBattleHost* h, int x, int y) {
+  int tgt = -1; long best = 0;
+  for (int c = 3; c < 11; c++) {
+    if (!battleAcaoAlvoVivo(h, c)) continue;
+    long dx = BT_LIVEX(h, c) - x, dy = BT_LIVEY(h, c) - y, d = dx * dx + dy * dy;
+    if (tgt < 0 || d < best) { tgt = c; best = d; }
+  }
+  return tgt;
+}
+static void battleAcaoTempo(uint8_t* s, int t) {                   // the time a hit costs, on every running gauge
+  for (int x = 0; t && x < 11; x++)
+    if (s[0xB03A + x] == 0x01 && s[0xAFAB + x] != 0xFF && s[0xAFAB + x] > 1)
+      s[0xAFAB + x] = (uint8_t)(s[0xAFAB + x] > t ? s[0xAFAB + x] - t : 1);
+}
+// ---- The hit in parallel. The engine has one stage ($A013, the script tracks, the roles), and while another combatant's
+// action holds it Crono's hit cannot be an action. It is a layer of the picture instead: he runs, cuts and comes back in
+// the copy the renderer draws (battleAcaoMostra), with the poses, the sound and the damage formula of his own attack,
+// while the engine keeps him at his place. The damage waits in `pend` and lands on the first iteration after the action
+// closes (battleAcaoAplica), just before the sweep that takes the fallen. Nothing of the running action is written.
+static int battleAcaoOcupado(const CtBattleHost* h, int seat) {    // the live action is his, or on him
+  const uint8_t* s = h->mem;
+  if (h->victoryHold || h->fleeTriggered || !battleAlive(s, seat) || battleDisabledA8B0(s, seat)) return 1;
+  if (!h->actActive) return 0;
+  if (h->actAttacker == seat || h->actTarget == seat || h->actEndByScript || s[0xAE97] == seat || s[0xAE98] == seat) return 1;
+  for (int k = 0; k < h->actTgtN && k < 8; k++) if (h->actTgtList[k] == seat) return 1;
+  return 0;
+}
+static void battleAcaoSorteia(CtBattleHost* h, int seat, int tgt) {   // the attack's own compute, on a copy of the fight
+  static CtBattleHost c; static uint8_t m[0x20000];
+  CtAcaoCamada* k = &h->camada;
+  c = *h; memcpy(m, h->mem, sizeof m); c.mem = m;
+  memset(m + 0xB328, 0, 0x84); memset(m + 0xAD9C, 0, 0x2C);
+  m[0xB18B] = m[0xB3F4] = (uint8_t)seat;                         // as battleDispatchOpen stages a physical
+  m[0xAE97] = m[0xAE98] = 0xFF;
+  m[0xAE92] = 1; m[0xAE99] = m[0xAE9A] = 0; m[0xAECC] = (uint8_t)tgt; m[0xAD8D] = m[0xAECB] = 1;
+  battleTargetMask(m); m[0xAE94] = 0;
+  c.actCrit = c.actMiss = 0; c.acaoGolpe = 1;
+  int alvo = tgt;
+  battleComputeDamage(&c, seat, &alvo);
+  h->mem[0x26] = m[0x26]; h->mem[0xB3E6] = m[0xB3E6];             // the two random streams went on
+  int f = m[0xB32B + tgt * 4], d = (int16_t)battleW16(m, 0xB328 + tgt * 4);
+  k->critico = c.actCrit;
+  k->dano = (c.actMiss || alvo != tgt || (f & 0x60)) ? 0 : d;
+  k->tipo = k->dano > 0 ? 3 : k->dano < 0 ? 1 : 5;
+  k->limpa[tgt] |= h->mem[battleBlock(tgt) + 0x1E] & ~m[battleBlock(tgt) + 0x1E];   // (a hit wakes: C1/E63B)
+}
+static void battleAcaoAnima(CtBattleHost* h, int anim) { h->camada.anim = anim; h->camada.cur = -1; h->camada.dwell = 0; }
+static void battleAcaoCorta(CtBattleHost* h, int seat) {
+  CtAcaoCamada* k = &h->camada; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  unsigned wpn = h->mem[0x1C48 + seat * 5];
+  k->fase = CT_ACAO_CORTA; k->t = 0;
+  battleAcaoAnima(h, 0x31);                                      // CE's `7C / 03 31`: the weapon's sound, the swing
+  battleAcaoSorteia(h, seat, k->alvo);
+  if (rom && ROM_SFX_TBL_7C + wpn < (unsigned long)rl)
+    battleSfxPost(h, 0x18, CtRomByte(rom, 0x400000L, (long)(ROM_SFX_TBL_7C + wpn)), (uint8_t)(k->x / 16));
+  if (k->tipo == 3) CtVozImpacto(h->frames, h->mem[0xAEFF + seat], k->critico);
+}
+static void battleAcaoVaiAte(CtBattleHost* h, int tgt) {
+  h->camada.alvo = tgt; h->camada.fase = CT_ACAO_VAI; h->camada.t = 0; battleAcaoAnima(h, 0x06);
+  CtAcaoAbre(&h->acao);
+}
+static void battleAcaoCamada(CtBattleHost* h) {
+  CtAcaoCamada* k = &h->camada; uint8_t* s = h->mem;
+  int seat = battleAcaoLugar(s);
+  if (h->camadaNum.active) {                                     // the number rises and ages as the others do
+    if (++h->camadaNum.age >= CT_FX_LIFETIME) h->camadaNum.active = 0;
+    else battlePopupRise(h, &h->camadaNum, -1); }
+  if (k->clarao > 0) k->clarao--;
+  if (seat < 0) { k->fase = 0; return; }
+  int ocupado = battleAcaoOcupado(h, seat);
+  if (!k->fase) {
+    if (ocupado || !h->actActive || !s[0xA013] || h->acaoGolpe || !CtAcaoPronto(&h->acao) || (s[0x2989] & 0x20)
+        || (s[0x9FF7 + seat] & 0x80) || CtBattlePcLadderPose(h, seat) >= 0) return;
+    for (int i = 0; i < h->schedN; i++) if (h->schedAtk[i] == seat) return;   // his tech or item is next
+    int tgt = h->acao.segue && battleAcaoAlvoVivo(h, h->acaoAlvo) ? h->acaoAlvo : battleAcaoPerto(h, BT_LIVEX(h, seat), BT_LIVEY(h, seat));
+    if (tgt < 0) return;
+    k->x = BT_LIVEX(h, seat) * 16; k->y = BT_LIVEY(h, seat) * 16; k->pressa = 0;
+    if (h->acao.segue) { BT_LIVEX(h, seat) = (uint8_t)h->acaoCasaX; BT_LIVEY(h, seat) = (uint8_t)h->acaoCasaY; }   // a combo goes on here
+    k->casaX = BT_LIVEX(h, seat) * 16; k->casaY = BT_LIVEY(h, seat) * 16; k->pose = -1;
+    battleAcaoVaiAte(h, tgt);
+  }
+  if (ocupado && k->fase != CT_ACAO_VOLTA) {                     // someone aims at him, or his tech opens: back at once
+    h->acao.segue = 0; CtAcaoFecha(&h->acao); k->fase = CT_ACAO_VOLTA; battleAcaoAnima(h, 0x0E); }
+  if (ocupado && !k->pressa) { k->pressa = 1;
+    if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "camada-foge f%d de=(%d,%d) ação de %d\n", h->frames, k->x / 16, k->y / 16, h->actAttacker); }
+  if (k->fase == CT_ACAO_VAI) {
+    if (!battleAcaoAlvoVivo(h, k->alvo)) { int o = battleAcaoPerto(h, k->x / 16, k->y / 16);
+      if (o >= 0) k->alvo = o; else { CtAcaoFecha(&h->acao); k->fase = CT_ACAO_VOLTA; battleAcaoAnima(h, 0x0E); } }
+  }
+  int ax = BT_LIVEX(h, k->alvo), ay = BT_LIVEY(h, k->alvo);
+  if (k->fase == CT_ACAO_VAI || k->fase == CT_ACAO_CORTA)
+    k->face = ctBattleFaceTab[battleAtan2(k->x / 16, k->y / 16, ax, ay) & 0xFF] & 3;
+  if (k->fase == CT_ACAO_VAI) {
+    if (CtAcaoAnda(k, ax * 16, ay * 16, CT_ACAO_PERTO, CT_ACAO_PASSO)) battleAcaoCorta(h, seat);
+  } else if (k->fase == CT_ACAO_CORTA) {
+    if (k->t < CT_ACAO_IMPACTO) CtAcaoAnda(k, ax * 16, ay * 16, CT_ACAO_PERTO, CT_ACAO_PASSO_FUGA);   // (it may be moving)
+    if (++k->t == CT_ACAO_IMPACTO) {
+      k->pend[k->alvo] += k->dano; k->tempo += CtAcaoTempo(s[0xB158 + seat]);
+      if (k->tipo == 3) k->clarao = 6;
+      CtFxPopup* p = &h->camadaNum; int cx, ry; battlePopupOrigin(h, k->alvo, &cx, &ry);
+      memset(p, 0, sizeof *p); p->active = 1; p->value = k->dano < 0 ? -k->dano : k->dano; p->kind = k->tipo == 5; p->romKind = k->tipo;
+      p->centerX = cx; p->restY = ry; battlePopupRise(h, p, -1); h->camadaNumAlvo = k->alvo;
+      if (k->tipo == 3) CtVozInimigo(h->frames, s[battleBlock(k->alvo)], 'd');
+      if (getenv("CT_BATTLE_TRACE"))
+        fprintf(stderr, "camada f%d golpe=%d alvo=%d dano=%d crit=%d pend=%d palco=%d ação de %d\n", h->frames, h->acao.n, k->alvo,
+                k->dano, k->critico, k->pend[k->alvo], s[0xA013], h->actAttacker);
+    }
+  } else {
+    if (CtAcaoAnda(k, k->casaX, k->casaY, 0, k->pressa ? CT_ACAO_PASSO_FUGA : CT_ACAO_PASSO)) { k->fase = 0; return; }
+  }
+  // The pose windows of his own script's anims (06 the run, 31 the swing, 0E the way back), one entry's dwell at a time.
+  if (k->dwell > 0) k->dwell--;
+  if (k->dwell == 0) {
+    int pose = 0, dw = 0, id = -1 - (s[0x2980 + seat] & 7);
+    k->cur++;
+    if (!battleAscAnimEntry(id, k->anim, k->face, k->cur, &pose, &dw) || dw == 0) {
+      if (k->fase == CT_ACAO_CORTA) {                             // the swing is over: the next hit, or home
+        int o = battleAcaoAlvoVivo(h, k->alvo) ? k->alvo : battleAcaoPerto(h, k->x / 16, k->y / 16);
+        for (int i = 0; i < h->schedN; i++) if (h->schedAtk[i] == seat) o = -1;
+        int mais = CtAcaoEmenda(&h->acao, o >= 0);
+        CtAcaoFecha(&h->acao);
+        if (mais) battleAcaoVaiAte(h, o);
+        else { k->fase = CT_ACAO_VOLTA; battleAcaoAnima(h, 0x0E); }
+      }
+      k->cur = 0;
+      if (!battleAscAnimEntry(id, k->anim, k->face, 0, &pose, &dw) || dw == 0) return;
+    }
+    k->pose = pose; k->dwell = dw;
+  }
+}
+static void battleAcaoAplica(CtBattleHost* h) {
+  CtAcaoCamada* k = &h->camada;
+  if (!battleAcaoOn()) return;
+  for (int c = 3; c < 11; c++) {
+    if ((k->pend[c] || k->limpa[c]) && battleAcaoAlvoVale(h->mem, c)) {
+      h->mem[battleBlock(c) + 0x1E] &= (uint8_t)~k->limpa[c];
+      battleApplyHpED1A(h, c, k->pend[c]);
+      if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "camada-aplica f%d alvo=%d dano=%d hp=%d\n", h->frames, c, k->pend[c], battleW16(h->mem, battleBlock(c) + 3));
+    }
+    k->pend[c] = k->limpa[c] = 0;
+  }
+  if (k->tempo) { battleAcaoTempo(h->mem, k->tempo); k->tempo = 0; }
+}
+// The picture's side: `out` is the copy the NMI uploaded, already the caller's; its page is copied before he is moved in it.
+static void battleAcaoMostra(const CtBattleHost* live, CtBattleHost* out, const uint8_t** mem) {
+  static uint8_t m[0x10000];
+  const CtAcaoCamada* k = &live->camada;
+  if (!battleAcaoOn()) return;
+  if (live->camadaNum.active) out->popups[live->camadaNumAlvo] = live->camadaNum;
+  if (k->clarao > 0) { out->flashTarget = k->alvo; out->flashLeft = k->clarao; out->fxFlashPal = battleFlashPal(k->alvo); }
+  int seat = battleAcaoLugar(live->mem);
+  if (!k->fase || seat < 0) return;
+  memcpy(m, *mem, sizeof m); out->mem = m; *mem = m;
+  BT_LIVEX(out, seat) = (uint8_t)(k->x / 16); BT_LIVEY(out, seat) = (uint8_t)(k->y / 16);
+  out->ascHopY[seat] = 0; m[0xA4AF + seat] = 0; out->trailShown[seat] = 0;
+  if (k->pose >= 0 && CtBattlePcLadderPose(out, seat) < 0) { out->ascPmPose[seat] = k->pose; BT_PCPUB(out, seat) = (uint8_t)k->pose; }
+}
 static void battleAcaoQuadro(CtBattleHost* h) {
   if (!battleAcaoOn()) return;
-  CtAcaoQuadro(&h->acao, (h->joyAutoRead & 0x4000) != 0, h->acaoGolpe, h->mem[0xA013] != 0);
-  if (h->acao.segue && !h->acaoGolpe && !h->mem[0xA013] && ++h->acaoEspera > 120) {   // asleep, stopped, fallen: let it go
+  CtAcaoQuadro(&h->acao, (h->joyAutoRead & 0x4000) != 0, h->acaoGolpe || h->camada.fase == CT_ACAO_VAI || h->camada.fase == CT_ACAO_CORTA);
+  battleAcaoCamada(h);
+  if (h->acao.segue && !h->acaoGolpe && !h->camada.fase && !h->mem[0xA013] && ++h->acaoEspera > 120) {   // asleep, stopped, fallen: let it go
     h->acao.segue = 0; h->acaoEspera = 0; CtAcaoFecha(&h->acao); }
 }
 static void battleAcaoDispara(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  if (!battleAcaoOn() || !CtAcaoPronto(&h->acao)) return;
+  if (!battleAcaoOn() || h->camada.fase || !CtAcaoPronto(&h->acao)) return;
   if (h->actActive || s[0xA013] || battleThinkPending(h) || h->mvPendAtk >= 0 || h->schedN > 0 || h->dispOpenPend
       || h->demoDispatchAt >= 0 || (s[0x2989] & 0x20) || h->fleeTriggered || h->victoryHold || h->stSweepAtEnd) return;
-  int seat = -1, tgt = -1;
-  long best = 0;
-  for (int k = 0; k < 3; k++) if (s[0xAEFF + k] == 0) seat = k;    // Crono, wherever he stands in the party
+  int seat, tgt = -1;
+  seat = battleAcaoLugar(s);
   if (seat < 0 || !battleAlive(s, seat) || battleDisabledA8B0(s, seat)) return;
   if (h->acao.segue && battleAcaoAlvoVale(s, h->acaoAlvo)) tgt = h->acaoAlvo;   // the combo keeps its enemy
-  else for (int c = 3; c < 11; c++) {
-    if (!battleAcaoAlvoVale(s, c)) continue;
-    long dx = BT_LIVEX(h, c) - BT_LIVEX(h, seat), dy = BT_LIVEY(h, c) - BT_LIVEY(h, seat), d = dx * dx + dy * dy;
-    if (tgt < 0 || d < best) { tgt = c; best = d; }
-  }
+  else tgt = battleAcaoPerto(h, BT_LIVEX(h, seat), BT_LIVEY(h, seat));
   if (tgt < 0) return;
   h->schedAtk[0] = seat; h->schedTgtSlot[0] = tgt - 3; h->schedTech[0] = 0; h->schedItem[0] = 0;
   h->schedItemTgt[0] = -1; h->schedVoid[0] = 0; h->schedN = 1;
@@ -6840,11 +7011,8 @@ static int battleAcaoEmenda(CtBattleHost* h, int rel) {
   return 2;
 }
 static void battleAcaoFecha(CtBattleHost* h, int seat) {
-  uint8_t* s = h->mem;
-  int t = CtAcaoTempo(s[0xB158 + seat]);
-  for (int x = 0; t && x < 11; x++)                               // the time a hit costs, on every running gauge
-    if (s[0xB03A + x] == 0x01 && s[0xAFAB + x] != 0xFF && s[0xAFAB + x] > 1)
-      s[0xAFAB + x] = (uint8_t)(s[0xAFAB + x] > t ? s[0xAFAB + x] - t : 1);
+  int t = CtAcaoTempo(h->mem[0xB158 + seat]);
+  battleAcaoTempo(h->mem, t);
   if (getenv("CT_BATTLE_TRACE"))
     fprintf(stderr, "acao f%d golpe=%d segue=%d alvo=%d dano=%d erro=%d tempo=%d pe=(%d,%d)\n", h->frames, h->acao.n,
             h->acao.segue, h->actTarget, h->actTgtVal[0], h->actMiss, t, BT_LIVEX(h, seat), BT_LIVEY(h, seat));
@@ -16884,6 +17052,7 @@ void CtBattleBegin(CtBattleHost* h) {
   for (int i = 0; i < 8; i++) h->charmTaken[i] = 0;          //   no enemy charmed yet (the $AE5A bit7/bit6 image)
   h->rewLevels[0] = h->rewLevels[1] = h->rewLevels[2] = 0;    // battle_victory_rewards.md: no level-ups yet
   h->resultN = 0; h->resultLine = -1; h->resultPhase = -1; h->resultPhaseT = 0;   // (no victory results sequence)
+  memset(&h->camada, 0, sizeof h->camada); h->camadaNum.active = 0;
   memset(&h->acao, 0, sizeof h->acao); h->acaoGolpe = 0; h->acaoEspera = 0; h->acaoAlvo = -1;
   h->schedN = 0;                                             // battle_confirm_queue.md sec. C.1: no committed-but-unanimated PC actions
   h->schedDispatchDelay = 0;                                 // the dispatch latency counter (CT_BATTLE_DISPATCH_LAT)
@@ -22943,6 +23112,7 @@ int CtBattleOamShown(const CtBattleHost* live, CtBattleHost* out, const uint8_t*
   // the port's f475 where its diagonal ends it on f474). A flash no script owns keeps the copy's timing.
   if (live->ascOwnsFlash || out->ascOwnsFlash) { OAM_LIVE(flashTarget); OAM_LIVE(fxFlashPal); OAM_LIVE(flashLeft); }
 #undef OAM_LIVE
+  battleAcaoMostra(live, out, mem);                              // (the action combat; off: nothing)
   return 1;
 }
 static int battleBootBandArm(const CtBattleHost* h) {
@@ -23624,6 +23794,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // ...and before it, C1/812C JSL FD/ACFD: the delta slots $B328..$B3AB := 0 at every iteration, so what a status
   // handler stages below (C1/EBF8) is all C1/EC7F finds (the port's own actions stage their slots without applying them).
   memset(s + 0xB328, 0, 0x84);
+  battleAcaoAplica(h);                                           // (the action combat: what he hit during the action)
   // (A fallen PC with a lifeline is revived inside this sweep: its action and message run first, and the iteration goes
   //  on from here when they are done: battleLifelineMsgTick's last frame jumps back to iterAfterSweep.)
   if (battleDeadFlagSweep(h, 0, LL_CONT_ITER)) return 0;
