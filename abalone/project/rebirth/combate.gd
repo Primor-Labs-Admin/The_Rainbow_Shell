@@ -79,7 +79,7 @@ static func grupos(recs: Array, largura: float) -> Array:
 			var m := Rect2(r["x"], r["y"], r["w"], r["h"])
 			var my := m.position.y if m.position.y < 100.0 else m.end.y
 			g.push_front({"r": m, "a": Vector2(m.position.x, my), "d": my, "k": 0.0, "msg": true})
-		if int(r["t"]) == 1 and int(r["a"]) == 5:
+		if int(r["t"]) == 1 and int(r["a"]) in [5, 9]:
 			var x := float(r["x"])
 			var w := float(r["w"])
 			var y := float(r["y"])
@@ -153,15 +153,15 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float) -> 
 			_faixa(ci, r, [Color(0, 0, 0, 0.78 * op), Color(0, 0, 0, 0.62 * op), Color(0, 0, 0, 0)])
 			D.draw_fade_line(ci, r.position, r.size.x, fio, Color(D.PEARL, 0.9 * op))
 			D.draw_fade_line(ci, Vector2(r.position.x, r.end.y), r.size.x, fio, Color(D.PEARL, 0.45 * op))
-		5:
+		5, 9:                                        # 9: a equipe com a lista aberta, título à direita
 			if r.size.y <= 4.0 * u:                  # o fio com losangos nas pontas, sobre a equipe
 				var y := r.get_center().y
 				ci.draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(D.PEARL, 0.85 * op), fio, true)
 				for x in [r.position.x, r.end.x]: _losango(ci, Vector2(x, y), u * 1.2, Color(D.PEARL, op))
 				return
-			if r.size.y > 30.0 * u:                  # submenu: vidro prateado, claro no alto; as linhas se encaixam nele
+			if kind == 9 or r.size.y > 30.0 * u:     # submenu: vidro prateado, claro no alto; as linhas se encaixam nele
 				_coluna(ci, r, [Color(0.80, 0.88, 0.96, 0.92 * op), Color(0.66, 0.73, 0.82, 0.86 * op), Color(0.50, 0.55, 0.62, 0.78 * op), Color(0.42, 0.46, 0.52, 0.70 * op)])
-				var alto := cabeca(r.size.y / u) * u
+				var alto := (10.0 if kind == 9 else cabeca(r.size.y / u)) * u
 				_faixa(ci, Rect2(r.position, Vector2(r.size.x, alto)), [Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.38 * op), Color(1, 1, 1, 0.0)])
 				ci.draw_rect(r, Color(0.92, 0.96, 1.0, 0.55 * op), false, fio, true)
 				var ly := r.position.y + alto

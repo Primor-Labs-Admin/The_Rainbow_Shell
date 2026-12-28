@@ -7,6 +7,7 @@
 // battleStripNmiUpload): $0CC0 the command level (bsRebuild / bsCmdLayer), $A6E1 the Tech list (bsTechHead), $0E80 the
 // item list (bsItemList). The cells read below are the ones those builders write (battle.c, C1/0299-C1/1976).
 #include "ct_ui_b.h"
+#include "idioma.h"
 #include "ct_ui.h"
 #include "texto_jogo.h"
 #include "battle.h"
@@ -296,8 +297,9 @@ int CtUiBattleCompact(void) {
 // corner, the list in the bottom-left one, both against the strip's edge of the screen (the top when the strip is there).
 // Same rows, words and hand as the compact menu. Asked anew every call: the theme may change during the fight.
 int CtUiBattleRebirth(void) { return CtUiBattleCompact() && CtTeUiTema() == 'R'; }
+static int g_rebParty;                                       // the Tech / Item list is open: the party gets its panel too
 static int g_reb, g_rebTop;                             // this publish: on, and the first line of both groups
-enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_LIST = 100, RB_Y = 148 };
+enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_LIST = 100, RB_Y = 148, RB_HEAD = 11, RB_FACE_UP = 5 };
 
 enum { CK_W = 80, CK_H = 22, CK_GAP = 2, CK_TOP = 4, CK_EDGE = 4 };   // the party cards
 enum { CL_ROW = 12, CL_GAP = 0, CL_HEAD = 10, CL_PAD = 3, CL_HINT = 10 };   // the list beside the seat (one panel)
@@ -314,12 +316,20 @@ static void rebirthCards(const CtUiBattleHud* in, int chooser, int readyMask, in
   const uint8_t* m = in->mem; const uint8_t* v = in->vram;
   const int x0 = in->spaceW - RB_EDGE - RB_W, lay = m[0x9F20];
   int y = g_rebTop;
-  CtUiPanel(x0, y - 4, RB_W, 2, CT_UI_P_BANNER, 255);        // the line over the party; it also marks the leaning group
+  if (g_rebParty) {                                          // a panel like the list's: the heading, and the cards on it
+    int n = 0; for (int s = 0; s < 3; s++) n += m[0x96F5 + s] != 0;
+    const int top = y == RB_Y ? y - RB_HEAD : y - RB_FACE_UP;   // (the cards stay put at the bottom, and move down at the top)
+    y = top + RB_HEAD;
+    CtUiPanel(x0, top, RB_W, RB_HEAD + n * (RB_H + RB_GAP) - RB_GAP, CT_UI_P_MEMBERS, 255);
+    CtUiText(x0 + RB_W - 5 - 48, top + 2, 6, CT_S_NAME, CT_UI_C_TITLE, CT_UI_A_RIGHT,
+             sis("batalha.membros", CtIdioma() == CT_IDIOMA_PT ? "Membros" : "Members"));
+  } else
+    CtUiPanel(x0, y - 4, RB_W, 2, CT_UI_P_BANNER, 255);      // the line over the party; it also marks the leaning group
   for (int s = 0; s < 3; s++) {
     if (!m[0x96F5 + s]) continue;
     int blk = seatBlock(s);
     int hp = r16(m, 0x5E30 + blk), hpMax = r16(m, 0x5E32 + blk), mp = r16(m, 0x5E34 + blk), mpMax = r16(m, 0x5E36 + blk);
-    int active = s == chooser, low = hp == 0 || (hpMax >> 3) >= hp, fill = atbFill(m, s), x = active ? x0 - RB_OUT : x0;
+    int active = s == chooser, low = hp == 0 || (hpMax >> 3) >= hp, fill = atbFill(m, s), x = active || g_rebParty ? x0 - RB_OUT : x0;
     char nm[48], t[32]; seatName(m, s, nm, sizeof nm);
     CtUiPanel(x, y, RB_W, RB_H, active ? CT_UI_P_COMMAND : CT_UI_P_MENU, 255);
     CtUiText(x + 5, y + 3, 4, CT_S_ROW, hp == 0 ? CT_UI_C_DIM : CT_UI_C_NORMAL, CT_UI_A_LEFT, nm);
@@ -440,7 +450,7 @@ static int compactPlace(const CtUiBattleHud* in, int seat, int w, int h, int hw,
 static int g_rebSub;                                         // this list: 0 the commands / the target, 1 Tech, 2 Item
 static void rebirthRow(int x, int w, int ry) { if (g_rebSub) CtUiPanel(x + 4, ry, w - 2, CL_ROW - 1, CT_UI_P_MENU, 255); }
 // The chooser, when the host has a face for it, or -1.
-enum { RB_FACE_W = 28, RB_FACE_UP = 5 };                     // the face on the name's band, and how much taller it makes it
+enum { RB_FACE_W = 28 };                                     // the face on the name's band, and how much taller it makes it
 static int rebirthFace(const CtUiBattleHud* in, int seat) {
   const int id = in->mem[0x2980 + seat] & 7;
   return CtUiRosto(id) ? id : -1;
@@ -808,10 +818,13 @@ static void compactPublish(const CtUiBattleHud* in) {
   // While a target is chosen from a list, the fight stashes the list's level in $A86B (level + 1) and $95DB reads 0.
   // Only the Rebirth arrangement reads the stash; the other themes keep their label ("Attack") as it was.
   const int level = g_reb && target && !m[0x95DB] && m[0xA86B] ? m[0xA86B] - 1 : m[0x95DB];
+  const int sub = !g_reb || target || chooser < 0 || in->footY[chooser] <= 0 ? 0
+                : level == 1 && in->src == 0xA6E1 ? 1 : level == 2 && in->src == 0x0E80 ? 2 : 0;
+  g_rebParty = sub != 0;
   compactCards(in, chooser, mask, !target && in->src == 0xA6E1 && level == 1);
   if (chooser < 0 || in->footY[chooser] <= 0) return;
   if (target) { compactTarget(in, chooser, level); return; }
-  g_rebSub = !g_reb ? 0 : level == 1 && in->src == 0xA6E1 ? 1 : level == 2 && in->src == 0x0E80 ? 2 : 0;
+  g_rebSub = sub;
   if (g_rebSub == 1) rebirthTech(in, chooser);
   else if (g_rebSub == 2) rebirthItems(in, chooser);
   else if (level == 1 && in->src == 0xA6E1) compactTech(in, chooser);
