@@ -185,3 +185,13 @@ A pedido do usuário, com imagem de referência: uma luz atravessa a barra de a�
 - Gameplay pelo launcher no macOS, em cópia dos dados: três barras cheias. 93 quadros por segundo com e sem o movimento; o processamento por quadro foi de 20,6 para 23,3 ms.
 - Sem teste: a barra enchendo não foi capturada; máquina lenta, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Brilho no meio da barra e painel Membros mais estreito, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: o brilho da barra de ação pulsa no meio, em vez de atravessar de ponta a ponta, e o clarão que atravessava o cartão de quem age saiu. No painel Membros, a sobra branca à direita dos cartões cai de 8 para 2 pixels do jogo (`RB_RIM`, em `ct_ui_b.c`).
+
+- Teste sintético em C: classico 6, compacto 63, rebirth 63, inimigos 16, derrotados 6, equipe 8, cursor_classico 16, sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 57, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: barra cheia e enchendo, comandos e lista de técnicas. 97,5 quadros por segundo com o movimento e 93,8 sem ele: a diferença é variação da medida.
+- Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
