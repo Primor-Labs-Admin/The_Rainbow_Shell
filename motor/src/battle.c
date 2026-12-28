@@ -16339,14 +16339,18 @@ static void battleResultsTick(CtBattleHost* h, int aHeld) {
   // through the results.
   if (s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
   h->resultPhaseT++;
+  // A line that went to the pile (Rebirth theme) stays there, so nobody has to wait for it or press A: the next one
+  // follows at once, and a line with a sound of its own (4-7: a level, a technique) leaves it time to be heard.
+  const int piled = CtBattleUiMsgReward(), ramp = piled ? 2 : CT_BATTLE_RESULT_RAMP;
   switch (h->resultPhase) {
     case 0:                                                                          // 16f post-open hold
-      if (h->resultPhaseT >= CT_BATTLE_RESULT_RAMP) { h->resultPhase = 1; h->resultPhaseT = 0; }
+      if (h->resultPhaseT >= ramp) { h->resultPhase = 1; h->resultPhaseT = 0; }
       break;
     case 1: {                                                                        // the dwell
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       int idx = (s[0x2991] >> 3) & 7;                                                 // CD/01A5, Message Speed
       int dwell = (rom && rl > (long)(ROM_MSG_DWELL_TBL + idx)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_DWELL_TBL + idx)) : 0xA0;
+      if (piled) dwell = h->resultKind[h->resultLine] >= 4 ? 30 : 6;
       if (aHeld || h->resultPhaseT >= dwell) {
         h->resultPhase = 2; h->resultPhaseT = 0;
         s[0xCCEC] = 0; s[0xCCED] = 0; s[0xCA24]++;                                    // CD/01FD-0203: the window down
@@ -16355,7 +16359,7 @@ static void battleResultsTick(CtBattleHost* h, int aHeld) {
       }
       break; }
     case 2:                                                                          // 16f post-close hold
-      if (h->resultPhaseT >= CT_BATTLE_RESULT_RAMP) {
+      if (h->resultPhaseT >= ramp) {
         h->resultPhaseT = 0;
         if (h->resultLine < h->resultN - 1) {                                        // another line: build it
           h->resultPhase = 3;

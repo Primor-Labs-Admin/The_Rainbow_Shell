@@ -498,7 +498,12 @@ static void ganhos(int rebirthOn) {
   publish(&h); a = row(RW_ROWS - 1);
   ck(a && !row(RW_ROWS) && a->y + a->h <= 148, "ganhos: muitas linhas, só as últimas, sem chegar à equipe embaixo");
   int n = 0; for (; n < 400; n++) { CtUiFrameBegin(); CtUiBattleRewardsField(256, 0); if (!row(0)) break; }
-  ck(n >= 120 && n <= RW_STAY, "ganhos: de volta à exploração, ficam um pouco e somem");
+  ck(n == RW_STAY + RW_READ * RW_ROWS - 1, "ganhos: de volta à exploração, ficam o tempo que resta e somem");
+  for (int i = 0; i < 3; i++) CtUiBattleReward(0, "x");
+  for (n = 0; n < 400; n++) { CtUiFrameBegin(); CtUiBattleRewardsField(256, 0); if (!row(0)) break; }
+  ck(n == 120, "ganhos: três linhas somem em dois segundos");
+  CtUiBattleReward(0, "x"); for (n = 0; n < 400; n++) { publish(&h); if (!row(0)) break; }
+  ck(n == 100, "ganhos: o tempo corre também antes de sair da luta");
   CtUiBattleReward(0, "x"); CtUiFrameBegin(); CtUiBattleRewardsField(256, 1); ck(!row(0), "ganhos: uma fala os encerra");
   CtUiBattleReward(0, "x"); CtUiBattleReward(-1, NULL); publish(&h); ck(!row(0), "ganhos: luta nova começa sem eles");
 }

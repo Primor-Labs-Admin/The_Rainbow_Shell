@@ -969,9 +969,9 @@ static void skillNames(const CtUiBattleHud* in) {
 }
 
 // ---- the rewards piled on the right (Rebirth theme; docs/REBIRTH_COMBATE.md) ----
-enum { RW_MAX = 48, RW_ROWS = 7, RW_W = 106, RW_H = 11, RW_STEP = 13, RW_IN = 10, RW_STAY = 150, RW_OUT = 25 };
+enum { RW_MAX = 48, RW_ROWS = 7, RW_W = 106, RW_H = 11, RW_STEP = 13, RW_IN = 8, RW_STAY = 90, RW_READ = 10, RW_OUT = 15 };
 static struct { char words[160]; int kind, age; } g_reward[RW_MAX];
-static int g_rewardN, g_rewardLeft, g_rewardY = 40;         // left: frames on the field before it is gone
+static int g_rewardN, g_rewardLeft, g_rewardY = 40;         // left: frames before it is gone, from the last line on
 int CtUiBattleReward(int kind, const char* words) {
   if (kind < 0) { g_rewardN = g_rewardLeft = 0; return 0; }
   if (!CtUiOn() || !CtUiBattleRebirth() || !words || g_rewardN >= RW_MAX) return 0;
@@ -987,10 +987,13 @@ int CtUiBattleReward(int kind, const char* words) {
   const char* pt = CtTextoJogoTroca() ? CtTextoJogoTrocarCat(one, -1) : NULL;
   snprintf(g_reward[g_rewardN].words, sizeof g_reward[0].words, "%s", pt && *pt ? pt : one);
   g_reward[g_rewardN].kind = kind; g_reward[g_rewardN++].age = 0;
-  g_rewardLeft = RW_STAY;
+  g_rewardLeft = RW_STAY + RW_READ * (g_rewardN < RW_ROWS ? g_rewardN : RW_ROWS);   // (more lines, more time to read)
   return 1;
 }
-static void rewards(int spaceW, int alpha) {
+static void rewards(int spaceW) {
+  if (g_rewardLeft <= 0) { g_rewardN = 0; return; }
+  g_rewardLeft--;
+  const int alpha = g_rewardLeft < RW_OUT ? 255 * g_rewardLeft / RW_OUT : 255;
   const int first = g_rewardN > RW_ROWS ? g_rewardN - RW_ROWS : 0;   // (the oldest make room)
   for (int i = first; i < g_rewardN; i++) {
     const int age = g_reward[i].age < RW_IN ? ++g_reward[i].age : RW_IN;
@@ -999,16 +1002,15 @@ static void rewards(int spaceW, int alpha) {
 }
 void CtUiBattleRewardsField(int spaceW, int talk) {
   if (!g_rewardN) return;
-  if (talk || g_rewardLeft <= 0) { g_rewardN = 0; return; }
-  g_rewardLeft--;
-  rewards(spaceW, g_rewardLeft < RW_OUT ? 255 * g_rewardLeft / RW_OUT : 255);
+  if (talk) { g_rewardN = 0; return; }
+  rewards(spaceW);
 }
 
 void CtUiBattleHudPublish(const CtUiBattleHud* in) {
   if (!CtUiOn() || !in || !in->mem || !in->vram) return;
   if (CtUiBattleRebirth()) {                                  // (the strip may be away while a technique plays)
     skillNames(in);
-    if (g_rewardN) { g_rewardY = in->y0 < 100 ? 70 : 40; rewards(in->spaceW, 255); }   // (clear of the party's cards)
+    if (g_rewardN) { g_rewardY = in->y0 < 100 ? 70 : 40; rewards(in->spaceW); }   // (clear of the party's cards)
   }
   if (in->bandLines <= 0) return;
   int x0, w; CtUiBattleFrame(in->spaceW, &x0, &w);
