@@ -1016,7 +1016,7 @@ enum { RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT, RB_ICON_GEAR
 // Panels only the Rebirth host knows: the beam of light behind the main list's option, the dial behind the title, the
 // black disc an icon sits in, the blue disc of the action taken, a tag pointed at both ends, a name's fading band; a
 // black disc with a thin ring, the arc of light through the discs of the pieces worn, a blue row.
-enum { RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW };
+enum { RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW, RB_KEY, RB_DOT, RB_DOT_ON };
 enum { RB_STRIP = 6 };   // a row's dark strip, fading to the right (known to the Rebirth host only)
 // Under a member: the level's medallion with the name, HP and MP beside it and, on the main page, the EXP below.
 // A square ATB gauge is a medallion (its value the way to the next level); a MESSAGE panel one line high is the name's
@@ -1259,6 +1259,23 @@ static void rbWorn(const CtMenuHost* h, int id, int slot, int cx, int cy, int x,
   CtUiMIcon(cx - 4, cy - 4, code);
   if (nm[0]) rbL1(x, cy - 4, w, size, col, CT_UI_A_LEFT, nm, 1); else rbText(x, cy - 4, w, size, CT_UI_C_DIM, CT_UI_A_LEFT, "\xE2\x80\x94");
 }
+// Under the name of the member whose page it is: a dot for each one of the list and, where they change it (`live`), the
+// two buttons. The menu's are the pad's own paging pair ($299A back, $2999 on); the shop reads L and R as they are.
+static char rbButton(uint8_t mask) { return mask & 0x20 ? 'L' : mask & 0x10 ? 'R' : mask & 0x80 ? 'A' : mask & 0x40 ? 'X' : 0; }
+static int rbSwitch(const CtMenuHost* h, const CtMenuWideState* s, int live) {
+  const uint8_t* m = h->mem; int n = s->shop ? s->shop->nParty : 0;
+  while (!s->shop && n < 9 && n < m[0x0085] && m[0x0D5F + n] != 0xFF) n++;
+  if (n < 2) return 0;
+  const char k[2] = { s->shop ? 'L' : rbButton(m[0x299A]), s->shop ? 'R' : rbButton(m[0x2999]) };
+  const int x = 49, end = x + (n - 1) * 6;
+  for (int i = 0; i < 2 && live; i++) if (k[i]) {
+    const char t[2] = { k[i], 0 }; const int kx = i ? end + 12 : 30;
+    CtUiMPanel(kx, 14, 8, 7, RB_KEY); CtUiMTextLiteral(kx, 15, 1, 5, CT_UI_C_NORMAL, CT_UI_A_CENTER, t);
+    rbText(i ? end + 4 : 38, 13, 8, 8, CT_UI_C_NORMAL, CT_UI_A_CENTER, i ? "\xC2\xBB" : "\xC2\xAB");
+  }
+  for (int i = 0; i < n; i++) CtUiMPanel(x + i * 6 - 1, 16, 3, 3, i == s->memScroll + s->memRow ? RB_DOT_ON : RB_DOT);
+  return 1;
+}
 static void rebirthEquip(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   const int nar = rbNarrow(W), lw = nar ? 158 : 164, ch = s->selChar & 7;
   static const char* const key[4] = { "menu.rebirth.arma", "menu.rebirth.elmo", "menu.rebirth.armadura", "menu.rebirth.acessorio" };
@@ -1276,7 +1293,8 @@ static void rebirthEquip(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWi
     rbRoster(h, 25, 72, lw + 24, s);
   } else {                                                     // whose gear it is, and which slot
     if (!rbRound(ch, 9, 3, 16, 1)) CtUiMIcon(13, 7, RB_ICON_GEAR);
-    if (have) rbL1(30, 5, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, p.name ? p.name : "", 1);
+    const int sw = rbSwitch(h, s, s->sub == 1);
+    if (have) rbL1(30, sw ? 1 : 5, 104, sw ? 11 : 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, p.name ? p.name : "", 1);
     CtUiMPanel(0, 24, 88, 11, CT_UI_P_BANNER);
     rbText(12, 26, 64, 7, CT_UI_C_HIGHLIGHT, CT_UI_A_LEFT, rbWord(key[s->slot & 3], nome[s->slot & 3]));
   }
@@ -1443,7 +1461,8 @@ static void rebirthTech(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
     rbRoster(h, 25, 72, lw + 24, s);
   } else {
     if (!rbRound(ch, 9, 3, 16, 1)) CtUiMIcon(13, 7, RB_ICON_TECH);
-    if (have) rbL1(30, 5, 120, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, me.name ? me.name : "", 1);
+    const int sw = rbSwitch(h, s, s->sub == 1);
+    if (have) rbL1(30, sw ? 1 : 5, 120, sw ? 11 : 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, me.name ? me.name : "", 1);
   }
   const int ty = s->sub ? 25 : 99, top = s->sub ? 41 : 113, rh = s->sub ? 18 : 10;
   for (int i = 0; i < 3; i++) {                                // Left / Right

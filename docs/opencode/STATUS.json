@@ -233,6 +233,14 @@
       "result": "automated_checks_passed",
       "human_approval": "pending",
       "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-troca-personagem-menu",
+      "branch": "feat/rebirth-barra-de-acao",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
     }
   ],
   "limitations": [

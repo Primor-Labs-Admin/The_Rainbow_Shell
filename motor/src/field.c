@@ -18620,6 +18620,29 @@ int main(int argc, char** argv) {
               { long rl2 = 0; th.rom = CtBattleRom(&rl2); th.romLen = rl2; }
               int tt[64];
               int tn = CtMenuTechList(&th, menuStatChar, menuTechTab, tt, NULL, NULL, NULL, 64);
+              // ... and L / R the member whose list it is, as the Equip page's own do (C2/A00B): the same tab, or the next
+              // one that has techs; a member with none is passed over.
+              int pg = CtTeUiTema() == 'R' && CtMenuWideRebirth(hostWideW())
+                       ? ((s7[0x00F4] & s7[0x2999]) ? 1 : (s7[0x00F4] & s7[0x299A]) ? -1 : 0) : 0;
+              if (pg) {
+                const int cnt = s7[0x0085], was = s7[0x0071]; int x = was, t2[64], tab = menuTechTab, n2 = 0, id = menuStatChar;
+                for (int k = 1; k < cnt && !n2; k++) {
+                  x = (x + pg + cnt) % cnt; id = s7[0x2980 + s7[0x0D68 + x]] & 7;
+                  for (int j = 0; j < 3 && !n2; j++) {
+                    tab = (menuTechTab + j) % 3; n2 = CtMenuTechList(&th, id, tab, t2, NULL, NULL, NULL, 64);
+                  }
+                }
+                if (n2 && x != was) {
+                  s7[0x0071] = (uint8_t)x;
+                  s7[0x041A] = (uint8_t)(x > 2 ? x - 2 : 0); s7[0x0419] = (uint8_t)(x - s7[0x041A]);   // the three-row window
+                  menuStat0412 = s7[0x0419]; menuStatSlot = s7[0x0D68 + x]; menuStatChar = id;
+                  menuTechTab = tab; s7[0x0418] = (uint8_t)tab;
+                  menuTechRow = 0; menuTechScroll = 0;
+                  tn = n2; memcpy(tt, t2, sizeof tt);
+                  menuTechListOpen(s7, tn);
+                  menuSfx(s7, 0x00, "tech-member");
+                } else menuSfxSilent("tech-member-refused");
+              }
               if (((rHeld && !prevRBtn) || (lHeld && !prevLBtn)) && CtTeUiTema() == 'R' && CtMenuWideRebirth(hostWideW())) {
                 // The Rebirth page shows the three tabs over the open list, so Left/Right change it here as well (the game's
                 // own page takes them only at the member's step). A tab with no techs is passed over.

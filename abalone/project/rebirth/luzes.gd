@@ -55,7 +55,7 @@ static func do_quadro(recs: Array, s: Vector2, borda: float) -> Array:
 			if dono >= 0:
 				var tapa: Array = []                 # o que está por cima deles
 				for o in recs:
-					if int(o["t"]) == 1 and int(o["a"]) in [0, 3, 5, 12, 13, 14, 16]: tapa.append(_forma(o, s, borda))
+					if int(o["t"]) == 1 and int(o["a"]) in [0, 3, 5, 12, 13, 14, 16, 19]: tapa.append(_forma(o, s, borda))
 				var faixa := Rect2()
 				for o in recs:
 					if int(o["t"]) == 1 and int(o["a"]) == 1: faixa = Rect2(Vector2(o["x"], o["y"]) * s, Vector2(o["w"], o["h"]) * s)
