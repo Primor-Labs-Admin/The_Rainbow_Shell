@@ -1461,6 +1461,37 @@ func _req_ui(que: String) -> String:
 	converter.ui_abalone = true
 	return InterfaceLanguage.compose(" Interface moderna no jogo ligada junto: %s precisa dela.") % InterfaceLanguage.compose(que)
 
+func _ui_dependentes() -> Array:
+	var nomes: Array = []
+	if native_voxel: nomes.append("Diorama 3D voxel")
+	if converter.crono_falante: nomes.append("Crono falante")
+	if converter.menu_batalha_compacto: nomes.append("Menu de combate compacto")
+	for m in mods:
+		if not _option_for(m,"retratos").is_empty() and Mods.ativo(m,choices): nomes.append("Retratos e figuras novos")
+	return nomes
+
+# Sem a interface moderna nenhum tema aparece dentro da partida: um toque sem querer não pode desligá-la.
+func _ui_desligar_confirmar() -> void:
+	var dialog := _modal_novo()
+	if dialog == null: return
+	dialog.title = InterfaceLanguage.compose("Desligar a interface moderna?")
+	dialog.dialog_text = InterfaceLanguage.compose("O tema %s deixa de aparecer dentro da partida: menus, diálogos e combate voltam às janelas e letras originais do jogo.") % _tema_nome(tema_visual)
+	var nomes := _ui_dependentes()
+	if not nomes.is_empty():
+		dialog.dialog_text += "\n\n" + InterfaceLanguage.compose("Também desliga: %s.") % ", ".join(nomes.map(func(n): return InterfaceLanguage.compose(n)))
+	dialog.ok_button_text = "Desligar"
+	dialog.cancel_button_text = "Manter ligada"
+	dialog.confirmed.connect(func():
+		_modal_fechar(dialog)
+		converter.ui_abalone = false
+		var cascata := _ui_desliga_dependentes()
+		_save_choices()
+		_msg("Preferência atualizada. Vale ao iniciar o jogo." + cascata)
+		if menu != null: menu.atualizar())
+	dialog.canceled.connect(_modal_fechar.bind(dialog))
+	dialog.popup_centered()
+	dialog.escolher(1)                             # abre em Manter ligada
+
 func _ui_desliga_dependentes() -> String:
 	var nomes: Array = []
 	if native_voxel:
@@ -1591,16 +1622,17 @@ func _menu_mudar(id: String, delta: int) -> void:
 		_msg("Menu de combate: " + ("compacto, ao lado de quem age." if converter.menu_batalha_compacto else "clássico, a faixa larga embaixo.") + " Vale na próxima partida." + junto_mb)
 		return
 	if id in ["map_history","adaptive_render","ui_abalone"]:
-		var cascata := ""
 		if id=="ui_abalone":
-			converter.ui_abalone=not converter.ui_abalone
-			if not converter.ui_abalone: cascata=_ui_desliga_dependentes()
+			if converter.ui_abalone:
+				_ui_desligar_confirmar()
+				return
+			converter.ui_abalone=true
 		elif id=="map_history":
 			converter.map_history=not converter.map_history
 		else:
 			converter.adaptive_render=not converter.adaptive_render
 		_save_choices()
-		_msg("Preferência atualizada. Vale ao iniciar o jogo." + cascata)
+		_msg("Preferência atualizada. Vale ao iniciar o jogo.")
 		return
 	if id=="auto_checkpoint" or id=="quick_checkpoint":
 		if id=="auto_checkpoint":

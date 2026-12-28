@@ -74,6 +74,8 @@ A pausa tem o título com a engrenagem num medalhão e as órbitas em volta, e a
 
 O fundo da tela inicial é `fundos/menu_rebirth_inicio.jpg`, pelo mesmo caminho dos outros temas (um arquivo de mesmo nome em `user://fundos/` o substitui). As Configurações continuam sem arte e, com a partida pausada, o que aparece atrás é a cena do jogo. Sem o arquivo, voltam as figuras dos personagens ou o emblema.
 
+A tela de Jogar e as listas dela (jogos salvos, importar, exportar) usam a coluna azul do menu do jogo: letra clara sem faixa, um ícone por opção e o feixe com o aro na escolhida, em vez das linhas prateadas.
+
 ## Rostos nas linhas
 Com o mod "Retratos e figuras novos", o rosto do personagem aparece esmaecido na ponta direita da linha dele em Grupo, e num disco em Equipar e Técnicas, e no cabeçalho dos comandos e das listas da luta. O motor pede o rosto por um ícone (`E000 | altura << 4 | 8 numa etiqueta de pontas | personagem`) e `rebirth/personagens.gd` faz o recorte. Na troca com a reserva, as linhas ficam mais altas e o MP desce para baixo do HP.
 

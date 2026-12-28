@@ -347,3 +347,14 @@ A pedido do usuário, a tela inicial do app no tema Rebirth ganhou a arte que el
 - Capturas no macOS em 2,39:1, 16:9 e 4:3, e com a partida pausada. Em 4:3 o corte deixa a Lucca quase toda fora.
 - Sem teste: pacote exportado, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Tela de Jogar no Rebirth e confirmação da interface moderna (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário. No Rebirth, a tela de Jogar passou a usar o feixe, os ícones e a letra clara do menu do jogo. Em todos os temas, desligar a "Interface moderna no jogo" agora pede confirmação: a opção tinha sido desligada sem querer e o tema sumiu de dentro da partida.
+
+- Em todos os temas, o texto à direita na tela de Jogar diminui a letra quando não cabe; antes saía da caixa.
+- Só o launcher mudou.
+- Launcher, em cópia isolada: `rebirth/test_inicio` 25 (6 novas), `test_menu_octopath` 55 (2 novas) e as outras 15 suítes, com os mesmos números, sem falhas (17 no total, com `test_estado_pausa`).
+- Capturas no macOS: Jogar, jogos salvos, importar e o diálogo, com texto em 100% e 125%, no Rebirth; Jogar e o diálogo na Madrepérola.
+- Sem teste: `test_ui_abalone` (ajustado à confirmação, mas precisa de sessões gravadas que não estão aqui), Time Egg em uso, inglês em uso, controle, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

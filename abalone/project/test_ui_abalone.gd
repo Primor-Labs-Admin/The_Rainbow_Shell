@@ -670,6 +670,7 @@ func run() -> void:
 	h.converter.ui_abalone = true
 	h._save_choices()
 	h._menu_mudar("ui_abalone", 1)
+	h.modal_abalone.confirmed.emit()
 	var salvo = JSON.parse_string(FileAccess.get_file_as_string(h._choice_path()))
 	ck(h.converter.ui_abalone == false and salvo is Dictionary and salvo.get(".ui_abalone", true) == false, "desligar grava .ui_abalone=false")
 	h.converter.ui_abalone = true
