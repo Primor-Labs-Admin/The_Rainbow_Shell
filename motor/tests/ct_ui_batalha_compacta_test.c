@@ -22,9 +22,12 @@ const char* CtTextoJogo(int cat, int id) { (void)cat; return g_localized && id =
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
 // Only the Rebirth theme's tech list asks these two (menu.c, battle.c): an empty list here.
 int CtBattleTechListEntry(const uint8_t* m, int seat, int i, int* grey, int* cost) {
-  (void)m; (void)seat; (void)i; *grey = 0; *cost = 0; return 0xFF;
+  *grey = 0; *cost = 2; return i >= 0 && i < m[0xA02A + seat] ? m[0x94D0 + i] : 0xFF;
 }
 int CtMenuTechMembers(int techId) { (void)techId; return 0; }
+int CtMenuDescText(int kind, int id, char* out, int cap) {
+  return snprintf(out, (size_t)cap, id == 9 ? "%s nine whose words need a second line" : "%s %d", kind ? "Tech" : "Item", id);
+}
 
 #include "../src/ct_ui.c"
 #include "../src/ct_ui_b.c"
@@ -297,6 +300,7 @@ static void rebirth(void) {
   for (int i = 0; i < 4; i++) { cell(2, 6 + i, 0xA2 + i, 2); cell(4, 6 + i, 0xA8 + i, 2); }
   cell(2, 29, 0xD4 + 2, 2);
   memset(g_rom + 0x0CFB4B, 0x7E, 2 * 0x12);                  // (the "[Double ...]" codes: not the blank cells' 0)
+  mem[0xA02A] = 2; mem[0x94D0] = 2; mem[0x94D1] = 9;
   h = hud(0xA6E1, 120, 150); publish(&h);
   { int tall = 0, dark = 0; const Rec* sb = selBar();
     for (int i = 0; i < g_nrec; i++) {
@@ -306,7 +310,17 @@ static void rebirth(void) {
     }
     ck(tall == 1 && dark == 1 && sb && sb->x + sb->w > RB_EDGE + RB_LIST, "rebirth: submenu num painel só, linha escura só onde há técnica, a escolhida salta");
     ck(findText("Tech") && findText("MP 30 / 60") && findText("MP 2"), "rebirth: submenu com título, MP e custo"); }
+  { const Rec *list = NULL, *note = NULL;
+    for (int top = 0; top < 2; top++) {                      // the menu at the bottom, then at the top
+      h.y0 = h.bandTop = top ? 8 : 160; publish(&h); list = note = NULL;
+      for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1) { if (g_rec[i].a == CT_UI_P_BANNER && g_rec[i].x < 100) list = &g_rec[i]; if (g_rec[i].a == CT_UI_P_NOTE) note = &g_rec[i]; }
+      ck(list && note && note->y >= list->y + list->h && note->y + note->h <= 222 && findText("Tech 2"), top ? "rebirth: descrição sob a lista em cima" : "rebirth: descrição sob a lista embaixo");
+    }
+    mem[0x95DF] = 1; publish(&h);
+    ck(findText("Tech nine whose words need a") && findText("second line"), "rebirth: descrição longa em duas linhas");
+    mem[0x95DF] = 0; }
   mem[0x95DB] = 0; openWindow(0, 0); h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(!count(1, CT_UI_P_NOTE), "rebirth: nos comandos, sem descrição de técnica");
   ck(!findText("MP 30 / 60") && countText("Crono") == 2, "rebirth: de volta aos comandos, a faixa com o nome");
 }
 

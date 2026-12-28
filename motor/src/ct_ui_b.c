@@ -451,7 +451,7 @@ static void rebirthFaceAt(int face, int right, int y, int h) {
 }
 static int rebirthSubFrame(const CtUiBattleHud* in, int seat, int w, int rows) {
   const int x = RB_EDGE, blk = seatBlock(seat);
-  const int y = g_rebTop - (g_rebTop == RB_Y ? (rows - 3) * CL_ROW : 0);   // at the bottom it grows upwards
+  const int y = g_rebTop - (g_rebTop == RB_Y ? (rows - 3) * CL_ROW + 12 : 0);   // at the bottom it grows upwards, over its note
   const int face = rebirthFace(in, seat), up = face >= 0 ? RB_FACE_UP : 0;
   CtUiPanel(x, y - up, w, up + CL_HEAD + rows * CL_ROW + 4, CT_UI_P_BANNER, 255);
   rebirthFaceAt(face, x + w, y - up, up + CL_HEAD - 1);
@@ -568,6 +568,27 @@ static int rebirthWindow(int seat, int cur, int count, int rows) {
   if (g_rebFirst < 0) g_rebFirst = 0;
   return g_rebFirst;
 }
+// The words about the entry taken, under its list, in up to two lines. Read from the game's own description table, not from
+// the message window: the game shuts that window when the player moves the menu (Y) and only writes it again when the hand
+// moves, so the description was lost there.
+enum { RB_NOTE_W = 144, RB_NOTE_COLS = 34, RB_NOTE_LINE = 8 };
+static void rebirthNote(int cat, int id, int y) {
+  char t[256], *s = t;
+  const char* pt = CtTextoJogo(cat, id);
+  if (pt && *pt) snprintf(t, sizeof t, "%s", pt);
+  else if (!CtMenuDescText(cat == CT_TXT_DESC_TECNICA, id, t, sizeof t)) return;
+  int chars = 0, cut = -1;                                   // two lines: at the last blank that fits
+  for (char* p = t; *p; p++) {
+    if (*p == '\n') *p = ' ';
+    if (*p == ' ' && chars <= RB_NOTE_COLS) cut = (int)(p - t);
+    if ((*p & 0xC0) != 0x80) chars++;
+  }
+  const int two = chars > RB_NOTE_COLS && cut > 0;
+  CtUiPanel(RB_EDGE, y, RB_NOTE_W, 4 + RB_NOTE_LINE * (two ? 2 : 1), CT_UI_P_NOTE, 255);
+  if (two) t[cut] = 0;
+  for (int k = 0; k <= two; k++, s = t + cut + 1)
+    CtUiTextLiteral(RB_EDGE + 5, y + 2 + k * RB_NOTE_LINE, (RB_NOTE_W - 6) / 8, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_LEFT, s);
+}
 static int rebirthRows(int count) { return count < 3 ? 3 : count > RB_ROWS ? RB_ROWS : count; }
 static int romText(long off, int n, char* out, int cap) {
   uint8_t c[32];
@@ -600,6 +621,8 @@ static void rebirthTech(const CtUiBattleHud* in, int seat) {
   int x, side, ry = compactFrame(in, seat, w, rows, NULL, &x, &side);
   if (first > 0) CtUiCursor(rebirthFace(in, seat) >= 0 ? x + 28 : x + w / 2 - 4, ry - CL_HEAD + 1, CT_UI_K_SCROLL_UP);   // (between the name and the MP)
   if (first + rows < count) CtUiCursor(x + w / 2 - 4, ry + rows * CL_ROW - 1, CT_UI_K_SCROLL_DOWN);
+  { int gr, co, id = CtBattleTechListEntry(m, seat, cur, &gr, &co);
+    if (cur < count && id < 0xFB) rebirthNote(CT_TXT_DESC_TECNICA, id, ry + rows * CL_ROW + 7); }
   for (int k = 0; k < rows && first + k < count; k++, ry += CL_ROW) {
     int grey, cost, id = CtBattleTechListEntry(m, seat, first + k, &grey, &cost);
     if (id == 0xFC || id == 0xFD) {
@@ -631,6 +654,7 @@ static void rebirthItems(const CtUiBattleHud* in, int seat) {
   int x, side, ry = compactFrame(in, seat, w, rows, NULL, &x, &side);
   if (first > 0) CtUiCursor(x + w - 11 - (rebirthFace(in, seat) >= 0 ? RB_FACE_W : 0), ry - CL_HEAD + 1, CT_UI_K_SCROLL_UP);
   if (first + rows < count) CtUiCursor(x + w - 11, ry + rows * CL_ROW - 1, CT_UI_K_SCROLL_DOWN);
+  if (cur <= 0xFC && m[0x1580 + 5 * cur] && m[0x1583 + 5 * cur]) rebirthNote(CT_TXT_DESC_ITEM, m[0x1580 + 5 * cur], ry + rows * CL_ROW + 7);
   for (int k = 0; k < rows && first + k <= 0xFC; k++, ry += CL_ROW) {
     const uint8_t* r = m + 0x1580 + 5 * (first + k);
     const int hand = first + k == cur, entry = r[0] && r[3];
@@ -747,6 +771,7 @@ static void compactTarget(const CtUiBattleHud* in, int seat, int level) {
     CtUiPreferir(cat);
     CtUiText(rx + 13, ry + 3, (RB_LIST - 15) / 8, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_LEFT, label);
     CtUiPreferir(-1);
+    if (n) rebirthNote(cat == CT_TXT_TECNICA ? CT_TXT_DESC_TECNICA : CT_TXT_DESC_ITEM, id, ry + CL_ROW + 1);
     return;
   }
   // Size to the actual UTF-8 label; keep one centered line and the Abalone frame.

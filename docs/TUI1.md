@@ -85,7 +85,7 @@ Cada registro: 20 bytes + texto UTF-8.
 | 18 | reservado |
 
 - Painel: a = tipo (0 menu, 1 diálogo, 2 comandos do combate, 3 mensagem/ajuda, 4 barra de seleção, 5 faixa de
-  título); b = opacidade 0–255.
+  título, 8 descrição sob a lista de combate, só no arranjo Rebirth); b = opacidade 0–255.
 - Texto: a = tamanho (8 menu, 12 diálogo, 16 título); b = cor (0 normal, 1 apagado, 2 destaque, 3 ciano/subiu,
   4 título, 5 aviso, 6 desceu); c = alinhamento (0 esquerda, 1 direita, 2 centro); w = largura da caixa (células×8).
   v1 bit 0 = título pequeno dos menus do Abalone: maiúsculas com as letras espaçadas (`CtUiHeading`; o menu de combate

@@ -10275,6 +10275,7 @@ static void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_
   if (band) boxTop = bandTop;
   if (g_bUiCap) {                                       // DEV09 interface Abalone: the window and its words to the host
     if (CtUiBattleFoeBars() && CtBattleUiMsgTarget()) return;   // (the name and HP stand over the enemy's bar)
+    if (CtUiBattleRebirth() && CtBattleUiMsgTech()) return;       // (the description stands under the list: rebirthNote)
     char words[600]; CtBattleUiMsgText(words, sizeof words);
     int a = g_uiOpacity * 255 / 100;
     CtUiBattleMessage(boxTop + g_fillBoxDy, band ? band : CT_BRESULT_H, hostWideW(), a < 110 ? 110 : a, words);

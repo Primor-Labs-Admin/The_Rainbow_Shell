@@ -44,6 +44,21 @@ static const char* mDesc(int kind,int id) {
   return s ? s : (kind ? ctTechDesc[id] : ctItemDesc[id]);
 }
 
+int CtMenuDescText(int kind, int id, char* out, int cap) {
+  int w = 0;
+  if (!out || cap < 8) return 0;
+  out[0] = 0;
+  if (id < 0 || id >= (kind ? 121 : 242)) return 0;
+  const char* s = mDesc(kind, id);
+  for (int k = 0; s && k < 36 && s[k] && w < cap - 8; k++) {
+    char u[8]; int n = CtUiDecodeVwfCode((unsigned char)s[k], u);
+    if (n && (w || u[0] != ' ')) { memcpy(out + w, u, (size_t)n); w += n; }
+  }
+  while (w > 0 && out[w - 1] == ' ') w--;
+  out[w] = 0;
+  return w;
+}
+
 // Byte at a ROM file offset, served from the baked menu_romdata.h tables (item/tech names, tech range/MP/maxcnt,
 // config), so the menu needs no runtime ROM. Offsets outside the baked ranges return 0.
 static uint8_t mnuRom(long off) {

@@ -286,6 +286,7 @@ int  CtMenuTechFieldUsable(const uint8_t* mem, int charId, int techId);
 // C2/B839: the mask is zero once the caster's MP is below the cost, so a second A on an emptied caster buzzes.
 int  ctTechCastPoseByte(int charId);   // $C2:B519[charId], the pose $19E1 gets (seven entries)
 int  CtMenuTechTargetMask(const uint8_t* mem, int casterCharId, int techId, int tab, int tgtSlot);
+int  CtMenuDescText(int kind, int id, char* out, int cap);   // the description as UTF-8 (kind 0 item, 1 tech); its length
 int  CtMenuTechMembers(int techId);     // who takes part (CC/2963 of its group): bit 0x80 >> charId; 0 = no such tech
 int  CtMenuTechAllParty(int techId);   // $0DBD bit 3: the restore is for the whole party
 int  CtMenuTechUse(uint8_t* mem, int casterCharId, int techId, int tab, int tgtSlot,

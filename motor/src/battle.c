@@ -5021,6 +5021,7 @@ static int uiMsgDecode(char* out, int cap, int end) {
   out[w] = 0;
   return w;
 }
+int CtBattleUiMsgTech(void) { return g_uiMsg.techDesc; }
 int CtBattleUiMsgTarget(void) { return g_uiMsg.target; }
 int CtBattleUiMsgText(char* out, int cap) {
   if (!out || cap < 8) return 0;
