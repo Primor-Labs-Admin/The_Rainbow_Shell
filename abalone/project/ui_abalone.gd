@@ -234,12 +234,17 @@ func _process(_dt: float) -> void:
 	if _anima: queue_redraw()
 
 
+## Segundos, para o que se move sozinho; zero = parado.
+func _tempo() -> float:
+	return fmod(Time.get_ticks_msec() / 1000.0, 3600.0) if _anima else 0.0
+
+
 func _redesenhar() -> void:
 	# Brilho da tela do jogo (0-15, como o INIDISP do SNES): as esmaecidas do jogo (fuga, derrota, fim de combate)
 	# escurecem também os painéis e as letras, como a imagem.
 	var k := float(atual.get("brilho", 15)) / 15.0
 	modulate = Color(k, k, k, 1.0)
-	_anima = not efeitos_reduzidos and combate_rebirth() and atual["recs"].any(func(r): return int(r["t"]) == 1 and int(r["a"]) == 4)
+	_anima = not efeitos_reduzidos and combate_rebirth() and atual["recs"].any(func(r): return (int(r["t"]) == 1 and int(r["a"]) in [2, 4]) or (int(r["t"]) == 4 and int(r["a"]) == 2))
 	if fundo != null: fundo.modulate = modulate
 	queue_redraw()
 	if fundo != null: fundo.queue_redraw()
@@ -627,7 +632,7 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 		MenuRebirth.painel(ci, rect, int(r["a"]), u, -get_global_position().x if int(r["x"]) == 0 else INF)
 		return
 	if combate_rebirth():
-		Combate.painel(ci, rect, int(r["a"]), op, u, fmod(Time.get_ticks_msec() / 1000.0, 3600.0) if _anima else 0.0)
+		Combate.painel(ci, rect, int(r["a"]), op, u, _tempo())
 		return
 	if tema_visual == "rebirth" and int(r["a"]) == 5:      # nome do lugar e época
 		JanelaRebirth.placa(ci, rect, u, absf(rect.get_center().x - size.x * 0.5) < 12.0 * s.x, op)
@@ -1395,7 +1400,7 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		MenuRebirth.selo(ci, Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s), s.y, clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
 		return
 	if menu_rebirth() or combate_rebirth():
-		Combate.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0), s.y)
+		Combate.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0), s.y, _tempo())
 		return
 	if y_egg():
 		Egg.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
