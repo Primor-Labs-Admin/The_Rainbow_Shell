@@ -1750,6 +1750,9 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if menu_rebirth() and c >= 0x60 and c <= 0x76:
 		MenuRebirth.icone(ci, c & 0x0F, o, 9.0 * s.y, c >= 0x70)
 		return
+	if menu_rebirth() and c >= 0x50 and c <= 0x5A: # atributos, tempo e ouro
+		MenuRebirth.atributo(ci, c - 0x50, o, 8.0 * s.y)
+		return
 	if menu_rebirth() and c >= 0x78 and c <= 0x7B: # elemento do personagem
 		MenuRebirth.elemento(ci, c - 0x78, o, 10.0 * s.y)
 		return

@@ -65,6 +65,9 @@ int  CtMenuWideReady(void);               // 1 = a layout was read (lazily, on t
 // The picture width the wide menu draws at for a host picture `hostW` wide: hostW when wider than 256 and a layout is
 // ready and valid at that width; else 0 = original menu. With the Rebirth theme: hostW, or 298 when it is 256.
 int  CtMenuWideWidth(int hostW);
+// The Rebirth pages fill the host's window: `w` widened to the window's shape (CtTeUiJanela), never narrowed, WMAXW at
+// most. Any other theme, or a host that does not say: `w`.
+int  CtMenuWideFill(int w);
 // 1 = that wide menu is laid out for the Rebirth theme: the ribbon's options go down the side, so Up / Down walk them too.
 int  CtMenuWideRebirth(int hostW);
 // Draws state `s` into fb (W x 224 RGB). Returns 1 when drawn, 0 = this screen is not part of the layout (the caller

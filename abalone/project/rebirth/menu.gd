@@ -22,24 +22,27 @@ static func _mostrador(ci: CanvasItem, c: Vector2, raio: float, u: float, cor: C
 		var v := Vector2.from_angle(TAU * i / 60.0)
 		ci.draw_line(c + v * raio * (0.84 if i % 5 == 0 else 0.89), c + v * raio * 0.94, cor, fio * (2.0 if i % 5 == 0 else 1.0), true)
 
-const FAIXA := Color(0.03, 0.20, 0.52, 0.92)      # onde a faixa lateral começa
+const FAIXA := Color(0.05, 0.20, 0.55, 0.94)      # onde a faixa lateral começa
+const FAIXA_FIM := Color(0.08, 0.30, 0.68, 0.86)  # e a cor dela junto ao corte
 const RODAPE := Color(0, 0.01, 0.03, 0.72)       # e o rodapé
 
 ## Janela mais larga que a imagem: a faixa lateral e o rodapé, que nascem na borda da imagem, seguem até a da janela (`x`).
 static func sobra(r: Rect2, kind: int, x: float) -> Rect2:
-	return Rect2(x, r.position.y, r.position.x - x, r.size.y) if x < r.position.x and kind in [1, 3] else Rect2()
+	return Rect2(x, r.position.y, r.position.x - x, r.size.y) if x < r.position.x and kind in [1, 3, 5] else Rect2()
 
 ## `borda` = o lado esquerdo da janela, para as peças que nascem na borda da imagem.
 static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) -> void:
 	var resto := sobra(r, kind, borda)
-	if resto.size.x > 0.0: ci.draw_rect(resto, FAIXA if kind == 1 else RODAPE)
+	if resto.size.x > 0.0: ci.draw_rect(resto, {1: FAIXA, 5: ETIQUETA}.get(kind, RODAPE))
 	var fio := maxf(u * 0.25, 1.0)
 	match kind:
 		1:                                       # faixa azul lateral
-			Combate._faixa(ci, r, [FAIXA, Color(0.04, 0.25, 0.60, 0.80), Color(0.05, 0.28, 0.62, 0.0)])
+			_lateral(ci, r, u)
 		2:                                       # linha de lista
 			Combate._faixa(ci, r, [Color(0.93, 0.95, 0.97, 0.94), Color(0.82, 0.86, 0.90, 0.90), Color(0.72, 0.77, 0.83, 0.86)])
 			ci.draw_line(Vector2(r.position.x, r.end.y), r.end, Color(0.10, 0.18, 0.30, 0.45), fio, true)
+		6 when r.size.y <= 1.5 * u:              # fio entre duas linhas de atributos
+			ci.draw_line(r.position, Vector2(r.end.x, r.position.y), Color(0.80, 0.90, 1.0, 0.22), fio, true)
 		6:                                       # faixa de um número no cartão do personagem
 			Combate._faixa(ci, r, [Color(0, 0.01, 0.03, 0.50), Color(0, 0.01, 0.03, 0.40), Color(0, 0.01, 0.03, 0.0)])
 		3 when r.size.y <= 2.5 * u:              # fio sob o nome; dois pixels = o personagem escolhido
@@ -57,14 +60,41 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) 
 			if r.size.x <= 5.0 * u:              # marcador de opção
 				Combate._losango(ci, r.get_center(), r.size.y * 0.5, Color(0.72, 0.86, 1.0, 0.75))
 				return
-			var p := r.size.y * 0.5              # etiqueta preta de pontas agudas
-			Combate._poli(ci, PackedVector2Array([Vector2(r.position.x, r.position.y + p), Vector2(r.position.x + p, r.position.y), Vector2(r.end.x - p, r.position.y),
-				Vector2(r.end.x, r.position.y + p), Vector2(r.end.x - p, r.end.y), Vector2(r.position.x + p, r.end.y)]), Color(0.01, 0.015, 0.03, 0.94))
-			ci.draw_line(Vector2(r.position.x + p, r.end.y + fio * 1.5), Vector2(r.end.x - p, r.end.y + fio * 1.5), Color(Combate.CIANO, 0.55), fio, true)
+			_etiqueta(ci, r, u, borda < INF)
 		_:                                       # vidro
 			Combate._coluna(ci, r, [Color(0.42, 0.56, 0.74, 0.40), Color(0.24, 0.34, 0.50, 0.46), Color(0.16, 0.24, 0.38, 0.52)])
 			ci.draw_rect(r, Color(0.85, 0.93, 1.0, 0.42), false, fio, true)
 			ci.draw_line(r.position, Vector2(r.end.x, r.position.y), Color(1, 1, 1, 0.55), fio, true)
+
+const ETIQUETA := Color(0.0, 0.004, 0.012, 0.97)
+
+## Etiqueta preta: ponta aguda à direita e, solto dela, um fio que repete a ponta. À esquerda, nasce reta na borda da
+## janela (`reta`) ou tem os cantos cortados.
+static func _etiqueta(ci: CanvasItem, r: Rect2, u: float, reta: bool) -> void:
+	var p := r.size.y * 0.5
+	var c := 0.0 if reta else r.size.y * 0.28
+	var pts := PackedVector2Array([r.position + Vector2(c, 0), Vector2(r.end.x - p, r.position.y), Vector2(r.end.x - p * 0.25, r.position.y + p * 0.62),
+		Vector2(r.end.x - p * 0.25, r.end.y - p * 0.62), Vector2(r.end.x - p, r.end.y), Vector2(r.position.x + c, r.end.y)])
+	if not reta: pts.append_array([Vector2(r.position.x, r.end.y - c), Vector2(r.position.x, r.position.y + c)])
+	Combate._poli(ci, pts, ETIQUETA)
+	var eco := PackedVector2Array()
+	for i in range(1, 5): eco.append(pts[i] + Vector2(u * 1.5, 0))
+	ci.draw_polyline(eco, Color(0.72, 0.86, 1.0, 0.60), maxf(u * 0.3, 1.0), true)
+
+## A faixa lateral: azul cheio até um corte inclinado, com losangos em fio por dentro.
+static func _lateral(ci: CanvasItem, r: Rect2, u: float) -> void:
+	var alto := r.end.x - u * 11.0
+	var baixo := r.end.x - u * 19.0
+	var forma := PackedVector2Array([r.position, Vector2(alto, r.position.y), Vector2(baixo, r.end.y), Vector2(r.position.x, r.end.y)])
+	ci.draw_polygon(forma, PackedColorArray([FAIXA, FAIXA_FIM, FAIXA_FIM, FAIXA]))
+	var fio := maxf(u * 0.3, 1.0)
+	for d in [[Vector2(0.74, 0.17), [22.0, 34.0, 50.0]], [Vector2(0.20, 0.80), [30.0, 46.0, 66.0]]]:
+		var c: Vector2 = r.position + r.size * d[0]
+		for raio in d[1]:
+			var v: float = raio * u
+			for trecho in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([c + Vector2(0, -v), c + Vector2(v, 0), c + Vector2(0, v), c + Vector2(-v, 0), c + Vector2(0, -v)]), forma):
+				ci.draw_polyline(trecho, Color(0.62, 0.82, 1.0, 0.13), fio, true)
+	ci.draw_line(forma[1], forma[2], Color(0.45, 0.72, 1.0, 0.55), maxf(u * 0.4, 1.0), true)
 
 static func _fio_nome(ci: CanvasItem, r: Rect2, u: float, escolhido: bool) -> void:
 	var fio := maxf(u * 0.3, 1.0)
@@ -155,6 +185,56 @@ static func icone(ci: CanvasItem, qual: int, o: Vector2, lado: float, aceso: boo
 	if aceso: brilho(ci, Rect2(o - Vector2.ONE * lado * 0.5, Vector2.ONE * lado * 2.0), Color(0.55, 0.85, 1.0, 0.55))
 	else: _icone(ci, qual, o + Vector2.ONE * e * 1.4, e, Color(0, 0.01, 0.05, 0.45))
 	_icone(ci, qual, o, e, Color.WHITE if aceso else (Color("#8FA6C4") if qual == 6 else Color("#A9CBF5")))
+
+## Atributos, na ordem da ficha (força, vigor, velocidade, magia, precisão, esquiva, defesa mágica), e ataque, defesa,
+## tempo e ouro. Mesma grade de 24.
+static func atributo(ci: CanvasItem, qual: int, o: Vector2, lado: float) -> void:
+	var e := lado / 24.0
+	_atributo(ci, qual, o + Vector2.ONE * e * 1.6, e, Color(0, 0.01, 0.05, 0.45))
+	_atributo(ci, qual, o, e, Color("#E6F1FF"))
+
+static func _atributo(ci: CanvasItem, qual: int, o: Vector2, e: float, cor: Color) -> void:
+	var pts := func(v: Array) -> PackedVector2Array:
+		var r := PackedVector2Array()
+		for i in range(0, v.size(), 2): r.append(o + Vector2(v[i], v[i + 1]) * e)
+		return r
+	var forma := func(v: Array) -> void: Combate._poli(ci, pts.call(v), cor)
+	var traco := func(v: Array, l: float) -> void: ci.draw_polyline(pts.call(v), cor, l * e, true)
+	var disco := func(x: float, y: float, r: float) -> void: ci.draw_circle(o + Vector2(x, y) * e, r * e, cor, true, -1.0, true)
+	var aro := func(x: float, y: float, r: float, l: float) -> void: ci.draw_arc(o + Vector2(x, y) * e, r * e, 0, TAU, 40, cor, l * e, true)
+	match qual:
+		0:                                       # braço dobrado
+			traco.call([4, 19.5, 17, 19.5], 5.0)
+			traco.call([17, 19, 14.5, 7.5], 4.2)
+			disco.call(13.5, 5.6, 3.4)
+			disco.call(9.0, 16.0, 4.4)
+		1:                                       # coração
+			disco.call(7.6, 8.4, 4.8)
+			disco.call(16.4, 8.4, 4.8)
+			forma.call([3.6, 11, 20.4, 11, 12, 21.5])
+		2:                                       # bota com asa
+			forma.call([9, 3, 15.5, 3, 15.5, 13, 9, 13])
+			forma.call([9, 12, 15, 12, 22, 17, 22, 21, 9, 21])
+			for y in [5.0, 9.0, 13.0]: traco.call([7.4, y + 1.5, 1.5, y - 1.0], 2.2)
+		3:                                       # estrela de quatro pontas num aro
+			aro.call(12.0, 12.0, 9.6, 1.8)
+			forma.call([12, 4.5, 14, 10, 19.5, 12, 14, 14, 12, 19.5, 10, 14, 4.5, 12, 10, 10])
+		4:                                       # alvo
+			aro.call(12.0, 12.0, 7.6, 2.0)
+			disco.call(12.0, 12.0, 2.6)
+			for v in [[12, 1, 12, 7], [12, 17, 12, 23], [1, 12, 7, 12], [17, 12, 23, 12]]: traco.call(v, 2.0)
+		5:                                       # vento
+			for v in [[2, 8, 14, 8, 17, 6, 15.5, 3, 13, 4], [2, 13, 19, 13, 22, 10.5, 20.5, 8, 18.5, 8.6], [5, 18, 14, 18, 16.5, 20, 14.5, 22]]: traco.call(v, 2.2)
+		6, 8:                                    # escudo; o da defesa mágica leva uma estrela vazada
+			traco.call([12, 2.5, 20.5, 5.5, 20, 13, 17, 18.5, 12, 22, 7, 18.5, 4, 13, 3.5, 5.5, 12, 2.5, 13, 2.9], 2.0)
+			forma.call([12, 6, 13.7, 10.3, 18, 12, 13.7, 13.7, 12, 18, 10.3, 13.7, 6, 12, 10.3, 10.3] if qual == 6 else [12, 5.5, 12, 19.2, 8.6, 16.8, 6.4, 12.6, 6.2, 7.6])
+		7: _icone(ci, 0, o, e, cor)              # espada
+		9:                                       # relógio
+			aro.call(12.0, 12.0, 9.4, 2.0)
+			traco.call([12, 6.5, 12, 12.5, 16, 14.8], 2.0)
+		10:                                      # moedas
+			aro.call(9.2, 9.6, 6.6, 2.0)
+			ci.draw_arc(o + Vector2(14.6, 14.6) * e, 6.6 * e, -PI * 0.42, PI * 0.92, 40, cor, 2.0 * e, true)
 
 ## Elemento do personagem num selo redondo: raio, água, fogo, sombra. `lado` é o do selo inteiro.
 const ELEMENTOS := [Color("#FFD84A"), Color("#5CC2FF"), Color("#FF8A3C"), Color("#C58BFF")]

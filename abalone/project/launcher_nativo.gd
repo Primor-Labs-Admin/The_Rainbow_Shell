@@ -3449,6 +3449,7 @@ func _embed_begin(original: bool=false) -> void:
 	ui_abalone.limpar()
 	_embed_load_bindings()
 	_embed_send(0,true)
+	_janela_publicar_sessao()
 	menu.definir_cena_visivel(false)
 	menu.hide()
 	view.show()
@@ -4177,7 +4178,22 @@ func _tema_publicar_sessao() -> bool:
 	if not Mods.native_root_safe(folder): return false
 	var d:=DirAccess.open(folder)
 	if d==null or d.is_link("ui-theme") or d.dir_exists("ui-theme"): return false
+	_janela_publicar_sessao()
 	return _gravar_atomico(folder,"ui-theme",{"madreperola":"TRST1M","timeegg":"TRST1E","rebirth":"TRST1R"}.get(tema_visual,"TRST1A"))
+
+# O formato da área de apresentação, para o menu do Rebirth ser montado na largura da janela (CtTeUiJanela, no motor).
+# Registro fixo de nove bytes; sem ele, o menu fica na largura da imagem do jogo.
+var _janela_enviada := -1
+func _janela_publicar_sessao() -> void:
+	if not converter.embedded or converter.session_dir.is_empty(): return
+	var area := DisplayPrefs.aperture(size,display_prefs.ratio).size
+	if area.x < 1.0 or area.y < 1.0: return
+	var folder: String = converter.session_dir
+	var valor := clampi(roundi(area.x * 1000.0 / area.y),1000,6000)
+	if valor == _janela_enviada and FileAccess.file_exists(folder.path_join("ui-janela")): return
+	var d := DirAccess.open(folder)
+	if not Mods.native_root_safe(folder) or d == null or d.is_link("ui-janela") or d.dir_exists("ui-janela"): return
+	if _gravar_atomico(folder,"ui-janela","TRSJ1%04d" % valor): _janela_enviada = valor
 
 func _tema_aplicar_global() -> void:
 	converter.tema_visual=tema_visual
@@ -4299,6 +4315,7 @@ func _display_aperture() -> void:
 		node.position=rect.position
 		node.size=rect.size
 	_view_fit()
+	_janela_publicar_sessao()
 
 # DEV09: com o quadro nativo (TAF2) o Abalone encaixa a imagem pela proporção do jogo (pixels lógicos x proporção do
 # pixel) e amplia uma única vez, no shader; sem TAF2 mantém o comportamento antigo (manter proporção da textura).

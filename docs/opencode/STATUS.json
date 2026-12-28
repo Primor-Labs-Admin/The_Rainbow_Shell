@@ -182,6 +182,14 @@
       "result": "automated_checks_passed",
       "human_approval": "requested_by_user",
       "next": "a definir pelo usuário"
+    },
+    {
+      "batch": "rebirth-menu-janela-inteira",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
     }
   ],
   "limitations": [
