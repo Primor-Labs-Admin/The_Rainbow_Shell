@@ -213,8 +213,8 @@ const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":5
 
 
 func _ready() -> void:
-	# Janela única (o motor desenha no quadro do Abalone): Linux e, desde a 1.0.1, Windows.
-	converter.embedded = OS.get_name() in ["Linux","Windows"] and DisplayServer.get_name()!="headless"
+	# Janela única (o motor desenha no quadro do Abalone): Linux, Windows (desde a 1.0.1) e macOS (experimental).
+	converter.embedded = OS.get_name() in ["Linux","Windows","macOS"] and DisplayServer.get_name()!="headless"
 	get_tree().auto_accept_quit = false
 	get_window().gui_embed_subwindows = true
 	get_window().close_requested.connect(_embed_close_window)
@@ -536,6 +536,7 @@ func _load_choices() -> void:
 	converter.crono_falante = v.get(".crono_falante",false) == true
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
+	converter.barra_inimigo = 0 if v.get(".barra_inimigo",false) != true else (2 if v.get(".barra_inimigo_derrotados",false) == true else 1)
 	converter.mapa_hd = v.get(".mapa_hd",false) == true
 	converter.balanceamento = maxi(["original","equilibrado","desafiador"].find(str(v.get(".balanceamento","original"))),0)   # 25/12: padrão Original
 	converter.texto_veloc = clampi(int(v.get(".texto_veloc",2)),1,3)   # 23/12: padrão Rápido (2 letras por quadro)
@@ -598,6 +599,8 @@ func _save_choices() -> void:
 	saved[".crono_falante"] = converter.crono_falante
 	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".ataque_auto"] = converter.ataque_auto
+	saved[".barra_inimigo"] = converter.barra_inimigo > 0
+	saved[".barra_inimigo_derrotados"] = converter.barra_inimigo == 2
 	saved[".mapa_hd"] = converter.mapa_hd
 	saved[".balanceamento"] = ["original","equilibrado","desafiador"][converter.balanceamento]
 	saved[".texto_veloc"] = converter.texto_veloc
@@ -1181,6 +1184,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("secao","Durante a luta","","secao"))
 				rows.append(_line("cursor_segue","Cursor segue quem está pronto","Ligado" if converter.cursor_segue else "Desligado","escolha","Quando a barra de um personagem enche e o cursor está parado no card de outro em que você ainda não mexeu, o cursor passa para quem acabou de ficar pronto. Desligado: como no original (o cursor fica com o primeiro; esquerda e direita trocam). Vale na próxima partida."))
 				rows.append(_line("ataque_auto","Ataque automático","Ligado" if converter.ataque_auto else "Desligado","escolha","Na luta, o personagem que fica pronto e que você não toca ataca sozinho com o ataque físico (como na versão da Steam). Para assumir o comando, é só apertar qualquer tecla no card dele: ele não ataca mais naquela vez. Desligado: você escolhe tudo. Vale na próxima partida."))
+				if not original: rows.append(_line("barra_inimigo","Barra de vida dos inimigos",["Desligado","Sempre","Com ? até derrotar"][converter.barra_inimigo],"escolha","Mostra embaixo de cada inimigo a vida que resta e, na linha fina laranja, quanto falta para ele agir. O que ele acabou de perder fica em vermelho por um instante, e o nome aparece em quem você escolhe como alvo. Sempre: em todas as lutas, inclusive chefes. Com ? até derrotar: a vida fica com um ? até você vencer aquele inimigo pela primeira vez; a lista fica com cada save e vai junto para o New Game+. Precisa da interface do Abalone ligada. Vale na próxima partida."))
 			if option_group==0: _append_extras(rows, 0, "Personagens")
 			if option_group==2: _append_extras(rows, 2, "Animações e ritmo")
 			if option_group==3: _append_extras(rows, 3, "Outros recursos")
@@ -1544,6 +1548,11 @@ func _menu_mudar(id: String, delta: int) -> void:
 		converter.mapa_hd = not converter.mapa_hd
 		_save_choices()
 		_msg("Personagens em HD no mapa: " + ("os sete e a Epoch redesenhados no mapa-múndi." if converter.mapa_hd else "desligado, os bonecos originais.") + " Vale na próxima partida.")
+		return
+	if id=="barra_inimigo":
+		converter.barra_inimigo = posmod(converter.barra_inimigo + delta,3)
+		_save_choices()
+		_msg("Barra de vida dos inimigos: " + ["desligada, a luta não mostra a vida deles.","aparece embaixo de cada inimigo.","a vida fica com um ? até você derrotar aquele inimigo pela primeira vez."][converter.barra_inimigo] + " Vale na próxima partida.")
 		return
 	if id=="ataque_auto":
 		converter.ataque_auto = not converter.ataque_auto
@@ -2678,7 +2687,7 @@ func _slot_desc(bytes: PackedByteArray, slot: int) -> String:
 	var levels: Array[String]=[]
 	for i in range(3):
 		var member:=int(bytes[base+0x580+i])
-		if member<names.size(): levels.append("%s Nv. %d" % [names[member],bytes[base+0x200+0x50*member+0x12]])
+		if member<names.size(): levels.append(InterfaceLanguage.compose("%s Nv. %d") % [names[member],bytes[base+0x200+0x50*member+0x12]])
 	var digits:=bytes.slice(base+0x5e5,base+0x5e9)
 	var time_text:="Não identificado"
 	if digits.size()==4 and digits[0]<=9 and digits[1]<=5 and digits[2]<=9 and digits[3]<=9:
@@ -3213,6 +3222,7 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	_display_cursor(event)
+	_dica_do_menu(event)
 	if embed_dialog!=null:
 		# Use the player's configured A/B buttons first (then Enter/Esc and the pad's A/B), never the OS defaults.
 		if embed_dialog.entrada(event,self):
@@ -3490,6 +3500,20 @@ func _embed_load_bindings() -> void:
 		for b in range(JOY_BUTTON_MAX):
 			if not ctrl_pad_nome(b).is_empty() and ctrl_pad_nome(b)==embed_pads[a]: button=b
 		embed_pads[a]=button
+	_dica_do_menu()
+
+## O botão que abre o menu, como o jogador o configurou e no aparelho que ele usou por último (dica do tema Rebirth).
+const PAD_CURTO := {"a":"A","b":"B","x":"X","y":"Y","back":"Select","start":"Start","leftstick":"L3","rightstick":"R3","leftshoulder":"LB","rightshoulder":"RB","dpup":"↑","dpdown":"↓","dpleft":"←","dpright":"→","misc1":"+"}
+var dica_no_controle := false
+func _dica_do_menu(event: InputEvent = null) -> void:
+	if event is InputEventKey and event.pressed: dica_no_controle=false
+	elif (event is InputEventJoypadButton and event.pressed) or (event is InputEventJoypadMotion and absf(event.axis_value)>0.5): dica_no_controle=true
+	elif event!=null: return
+	if ui_abalone==null or not embed_keys.has("y"): return
+	var teclas: Array=embed_keys["y"]
+	var nome: String="" if teclas.is_empty() else ctrl_tecla_nome(int(teclas[0]))
+	if dica_no_controle or nome.is_empty(): nome=String(PAD_CURTO.get(ctrl_pad_nome(int(embed_pads["y"])),nome))
+	ui_abalone.campo.definir_botao(nome)
 
 func _embed_sample_pad() -> int:
 	if not get_window().has_focus(): return 0
@@ -4200,6 +4224,7 @@ func _acess_aplicar() -> void:
 		menu.aplicar_acessibilidade(acess_reduzir,acess_escala / 100.0)
 	if ui_abalone != null:
 		ui_abalone.aplicar_escala_texto(acess_escala / 100.0)
+		ui_abalone.efeitos_reduzidos = acess_reduzir
 	_tema_aplicar_paineis()
 
 # ABALONE-UI-03: one host window; changes do not restart or send commands to the motor.

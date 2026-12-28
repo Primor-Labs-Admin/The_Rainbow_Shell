@@ -7,6 +7,7 @@
 // battleStripNmiUpload): $0CC0 the command level (bsRebuild / bsCmdLayer), $A6E1 the Tech list (bsTechHead), $0E80 the
 // item list (bsItemList). The cells read below are the ones those builders write (battle.c, C1/0299-C1/1976).
 #include "ct_ui_b.h"
+#include "idioma.h"
 #include "ct_ui.h"
 #include "texto_jogo.h"
 #include "battle.h"
@@ -296,8 +297,10 @@ int CtUiBattleCompact(void) {
 // corner, the list in the bottom-left one, both against the strip's edge of the screen (the top when the strip is there).
 // Same rows, words and hand as the compact menu. Asked anew every call: the theme may change during the fight.
 int CtUiBattleRebirth(void) { return CtUiBattleCompact() && CtTeUiTema() == 'R'; }
+static int g_rebParty;                                       // the Tech / Item list is open: the party gets its panel too
 static int g_reb, g_rebTop;                             // this publish: on, and the first line of both groups
-enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_LIST = 100, RB_Y = 148 };
+enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_LIST = 100, RB_Y = 148, RB_HEAD = 11, RB_FACE_UP = 5,
+       RB_SWITCH_H = 14, RB_SWITCH_TOP = 12 };               // the strip over the list, and how far it pushes the list at the top
 
 enum { CK_W = 80, CK_H = 22, CK_GAP = 2, CK_TOP = 4, CK_EDGE = 4 };   // the party cards
 enum { CL_ROW = 12, CL_GAP = 0, CL_HEAD = 10, CL_PAD = 3, CL_HINT = 10 };   // the list beside the seat (one panel)
@@ -314,12 +317,20 @@ static void rebirthCards(const CtUiBattleHud* in, int chooser, int readyMask, in
   const uint8_t* m = in->mem; const uint8_t* v = in->vram;
   const int x0 = in->spaceW - RB_EDGE - RB_W, lay = m[0x9F20];
   int y = g_rebTop;
-  CtUiPanel(x0, y - 4, RB_W, 2, CT_UI_P_BANNER, 255);        // the line over the party; it also marks the leaning group
+  if (g_rebParty) {                                          // a panel like the list's: the heading, and the cards on it
+    int n = 0; for (int s = 0; s < 3; s++) n += m[0x96F5 + s] != 0;
+    const int top = y == RB_Y ? y - RB_HEAD : y - RB_FACE_UP;   // (the cards stay put at the bottom, and move down at the top)
+    y = top + RB_HEAD;
+    CtUiPanel(x0, top, RB_W, RB_HEAD + n * (RB_H + RB_GAP) - RB_GAP, CT_UI_P_MEMBERS, 255);
+    CtUiText(x0 + RB_W - 5 - 48, top + 2, 6, CT_S_NAME, CT_UI_C_TITLE, CT_UI_A_RIGHT,
+             sis("batalha.membros", CtIdioma() == CT_IDIOMA_PT ? "Membros" : "Members"));
+  } else
+    CtUiPanel(x0, y - 4, RB_W, 2, CT_UI_P_BANNER, 255);      // the line over the party; it also marks the leaning group
   for (int s = 0; s < 3; s++) {
     if (!m[0x96F5 + s]) continue;
     int blk = seatBlock(s);
     int hp = r16(m, 0x5E30 + blk), hpMax = r16(m, 0x5E32 + blk), mp = r16(m, 0x5E34 + blk), mpMax = r16(m, 0x5E36 + blk);
-    int active = s == chooser, low = hp == 0 || (hpMax >> 3) >= hp, fill = atbFill(m, s), x = active ? x0 - RB_OUT : x0;
+    int active = s == chooser, low = hp == 0 || (hpMax >> 3) >= hp, fill = atbFill(m, s), x = active || g_rebParty ? x0 - RB_OUT : x0;
     char nm[48], t[32]; seatName(m, s, nm, sizeof nm);
     CtUiPanel(x, y, RB_W, RB_H, active ? CT_UI_P_COMMAND : CT_UI_P_MENU, 255);
     CtUiText(x + 5, y + 3, 4, CT_S_ROW, hp == 0 ? CT_UI_C_DIM : CT_UI_C_NORMAL, CT_UI_A_LEFT, nm);
@@ -440,7 +451,7 @@ static int compactPlace(const CtUiBattleHud* in, int seat, int w, int h, int hw,
 static int g_rebSub;                                         // this list: 0 the commands / the target, 1 Tech, 2 Item
 static void rebirthRow(int x, int w, int ry) { if (g_rebSub) CtUiPanel(x + 4, ry, w - 2, CL_ROW - 1, CT_UI_P_MENU, 255); }
 // The chooser, when the host has a face for it, or -1.
-enum { RB_FACE_W = 28, RB_FACE_UP = 5 };                     // the face on the name's band, and how much taller it makes it
+enum { RB_FACE_W = 28 };                                     // the face on the name's band, and how much taller it makes it
 static int rebirthFace(const CtUiBattleHud* in, int seat) {
   const int id = in->mem[0x2980 + seat] & 7;
   return CtUiRosto(id) ? id : -1;
@@ -449,9 +460,31 @@ static int rebirthFace(const CtUiBattleHud* in, int seat) {
 static void rebirthFaceAt(int face, int right, int y, int h) {
   if (face >= 0) CtUiIcon(right - RB_FACE_W, y, 0xE000 | h << 4 | face);   // E000 | height << 4 | charId
 }
+// The strip over the list: the other two on the sides Left / Right goes to, the chooser's name between them. On an icon
+// the host draws (D000 | left charId | right charId << 3, 7 = none | 40 / 80 the left / right one is ready | the
+// chooser's place among the party << 8 | how many they are << 10).
+static int g_rebSwitch;                                      // this publish has it
+static int rebirthHasSwitch(const CtUiBattleHud* in, int seat) {
+  if (!g_reb || rebirthFace(in, seat) < 0) return 0;
+  for (int d = 1; d < 3; d++) { int o = (seat + d) % 3; if (in->mem[0x96F5 + o] && rebirthFace(in, o) >= 0) return 1; }
+  return 0;
+}
+static void rebirthSwitch(const CtUiBattleHud* in, int seat, int x, int w, int y) {
+  const uint8_t* m = in->mem;
+  const int left = (seat + 2) % 3, right = (seat + 1) % 3;
+  int code = 0xD000, place = 0, n = 0;
+  code |= m[0x96F5 + left] && rebirthFace(in, left) >= 0 ? rebirthFace(in, left) : 7;
+  code |= (m[0x96F5 + right] && rebirthFace(in, right) >= 0 ? rebirthFace(in, right) : 7) << 3;
+  if (m[0xA6D9 + left] != 0xFF) code |= 0x40;
+  if (m[0xA6D9 + right] != 0xFF) code |= 0x80;
+  for (int s = 0; s < 3; s++) if (m[0x96F5 + s]) { if (s < seat) place++; n++; }
+  char nm[48]; seatName(m, seat, nm, sizeof nm);
+  CtUiTroca(x, y, w, code | place << 8 | n << 10);
+  CtUiText(x + w / 2 - 20, y + 2, 5, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_CENTER, nm);
+}
 static int rebirthSubFrame(const CtUiBattleHud* in, int seat, int w, int rows) {
   const int x = RB_EDGE, blk = seatBlock(seat);
-  const int y = g_rebTop - (g_rebTop == RB_Y ? (rows - 3) * CL_ROW : 0);   // at the bottom it grows upwards
+  const int y = g_rebTop - (g_rebTop == RB_Y ? (rows - 3) * CL_ROW + 12 : 0);   // at the bottom it grows upwards, over its note
   const int face = rebirthFace(in, seat), up = face >= 0 ? RB_FACE_UP : 0;
   CtUiPanel(x, y - up, w, up + CL_HEAD + rows * CL_ROW + 4, CT_UI_P_BANNER, 255);
   rebirthFaceAt(face, x + w, y - up, up + CL_HEAD - 1);
@@ -468,9 +501,12 @@ static int compactFrame(const CtUiBattleHud* in, int seat, int w, int rows, cons
   if (g_reb && g_rebSub) { *ox = RB_EDGE; *side = 2; return rebirthSubFrame(in, seat, w, rows); }
   if (g_reb) {                                               // a light band with the name, a dark box per row, the hint
     char who[48]; seatName(in->mem, seat, who, sizeof who);
+    const int sw = g_rebSwitch;
+    if (sw) snprintf(who, sizeof who, "%s", sis("batalha.comandos", CtIdioma() == CT_IDIOMA_PT ? "Comandos" : "Commands"));
     const int rx = RB_EDGE, ry = g_rebTop;
     const int face = rebirthFace(in, seat), up = face >= 0 ? RB_FACE_UP : 0, bh = CL_HEAD - 1 + up;
     CtUiPanel(rx, ry - up, w, bh, CT_UI_P_BANNER, 255);
+    if (sw) rebirthSwitch(in, seat, rx, w, ry - up - RB_SWITCH_H - 1);
     rebirthFaceAt(face, rx + w, ry - up, bh);
     CtUiText(rx + 5, ry + 2 - up / 2, (w - 16 - (face >= 0 ? RB_FACE_W - 10 : 0)) / 8, CT_S_NAME, CT_UI_C_TITLE, CT_UI_A_LEFT, who);
     for (int r = 0; r < rows; r++) CtUiPanel(rx, ry + CL_HEAD + r * CL_ROW, w, CL_ROW - 1, CT_UI_P_MENU, 255);
@@ -568,6 +604,27 @@ static int rebirthWindow(int seat, int cur, int count, int rows) {
   if (g_rebFirst < 0) g_rebFirst = 0;
   return g_rebFirst;
 }
+// The words about the entry taken, under its list, in up to two lines. Read from the game's own description table, not from
+// the message window: the game shuts that window when the player moves the menu (Y) and only writes it again when the hand
+// moves, so the description was lost there.
+enum { RB_NOTE_W = 144, RB_NOTE_COLS = 34, RB_NOTE_LINE = 8 };
+static void rebirthNote(int cat, int id, int y) {
+  char t[256], *s = t;
+  const char* pt = CtTextoJogo(cat, id);
+  if (pt && *pt) snprintf(t, sizeof t, "%s", pt);
+  else if (!CtMenuDescText(cat == CT_TXT_DESC_TECNICA, id, t, sizeof t)) return;
+  int chars = 0, cut = -1;                                   // two lines: at the last blank that fits
+  for (char* p = t; *p; p++) {
+    if (*p == '\n') *p = ' ';
+    if (*p == ' ' && chars <= RB_NOTE_COLS) cut = (int)(p - t);
+    if ((*p & 0xC0) != 0x80) chars++;
+  }
+  const int two = chars > RB_NOTE_COLS && cut > 0;
+  CtUiPanel(RB_EDGE, y, RB_NOTE_W, 4 + RB_NOTE_LINE * (two ? 2 : 1), CT_UI_P_NOTE, 255);
+  if (two) t[cut] = 0;
+  for (int k = 0; k <= two; k++, s = t + cut + 1)
+    CtUiTextLiteral(RB_EDGE + 5, y + 2 + k * RB_NOTE_LINE, (RB_NOTE_W - 6) / 8, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_LEFT, s);
+}
 static int rebirthRows(int count) { return count < 3 ? 3 : count > RB_ROWS ? RB_ROWS : count; }
 static int romText(long off, int n, char* out, int cap) {
   uint8_t c[32];
@@ -600,6 +657,8 @@ static void rebirthTech(const CtUiBattleHud* in, int seat) {
   int x, side, ry = compactFrame(in, seat, w, rows, NULL, &x, &side);
   if (first > 0) CtUiCursor(rebirthFace(in, seat) >= 0 ? x + 28 : x + w / 2 - 4, ry - CL_HEAD + 1, CT_UI_K_SCROLL_UP);   // (between the name and the MP)
   if (first + rows < count) CtUiCursor(x + w / 2 - 4, ry + rows * CL_ROW - 1, CT_UI_K_SCROLL_DOWN);
+  { int gr, co, id = CtBattleTechListEntry(m, seat, cur, &gr, &co);
+    if (cur < count && id < 0xFB) rebirthNote(CT_TXT_DESC_TECNICA, id, ry + rows * CL_ROW + 7); }
   for (int k = 0; k < rows && first + k < count; k++, ry += CL_ROW) {
     int grey, cost, id = CtBattleTechListEntry(m, seat, first + k, &grey, &cost);
     if (id == 0xFC || id == 0xFD) {
@@ -631,6 +690,7 @@ static void rebirthItems(const CtUiBattleHud* in, int seat) {
   int x, side, ry = compactFrame(in, seat, w, rows, NULL, &x, &side);
   if (first > 0) CtUiCursor(x + w - 11 - (rebirthFace(in, seat) >= 0 ? RB_FACE_W : 0), ry - CL_HEAD + 1, CT_UI_K_SCROLL_UP);
   if (first + rows < count) CtUiCursor(x + w - 11, ry + rows * CL_ROW - 1, CT_UI_K_SCROLL_DOWN);
+  if (cur <= 0xFC && m[0x1580 + 5 * cur] && m[0x1583 + 5 * cur]) rebirthNote(CT_TXT_DESC_ITEM, m[0x1580 + 5 * cur], ry + rows * CL_ROW + 7);
   for (int k = 0; k < rows && first + k <= 0xFC; k++, ry += CL_ROW) {
     const uint8_t* r = m + 0x1580 + 5 * (first + k);
     const int hand = first + k == cur, entry = r[0] && r[3];
@@ -747,6 +807,7 @@ static void compactTarget(const CtUiBattleHud* in, int seat, int level) {
     CtUiPreferir(cat);
     CtUiText(rx + 13, ry + 3, (RB_LIST - 15) / 8, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_LEFT, label);
     CtUiPreferir(-1);
+    if (n) rebirthNote(cat == CT_TXT_TECNICA ? CT_TXT_DESC_TECNICA : CT_TXT_DESC_ITEM, id, ry + CL_ROW + 1);
     return;
   }
   // Size to the actual UTF-8 label; keep one centered line and the Abalone frame.
@@ -783,10 +844,15 @@ static void compactPublish(const CtUiBattleHud* in) {
   // While a target is chosen from a list, the fight stashes the list's level in $A86B (level + 1) and $95DB reads 0.
   // Only the Rebirth arrangement reads the stash; the other themes keep their label ("Attack") as it was.
   const int level = g_reb && target && !m[0x95DB] && m[0xA86B] ? m[0xA86B] - 1 : m[0x95DB];
+  const int sub = !g_reb || target || chooser < 0 || in->footY[chooser] <= 0 ? 0
+                : level == 1 && in->src == 0xA6E1 ? 1 : level == 2 && in->src == 0x0E80 ? 2 : 0;
+  g_rebParty = sub != 0;
   compactCards(in, chooser, mask, !target && in->src == 0xA6E1 && level == 1);
   if (chooser < 0 || in->footY[chooser] <= 0) return;
+  g_rebSwitch = !target && !sub && rebirthHasSwitch(in, chooser);   // only where Left / Right changes who chooses
+  if (g_rebSwitch && g_rebTop != RB_Y) g_rebTop += RB_SWITCH_TOP; 
   if (target) { compactTarget(in, chooser, level); return; }
-  g_rebSub = !g_reb ? 0 : level == 1 && in->src == 0xA6E1 ? 1 : level == 2 && in->src == 0x0E80 ? 2 : 0;
+  g_rebSub = sub;
   if (g_rebSub == 1) rebirthTech(in, chooser);
   else if (g_rebSub == 2) rebirthItems(in, chooser);
   else if (level == 1 && in->src == 0xA6E1) compactTech(in, chooser);
@@ -794,14 +860,125 @@ static void compactPublish(const CtUiBattleHud* in) {
   else compactCommands(in, chooser, mask, combo, 0, level == 1 ? 1 : level == 2 ? 2 : -1);
 }
 
+// ---- the enemies' HP bars (docs/BARRA_INIMIGO.md) ----
+int CtUiBattleFoeBars(void) {
+  static int v = -1;
+  if (v < 0) { const char* e = getenv("TRS_BARRA_INIMIGO"); v = e && !strcmp(e, "1") ? 1 : e && !strcmp(e, "2") ? 2 : 0; }
+  return v;
+}
+enum { FB_W = 34, FB_H = 2, FB_DY = 5, FB_FOOT = 217, FB_NAME = 8 };   // (the name's line, over the bar)
+enum { FB_HOLD = 30, FB_DRAIN = 45, FB_BLINK = 24 };   // frames: the lost HP stays, then drains; a blinking hand's gap
+static struct { int hp, trail, hold, named, open; } g_foe[8];   // open: its HP is shown, not a "?"
+
+// The enemy's turn, 0-255: its ATB timer ($AFAB, FF = held) against the load C1/BD6F gives it ($B158, haste, slow).
+static int foeTurn(const uint8_t* m, int x, int b) {
+  int t = m[0xAFAB + x], top = m[0xB158 + x];
+  if (t == 0xFF) return 0;
+  if ((m[b + 0x20] | m[b + 0x25]) & 0x80) top >>= 1;
+  if (m[b + 0x1E] & 0x20) top <<= 1;
+  if (top < t) top = t;
+  return top > 0 ? 255 * (top - t) / top : 255;
+}
+// Shown for the enemies the target hand can reach (C1/2045: present, not hidden, not leaving); a beaten one keeps its
+// bar while the last blow drains. The enemy under the hand carries its name, which takes a line and moves the bar down.
+static void foeBars(const CtUiBattleHud* in) {
+  const uint8_t* m = in->mem;
+  for (int k = 0; k < 8; k++) {
+    const int x = 3 + k, b = 0x5FAD + k * 0x80;
+    const int hp = r16(m, b + 3), top = r16(m, b + 5);
+    // The first hand is steady; with several targets the others blink, and their names must not.
+    if (!(in->foeHand >> 8)) g_foe[k].named = 0;            // (no hand on an enemy)
+    if (in->foeHand >> (8 + k) & 1) g_foe[k].named = FB_BLINK + 1;
+    else if (in->foeHand >> k & 1) g_foe[k].named = FB_BLINK;
+    else if (g_foe[k].named > FB_BLINK) g_foe[k].named = 0;
+    else if (g_foe[k].named) g_foe[k].named--;
+    if (!m[0x96F5 + x] || (m[0x9FF7 + x] & 0x80) || top <= 0) { g_foe[k].hp = g_foe[k].trail = g_foe[k].open = 0; continue; }
+    // Decided while it stands: the first one beaten falls with its HP unknown, the others of its kind show theirs. The
+    // item that reads the HP reads it here too.
+    const int digits = m[0x9F34] && m[0x9F29 + x];
+    if (hp > 0) g_foe[k].open = CtUiBattleFoeBars() == 1 || digits || CtBattleFoeBeaten(m[b]);
+    if (hp >= g_foe[k].trail) { g_foe[k].trail = hp; g_foe[k].hold = 0; }
+    else if (hp < g_foe[k].hp) g_foe[k].hold = hp ? FB_HOLD : 0;
+    else if (g_foe[k].hold > 0) g_foe[k].hold--;
+    else { g_foe[k].trail -= top / FB_DRAIN + 1; if (g_foe[k].trail < hp) g_foe[k].trail = hp; }
+    g_foe[k].hp = hp;
+    if ((!g_foe[k].open && hp <= 0) || g_foe[k].trail <= 0 || in->foeY[k] <= 0 || (hp > 0 && (m[0xA0A8 + x] || m[0xA09B + x]))) continue;
+    char name[32] = "";
+    // As the game's own box (C1/19D7-1A47): no name for the ids E1:DE80 marks; the HP too with the item that reads it.
+    if (hp > 0 && g_foe[k].named && romByte(0x21DE80L + m[b]) <= 0) CtBattleEnemyName(m[b], name, sizeof name);
+    int y = in->foeY[k] + FB_DY + (name[0] ? FB_NAME : 0);
+    if (y > FB_FOOT) y = FB_FOOT;
+    if (!g_foe[k].open) { CtUiFoeGauge(in->foeX[k] - FB_W / 2, y, FB_W, FB_H, 0, 0, 0, foeTurn(m, x, b), name, 0); continue; }
+    CtUiFoeGauge(in->foeX[k] - FB_W / 2, y, FB_W, FB_H, hp > top ? top : hp, top,
+                 g_foe[k].trail >= top ? 255 : 255 * g_foe[k].trail / top, hp > 0 ? foeTurn(m, x, b) : 0, name, digits);
+  }
+}
+
+// ---- the technique's name over who uses it (Rebirth theme; docs/REBIRTH_COMBATE.md) ----
+enum { SK_LIFE = 100, SK_IN = 6, SK_OUT = 20, SK_MAX = 30, SK_GAP = 4, SK_LINE = 10, SK_TOP = 10, SK_LEAP = 12, SK_CARDS = 67, SK_CARDS_W = 84, SK_LIST_W = 77 };   // frames; letters; pixels
+static struct { char name[96]; int t, h, up; } g_skill[11];   // t: frames left; h: the figure's height when it began; up: its leap
+int CtUiBattleSkill(int mask, const char* name) {
+  if (!mask) { memset(g_skill, 0, sizeof g_skill); return 0; }
+  if (!CtUiOn() || !CtUiBattleRebirth() || !name) return 0;
+  while (*name == ' ') name++;
+  int n = 0;
+  for (const char* p = name; *p; p++) { if (*p == '\n') return 0; n += (*p & 0xC0) != 0x80; }
+  if (!n || n > SK_MAX || strlen(name) >= sizeof g_skill[0].name) return 0;
+  for (int c = 0; c < 11; c++) if (mask >> c & 1) { snprintf(g_skill[c].name, sizeof g_skill[c].name, "%s", name); g_skill[c].t = SK_LIFE; g_skill[c].h = g_skill[c].up = 0; }
+  return 1;
+}
+void CtUiBattlePartySkill(const uint8_t* m, int seat, int tech) {
+  if (!CtUiOn() || !CtUiBattleRebirth() || !m || seat < 0 || seat > 2) return;
+  int mask = 1 << seat;
+  const int who = CtMenuTechMembers(tech);
+  for (int s = 0; s < 3; s++) if (m[0x96F5 + s] && m[0x2980 + s] < 7 && who & 0x80 >> m[0x2980 + s]) mask |= 1 << s;
+  char g[64]; const char* pt = CtTextoJogo(CT_TXT_TECNICA, tech);
+  romText(ROM_CC(0x15C4) + tech * 11L, 11, g, sizeof g);
+  CtUiBattleSkill(mask, pt && *pt ? pt : g);
+}
+static void skillNames(const CtUiBattleHud* in) {
+  int lx[11], ly[11], lw[11], n = 0;
+  for (int c = 0; c < 11; c++) {
+    if (g_skill[c].t <= 0) continue;
+    const int t = g_skill[c].t--, age = SK_LIFE - t;
+    if (!in->mem[0x96F5 + c] || in->liveY[c] <= 0) continue;
+    const int tall = in->liveY[c] - in->headY[c];
+    if (!g_skill[c].h && in->headY[c] && tall >= 16 && tall <= 120) g_skill[c].h = tall;
+    // A swing or a raised arm must not shake the name; a leap takes it along (the foot stays on the ground).
+    const int up = g_skill[c].h && in->headY[c] && tall > g_skill[c].h + SK_LEAP ? tall - g_skill[c].h : 0, d = up - g_skill[c].up;
+    g_skill[c].up += abs(d) < 3 ? d : d / 2;
+    int chars = 0; for (const char* p = g_skill[c].name; *p; p++) chars += (*p & 0xC0) != 0x80;
+    int x = in->liveX[c], w = 3 * chars + 16, y = in->liveY[c] - (g_skill[c].h ? g_skill[c].h : 38) - g_skill[c].up - SK_GAP;
+    if (y < SK_TOP) y = SK_TOP;
+    // Beside the panels, never under them: the party's cards on the right, the list on the left while somebody chooses.
+    // (SK_CARDS, SK_CARDS_W, SK_LIST_W: as the host draws them, at three quarters of this layout: combate.gd ESCALA)
+    const int half = 3 * chars / 2 + 6, atTop = in->y0 < 100;
+    if (atTop ? y < SK_CARDS : y > 224 - SK_CARDS) {
+      const int right = in->spaceW - RB_EDGE - SK_CARDS_W - half, left = RB_EDGE + SK_LIST_W + half;
+      if (x > right) x = right;
+      else if (in->mem[0x95D5] < 3 && x < left) x = left;
+    }
+    for (int k = 0, dir = -1, tries = 0; k < n && tries < 12; k++)   // two members side by side: one name over the other
+      if (abs(lx[k] - x) < (lw[k] + w) / 2 && abs(ly[k] - y) < SK_LINE) {
+        if (ly[k] + dir * SK_LINE < SK_TOP) dir = 1;        // (no room above: below, from there on)
+        y = ly[k] + dir * SK_LINE; k = -1; tries++;
+      }
+    lx[n] = x; ly[n] = y; lw[n++] = w;
+    CtUiSkillName(x, y, c >= 3, age < SK_IN ? 255 * (age + 1) / SK_IN : t < SK_OUT ? 255 * t / SK_OUT : 255, g_skill[c].name);
+  }
+}
+
 void CtUiBattleHudPublish(const CtUiBattleHud* in) {
-  if (!CtUiOn() || !in || !in->mem || !in->vram || in->bandLines <= 0) return;
+  if (!CtUiOn() || !in || !in->mem || !in->vram) return;
+  if (CtUiBattleRebirth()) skillNames(in);                    // (the strip may be away while a technique plays)
+  if (in->bandLines <= 0) return;
   int x0, w; CtUiBattleFrame(in->spaceW, &x0, &w);
   // The iris (battle_hud_band_anim.md): the band opens about the strip's centre; while it is not whole, only the panel
   // band shows, as the strip's window shows only its band.
   int vt = in->bandTop > in->y0 ? in->bandTop : in->y0;
   int vb = in->bandTop + in->bandLines < in->y0 + HUD_H ? in->bandTop + in->bandLines : in->y0 + HUD_H;
   if (vb <= vt) return;
+  if (CtUiBattleFoeBars()) foeBars(in);                       // (first: every panel lies over them)
   if (CtUiBattleCompact()) { compactPublish(in); return; }   // (no strip: shown while any of its band is, not only whole)
   if (vb - vt < HUD_H) { CtUiPanel(x0, vt, w, vb - vt, CT_UI_P_MENU, in->alpha); return; }
   int y = in->y0;

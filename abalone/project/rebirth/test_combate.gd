@@ -11,6 +11,9 @@ func ck(ok: bool, nome: String) -> void:
 		falhas += 1
 		print("FAIL: ", nome)
 
+func topo_troca() -> Array:
+	return Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 95, "w": 100, "h": 91}], 256.0)
+
 func _init() -> void:
 	var s := Vector2(4, 4)
 	var recs := [
@@ -32,6 +35,14 @@ func _init() -> void:
 	ck(Combate.transformacao(g, {"x": 60, "y": 60}, s) == Transform2D.IDENTITY, "mira e números ficam retos, no ponto do jogo")
 	var alta: Array = Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 112, "w": 100, "h": 86}], 256.0)
 	ck(Combate.transformacao(alta, {"x": 111, "y": 182}, s).x.y < 0.0, "a lista de seis linhas inclina inteira, com os rostos")
+	var cheia: Array = Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 95, "w": 100, "h": 91}], 256.0)
+	ck(is_equal_approx(float(cheia[0]["d"]), Combate.BASE), "a lista de seis linhas embaixo fica presa à base da tela")
+	ck(Combate.transformacao(cheia, {"x": 13, "y": 199}, s).x.y < 0.0, "a segunda linha da descrição inclina com a lista")
+	ck(Combate.transformacao(topo_troca(), {"x": 8, "y": 80}, s).x.y < 0.0, "a troca de personagem inclina com a lista")
+	var membros: Array = Combate.grupos([{"t": 1, "a": 9, "x": 144, "y": 137, "w": 104, "h": 70}, {"t": 1, "a": 0, "x": 136, "y": 188, "w": 104, "h": 19}], 256.0)
+	ck(membros.size() == 1 and is_equal_approx(float(membros[0]["d"]), Combate.BASE) and Combate.transformacao(membros, {"x": 136, "y": 188}, s).x.y > 0.0, "o painel da equipe inclina com os cartões, preso à base")
+	var topo: Array = Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 5, "w": 100, "h": 91}], 256.0)
+	ck(is_equal_approx(float(topo[0]["d"]), 5.0), "a lista em cima fica presa à primeira linha")
 	ck(Combate.grupos([{"t": 1, "a": 2, "x": 8, "y": 160, "w": 60, "h": 48}], 256.0).is_empty(), "menu clássico: nada inclina")
 	var janela := {"t": 1, "a": 3, "x": 8, "y": 8, "w": 240, "h": 24}
 	var gm: Array = Combate.grupos(recs + [janela], 256.0)
@@ -58,6 +69,13 @@ func _init() -> void:
 		ui.aplicar_tema(tema)
 		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [], "w": 256, "h": 224}
 		ck(ui.combate_rebirth() == (tema == "rebirth"), "desenho próprio só no Rebirth: " + tema)
+	for caso in [["rebirth", 4, false, true], ["rebirth", 4, true, false], ["rebirth", 2, false, false], ["abalone", 4, false, false]]:
+		ui.aplicar_tema(caso[0])
+		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [{"t": 1, "a": caso[1], "x": 8, "y": 20, "w": 90, "h": 11, "b": 255}], "w": 256, "h": 224}
+		ui.efeitos_reduzidos = caso[2]
+		ck(ui._anima == caso[3], "a linha escolhida só se move no Rebirth e sem \"Reduzir efeitos\": %s" % str(caso))
+	ui.efeitos_reduzidos = false
+	ui.aplicar_tema("rebirth")
 	ui.atual = {"tela": Ui.TELA_CAMPO, "recs": [], "w": 256, "h": 224}
 	ck(not ui.combate_rebirth(), "fora da luta não vale")
 	ui.free()
@@ -95,5 +113,6 @@ func _init() -> void:
 	var C = load("res://rebirth/combate.gd")
 	ck(range(3, 7).all(func(n): return C.cabeca(14.0 + 12.0 * n) == 9.0 and C.cabeca(19.0 + 12.0 * n) == 14.0), "cabeçalho do submenu, sem e com rosto")
 	ck(p.faixa(0, Vector2i(56, 28)) == p.faixa(0, Vector2i(56, 28)), "recorte pronto é reaproveitado")
+	for tipo in [4, 5]: ck(C.transformacao([{"r": Rect2(0, 0, 256, 224), "a": Vector2.ZERO, "d": 0.0, "k": 0.035}], {"t": 4, "a": tipo, "x": 20, "y": 20}, Vector2(4, 4)) == Transform2D.IDENTITY, "nome da técnica pertence à cena: não se inclina com o menu")
 	print("REBIRTH_COMBATE: %d checks, %d failures" % [total, falhas])
 	quit(1 if falhas else 0)

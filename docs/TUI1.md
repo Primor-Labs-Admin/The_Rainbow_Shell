@@ -77,7 +77,7 @@ Cada registro: 20 bytes + texto UTF-8.
 
 | byte | campo |
 |---|---|
-| 0 | u8 tipo: 1 painel, 2 texto, 3 cursor, 4 barra, 5 ícone, 6 arte de personagem (1.1.0), 7 minimapa |
+| 0 | u8 tipo: 1 painel, 2 texto, 3 cursor, 4 barra, 5 ícone, 6 arte de personagem (1.1.0), 7 minimapa, 8 membro da equipe |
 | 1, 2, 3 | u8 a, b, c (ver abaixo) |
 | 4, 6, 8, 10 | i16 x, y, w, h (pixels lógicos) |
 | 12, 14 | u16 v1, v2 |
@@ -85,7 +85,7 @@ Cada registro: 20 bytes + texto UTF-8.
 | 18 | reservado |
 
 - Painel: a = tipo (0 menu, 1 diálogo, 2 comandos do combate, 3 mensagem/ajuda, 4 barra de seleção, 5 faixa de
-  título); b = opacidade 0–255.
+  título, 8 descrição sob a lista de combate e 9 painel da equipe com a lista aberta, só no arranjo Rebirth); b = opacidade 0–255.
 - Texto: a = tamanho (8 menu, 12 diálogo, 16 título); b = cor (0 normal, 1 apagado, 2 destaque, 3 ciano/subiu,
   4 título, 5 aviso, 6 desceu); c = alinhamento (0 esquerda, 1 direita, 2 centro); w = largura da caixa (células×8).
   v1 bit 0 = título pequeno dos menus do Abalone: maiúsculas com as letras espaçadas (`CtUiHeading`; o menu de combate
@@ -93,11 +93,17 @@ Cada registro: 20 bytes + texto UTF-8.
   v1 bit 1 = linha de diálogo que abre com o nome de quem fala ("Nome: fala"); v2 = letras de "Nome:" na linha inteira,
   já digitadas ou não (`CtUiTextFalante`, `CtUiDFalante`). O texto não muda: só o tema Rebirth separa o nome.
 - Cursor: a = 0 mão, 1 seta, 2 alvo, 3 seta de rolagem para cima, 4 seta de rolagem para baixo (caixa 8×8 em x, y).
-- Barra: a = 0 HP, 1 MP, 2 ATB; v1/v2 = valor/máximo.
+- Barra: a = 0 HP, 1 MP, 2 ATB, 3 HP de um inimigo (sob os pés dele; só com `TRS_BARRA_INIMIGO` 1 ou 2); v1/v2 = valor/máximo.
+  Na 3: b = vida antes do último golpe e c = quanto a vez dele já encheu, os dois de 0 a 255 da barra; texto = o nome,
+  só enquanto ele é o alvo. v2 = 0: vida ainda desconhecida, o launcher escreve "?" no lugar dela.
 - Ícone: v1 = código do ícone do jogo (20–2F, caixa 8×8) ou, com `TRS_UI_ICONES=1`, um ícone-figura das interfaces
   novas (caixa 16×16; 4C e 4D 16×8): 30–35 a fita do menu (personagem, itens, técnicas, ajustes, troca, salvar),
   38–3D os mesmos escolhidos, 40–49 os dez ícones da tela de ajustes, 4A caixa vazia, 4B caixa marcada, 4C e 4D as
   pontas "veloz" e "lento" da régua. Código desconhecido: o Abalone não desenha nada.
+  Barra (tipo 4) com a = 4 ou 5: o nome da técnica sobre quem a usa, 4 na equipe e 5 num inimigo, só no arranjo Rebirth: x = o
+  meio, y = a linha de baixo, v1 = opacidade (0–255), texto = o nome já traduzido.
+  D000 + bits = a troca de personagem da luta, só no arranjo Rebirth: w = largura; 3 bits para quem está à esquerda, 3 para a
+  direita (7 = ninguém), 40/80 = o da esquerda/direita está pronto, bits 8–9 o lugar de quem escolhe, 10–11 quantos são.
 - Arte de personagem (tipo 6, só com `TRS_UI_RETRATOS=1`): a = 0 retrato (48×48 ou rostinho 16×16) ou 1 figura de
   corpo inteiro; b bit 0 = apagado (fora da equipe); x, y, w, h = a caixa que a arte do jogo ocupava; v1 = personagem
   (0 Crono, 1 Marle, 2 Lucca, 3 Robo, 4 Frog, 5 Ayla, 6 Magus, 7 Epoch). Um Abalone antigo ignora o tipo.
@@ -107,6 +113,9 @@ Cada registro: 20 bytes + texto UTF-8.
   O terreno é o arquivo `world-map` da pasta da sessão: "TWM1", u16 largura (384), u16 altura (256), u8 série, 3 zeros e
   RGB, o mundo inteiro a um quarto do tamanho. O app só o usa quando a série é a do registro; sem ele, as áreas aparecem
   em azul liso. O arquivo tem o mundo todo: quem o desenha é que cobre o que ainda não foi explorado.
+- Membro da equipe (só com o tema Rebirth, tela 0): um por lugar ocupado, enquanto o jogador está parado há meio segundo e o
+  menu poderia abrir; a falta deles é o pedido para sumir. a = lugar (0–2), b = personagem, v1/v2 = HP/máximo, x/y =
+  MP/máximo, texto = nome (`CtUiEquipe`). Um Abalone antigo ignora o tipo.
 
 ## Ferramentas de teste (sem Godot)
 

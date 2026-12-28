@@ -47,6 +47,7 @@
 #include "ct_crono_runtime.h"
 #include "ct_sram_io.h"
 #include "ct_te_r14.h"
+#include "ct_derrotados.h"
 #include "ct_te_mmpx.h"
 #include "ct_voxel_diorama.h"
 #include "ct_te_minimap.h"
@@ -3304,6 +3305,8 @@ static void hostDepthCheck(const CtMotFrame* m, const uint8_t* fb, int w, int k,
 static const uint8_t* g_hostLastUp; static int g_hostLastUpW, g_hostLastUpH;   // what went to the screen last (F5's picture)
 static int g_capturePngRequested=0;
 static int g_mapMode=1,g_mapVisible=0;
+enum { PARADO_MIN = 30 };                          // frames standing still before the party shows (half a second)
+static int g_parado=0;                             // the frames the player has had control with no direction held
 static unsigned g_mapPx,g_mapPy;
 static uint8_t g_mapMask[4096];
 static uint8_t* g_mapPic;static size_t g_mapPicCap;
@@ -3690,6 +3693,7 @@ static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion
     if (nc) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
   if (g_mapVisible && g_mapMode && CtUiOn() && CtTeUiTema() == 'R') CtUiMapa(g_mapMask, g_mapPx, g_mapPy, g_mapMode, g_mapTerreno);
+  if (g_parado >= PARADO_MIN && CtUiOn() && CtTeUiTema() == 'R') CtUiEquipe(CtWramSys(fieldWram()), CtGetName);
   CtUiSeal();                                        // (TUI1: this game frame's records, for each of its presents)
   { static FILE* gv = (FILE*)1; static int de, gw;            // CT_GRAVA=<arquivo ou fifo>: cada quadro mostrado, RGB puro, CT_GRAVA_L de largura
     if (gv == (FILE*)1) { const char* e = getenv("CT_GRAVA"); gv = (e && *e) ? fopen(e, "wb") : NULL;
@@ -3761,7 +3765,9 @@ static const uint8_t* g_bCellKeep; static int g_bCellX, g_bCellY;
 // keeps its place in the line limits' walk (battleObjCellBegin / End, so every other sprite keeps its slivers) but
 // plots nothing. g_bUiDx / g_bUiDy: the compose's 256 view in the picture's space (the widescreen's x, the raise).
 static int g_bUiCap, g_bUiNoDraw, g_bUiDx, g_bUiDy;
+static int g_bUiHead[11], g_bUiHeadOf = -1;      // the top line of each combatant's cells (0 = none drawn); whose are drawn now
 static int battleObjCellBegin(int x, int y, int size) {
+  if (g_bUiHeadOf >= 0 && y > 0 && y < 224 && (!g_bUiHead[g_bUiHeadOf] || y < g_bUiHead[g_bUiHeadOf])) g_bUiHead[g_bUiHeadOf] = y;
   if (g_bCellMode == 1) {
     if (g_bCellN < 256) { g_bCell[g_bCellN].x = (int16_t)x; g_bCell[g_bCellN].y = (int16_t)y; g_bCell[g_bCellN].size = (uint8_t)size; g_bCellN++; }
     return 0;
@@ -6866,6 +6872,23 @@ static void fieldTeMapOnSave(int slot) {
 #endif
 }
 
+/* The enemies already beaten (ct_derrotados.h): each save keeps its list, whatever the bar's option is now, so turning
+ * the option on later finds it whole. A New Game starts empty; a New Game+ begins by loading a save, and takes its list.
+ * Only under the launcher. A failure never fails or alters the save. */
+static void fieldDerrotados(const uint8_t* sram,int slot,int store) {
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+  if(!getenv("TRS_ABALONE_SESSION"))return;
+  uint8_t id[32],*bits=CtBattleBeaten();int r=-1,n=0;
+  if(!store)memset(bits,0,CT_DERR_BITS);
+  if(CtMenuSaveSlotValid(sram,CT_SRAM_BYTES,slot)&&CtTeMapSlotIdentity(sram,CT_SRAM_BYTES,(unsigned)slot,id))
+    r=store?CtDerrStore(fieldSramBase(),id,bits):CtDerrLoad(fieldSramBase(),id,bits);
+  for(int i=0;i<256;i++)n+=CtBattleFoeBeaten(i);
+  fprintf(stderr,"[derrotados] %s slot=%d ids=%d result=%d\n",store?"store":"load",slot,n,r);
+#else
+  (void)sram;(void)slot;(void)store;
+#endif
+}
+
 /* Never treat the ROM-free placeholder's zero bytes as evidence. */
 typedef struct FieldMpAuditSource {
   const uint8_t* active;
@@ -6894,6 +6917,7 @@ static int fieldCheckpoint(const char* suffix,const uint8_t* wram,int loc,int wo
   if(world){copy[0x0102]=(uint8_t)(wx>>3);copy[0x0103]=(uint8_t)(wy>>3);}
   int ok=CtMenuSaveWrite(battery,sizeof battery,0,copy)>0 && CtMenuSaveSlotValid(battery,sizeof battery,0) &&
     CtSramCheckpointStoreChecked(fieldSramBase(),suffix,battery,sizeof battery,fieldCheckpointValid);
+  if(ok)fieldDerrotados(battery,0,1);
   free(copy);
   return ok;
 #else
@@ -6980,6 +7004,7 @@ static void fieldEstadoPedido(void) {
     r = safe&&CtSramStore(path,g_estadoImg,sizeof g_estadoImg)?'1':'F';
     if(r=='1'&&!CtTeSaveDateStore(path,0,g_estadoImg,sizeof g_estadoImg))
       fprintf(stderr,"[save] pause date not stored; state already saved\n");
+    if(r=='1')fieldDerrotados(g_estadoImg,0,1);
   }
   CtEmbedTake("save-result");
   int sent = CtEmbedWrite("save-result", "save-result.tmp", &r, 1, NULL, 0);
@@ -10274,6 +10299,9 @@ static void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_
   int boxTop = battleWindowsBottom(h->mem) ? CT_BRESULT_Y_TOP : CT_BRESULT_Y_BOTTOM;
   if (band) boxTop = bandTop;
   if (g_bUiCap) {                                       // DEV09 interface Abalone: the window and its words to the host
+    if (CtUiBattleFoeBars() && CtBattleUiMsgTarget()) return;   // (the name and HP stand over the enemy's bar)
+    if (CtBattleUiMsgSkill()) return;                             // (the name stands over the enemy: CtUiBattleSkill)
+    if (CtUiBattleRebirth() && CtBattleUiMsgTech()) return;       // (the description stands under the list: rebirthNote)
     char words[600]; CtBattleUiMsgText(words, sizeof words);
     int a = g_uiOpacity * 255 / 100;
     CtUiBattleMessage(boxTop + g_fillBoxDy, band ? band : CT_BRESULT_H, hostWideW(), a < 110 ? 110 : a, words);
@@ -11748,11 +11776,13 @@ static void battleCombatantsRender(uint8_t* fb, const uint8_t* mem, const CtBatt
     //  combatant's priority 2 the port's floor took the cloud's lower rows, 351 px.)
     if (g_bObjPrioMask) memcpy(prevFb, fb, sizeof prevFb);
     if (!hidden) {
+    if (g_bUiCap && g_bDrawOnly < 11) { g_bUiHeadOf = g_bDrawOnly; g_bUiHead[g_bDrawOnly] = 0; }
     battleGatoRender(fb, mem, h);                     // GATO idle bob/claw-swap or rear-up attack
     battleEnemyGenRender(fb, mem, h);                 // every other staged enemy id: ROM idle window
     battleDissolveRender(fb, mem, h);                 // dying-enemy corpse (dither+pal4)
     g_bHdCrit = h && h->actActive && h->actCrit && h->actAttacker == g_bDrawOnly && g_bDrawOnly < 3;   // (picture only)
     battleStanceRender(fb, mem, h);                   // PC stance: the published pose $9907 at the live foot
+    g_bUiHeadOf = -1;
     // An enemy's status icon: CF/EE2C runs for every combatant whose icon is armed, at its live foot ($1D0C/$1D23).
     if (g_bDrawOnly >= 3 && g_bDrawOnly <= 10 && h && h->mvInited)
       battleStatusIconRender(fb, mem, h, g_bDrawOnly, BT_LIVEX(h, g_bDrawOnly), BT_LIVEY(h, g_bDrawOnly));
@@ -16479,6 +16509,10 @@ int main(int argc, char** argv) {
       // X (C2/45BD) writes the same `$027C = 5` -- so on the map the menu opens on the module-0 poll, or on that store.
       int owEpochMenu = inWorld && s7[0x027E] != 0 && s7[0x027C] == 5;
       if (inWorld && s7[0x027E] != 0) xFire = 0;
+      // The Rebirth theme's party and menu prompt: only where the menu would open, and while no direction is held.
+      if (menuPhase == 0 && !battlePhase && !gameOver && menuFb && modGate && !fade && !pendKind
+          && !(fieldKeyPad() & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT))) { if (g_parado < PARADO_MIN) g_parado++; }
+      else g_parado = 0;
       if (menuPhase == 0 && !battlePhase && (xFire || owEpochMenu) && !gameOver && menuFb
           && (modGate || owEpochMenu)
           && !fade && !pendKind) {                           // engine transfer boundary (see above)
@@ -18194,6 +18228,7 @@ int main(int argc, char** argv) {
                   continue;
                 }
                 int n = CtMenuSaveLoad(ldrSram, CT_SRAM_BYTES, ldrCur, s7);   // E657 JSL $FF:FAA3
+                fieldDerrotados(ldrSram, ldrCur, 0);
                 if (ldrEstado) {                             // the state is no slot: the game's Save cursor goes back
                   ldrCur = g_estadoImg[0x1FE9] < CT_MENU_SAVE_SLOTS ? g_estadoImg[0x1FE9] : 0;   //   to the last one
                   s7[0x0414] = (uint8_t)ldrCur;
@@ -18207,6 +18242,7 @@ int main(int argc, char** argv) {
                                      ldrCur, n, s7[0x0100] | (s7[0x0101] << 8));
               } else {                                       // E65D: the New Game row
                 CtMenuNewGameWipe(s7, ctCharBase, (long)sizeof ctCharBase);   // E65D JSR C2/956E
+                memset(CtBattleBeaten(), 0, 32);             // (the enemies beaten: a new game knows none)
                 fieldTeMapOnNewGame();                       // R14 opt-in; no-op unless CT_TE_MAP_PERSIST=1
                 glb[0x61] = 1;                               // E660 LDA #01 / STA $7F0061
                 // E666 `LDA $30:7FE1 / STA $299E` -- the snapshot half of the playthrough counter (FF/FA6F compares
@@ -19385,6 +19421,7 @@ int main(int argc, char** argv) {
                     !CtTeSavePreview(fieldSramPath(),menuSaveCur,fieldSram(),CT_SRAM_BYTES,menuFb,CAMW,CAMH))
                   fprintf(stderr,"[save] preview not stored; SRAM already saved\n");
 #endif
+                if (ok && !selftest) fieldDerrotados(fieldSram(), menuSaveCur, 1);
                 if (ok) fieldTeMapOnSave(menuSaveCur);       // R14 opt-in; no-op unless CT_TE_MAP_PERSIST=1
                 if (selftest) {
                   // Report what landed, read back out of the image: the slot's FF/FBE7 checksum and its $E41B
@@ -24642,6 +24679,28 @@ int main(int argc, char** argv) {
         for (int s = 0; s < 11; s++) {                 // (the compact menu: each combatant's foot in the picture)
           hud.footX[s] = bs2[0x1D0C + s] + g_bUiDx;
           hud.footY[s] = bs2[0x1D23 + s] + g_bUiDy;
+        }
+        if (CtUiBattleRebirth()) {                     // (a technique's name stands over the figure as drawn)
+          const uint8_t* fm = bs2;
+          const int shown = CtBattleOamShown(&liveHost, &g_bOamHost, &fm) && g_bOamHost.mvInited;
+          for (int s = 0; s < 11; s++) {
+            hud.liveX[s] = (shown ? BT_LIVEX(&g_bOamHost, s) & 0xFF : bs2[0x1D0C + s]) + g_bUiDx;
+            hud.liveY[s] = (shown ? BT_LIVEY(&g_bOamHost, s) & 0xFF : bs2[0x1D23 + s]) + g_bUiDy;
+            hud.headY[s] = g_bUiHead[s] ? g_bUiHead[s] + g_bUiDy : 0;
+          }
+        }
+        if (CtUiBattleFoeBars()) {                     // (the bars stand where the sprites and their shadows are drawn)
+          const uint8_t* fm = bs2;
+          const int shown = CtBattleOamShown(&liveHost, &g_bOamHost, &fm) && g_bOamHost.mvInited;
+          for (int k = 0; k < 8; k++) {
+            hud.foeX[k] = (shown ? BT_LIVEX(&g_bOamHost, 3 + k) & 0xFF : bs2[0x1D0F + k]) + g_bUiDx;
+            hud.foeY[k] = (shown ? BT_LIVEY(&g_bOamHost, 3 + k) & 0xFF : bs2[0x1D26 + k]) + g_bUiDy;
+          }
+          hud.foeHand = 0;
+          for (int d = 0; d < 4; d++) {                // (the hand as shipped: battleTargetCursorRender)
+            const int c = liveHost.handOamShown[d].cmb - 3;
+            if (liveHost.mvInited && (liveHost.handVisShown >> d & 1) && c >= 0 && c < 8) hud.foeHand |= d ? 1 << c : 0x101 << c;
+          }
         }
         CtUiBattleHudPublish(&hud);
       } else

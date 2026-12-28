@@ -1,3 +1,149 @@
 # Relatório de execução OpenCode
 
 Estado inicial: aguardando execução local. A auditoria e as referências já foram preparadas no GitHub. Nenhuma implementação do agente nem teste novo foi observado nesta etapa. Registrar cada lote com SHA, comandos e saídas, limitações e critérios pendentes.
+
+## Barra de vida dos inimigos (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
+
+Opção nova, desligada por padrão: uma barra com a vida que resta embaixo de cada inimigo (`docs/BARRA_INIMIGO.md`).
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo `inimigos`, 6 verificações sem falhas; modos clássico e compacto e `ct_ui_batalha_classica_test.c` sem falhas. Os dois arquivos não ligavam por faltar um substituto de `CtTextoJogoTroca`, incluído agora. O modo `rebirth` tem 2 falhas nas listas de técnicas, iguais com o código anterior.
+- Launcher, em cópia isolada: `test_interface_language` 64, `test_menu_organizado` 86, `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros: desligada, registro e 81 imagens idênticos aos do motor anterior; ligada, idênticos aos da mesma luta com a interface e sem a opção.
+- Posição: em 311 quadros com inimigo em movimento, a barra ficou sempre centrada na sombra dele.
+- Gameplay pelo launcher no macOS, em cópia dos dados, com vida dos inimigos aumentada só no motor de teste: a barra baixa com os golpes e some na derrota, nos temas Rebirth e Abalone, a 60 quadros por segundo.
+- Sem teste: chefes, inimigos voadores ou muito grandes, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Barra dos inimigos no padrão pedido e nome do alvo (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
+
+A pedido do usuário, com duas imagens de referência: vida clara, trecho perdido em vermelho-escuro, segunda linha laranja e nome em quem está na mira (`docs/BARRA_INIMIGO.md`).
+
+- Teste sintético: modo `inimigos`, 15 verificações sem falhas; clássico, compacto e `ct_ui_batalha_classica_test.c` sem falhas; `rebirth` com as mesmas 2 falhas antigas.
+- Launcher, em cópia isolada: 64, 86 e 53 verificações, sem falhas.
+- Luta automática de 2500 quadros: desligada e ligada, registro e 81 imagens iguais aos de antes.
+- Correção no launcher: a interface da luta chegava um ou dois quadros antes da imagem e só o último registro era guardado; com algo mudando em todo quadro, o desenho atrasava. Agora há uma fila curta (`espera`, em `ui_abalone.gd`). Medido numa luta: interface no quadro certo de 48% para 95% das vezes, maior atraso de 8 para 2 quadros. Prova sintética da fila com o ui 1, 2 e 3 quadros à frente: 0 fora com o código novo, quase todos fora com o antigo.
+- `test_ui_abalone.gd` ganhou a prova da fila, mas a suíte não rodou aqui: ela depende do Pillow, que não está instalado.
+- Gameplay pelo launcher no macOS, em cópia dos dados e com vida dos inimigos aumentada só no motor de teste: temas Rebirth e Abalone, 60 quadros por segundo.
+- Sem teste: chefes, inimigos voadores ou muito grandes, mira em vários alvos no jogo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Nome do alvo só na barra (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
+
+A pedido do usuário, com a barra dos inimigos ligada a faixa de mensagens não repete o nome do alvo. Os números de vida que ela mostra com o item próprio passam para o lado do nome.
+
+- Teste sintético: modo `inimigos`, 16 verificações sem falhas; os outros modos como antes.
+- Luta automática de 2500 quadros: desligada e ligada, registro e 81 imagens iguais aos de antes.
+- Gameplay pelo launcher no macOS, tema Rebirth, em cópia dos dados: a faixa não aparece na mira nem no golpe.
+- Sem teste no jogo: o item que lê a vida. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Descrição da técnica sob a lista, no tema Rebirth (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
+
+A pedido do usuário, com imagem de referência: a descrição fica embaixo do menu de técnicas (`docs/REBIRTH_COMBATE.md`). Vale também para itens e durante a mira.
+
+- Defeito reproduzido: ao mudar o menu de lugar (botão Y do jogo), o jogo fecha a janela da descrição e só a escreve de novo quando a mão anda. O texto agora vem da tabela de descrições, não da janela.
+- Teste sintético: modo `rebirth` com 23 verificações sem falhas (lista em cima e embaixo, texto longo em duas linhas). As 2 falhas antigas eram do teste, que simulava uma lista de técnicas vazia; corrigido. Clássico, compacto, `inimigos` e `ct_ui_batalha_classica_test.c` sem falhas.
+- Launcher, em cópia isolada: 64, 86 e 53 verificações, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 81 imagens iguais aos do motor antigo.
+- Gameplay pelo launcher no macOS, em cópia dos dados, 60 quadros por segundo: técnicas, técnica dupla, itens e mira, com o menu em cima e embaixo.
+- Sem mudança nos outros temas, onde a descrição continua na faixa do jogo. Sem teste: Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Lista de seis linhas de volta ao pé da tela, no tema Rebirth (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
+
+O usuário apontou, com imagem, que o menu de técnicas embaixo tinha subido demais. Foi causado pelo lote anterior: a lista passou a começar acima da linha 100, e o launcher usava esse limite para decidir se o menu está em cima ou embaixo, então a encolhia na direção do topo.
+
+- Correção em `abalone/project/rebirth/combate.gd`: o limite passou para a linha 60, e a área que se inclina agora inclui a segunda linha da descrição. O motor não mudou.
+- `rebirth/test_combate.gd`: 42 verificações sem falhas, com 3 novas para este caso. Launcher, em cópia isolada: 64, 86 e 53 verificações, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados, a 60 quadros por segundo: técnicas, técnicas duplas, itens e mira, nas duas posições do menu. A descrição em duas linhas foi vista com um texto longo posto só na cópia.
+- Aprovação humana pendente. Próximo lote: ajustes depois do teste do usuário.
+
+## Preparo do pull request (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
+
+Os lotes acima, mais a janela integrada no macOS e o inglês dos avisos do launcher, foram reunidos numa branch nova a partir da `main` em `81230db`. Ficou de fora o combate de ação, que tinha sido testado e desfeito.
+
+- Motor compilado do zero no macOS a partir desta branch.
+- Testes sintéticos da luta: clássico 6, compacto 59, `rebirth` 23, `inimigos` 16 e cursor clássico 16, sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 42, `test_interface_language` 64, `test_menu_organizado` 86, `test_menu_octopath` 53 e `test_vozes_ingles` 57, sem falhas.
+- Luta automática de 2500 quadros: registro e 80 imagens iguais aos do motor anterior, com a opção desligada e com o tema Rebirth e a barra ligada.
+- Gameplay pelo launcher no macOS, em cópia dos dados, a 60 quadros por segundo.
+- Aprovação humana: o usuário testou no macOS os lotes da barra e da descrição e pediu o pull request.
+- Sem teste: Windows, Linux, chefes, inimigos voadores ou muito grandes. `test_ui_abalone.gd` não rodou, por falta da biblioteca Pillow.
+- Próximo lote: revisão do pull request.
+
+## Barra dos inimigos com "?" até derrotar (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, a opção da barra passa a ter três valores: Desligado, Sempre e "Com ? até derrotar" (`docs/BARRA_INIMIGO.md`). A lista dos derrotados acompanha cada save e o New Game+.
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo novo `derrotados`, 6 verificações; `ct_derrotados_test.c`, novo, 15 (save copiado, arquivo estragado, arquivo cheio, atalho). Clássico 6, compacto 59, `rebirth` 23, `inimigos` 16 e cursor clássico 16. Sem falhas.
+- Launcher, em cópia isolada: `test_interface_language` 66, `rebirth/test_combate` 42, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros: registro e 80 imagens iguais aos do motor anterior, com a opção desligada e com o valor novo.
+- Gameplay pelo launcher no macOS, em cópia dos dados: inimigo novo com "?", vida à mostra nos outros depois da primeira derrota, salvamento pela pausa e pelo menu do jogo, e save da pausa recarregado com o inimigo já conhecido na luta seguinte.
+- New Game+ não foi jogado: a conclusão vem do código, onde o único caminho de carga de um save é o que lê a lista.
+- Sem teste: Windows, Linux e chefes. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Equipe e botão do menu na exploração, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagens de referência (`docs/REBIRTH_EXPLORACAO.md`): parado, aparecem a vida e a magia da equipe e o botão do menu; andando, somem. Os cartões são retos, sem inclinação, também a pedido.
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo novo `equipe`, 8 verificações; os outros modos (6, 59, 23, 16 e 6) sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_campo` (novo) 14, `rebirth/test_mapa` 25, `rebirth/test_combate` 42, `rebirth/test_dialogo` 17, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior.
+- Gameplay pelo launcher no macOS, em cópia dos dados: mapa-múndi e floresta, parado e andando, abertura e fechamento do menu, e entrada em luta. A troca do rótulo para o do controle foi vista com um evento simulado, sem controle físico.
+- Sem teste: diálogo e cena ao vivo (a condição é a mesma que impede o menu de abrir), Época em voo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Painel "Membros" com a lista aberta, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: ao abrir técnicas ou itens na luta, a equipe ganha um painel prateado com o título Membros, como o da lista (`docs/REBIRTH_COMBATE.md`).
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo `rebirth` com 28 verificações (5 novas); os outros modos (6, 59, 16, 6 e 8) e o cursor clássico (16) sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 43, `rebirth/test_campo` 14, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior.
+- Gameplay pelo launcher no macOS, em cópia dos dados: técnicas com o menu em cima e itens com o menu embaixo.
+- Sem teste: o título em inglês ao vivo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Troca de personagem sobre a lista, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: rostos dos vizinhos em cima do menu da luta, com as setas, e esquerda/direita trocando de personagem também dentro das listas (`docs/REBIRTH_COMBATE.md`).
+
+- Muda o controle, só neste tema: dentro das listas, esquerda e direita deixam de ser um segundo cima e baixo quando há outro membro pronto.
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo `rebirth` com 41 verificações (13 novas); os outros modos (6, 59, 16, 6 e 8) e o cursor clássico (16) sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 44, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior.
+- Gameplay pelo launcher no macOS, em cópia dos dados: troca nos comandos, nos itens e nas técnicas, com o menu em cima e embaixo. Na troca dentro dos itens, a lista ficou desenhada nos 50 quadros observados.
+- Sem teste: equipe de dois, membro ainda não pronto ao vivo (só sintético), controle físico, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Troca de personagem só nos comandos, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, a troca do lote anterior fica só no menu de comandos. Nas listas de técnicas e de itens, esquerda e direita voltam à regra do jogo, e os rostos dos vizinhos não aparecem. O código que trocava de personagem dentro das listas foi retirado: `motor/src/battle.c` e `battle.h` voltam a ser os de antes.
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo `rebirth` com 37 verificações; os outros modos (6, 59, 16, 6 e 8) e o cursor clássico (16) sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior.
+- Gameplay pelo launcher no macOS, em cópia dos dados: troca nos comandos; nos itens e nas técnicas a seta não troca de personagem.
+- Sem teste: controle físico, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Nome da técnica sobre quem a usa, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagens de referência: o nome aparece em cima do personagem, em azul, e dos inimigos, em vermelho (`docs/REBIRTH_COMBATE.md`). A letra foi reduzida depois que o usuário a achou grande.
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modos `rebirth` 52 e `compacto` 61 (os outros temas recusam o nome); os demais modos (6, 16, 6 e 8) e o cursor clássico (16) sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 46, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior. Nessa luta ninguém usa técnica.
+- Gameplay pelo launcher no macOS, em cópia dos dados: três técnicas simples e uma dupla.
+- Inimigos: os da floresta não têm técnica com nome. O vermelho foi visto numa cópia do motor, fora do projeto, que os obriga a anunciar um nome do jogo durante o ataque comum. Falta ver um inimigo que use técnica por conta própria.
+- Sem teste: técnica tripla, chefes, contra-ataques com nome, inglês ao vivo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Linha escolhida em movimento, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: o fundo azul da linha escolhida no menu da luta ganha ondas, faíscas e luz na ponta esquerda (`docs/REBIRTH_COMBATE.md`). Desenho próprio; o motor não mudou.
+
+- Launcher, em cópia isolada: `rebirth/test_combate` 50 (4 novas), `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: comandos e lista de técnicas. Em 4 segundos de cada, 93,5 quadros por segundo com o movimento e 95,5 sem ele.
+- Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

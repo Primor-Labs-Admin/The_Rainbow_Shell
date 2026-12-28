@@ -79,15 +79,16 @@ static func grupos(recs: Array, largura: float) -> Array:
 			var m := Rect2(r["x"], r["y"], r["w"], r["h"])
 			var my := m.position.y if m.position.y < 100.0 else m.end.y
 			g.push_front({"r": m, "a": Vector2(m.position.x, my), "d": my, "k": 0.0, "msg": true})
-		if int(r["t"]) == 1 and int(r["a"]) == 5:
+		if int(r["t"]) == 1 and int(r["a"]) in [5, 9]:
 			var x := float(r["x"])
 			var w := float(r["w"])
 			var y := float(r["y"])
 			var direita := x + w * 0.5 > largura * 0.5
-			var area := Rect2(x - 14.0, y - 1.0, w + 28.0, maxf(70.0, float(r["h"]) + 2.0))
+			var troca := 0.0 if direita else 16.0                   # a troca de personagem, em cima da lista, vai junto
+			var area := Rect2(x - 14.0, y - 1.0 - troca, w + 28.0, troca + maxf(70.0, float(r["h"]) + (2.0 if direita else 20.0)))   # a lista leva junto a descrição embaixo dela, até a segunda linha
 			var ancora := Vector2(x + w if direita else x, y)      # em cima: preso à primeira linha
 			var destino := y
-			if y > 100.0:                                          # embaixo: preso à base
+			if y > 60.0:                                           # embaixo: preso à base (a lista de seis linhas começa perto de 90)
 				ancora.y = BASE
 				destino = BASE
 				if direita:                                        # equipe de um ou dois: o último cartão também desce
@@ -102,6 +103,7 @@ static func _da_cena(r: Dictionary) -> bool:
 	match int(r.get("t", 0)):
 		2: return int(r["a"]) == 12 and int(r["c"]) == 2
 		3: return int(r["a"]) == 1 or int(r["a"]) == 2
+		4: return int(r["a"]) >= 3
 	return false
 
 static func _da_mensagem(r: Dictionary) -> bool:
@@ -121,7 +123,7 @@ static func transformacao(gs: Array, r: Dictionary, s: Vector2) -> Transform2D:
 static func cabeca(altura: float) -> float:
 	return 9.0 + fmod(roundf(altura) - 14.0, 12.0)
 
-static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float) -> void:
+static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float, tempo := 0.0) -> void:
 	var fio := maxf(u * 0.22, 1.0)
 	match kind:
 		2, 4:
@@ -131,14 +133,18 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float) -> 
 				return
 			_faixa(ci, r.grow_individual(u * 3.0, u * 0.6, 0, u * 0.6), [Color(CIANO, 0.0), Color(CIANO, 0.22 * op), Color(AZUL_B, 0.0)])
 			_faixa(ci, r, [Color(AZUL_A, 0.95 * op), Color(AZUL_B, 0.92 * op), Color(AZUL_C, 0.90 * op)])
-			if kind == 4:                            # o brilho que cruza a linha escolhida
-				_faixa(ci, Rect2(r.position + Vector2(r.size.x * 0.30, 0), Vector2(r.size.x * 0.36, r.size.y)), [Color(CIANO, 0.0), Color(CIANO, 0.55 * op), Color(CIANO, 0.0)])
+			if kind == 4: _correnteza(ci, r, op, u, tempo)
 			ci.draw_rect(r, Color(0.72, 0.87, 1.0, 0.85 * op), false, fio, true)
 			if kind == 2:
 				var c := Vector2(r.position.x, r.get_center().y)
 				_losango(ci, c, u * 3.4, Color(0.85, 0.88, 0.92, op))
 				_losango(ci, c, u * 2.2, Color(0.35, 0.38, 0.44, op))
 				_losango(ci, c, u * 1.0, Color(0.95, 0.97, 1.0, op))
+		8:                                           # descrição sob a lista: sombra que esmaece, fio e losango embaixo
+			_faixa(ci, r.grow_individual(u * 4.0, 0, 0, 0), [Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.62 * op), Color(0, 0, 0, 0.50 * op), Color(0, 0, 0, 0)])
+			D.draw_fade_line(ci, Vector2(r.position.x, r.end.y), r.size.x, fio, Color(D.PEARL, 0.85 * op))
+			_losango(ci, Vector2(r.position.x + u, r.end.y), u * 1.5, Color(D.PEARL, op))
+			_losango(ci, Vector2(r.position.x + u, r.end.y), u * 0.8, Color(0.05, 0.06, 0.08, op))
 		3:
 			if r.size.y <= 12.0 * u:                 # dica: letras soltas sobre um fio que esmaece
 				_faixa(ci, r, [Color(0, 0, 0, 0.55 * op), Color(0, 0, 0, 0.35 * op), Color(0, 0, 0, 0)])
@@ -147,15 +153,15 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float) -> 
 			_faixa(ci, r, [Color(0, 0, 0, 0.78 * op), Color(0, 0, 0, 0.62 * op), Color(0, 0, 0, 0)])
 			D.draw_fade_line(ci, r.position, r.size.x, fio, Color(D.PEARL, 0.9 * op))
 			D.draw_fade_line(ci, Vector2(r.position.x, r.end.y), r.size.x, fio, Color(D.PEARL, 0.45 * op))
-		5:
+		5, 9:                                        # 9: a equipe com a lista aberta, título à direita
 			if r.size.y <= 4.0 * u:                  # o fio com losangos nas pontas, sobre a equipe
 				var y := r.get_center().y
 				ci.draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(D.PEARL, 0.85 * op), fio, true)
 				for x in [r.position.x, r.end.x]: _losango(ci, Vector2(x, y), u * 1.2, Color(D.PEARL, op))
 				return
-			if r.size.y > 30.0 * u:                  # submenu: vidro prateado, claro no alto; as linhas se encaixam nele
+			if kind == 9 or r.size.y > 30.0 * u:     # submenu: vidro prateado, claro no alto; as linhas se encaixam nele
 				_coluna(ci, r, [Color(0.80, 0.88, 0.96, 0.92 * op), Color(0.66, 0.73, 0.82, 0.86 * op), Color(0.50, 0.55, 0.62, 0.78 * op), Color(0.42, 0.46, 0.52, 0.70 * op)])
-				var alto := cabeca(r.size.y / u) * u
+				var alto := (10.0 if kind == 9 else cabeca(r.size.y / u)) * u
 				_faixa(ci, Rect2(r.position, Vector2(r.size.x, alto)), [Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.38 * op), Color(1, 1, 1, 0.0)])
 				ci.draw_rect(r, Color(0.92, 0.96, 1.0, 0.55 * op), false, fio, true)
 				var ly := r.position.y + alto
@@ -187,6 +193,34 @@ static func barra(ci: CanvasItem, r: Rect2, tipo: int, k: float, u: float) -> vo
 		_:
 			_caixa(ci, r, Color(0.42, 0.05, 0.09, 0.90))
 			if k > 0.0: _faixa(ci, cheio, [Color("#FF6A5C"), Color("#FFC2A8")] if k < 0.25 else [Color("#9CE6A6"), Color("#F6FFF4")])
+
+## Quem está à esquerda e à direita de quem escolhe: o rosto, a tecla da seta e, no meio, um ponto por membro. `codigo`
+## = o do motor (rebirthSwitch, ct_ui_b.c). Quem ainda não pode agir aparece escuro e sem a tecla.
+const FOTO := Vector2(20.0, 13.75)
+static func troca(ci: CanvasItem, pessoas, codigo: int, o: Vector2, largura: float, s: Vector2) -> void:
+	var u := s.y
+	var fio := maxf(u * 0.3, 1.0)
+	for lado in 2:
+		var id := codigo >> (3 * lado) & 7
+		if id == 7: continue
+		var pronto := codigo & (0x40 << lado) != 0
+		var r := Rect2(o + Vector2(0.0 if lado == 0 else (largura - FOTO.x) * s.x, 0), FOTO * s)
+		_caixa(ci, r, Color(0.02, 0.03, 0.05, 0.85))
+		var tex: Texture2D = pessoas.tira(id, roundi(r.size.x))
+		if tex != null: ci.draw_texture_rect(tex, r, false, Color.WHITE if pronto else Color(0.36, 0.38, 0.44))
+		ci.draw_rect(r, Color(0.85, 0.90, 0.96, 0.85 if pronto else 0.35), false, fio, true)
+		if not pronto: continue
+		var d := -1.0 if lado == 0 else 1.0
+		var c := Vector2(r.end.x if lado == 0 else r.position.x, r.get_center().y) - Vector2(d * 5.0 * s.x, 0)
+		var tecla := Rect2(c - Vector2(3.2, 3.2) * u, Vector2(6.4, 6.4) * u)
+		_caixa(ci, tecla, Color(0.05, 0.06, 0.08, 0.92))
+		ci.draw_rect(tecla, Color(D.PEARL, 0.85), false, fio, true)
+		_poli(ci, PackedVector2Array([c + Vector2(d * 1.8, 0) * u, c + Vector2(-d * 1.2, 1.9) * u, c + Vector2(-d * 1.2, -1.9) * u]), D.PEARL)
+	var n := codigo >> 10 & 3
+	for i in n:
+		var p := o + Vector2(largura * 0.5 * s.x + (i - (n - 1) * 0.5) * 4.4 * u, 11.6 * u)
+		if i == codigo >> 8 & 3: ci.draw_circle(p, u * 1.7, D.PEARL, true, -1.0, true)
+		ci.draw_circle(p, u * 1.1, Color("#46BDF5"), true, -1.0, true)
 
 static func marca(ci: CanvasItem, o: Vector2, s: Vector2) -> void:
 	var c := o + Vector2(3.4, 4.0) * s
@@ -224,3 +258,59 @@ static func numero(ci: CanvasItem, fonte: Font, centro: Vector2, txt: String, ta
 	for f in [[0.50, 0.16], [0.32, 0.30], [0.16, 0.85]]:
 		ci.draw_string_outline(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(tam * f[0]), 2), Color(brilho, f[1]))
 	ci.draw_string(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#F2FFF6") if cura else Color("#FFF1F0"))
+
+## Nome da técnica sobre quem a usa: letra clara numa luz que some para os lados, azul na equipe e vermelha nos inimigos.
+## `base` = o meio da linha de baixo; `largura` = a da tela, para o nome não sair dela.
+static func tecnica(ci: CanvasItem, fonte: Font, base: Vector2, txt: String, tam: int, inimigo: bool, alfa: float, largura: float, u: float) -> void:
+	var larg := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var c := Vector2(clampf(base.x, larg * 0.5 + u * 3.0, maxf(largura - larg * 0.5 - u * 3.0, larg * 0.5 + u * 3.0)), base.y)
+	var meio := larg * 0.5 + u * 9.0
+	var luz := Color("#D4170F") if inimigo else Color("#1787E0")
+	var fio := Color("#FF6A4A") if inimigo else Color("#8FE3FF")
+	const COLUNAS := 32
+	for f in [[tam * 1.3, Color(0.0, 0.01, 0.03), 0.42], [tam * 1.0, luz, 0.85]]:   # sombra atrás da letra, depois a luz
+		for i in COLUNAS:                          # a altura e a força caem juntas até as pontas, sem quina
+			var xs := [lerpf(-1.0, 1.0, float(i) / COLUNAS), lerpf(-1.0, 1.0, float(i + 1) / COLUNAS)]
+			var pts := PackedVector2Array()
+			var cores := PackedColorArray()
+			for t in xs:
+				var k := 0.5 + 0.5 * cos(PI * t)
+				pts.append(Vector2(c.x + t * meio, c.y - float(f[0]) * (0.25 + 0.75 * k)))
+				cores.append(Color(f[1], 0.0))
+			for t in [xs[1], xs[0]]:
+				pts.append(Vector2(c.x + t * meio, c.y))
+				cores.append(Color(f[1], float(f[2]) * alfa * (0.5 + 0.5 * cos(PI * t))))
+			ci.draw_polygon(pts, cores)
+	var e := maxf(u * 0.55, 1.0)
+	for lado in [-1.0, 1.0]:
+		var ponta: float = c.x + lado * meio
+		ci.draw_polygon(PackedVector2Array([Vector2(c.x, c.y - e * 0.5), Vector2(ponta, c.y - e * 0.5), Vector2(ponta, c.y + e * 0.5), Vector2(c.x, c.y + e * 0.5)]),
+			PackedColorArray([Color(fio, alfa), Color(fio, 0.0), Color(fio, 0.0), Color(fio, alfa)]))
+	var o := Vector2(c.x - larg * 0.5, c.y - tam * 0.26)
+	ci.draw_string_outline(fonte, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(u * 0.9), 2), Color(0.02, 0.04, 0.08, 0.6 * alfa))
+	ci.draw_string(fonte, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0.97, 0.98, 1.0, alfa))
+
+## O que se move na linha escolhida: a luz na ponta esquerda respira, duas ondas finas correm para a direita e algumas
+## faíscas sobem e se apagam. Tudo sai de `tempo` (segundos) e fica dentro de `r`; parado em zero, é um desenho fixo.
+const FAISCAS := 7
+static func _correnteza(ci: CanvasItem, r: Rect2, op: float, u: float, tempo: float) -> void:
+	var sopro := 0.5 + 0.5 * sin(tempo * 1.7)
+	_faixa(ci, Rect2(r.position, Vector2(r.size.x * (0.30 + 0.06 * sopro), r.size.y)), [Color(0.62, 0.90, 1.0, (0.55 + 0.20 * sopro) * op), Color(CIANO, 0.20 * op), Color(CIANO, 0.0)])
+	var meio := r.get_center().y
+	for f in [[0.30, 5.2, 1.5, 0.0, 0.60, 0.34], [0.20, 7.6, 2.3, 2.1, 0.32, 0.26]]:   # altura, voltas, pressa, fase, força, grossura
+		var pts := PackedVector2Array()
+		var cores := PackedColorArray()
+		for i in 41:
+			var k := i / 40.0
+			var h: float = sin(k * float(f[1]) - tempo * float(f[2]) + float(f[3])) * (0.65 + 0.35 * sin(k * 2.3 + tempo * 0.6))
+			pts.append(Vector2(r.position.x + r.size.x * k, meio + h * r.size.y * float(f[0])))
+			cores.append(Color(0.66, 0.90, 1.0, float(f[4]) * op * smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.86, 1.0, k))))
+		ci.draw_polyline_colors(pts, cores, maxf(u * float(f[5]), 1.0), true)
+	for i in FAISCAS:
+		var vida := fposmod(tempo * (0.22 + 0.05 * (i % 3)) + i * 0.37, 1.0)
+		var volta := floorf(tempo * (0.22 + 0.05 * (i % 3)) + i * 0.37)      # cada volta nasce noutro lugar
+		var x := fposmod(sin((i + 1) * 12.99 + volta * 7.23) * 43.7, 1.0)
+		var p := Vector2(r.position.x + r.size.x * clampf(0.04 + 0.86 * x + 0.06 * vida, 0.0, 0.97), lerpf(r.end.y - r.size.y * 0.18, r.position.y + r.size.y * 0.18, vida))
+		var a := sin(vida * PI) * op
+		ci.draw_circle(p, u * 1.0, Color(0.55, 0.88, 1.0, 0.22 * a), true, -1.0, true)
+		ci.draw_circle(p, u * 0.38, Color(0.92, 0.98, 1.0, 0.85 * a), true, -1.0, true)

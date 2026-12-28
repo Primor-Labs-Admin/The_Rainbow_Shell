@@ -16,6 +16,9 @@ const uint8_t* CtBattleRom(long* lenOut) { if (lenOut) *lenOut = (long)sizeof g_
 uint8_t CtRomByte(const uint8_t* rom, long romLen, long off) { return (off >= 0 && off < romLen) ? rom[off] : 0; }
 const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chave; return fallback; }
 int CtTextoJogoAtivo(void) { return 0; }
+int CtTextoJogoTroca(void) { return 1; }
+int CtIdioma(void) { return 0; }
+int CtBattleEnemyName(int id, char* out, int cap) { return snprintf(out, (size_t)cap, "Foe%d", id); }
 const char* CtTextoJogo(int cat, int id) { (void)cat; (void)id; return NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
 
@@ -24,6 +27,8 @@ int CtBattleTechListEntry(const uint8_t* m, int seat, int i, int* grey, int* cos
   (void)m; (void)seat; (void)i; *grey = 0; *cost = 0; return 0xFF;
 }
 int CtMenuTechMembers(int techId) { (void)techId; return 0; }
+int CtBattleFoeBeaten(int id) { (void)id; return 0; }
+int CtMenuDescText(int kind, int id, char* out, int cap) { (void)kind; (void)id; (void)cap; out[0] = 0; return 0; }
 
 #include "../src/ct_ui.c"
 #ifdef CT_UI_B_ALT

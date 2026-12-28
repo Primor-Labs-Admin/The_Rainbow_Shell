@@ -22,6 +22,7 @@ const MenuRebirth = preload("res://rebirth/menu.gd")
 const Personagens = preload("res://rebirth/personagens.gd")
 var personagens := Personagens.new()
 var orbitas: Control = preload("res://rebirth/orbitas.gd").new()
+var campo: Control = preload("res://rebirth/campo.gd").new()     # a equipe e o botão do menu, com o jogador parado
 const MADRE_CORES := {0:Madre.PEARL, 1:Madre.SILVER, 2:Madre.GOLD, 3:Madre.JADE, 4:Madre.GOLD, 5:Madre.WARNING, 6:Color("D5A5D9")}
 
 # 23/12: o menu do Y (tela 1) usa a paleta da interface escolhida, a mesma do launcher: Madrepérola = creme perolado com letra
@@ -60,6 +61,7 @@ const CORES := {
 
 var atual: Dictionary = {}     # registros do quadro mostrado (sequência ≤ quadro)
 var prox: Dictionary = {}      # registros adiantados (sequência > quadro)
+var espera: Array = []          # os adiantados antes de `prox`, do mais velho ao mais novo
 var ligado := true
 var fundo: Control
 var _lido_seq := -1
@@ -80,6 +82,11 @@ var tema_visual := "abalone"
 var D: GDScript = Madre        # design do tema atual (temas.gd)
 var _cores_design: Dictionary = MADRE_CORES
 var escala_texto := 1.0
+var efeitos_reduzidos := false:  # acessibilidade: a linha escolhida do Rebirth fica parada
+	set(v):
+		efeitos_reduzidos = v
+		_redesenhar()
+var _anima := false             # há algo que se move sozinho, sem registro novo do motor
 var escala_ampliacoes := 0 # diagnostic count of actual font growth
 var desenhos := 0              # quadros desenhados (testes)
 var registrar_medidas := false   # testes: guarda onde cada linha foi desenhada
@@ -102,6 +109,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR    # o quadro usa vizinho mais próximo; as letras não
 	add_child(orbitas)
+	add_child(campo)
 	fundo = Camada.new()
 	fundo.name = "InterfaceAbaloneFundo"
 	fundo.dono = self
@@ -206,6 +214,7 @@ func limpar() -> void:
 	var havia := not atual.is_empty() or not prox.is_empty()
 	atual = {}
 	prox = {}
+	espera.clear()
 	_lido_seq = -1
 	_lido_tam = -1
 	_corpo_lido = PackedByteArray()
@@ -221,11 +230,16 @@ func tela() -> int:
 	return int(atual.get("tela", -1))
 
 
+func _process(_dt: float) -> void:
+	if _anima: queue_redraw()
+
+
 func _redesenhar() -> void:
 	# Brilho da tela do jogo (0-15, como o INIDISP do SNES): as esmaecidas do jogo (fuga, derrota, fim de combate)
 	# escurecem também os painéis e as letras, como a imagem.
 	var k := float(atual.get("brilho", 15)) / 15.0
 	modulate = Color(k, k, k, 1.0)
+	_anima = not efeitos_reduzidos and combate_rebirth() and atual["recs"].any(func(r): return int(r["t"]) == 1 and int(r["a"]) == 4)
 	if fundo != null: fundo.modulate = modulate
 	queue_redraw()
 	if fundo != null: fundo.queue_redraw()
@@ -269,6 +283,7 @@ func atualizar(sessao: String, seq_quadro: int) -> void:
 		if u.is_empty():
 			atual = {}
 			prox = {}
+			espera.clear()
 			mudou = true
 		elif seq_quadro < 0 or int(u["seq"]) > seq_quadro:
 			# O motor publica o "ui" um quadro (às vezes dois) antes da imagem. Numa tela parada (o menu do Y, um diálogo)
@@ -281,10 +296,23 @@ func atualizar(sessao: String, seq_quadro: int) -> void:
 				adotado["seq"] = seq_quadro
 				mudou = _trocar(adotado) or mudou
 				prox = {}
+				espera.clear()
 			else:
+				# Com algo que muda a cada quadro (a barra de um inimigo saltando), o registro do quadro que vem não pode
+				# dar lugar ao seguinte: fica na fila até a imagem dele chegar.
+				if not prox.is_empty() and int(prox["seq"]) < int(u["seq"]):
+					espera.append(prox)
+					if espera.size() > 4: espera.pop_front()
+				else:
+					espera.clear()
 				prox = u
 		elif atual.is_empty() or int(u["seq"]) >= int(atual["seq"]):
 			mudou = _trocar(u) or mudou
+	while not espera.is_empty() and seq_quadro >= 0 and int(espera[0]["seq"]) <= seq_quadro:
+		var e: Dictionary = espera.pop_front()
+		if (espera.is_empty() or int(espera[0]["seq"]) > seq_quadro) and int(prox.get("seq", seq_quadro + 1)) > seq_quadro \
+				and (atual.is_empty() or int(e["seq"]) >= int(atual["seq"])):
+			mudou = _trocar(e) or mudou
 	if not prox.is_empty() and seq_quadro >= 0 and int(prox["seq"]) <= seq_quadro:
 		if atual.is_empty() or int(prox["seq"]) >= int(atual["seq"]):
 			mudou = _trocar(prox) or mudou
@@ -322,7 +350,7 @@ static func ler(b: PackedByteArray) -> Dictionary:
 		if p + 20 + ln > b.size():
 			return {}
 		var t := int(b[p])
-		if t >= 1 and t <= 7:
+		if t >= 1 and t <= 8:
 			recs.append({"t": t, "a": int(b[p + 1]), "b": int(b[p + 2]), "c": int(b[p + 3]),
 				"x": b.decode_s16(p + 4), "y": b.decode_s16(p + 6), "w": b.decode_s16(p + 8), "h": b.decode_s16(p + 10),
 				"v1": b.decode_u16(p + 12), "v2": b.decode_u16(p + 14),
@@ -473,6 +501,8 @@ static func _marcar_folga(recs: Array) -> void:
 func _draw() -> void:
 	_desenhar(self, false)
 	orbitas.mostrar(_selos())
+	if ligado and dialogo_rebirth() and _quadro_ok(): campo.mostrar(atual, size, _fonte(), escala_texto)
+	else: campo.esconder()                                    # outra tela ou outro tema: some na hora
 
 
 ## Os medalhões do quadro atual (só o menu do Rebirth tem).
@@ -597,7 +627,7 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 		MenuRebirth.painel(ci, rect, int(r["a"]), u, -get_global_position().x if int(r["x"]) == 0 else INF)
 		return
 	if combate_rebirth():
-		Combate.painel(ci, rect, int(r["a"]), op, u)
+		Combate.painel(ci, rect, int(r["a"]), op, u, fmod(Time.get_ticks_msec() / 1000.0, 3600.0) if _anima else 0.0)
 		return
 	if tema_visual == "rebirth" and int(r["a"]) == 5:      # nome do lugar e época
 		JanelaRebirth.placa(ci, rect, u, absf(rect.get_center().x - size.x * 0.5) < 12.0 * s.x, op)
@@ -865,7 +895,7 @@ func _em_painel(r: Dictionary) -> bool:
 # O nome sobre a faixa clara do alto da lista é escuro.
 func _sobre_faixa(r: Dictionary) -> bool:
 	for o in atual.get("recs", []):
-		if int(o["t"]) == 1 and int(o["a"]) == 5 and int(o["h"]) > 4 and Rect2(o["x"], o["y"], o["w"], minf(o["h"], 9.0)).has_point(Vector2(r["x"], r["y"])): return true   # só o título; as linhas do submenu são escuras
+		if int(o["t"]) == 1 and int(o["a"]) in [5, 9] and int(o["h"]) > 4 and Rect2(o["x"], o["y"], o["w"], minf(o["h"], 9.0)).has_point(Vector2(r["x"], r["y"])): return true   # só o título; as linhas do submenu são escuras
 	return false
 
 func dialogo_rebirth() -> bool:
@@ -1318,7 +1348,43 @@ func _seta_rolagem(ci: CanvasItem, o: Vector2, s: Vector2, sobe: bool) -> void:
 	contorno.append(pts[0])
 	ci.draw_polyline(contorno, Color(TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
 
+## O inimigo, sob os pés: HP claro, o que acabou de perder em vermelho-escuro (b), a vez dele na linha fina (c) e, quando
+## é o alvo, o nome em cima. Igual em todos os temas.
+func _barra_inimigo(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
+	var vida := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
+	var vez := Rect2(vida.position + Vector2(0, vida.size.y + 1.6 * s.y), Vector2(vida.size.x, 1.4 * s.y))
+	var k := clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0)
+	var fio := maxf(s.x * 0.3, 1.0)
+	for f in [[vida, k, Color("f1fabd"), float(r["b"]) / 255.0], [vez, float(r["c"]) / 255.0, Color("f2b279"), 0.0]]:
+		var t: Rect2 = f[0]
+		ci.draw_rect(t.grow(maxf(s.y * 0.25, 1.0)), Color(0, 0, 0, 0.35))
+		ci.draw_rect(t, Color(0.40, 0.40, 0.38, 0.92))
+		if f[3] > f[1]: ci.draw_rect(Rect2(t.position, Vector2(t.size.x * f[3], t.size.y)), Color("861a08"))
+		if f[1] > 0.0: ci.draw_rect(Rect2(t.position, Vector2(maxf(t.size.x * f[1], 1.0), t.size.y)), f[2])
+		for x in [t.position.x - fio * 2.0, t.end.x + fio]:
+			ci.draw_rect(Rect2(x, t.position.y - fio, fio, t.size.y + fio * 2.0), Color(0.93, 0.93, 0.88, 0.95))
+	var fonte := _fonte()
+	if int(r["v2"]) == 0:                          # nunca derrotado: a vida é um "?"
+		var ti := maxi(roundi(4.4 * s.y * escala_texto), 7)
+		var oi := Vector2(vida.get_center().x - fonte.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, ti).x * 0.5, vida.get_center().y + (fonte.get_ascent(ti) - fonte.get_descent(ti)) * 0.5)
+		ci.draw_string_outline(fonte, oi, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, ti, maxi(roundi(s.y * 0.7), 1), Color(0.10, 0.09, 0.08, 0.9))
+		ci.draw_string(fonte, oi, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, ti, Color("f1fabd"))
+	var nome := String(r["txt"])
+	if nome.is_empty(): return
+	var tam := maxi(roundi(6.6 * s.y * escala_texto), 9)
+	var larg := fonte.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var o := Vector2(clampf(vida.get_center().x - larg * 0.5, 2.0 * s.x, maxf(float(atual["w"]) * s.x - larg - 2.0 * s.x, 2.0 * s.x)), vida.position.y - 2.0 * s.y)
+	ci.draw_string_outline(fonte, o, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(s.y * 0.7), 2), Color(0.10, 0.09, 0.08, 0.75))
+	ci.draw_string(fonte, o + Vector2(0.35, 0.45) * s.y, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0.05, 0.05, 0.04, 0.9))
+	ci.draw_string(fonte, o, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("f7f6f0"))
+
 func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
+	if int(r["a"]) == 3:
+		_barra_inimigo(ci, r, s)
+		return
+	if int(r["a"]) >= 4:                           # o nome da técnica sobre quem a usa (só a luta do Rebirth pede)
+		Combate.tecnica(ci, _fonte(), Vector2(r["x"], r["y"]) * s, String(r["txt"]), maxi(roundi(5.3 * s.y * escala_texto), 9), int(r["a"]) == 5, float(r["v1"]) / 255.0, float(atual["w"]) * s.x, s.y)
+		return
 	var h := float(r["h"]) if int(r["h"]) > 0 and int(r["h"]) <= 8 else 2.0
 	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxf(float(r["w"]), 1.0) * s.x, maxf(h * s.y, 3.0)))
 	var raio := rect.size.y * 0.5
@@ -1489,6 +1555,9 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if c >= 0xE000:                                # um rosto na ponta direita de uma faixa ou linha (só o Rebirth pede)
 		var alto := float(c >> 4 & 0xFF)
 		personagens.na_faixa(ci, c & 7, Rect2(o, Vector2(maxf(personagens.FAIXA_LARGURA, alto), alto) * s), c & 8 != 0)
+		return
+	if c >= 0xD000:                                # a troca de personagem sobre a lista (só a luta do Rebirth pede)
+		Combate.troca(ci, personagens, c, o, float(r["w"]), s)
 		return
 	if c >= 0x100:                                 # personagem em imagem (só o menu do Rebirth pede)
 		personagens.desenhar(ci, c & 0x7F, o, float(c >> 8) * s.y)

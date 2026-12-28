@@ -176,6 +176,28 @@ void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind) {
   r->a = (uint8_t)kind; r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->h = (int16_t)h;
   r->v1 = (uint16_t)(value < 0 ? 0 : value > 65535 ? 65535 : value); r->v2 = (uint16_t)(max < 0 ? 0 : max > 65535 ? 65535 : max);
 }
+void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int turn, const char* name, int digits) {
+  int n0 = g_nrec;
+  CtUiGauge(x, y, w, h, hp, max, CT_UI_G_FOE);
+  if (g_nrec == n0) return;
+  Rec* r = &g_rec[n0];
+  r->b = (uint8_t)(trail < 0 ? 0 : trail > 255 ? 255 : trail); r->c = (uint8_t)(turn < 0 ? 0 : turn > 255 ? 255 : turn);
+  if (!name || !*name) return;
+  const char* pt = CtTextoJogoTroca() ? CtTextoJogoTrocarCat(name, CT_TXT_INIMIGO) : NULL;
+  char t[96];
+  if (digits) snprintf(t, sizeof t, "%s  %d/%d", pt && *pt ? pt : name, hp, max);
+  else snprintf(t, sizeof t, "%s", pt && *pt ? pt : name);
+  r->text = pooled(t, &r->len);
+}
+void CtUiSkillName(int x, int y, int foe, int alpha, const char* name) {
+  int n0 = g_nrec;
+  if (!name || !*name) return;
+  CtUiGauge(x, y, 0, 0, alpha, 255, foe ? CT_UI_G_SKILL_FOE : CT_UI_G_SKILL);
+  if (g_nrec == n0) return;
+  const char* pt = foe && CtTextoJogoTroca() ? CtTextoJogoTrocarCat(name, CT_TXT_BATALHA) : NULL;
+  Rec* r = &g_rec[n0];
+  r->text = pooled(pt && *pt ? pt : name, &r->len);
+}
 void CtUiArte(int x, int y, int w, int h, int kind, int charId, int flags) {
   if (w <= 0 || h <= 0 || charId < 0 || charId > 7) return;
   Rec* r = add(6); if (!r) return;
@@ -193,6 +215,30 @@ void CtUiMapa(const uint8_t mask[4096], unsigned px, unsigned py, int mode, int 
   t[n] = 0;
   Rec* r = add(7); if (!r) return;
   r->a = (uint8_t)mode; r->b = (uint8_t)terreno; r->v1 = (uint16_t)px; r->v2 = (uint16_t)py; r->text = pooled(t, &r->len);
+}
+void CtUiTroca(int x, int y, int w, int code) {
+  Rec* r = add(5); if (!r) return;
+  r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->v1 = (uint16_t)code;
+}
+void CtUiEquipe(const uint8_t* mem, const char* (*nameOf)(int)) {
+  if (!mem || !nameOf) return;
+  for (int s = 0; s < 3; s++) {
+    int id = mem[0x2980 + s];
+    if (id & 0x80) continue;                             // an empty seat
+    const uint8_t* sh = mem + 0x2600 + (size_t)(id & 7) * 0x50;   // the sheet's fields as CtMenuPanelData reads them
+    char nm[64]; int w = 0;
+    for (const char* p = nameOf(id & 7); *p && w < (int)sizeof nm - 8; p++) {
+      char u[8]; int k = CtUiDecodeVwfCode((unsigned char)*p, u);
+      if (!k) k = CtUiDecodeMenuCode((unsigned char)*p, u);
+      memcpy(nm + w, u, (size_t)k); w += k;
+    }
+    nm[w] = 0;
+    Rec* r = add(8); if (!r) return;
+    r->a = (uint8_t)s; r->b = (uint8_t)(id & 7);
+    r->v1 = (uint16_t)(sh[3] | sh[4] << 8); r->v2 = (uint16_t)(sh[0x3F] | sh[0x40] << 8);
+    r->x = (int16_t)(sh[7] | sh[8] << 8); r->y = (int16_t)(sh[9] | sh[10] << 8);
+    r->text = pooled(nm, &r->len);
+  }
 }
 void CtUiGlyph(int x, int y, int code, int color) {
   if (!CtUiOn() || g_ngl >= UI_MAX_GLYPH) return;

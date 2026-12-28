@@ -15,14 +15,24 @@ const uint8_t* CtBattleRom(long* lenOut) { if (lenOut) *lenOut = (long)sizeof g_
 uint8_t CtRomByte(const uint8_t* rom, long romLen, long off) { return (off >= 0 && off < romLen) ? rom[off] : 0; }
 const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chave; return fallback; }
 int CtTextoJogoAtivo(void) { return 0; }
+int CtTextoJogoTroca(void) { return 1; }
+int CtBattleEnemyName(int id, char* out, int cap) { return snprintf(out, (size_t)cap, "Foe%d", id); }
+static int g_idioma;
+int CtIdioma(void) { return g_idioma; }
+static int g_known = -1;
+int CtBattleFoeBeaten(int id) { return id == g_known; }
 static int g_localized;
 const char* CtTextoJogo(int cat, int id) { (void)cat; return g_localized && id == 2 ? "Localized action" : NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
 // Only the Rebirth theme's tech list asks these two (menu.c, battle.c): an empty list here.
 int CtBattleTechListEntry(const uint8_t* m, int seat, int i, int* grey, int* cost) {
-  (void)m; (void)seat; (void)i; *grey = 0; *cost = 0; return 0xFF;
+  *grey = 0; *cost = 2; return i >= 0 && i < m[0xA02A + seat] ? m[0x94D0 + i] : 0xFF;
 }
-int CtMenuTechMembers(int techId) { (void)techId; return 0; }
+static int g_members;
+int CtMenuTechMembers(int techId) { (void)techId; return g_members; }
+int CtMenuDescText(int kind, int id, char* out, int cap) {
+  return snprintf(out, (size_t)cap, id == 9 ? "%s nine whose words need a second line" : "%s %d", kind ? "Tech" : "Item", id);
+}
 
 #include "../src/ct_ui.c"
 #include "../src/ct_ui_b.c"
@@ -295,6 +305,7 @@ static void rebirth(void) {
   for (int i = 0; i < 4; i++) { cell(2, 6 + i, 0xA2 + i, 2); cell(4, 6 + i, 0xA8 + i, 2); }
   cell(2, 29, 0xD4 + 2, 2);
   memset(g_rom + 0x0CFB4B, 0x7E, 2 * 0x12);                  // (the "[Double ...]" codes: not the blank cells' 0)
+  mem[0xA02A] = 2; mem[0x94D0] = 2; mem[0x94D1] = 9;
   h = hud(0xA6E1, 120, 150); publish(&h);
   { int tall = 0, dark = 0; const Rec* sb = selBar();
     for (int i = 0; i < g_nrec; i++) {
@@ -304,17 +315,183 @@ static void rebirth(void) {
     }
     ck(tall == 1 && dark == 1 && sb && sb->x + sb->w > RB_EDGE + RB_LIST, "rebirth: submenu num painel só, linha escura só onde há técnica, a escolhida salta");
     ck(findText("Tech") && findText("MP 30 / 60") && findText("MP 2"), "rebirth: submenu com título, MP e custo"); }
+  for (int top = 0; top < 2; top++) {                        // the party's own panel while the list is open
+    h.y0 = h.bandTop = top ? 8 : 160; publish(&h);
+    const Rec* p = NULL; int in = 0;
+    for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_MEMBERS) p = &g_rec[i];
+    for (int i = 0; p && i < g_nrec; i++) {
+      const Rec* r = &g_rec[i];
+      if (r->type == 1 && r->h == RB_H && r->w == RB_W && r > p && r->x == p->x - RB_OUT && r->y >= p->y + RB_HEAD && r->y + r->h <= p->y + p->h) in++;
+    }
+    ck(p && in == 3 && p->y >= 0 && count(1, CT_UI_P_MEMBERS) == 1, top ? "rebirth: painel da equipe em cima" : "rebirth: painel da equipe embaixo");
+  }
+  g_idioma = CT_IDIOMA_PT; publish(&h); ck(findText("Membros") && !findText("Members"), "rebirth: Membros em português");
+  g_idioma = CT_IDIOMA_EN; publish(&h); ck(findText("Members") != NULL, "rebirth: Members em inglês");
+  { const Rec *list = NULL, *note = NULL;
+    for (int top = 0; top < 2; top++) {                      // the menu at the bottom, then at the top
+      h.y0 = h.bandTop = top ? 8 : 160; publish(&h); list = note = NULL;
+      for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1) { if (g_rec[i].a == CT_UI_P_BANNER && g_rec[i].x < 100) list = &g_rec[i]; if (g_rec[i].a == CT_UI_P_NOTE) note = &g_rec[i]; }
+      ck(list && note && note->y >= list->y + list->h && note->y + note->h <= 222 && findText("Tech 2"), top ? "rebirth: descrição sob a lista em cima" : "rebirth: descrição sob a lista embaixo");
+    }
+    mem[0x95DF] = 1; publish(&h);
+    ck(findText("Tech nine whose words need a") && findText("second line"), "rebirth: descrição longa em duas linhas");
+    mem[0x95DF] = 0; }
+  // the strip over the list: only with faces, over the commands only: not over the lists, nor while aiming
+  mem[0x2980] = 0; mem[0x2981] = 1; mem[0x2982] = 2;
+  for (int s = 0; s < 3; s++) mem[0xA6D9 + s] = s == 2 ? 0xFF : (uint8_t)s;
+  setenv("TRS_UI_PERSONAGENS", "012", 1);
+  for (int top = 0; top < 2; top++) for (int sub = 0; sub < 2; sub++) {
+    if (sub) { mem[0x95DB] = 1; h = hud(0xA6E1, 120, 150); } else { mem[0x95DB] = 0; openWindow(0, 0); h = hud(0x0CC0, 120, 150); }
+    h.y0 = h.bandTop = top ? 8 : 160; publish(&h);
+    const Rec *t = NULL, *list = NULL;
+    for (int i = 0; i < g_nrec; i++) {
+      if (g_rec[i].type == 5 && (g_rec[i].v1 & 0xF000) == 0xD000) t = &g_rec[i];
+      if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_BANNER && g_rec[i].x < 100) list = &g_rec[i];
+    }
+    if (sub) { ck(!t && list && (!top || list->y == 10 - RB_FACE_UP), "rebirth: nas listas, sem troca e no lugar de sempre"); continue; }
+    ck(t && list && t->y >= 0 && t->y + RB_SWITCH_H < list->y + 1 && t->w == list->w, "rebirth: troca em cima da lista, na tela");
+    ck(t && t->v1 == (0xD000 | 2 | 1 << 3 | 0x80 | 0 << 8 | 3 << 10), "rebirth: vizinhos, quem está pronto e o lugar");
+    ck(findText("Commands") != NULL, "rebirth: a faixa diz Comandos, o nome fica na troca");
+  }
+  mem[0x95DB] = 0; mem[0x9609] = 1; publish(&h);
+  { int t = 0; for (int i = 0; i < g_nrec; i++) t += g_rec[i].type == 5 && (g_rec[i].v1 & 0xF000) == 0xD000; ck(!t && !findText("Commands"), "rebirth: na mira, sem troca"); }
+  mem[0x9609] = 0; unsetenv("TRS_UI_PERSONAGENS");
   mem[0x95DB] = 0; openWindow(0, 0); h = hud(0x0CC0, 120, 150); publish(&h);
+  ck(!count(1, CT_UI_P_MEMBERS) && !findText("Members"), "rebirth: nos comandos, sem o painel da equipe");
+  ck(!count(1, CT_UI_P_NOTE), "rebirth: nos comandos, sem descrição de técnica");
   ck(!findText("MP 30 / 60") && countText("Crono") == 2, "rebirth: de volta aos comandos, a faixa com o nome");
+}
+
+// The enemies' HP bars (TRS_BARRA_INIMIGO=1): one per enemy the target hand can reach, under its feet, below the panels.
+static void inimigos(void) {
+  fight(); openWindow(0, 0);
+  for (int k = 0; k < 6; k++) { mem[0x96F8 + k] = 1; put16(0x5FB0 + k * 0x80, 100 - 10 * k); put16(0x5FB2 + k * 0x80, 100); }
+  mem[0x9FFA + 1] = 0x80; mem[0xA0AB + 2] = 1; put16(0x5FB0 + 3 * 0x80, 0); put16(0x5FB0 + 4 * 0x80, 250);   // hidden, leaving, beaten, over the top
+  CtUiBattleHud h = hud(0x0CC0, 120, 150);
+  for (int k = 0; k < 8; k++) { h.foeX[k] = 40 + 20 * k; h.foeY[k] = 90; }
+  h.foeY[5] = 223; mem[0x5FAD] = 7;
+  publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 3, "inimigos: barra só em quem está em campo e com vida");
+  ck(g_rec[0].type == 4 && g_rec[0].a == CT_UI_G_FOE && g_rec[0].x + g_rec[0].w / 2 == 40 && g_rec[0].y > 90, "inimigos: centrada sob os pés, antes dos painéis");
+  ck(g_rec[0].v1 == 100 && g_rec[0].v2 == 100 && g_rec[1].v1 == 100 && g_rec[2].v1 == 50, "inimigos: vida e máximo, sem passar do cheio");
+  ck(g_rec[2].y + g_rec[2].h < 224, "inimigos: não sai da tela embaixo");
+  ck(!g_rec[0].len && g_rec[0].b == 255, "inimigos: sem mira, sem nome; nada perdido ainda");
+  h.foeHand = 0x101; publish(&h);
+  ck(g_rec[0].len == 4 && !strncmp(g_pool + g_rec[0].text, "Foe7", 4) && !g_rec[1].len && g_rec[0].y == g_rec[1].y + FB_NAME, "inimigos: o nome só em quem está na mira, numa linha acima da barra");
+  h.foeHand = 0x1010; publish(&h);
+  ck(!g_rec[0].len && g_rec[1].len, "inimigos: a mira muda, o nome muda na hora");
+  h.foeHand = 0x111; publish(&h); h.foeHand = 0x101; mem[0x5FAD + 4 * 0x80] = 9;
+  { int firme = 1; for (int f = 0; f < 12; f++) { publish(&h); if (!g_rec[0].len) firme = 0; } ck(firme, "inimigos: com vários alvos o nome não pisca com a mão"); }
+  mem[0x9F34] = 1; mem[0x9F29 + 3] = 1; publish(&h);
+  ck(g_rec[0].len == 13 && !strncmp(g_pool + g_rec[0].text, "Foe7  100/100", 13), "inimigos: com o item que lê a vida, os números vão com o nome");
+  h.foeHand = 0; publish(&h);
+  ck(!g_rec[0].len && !g_rec[1].len, "inimigos: sem a mão, os nomes somem");
+  mem[0xB15B] = 80; mem[0xAFAE] = 20; put16(0x5FB0, 40); publish(&h);
+  ck(g_rec[0].v1 == 40 && g_rec[0].b == 255 && g_rec[0].c == 191, "inimigos: o golpe deixa o trecho perdido; a vez em três quartos");
+  for (int f = 0; f < 120; f++) publish(&h);
+  ck(g_rec[0].b == 102, "inimigos: o trecho perdido se esvazia até a vida");
+  put16(0x5FB0, 0); publish(&h);
+  ck(g_rec[0].type == 4 && g_rec[0].v1 == 0 && g_rec[0].b == 102, "inimigos: o último golpe ainda se esvazia");
+  for (int f = 0; f < 60; f++) publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 2, "inimigos: derrotado, a barra sai");
+  h.bandLines = 0; publish(&h);
+  ck(CtUiCount() == 0, "inimigos: sem a faixa da luta, nada");
+}
+
+// Mode 2: a "?" (max 0) for the HP of the enemies never beaten. The first of a kind falls without showing it.
+static void derrotados(void) {
+  fight(); openWindow(0, 0);
+  for (int k = 0; k < 3; k++) { mem[0x96F8 + k] = 1; mem[0x5FAD + k * 0x80] = k == 2 ? 9 : 7; put16(0x5FB0 + k * 0x80, 60); put16(0x5FB2 + k * 0x80, 100); }
+  CtUiBattleHud h = hud(0x0CC0, 120, 150);
+  for (int k = 0; k < 8; k++) { h.foeX[k] = 40 + 20 * k; h.foeY[k] = 90; }
+  h.foeHand = 0x101; publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 3 && !g_rec[0].v2 && !g_rec[1].v2 && !g_rec[2].v2 && !g_rec[0].v1 && !g_rec[0].b, "derrotados: inimigo novo com a vida desconhecida, sem pista dela");
+  ck(g_rec[0].len == 4 && !strncmp(g_pool + g_rec[0].text, "Foe7", 4), "derrotados: o nome aparece na mira");
+  put16(0x5FB0, 0); publish(&h); g_known = 7; publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 2 && g_rec[0].v1 == 60 && g_rec[0].v2 == 100 && !g_rec[1].v2, "derrotados: vencido o primeiro, o outro da espécie mostra a vida");
+  mem[0x9F34] = 1; mem[0x9F29 + 5] = 1; publish(&h);
+  ck(g_rec[1].v2 == 100, "derrotados: o item que lê a vida mostra a de um desconhecido");
+  mem[0x9F34] = 0; put16(0x5FB0 + 0x80, 0); publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 2 && !g_rec[0].v1 && g_rec[0].b, "derrotados: o conhecido, ao cair, esvazia a barra");
+}
+
+// The party standing still outside a fight (record 8): the seated members only, from their sheets.
+static const char* nomeDe(int id) { return id == 1 ? "Mar\x7Fle" : id == 6 ? "Magus" : "Crono"; }
+static void equipe(void) {
+  memset(mem, 0, sizeof mem);
+  mem[0x2980] = 6; mem[0x2981] = 0x80; mem[0x2982] = 1;
+  put16(0x2600 + 6 * 0x50 + 3, 914); put16(0x2600 + 6 * 0x50 + 0x3F, 999); put16(0x2600 + 6 * 0x50 + 7, 31); put16(0x2600 + 6 * 0x50 + 9, 99);
+  put16(0x2600 + 0x50 + 3, 0); put16(0x2600 + 0x50 + 0x3F, 70);
+  CtUiFrameBegin();
+  CtUiEquipe(NULL, nomeDe); CtUiEquipe(mem, NULL);
+  ck(g_nrec == 0, "equipe: no memory or no names, no record");
+  CtUiEquipe(mem, nomeDe);
+  ck(g_nrec == 2 && g_rec[0].type == 8 && g_rec[1].type == 8, "equipe: one record per seated member");
+  ck(g_rec[0].a == 0 && g_rec[0].b == 6 && g_rec[1].a == 2 && g_rec[1].b == 1, "equipe: seat and character");
+  ck(g_rec[0].v1 == 914 && g_rec[0].v2 == 999 && g_rec[0].x == 31 && g_rec[0].y == 99, "equipe: HP and MP, now and at most");
+  ck(g_rec[1].v1 == 0 && g_rec[1].v2 == 70, "equipe: a fallen member still has a record");
+  ck(g_rec[0].len == 5 && !memcmp(g_pool + g_rec[0].text, "Magus", 5), "equipe: the name");
+  ck(g_rec[1].len == 5 && !memcmp(g_pool + g_rec[1].text, "Marle", 5), "equipe: an unknown letter is left out");
+}
+
+// The technique's name over who uses it (CtUiBattleSkill), in the Rebirth theme; every other one refuses it.
+static const Rec* skill(int foe, int nth) {
+  for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 4 && g_rec[i].a == (foe ? CT_UI_G_SKILL_FOE : CT_UI_G_SKILL) && nth-- == 0) return &g_rec[i];
+  return NULL;
+}
+static void tecnicas(int rebirthOn) {
+  fight(); openWindow(0, 0);
+  CtUiBattleHud h = hud(0x0CC0, 120, 150);
+  for (int c = 0; c < 11; c++) { h.liveX[c] = 40 + 18 * c; h.liveY[c] = 150; h.headY[c] = 110; mem[0x96F5 + c] = 1; }
+  mem[0x2980] = 0; mem[0x2981] = 1; mem[0x2982] = 2;
+  h.liveX[0] = 40; h.liveX[1] = 200; h.liveX[2] = 120;
+  if (!rebirthOn) {
+    CtUiBattlePartySkill(mem, 0, 2);
+    ck(!CtUiBattleSkill(1 << 3, "Beijo"), "técnica: outro tema recusa o nome, a faixa do jogo fica com ele");
+    publish(&h); ck(!skill(0, 0) && !skill(1, 0), "técnica: outro tema não publica nada"); return;
+  }
+  g_localized = 1; g_members = 0x80 | 0x40;
+  CtUiBattlePartySkill(mem, 0, 2); publish(&h);
+  const Rec *a = skill(0, 0), *b = skill(0, 1);
+  ck(a && b && !skill(0, 2) && !skill(1, 0) && !strcmp(txt(a), "Localized action") && !strcmp(txt(b), txt(a)), "técnica dupla: o nome traduzido sobre os dois");
+  ck(a && b && a->x == 40 && b->x == 200 && a->y == 110 - SK_GAP && a->v1 > 0 && a->v1 < 255, "técnica: logo acima da figura, surgindo aos poucos");
+  h.headY[0] = 100; h.liveX[0] = 60; publish(&h); a = skill(0, 0);
+  ck(a && a->x == 60 && a->y == 110 - SK_GAP, "técnica: segue quem usa e não pula com o golpe");
+  h.headY[0] = 70; for (int i = 0; i < 12; i++) publish(&h);
+  a = skill(0, 0); ck(a && a->y == 70 - SK_GAP, "técnica: num salto, o nome sobe junto");
+  h.headY[0] = 110; for (int i = 0; i < 12; i++) publish(&h);
+  a = skill(0, 0); ck(a && a->y == 110 - SK_GAP, "técnica: e desce com a figura");
+  h.bandLines = 0; publish(&h); ck(skill(0, 0) != NULL, "técnica: aparece mesmo com a faixa da luta fechada"); h.bandLines = 48;
+  for (int i = 0; i < SK_LIFE; i++) publish(&h);
+  ck(!skill(0, 0), "técnica: some sozinha");
+  g_members = 0; g_localized = 0;
+  ck(CtUiBattleSkill(1 << 5, "  Beijo"), "técnica do inimigo aceita"); publish(&h); a = skill(1, 0);
+  ck(a && !skill(0, 0) && !strcmp(txt(a), "Beijo") && a->x == h.liveX[5], "técnica do inimigo: registro próprio, sobre ele");
+  mem[0x96F5 + 5] = 0; publish(&h); ck(!skill(1, 0), "técnica: quem saiu de campo não a mostra"); mem[0x96F5 + 5] = 1;
+  CtUiBattleSkill(0, NULL); publish(&h); ck(!skill(1, 0), "técnica: luta nova começa sem nomes");
+  ck(!CtUiBattleSkill(1 << 3, "") && !CtUiBattleSkill(1 << 3, "Uma\nfala") && !CtUiBattleSkill(1 << 3, "Uma fala comprida demais para uma etiqueta"), "técnica: vazio, duas linhas ou fala longa ficam na faixa");
+  for (int c = 0; c < 11; c++) { h.liveX[c] = 100; h.liveY[c] = 40; h.headY[c] = 10; }
+  CtUiBattleSkill(0x7FF, "Mesmo nome"); publish(&h);
+  ck(skill(0, 0) && skill(0, 1) && skill(0, 0)->y >= SK_TOP && abs(skill(0, 0)->y - skill(0, 1)->y) >= SK_LINE, "técnica: dois no mesmo lugar, um nome acima do outro, na tela");
+  CtUiBattleSkill(0, NULL);
+  for (int top = 0; top < 2; top++) {
+    h.y0 = top ? 8 : 160; h.liveX[4] = 240; h.liveY[4] = top ? 60 : 215; h.headY[4] = top ? 30 : 190;
+    CtUiBattleSkill(1 << 4, "Nome grande"); publish(&h); a = skill(1, 0);
+    ck(a && a->x + 2 * 11 <= 256 - RB_EDGE - (RB_W + RB_OUT) * 3 / 4, "técnica: o nome desvia dos cartões da equipe");
+    CtUiBattleSkill(0, NULL);
+  }
 }
 
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
-  if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); }
-  else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); }
+  if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); tecnicas(0); }
+  else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); tecnicas(1); }
   else if (!strcmp(modo, "classico")) { ck(CtUiBattleCompact() == 0, "sem TRS_UI_BATALHA: menu clássico"); classico(); }
-  else { fprintf(stderr, "uso: %s classico|compacto|rebirth\n", argv[0]); return 2; }
+  else if (!strcmp(modo, "inimigos")) inimigos();
+  else if (!strcmp(modo, "derrotados")) derrotados();
+  else if (!strcmp(modo, "equipe")) equipe();
+  else { fprintf(stderr, "uso: %s classico|compacto|rebirth|inimigos|derrotados\n", argv[0]); return 2; }
   printf("menu_batalha %s: %d ok, %d falhas\n", modo, g_ok, g_falhas);
   return g_falhas ? 1 : 0;
 }

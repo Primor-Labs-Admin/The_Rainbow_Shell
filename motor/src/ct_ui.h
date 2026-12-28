@@ -15,14 +15,17 @@
 enum { CT_UI_FIELD = 0, CT_UI_MENU = 1, CT_UI_BATTLE = 2, CT_UI_TITLE = 3 };
 // Panel kinds: menu window, dialogue box, battle command window, battle message / help bar, selection bar,
 // a place-name / chapter banner.
-enum { CT_UI_P_MENU = 0, CT_UI_P_DIALOGUE = 1, CT_UI_P_COMMAND = 2, CT_UI_P_MESSAGE = 3, CT_UI_P_SELECT = 4, CT_UI_P_BANNER = 5 };
+enum { CT_UI_P_MENU = 0, CT_UI_P_DIALOGUE = 1, CT_UI_P_COMMAND = 2, CT_UI_P_MESSAGE = 3, CT_UI_P_SELECT = 4, CT_UI_P_BANNER = 5,
+       CT_UI_P_NOTE = 8,     // 9: the Rebirth party's panel, behind the cards, while a list is open
+       CT_UI_P_MEMBERS = 9 };   // (6, 7: the Y menu's frame and divider) 8: the words under the Rebirth theme's battle lists (only that arrangement sends it)
 // Text colours (the host maps them to the Abalone palette): normal, dim/disabled, highlight (the game's yellow: usable
 // item / current), cyan (raised stat), title (gold), warning (red), lowered stat.
 enum { CT_UI_C_NORMAL = 0, CT_UI_C_DIM = 1, CT_UI_C_HIGHLIGHT = 2, CT_UI_C_CYAN = 3, CT_UI_C_TITLE = 4, CT_UI_C_WARN = 5, CT_UI_C_LOW = 6 };
 enum { CT_UI_A_LEFT = 0, CT_UI_A_RIGHT = 1, CT_UI_A_CENTER = 2 };
 // Text size classes: the 8x8 menu grid, the 12-line dialogue/VWF text, large titles.
 enum { CT_UI_S_MENU = 8, CT_UI_S_DIALOGUE = 12, CT_UI_S_TITLE = 16 };
-enum { CT_UI_G_HP = 0, CT_UI_G_MP = 1, CT_UI_G_ATB = 2 };
+enum { CT_UI_G_HP = 0, CT_UI_G_MP = 1, CT_UI_G_ATB = 2, CT_UI_G_FOE = 3,
+       CT_UI_G_SKILL = 4, CT_UI_G_SKILL_FOE = 5 };   // 3: an enemy's HP, under its feet; 4, 5: a technique's name over who uses it
 enum { CT_UI_K_HAND = 0, CT_UI_K_ARROW = 1, CT_UI_K_TARGET = 2, CT_UI_K_SCROLL_UP = 3, CT_UI_K_SCROLL_DOWN = 4,   // 3/4: setas de rolagem das listas (8x8, centro da caixa)
        CT_UI_K_HAND_LEFT = 5 };   // 5: a mão espelhada, que aponta para a célula à esquerda (coluna da direita na troca de grupo)
 
@@ -73,6 +76,12 @@ void CtUiTextMenuCodes(int x, int y, int cells, int size, int color, int align, 
 // renderer that draws letter by letter needs no other change.
 void CtUiGlyph(int x, int y, int code, int color);
 void CtUiCursor(int x, int y, int kind);
+// An enemy's gauge (CT_UI_G_FOE): HP left, the HP just lost (trail, 0-255 of the bar), its turn filling (0-255) and,
+// when it is the target, its name (NULL = none; the game text table translates it), with the HP in digits if `digits`.
+// max = 0: the HP is not known yet, and the host writes a "?" there.
+// A technique's name (Rebirth theme): centred on x, its line at y; foe = an enemy's; alpha 0-255.
+void CtUiSkillName(int x, int y, int foe, int alpha, const char* name);
+void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int turn, const char* name, int digits);
 void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind);
 // The host asks for its own art (never on by default; both need CtUiOn()):
 int  CtUiIconesNovos(void);     // TRS_UI_ICONES=1: the menus' picture icons go as icon records (CT_UI_I_*), not pixels
@@ -86,6 +95,10 @@ void CtUiIcon(int x, int y, int icon);          // the game's icon code (20-2F: 
 // The world's minimap for a host that draws it (the Rebirth theme): the areas seen (`mask`: 64 bytes a row, a 32-pixel
 // area each), the player's place in world pixels, mode 1 = small, 2 = the whole map. Discovery only, as the picture's own.
 void CtUiMapa(const uint8_t mask[4096], unsigned px, unsigned py, int mode, int terreno);   // terreno: the serial of the session's "world-map", 0 = none
+// The party while the player stands still in the field or the world, for a host that draws it (the Rebirth theme):
+// one record per seated member, from the character sheets and the party list in `mem` (the 128 KB of work RAM).
+void CtUiTroca(int x, int y, int w, int code);   // the Rebirth battle's strip over the list: who Left / Right goes to (ct_ui_b.c)
+void CtUiEquipe(const uint8_t* mem, const char* (*nameOf)(int));
 // Decode helpers (UTF-8 out, NUL-terminated; return length).
 int  CtUiDecodeMenuCode(int code, char out[8]);  // one menu-font code; 0 = not a letter (icon/control)
 int  CtUiDecodeVwfCode(int code, char out[8]);   // one dialogue-font code (ASCII + F4-FE accents)

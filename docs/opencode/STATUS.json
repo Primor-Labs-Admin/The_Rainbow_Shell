@@ -9,7 +9,104 @@
   "agent": "OpenCode local",
   "model": "ollama/qwen3-coder:30b",
   "report": "docs/opencode/RELATORIO.md",
-  "checks": [],
+  "checks": [
+    {
+      "batch": "barra-inimigo",
+      "branch": "feat/barra-inimigo-e-descricao",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
+    },
+    {
+      "batch": "barra-inimigo-padrao-e-nome",
+      "branch": "feat/barra-inimigo-e-descricao",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
+    },
+    {
+      "batch": "barra-inimigo-sem-faixa",
+      "branch": "feat/barra-inimigo-e-descricao",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
+    },
+    {
+      "batch": "rebirth-descricao-sob-a-lista",
+      "branch": "feat/barra-inimigo-e-descricao",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
+    },
+    {
+      "batch": "rebirth-lista-no-pe-da-tela",
+      "branch": "feat/barra-inimigo-e-descricao",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
+    },
+    {
+      "batch": "barra-inimigo-ate-derrotar",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-equipe-na-exploracao",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-painel-membros",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-troca-de-personagem",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-troca-so-nos-comandos",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-nome-da-tecnica",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-linha-em-movimento",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
+    }
+  ],
   "limitations": [
     "Local agent execution not yet observed",
     "ROM and private data must remain outside repository"

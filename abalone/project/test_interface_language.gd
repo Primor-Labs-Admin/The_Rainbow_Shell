@@ -35,6 +35,37 @@ func _initialize() -> void:
 	composed["Original (opaco)"] = "Original (opaque)"
 	composed["Extrair os dados (35%)"] = "Extract the data (35%)"
 	composed["Voz da Lucca"] = "Lucca's voice"
+	# Messages the 1.1.6 catalog left in Portuguese, whole or in part.
+	composed["Velocidade do texto: rápida (duas por quadro). Vale na próxima partida."] = "Text speed: fast (two per frame). Applies on the next session."
+	composed["Velocidade do texto: original (uma letra por quadro). Vale na próxima partida."] = "Text speed: original (one letter per frame). Applies on the next session."
+	composed["Velocidade do texto: muito rápida (três por quadro). Vale na próxima partida."] = "Text speed: very fast (three per frame). Applies on the next session."
+	composed["Barra de vida dos inimigos: aparece embaixo de cada inimigo. Vale na próxima partida."] = "Enemy HP bars: shown under each enemy. Applies on the next session."
+	composed["Barra de vida dos inimigos: a vida fica com um ? até você derrotar aquele inimigo pela primeira vez. Vale na próxima partida."] = "Enemy HP bars: HP reads ? until you beat that enemy for the first time. Applies on the next session."
+	composed["Com ? até derrotar"] = "? until beaten"
+	composed["Barra de vida dos inimigos: desligada, a luta não mostra a vida deles. Vale na próxima partida."] = "Enemy HP bars: off, battles do not show their HP. Applies on the next session."
+	composed["Ataque automático: desligado, você escolhe todos os comandos. Vale na próxima partida."] = "Auto attack: off, you choose every command. Applies on the next session."
+	composed["Ataque automático: o personagem pronto que você não toca ataca sozinho; aperte qualquer tecla no card dele para assumir. Vale na próxima partida."] = "Auto attack: a ready character you leave alone attacks by itself; press any key on their card to take over. Applies on the next session."
+	composed["Preferência gravada. Requer falas homologadas. Vale na próxima partida."] = "Preference saved. Requires approved lines. Applies on the next session."
+	composed["Preferência gravada. Interface moderna no jogo ligada junto: o menu de combate compacto precisa dela."] = "Preference saved. Modern in-game interface turned on as well, required by the compact battle menu."
+	composed["Preferência gravada. Interface moderna no jogo ligada junto: os retratos novos precisa dela."] = "Preference saved. Modern in-game interface turned on as well, required by the new portraits."
+	composed["Laboratório de sprites já aberto. Se a página não apareceu, abra http://127.0.0.1:8765/ no navegador."] = "Sprite lab already open. If the page did not appear, open http://127.0.0.1:8765/ in the browser."
+	composed["Laboratório de sprites indisponível nesta instalação."] = "Sprite lab unavailable in this installation."
+	composed["Importe a ROM antes (Jogar): o laboratório usa as imagens extraídas do seu jogo."] = "Import the ROM first (Play): the lab uses the images extracted from your game."
+	composed["Pasta de mods indisponível."] = "Mods folder unavailable."
+	composed["Laboratório de sprites aberto no navegador. Depois de usar um sprite, ligue o mod Meus sprites em Mods (reinicie o jogo se ele estiver aberto)."] = "Sprite lab opened in the browser. After using a sprite, turn on the My sprites mod under Mods (restart the game if it is open)."
+	composed["Não consegui abrir o laboratório de sprites."] = "Could not open the sprite lab."
+	composed["Partida atual:"] = "Current game:"
+	composed["Filtro aplicado na apresentação."] = "Filter applied to the presentation."
+	composed["Sem captura vinculada a este slot."] = "No screenshot linked to this slot."
+	composed["Layout de menu inválido ou alterado."] = "Menu layout invalid or modified."
+	composed['Pacote recusado: ["pacote vazio (0 arquivos)"]'] = 'Package rejected: ["empty package (0 files)"]'
+	composed['Pacote recusado: ["arquivos demais (900)"]'] = 'Package rejected: ["too many files (900)"]'
+	composed["Desligados junto (dependem dela): Diorama 3D voxel, Crono falante."] = "Also turned off (they depend on it): 3D voxel diorama, Speaking Crono."
+	composed["2 novos pacotes instalados. Escolhas preservadas."] = "2 new packages installed. Choices preserved."
+	composed["Crono Nv. 12"] = "Crono Lv. 12"
+	composed["3 estados"] = "3 states"
+	composed["A (baixo)"] = "A (bottom)"
+	composed["✓ Marcado"] = "✓ Selected"
 	for src in composed:
 		if Language.compose(src) != composed[src]:
 			printerr("FAIL compose: ", src, " -> ", Language.compose(src))
@@ -43,5 +74,5 @@ func _initialize() -> void:
 	if Language.compose("Pasta local indisponível.") != "Pasta local indisponível.":
 		printerr("FAIL compose in pt")
 		failures += 1
-	print("Interface language: 36 checks, ", failures, " failures")
+	print("Interface language: ", 36 + 30, " checks, ", failures, " failures")
 	quit(0 if failures == 0 else 1)

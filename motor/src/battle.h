@@ -1060,6 +1060,10 @@ int CtBattleEnemyIdleGather(int id, int mode, int facing, int ncell, int* nonbla
 // Decode enemy `id`'s name from ROM CC/6500 + id*11 (11-byte records, pad byte 0xEF) into ASCII.
 // Returns the length written (out NUL-terminated; cap should be >= 12). 0 if the ROM is absent.
 int CtBattleEnemyName(int id, char* out, int cap);
+// The enemies beaten at least once in this game, one bit per id (ct_derrotados.h keeps it with each save). The fight only
+// writes it; nothing of the game reads it. Beating one marks every id with the same name (a story twin of it).
+uint8_t* CtBattleBeaten(void);                   // the 32 bytes
+int CtBattleFoeBeaten(int id);
 
 // ---- The facing engine (disasm/notes/battle_facing_engine.md) ----
 // PC pose staging is the same E4 table walk as enemies, keyed by charId 0..6 (CC/E97E):
@@ -1203,6 +1207,9 @@ const uint8_t* CtBattleStripVramLive(void);
 // between lines; the length, 0 = none) -- kept only while TRS_UI_ABALONE is on.
 int CtBattleStripSrc(void);
 int CtBattleUiMsgText(char* out, int cap);
+int CtBattleUiMsgTech(void);     // 1: the words are the description of the tech under the list's hand
+int CtBattleUiMsgSkill(void);    // 1: the words are a tech's name, shown over the enemy using it (CtUiBattleSkill)
+int CtBattleUiMsgTarget(void);   // 1: the words are the name (and HP) of the enemy being targeted
 
 // The battle module (the ROM's JSL C1/0000), split so the interactive host can drive it one frame
 // per outer-loop iteration (the field stays responsive) while the headless path runs it synchronously.
