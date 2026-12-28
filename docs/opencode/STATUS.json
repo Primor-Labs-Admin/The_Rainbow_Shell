@@ -81,6 +81,14 @@
       "result": "automated_checks_passed",
       "human_approval": "pending",
       "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-troca-so-nos-comandos",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
     }
   ],
   "limitations": [

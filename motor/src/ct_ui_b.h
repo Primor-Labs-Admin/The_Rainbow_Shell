@@ -29,7 +29,6 @@ typedef struct {
 int CtUiBattleCompact(void);
 // The compact menu arranged for the Rebirth theme (party bottom right, list bottom left); 0 when the compact menu is off.
 int CtUiBattleRebirth(void);
-void CtUiBattleListHold(int kind);   // a list (1 Tech, 2 Item) closes and opens again for somebody else: it stays drawn meanwhile
 // The compact menu's party cards: their left edge (*x) and the line under them, in the picture's space.
 int CtUiBattleCardsBottom(int spaceW, int* x);
 // A bar with the HP left under each enemy on the field (TRS_BARRA_INIMIGO; docs/BARRA_INIMIGO.md): 0 off, 1 every
