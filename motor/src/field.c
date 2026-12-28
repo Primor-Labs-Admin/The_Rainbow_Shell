@@ -24643,6 +24643,14 @@ int main(int argc, char** argv) {
           hud.footX[s] = bs2[0x1D0C + s] + g_bUiDx;
           hud.footY[s] = bs2[0x1D23 + s] + g_bUiDy;
         }
+        if (CtUiBattleFoeBars()) {                     // (the bars stand where the sprites and their shadows are drawn)
+          const uint8_t* fm = bs2;
+          const int shown = CtBattleOamShown(&liveHost, &g_bOamHost, &fm) && g_bOamHost.mvInited;
+          for (int k = 0; k < 8; k++) {
+            hud.foeX[k] = (shown ? BT_LIVEX(&g_bOamHost, 3 + k) & 0xFF : bs2[0x1D0F + k]) + g_bUiDx;
+            hud.foeY[k] = (shown ? BT_LIVEY(&g_bOamHost, 3 + k) & 0xFF : bs2[0x1D26 + k]) + g_bUiDy;
+          }
+        }
         CtUiBattleHudPublish(&hud);
       } else
       if(!modernHud) CtBattleHudRender(fb, bs2, g_bStripOn ? g_bStripShown : CtBattleStripVram(&liveHost));

@@ -93,7 +93,7 @@ Cada registro: 20 bytes + texto UTF-8.
   v1 bit 1 = linha de diálogo que abre com o nome de quem fala ("Nome: fala"); v2 = letras de "Nome:" na linha inteira,
   já digitadas ou não (`CtUiTextFalante`, `CtUiDFalante`). O texto não muda: só o tema Rebirth separa o nome.
 - Cursor: a = 0 mão, 1 seta, 2 alvo, 3 seta de rolagem para cima, 4 seta de rolagem para baixo (caixa 8×8 em x, y).
-- Barra: a = 0 HP, 1 MP, 2 ATB; v1/v2 = valor/máximo.
+- Barra: a = 0 HP, 1 MP, 2 ATB, 3 HP de um inimigo (sob os pés dele; só com `TRS_BARRA_INIMIGO=1`); v1/v2 = valor/máximo.
 - Ícone: v1 = código do ícone do jogo (20–2F, caixa 8×8) ou, com `TRS_UI_ICONES=1`, um ícone-figura das interfaces
   novas (caixa 16×16; 4C e 4D 16×8): 30–35 a fita do menu (personagem, itens, técnicas, ajustes, troca, salvar),
   38–3D os mesmos escolhidos, 40–49 os dez ícones da tela de ajustes, 4A caixa vazia, 4B caixa marcada, 4C e 4D as

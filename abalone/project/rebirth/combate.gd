@@ -102,6 +102,7 @@ static func _da_cena(r: Dictionary) -> bool:
 	match int(r.get("t", 0)):
 		2: return int(r["a"]) == 12 and int(r["c"]) == 2
 		3: return int(r["a"]) == 1 or int(r["a"]) == 2
+		4: return int(r["a"]) == 3
 	return false
 
 static func _da_mensagem(r: Dictionary) -> bool:

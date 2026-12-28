@@ -15,6 +15,7 @@ const uint8_t* CtBattleRom(long* lenOut) { if (lenOut) *lenOut = (long)sizeof g_
 uint8_t CtRomByte(const uint8_t* rom, long romLen, long off) { return (off >= 0 && off < romLen) ? rom[off] : 0; }
 const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chave; return fallback; }
 int CtTextoJogoAtivo(void) { return 0; }
+int CtTextoJogoTroca(void) { return 1; }
 static int g_localized;
 const char* CtTextoJogo(int cat, int id) { (void)cat; return g_localized && id == 2 ? "Localized action" : NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
@@ -308,13 +309,31 @@ static void rebirth(void) {
   ck(!findText("MP 30 / 60") && countText("Crono") == 2, "rebirth: de volta aos comandos, a faixa com o nome");
 }
 
+// The enemies' HP bars (TRS_BARRA_INIMIGO=1): one per enemy the target hand can reach, under its feet, below the panels.
+static void inimigos(void) {
+  fight(); openWindow(0, 0);
+  for (int k = 0; k < 6; k++) { mem[0x96F8 + k] = 1; put16(0x5FB0 + k * 0x80, 100 - 10 * k); put16(0x5FB2 + k * 0x80, 100); }
+  mem[0x9FFA + 1] = 0x80; mem[0xA0AB + 2] = 1; put16(0x5FB0 + 3 * 0x80, 0); put16(0x5FB0 + 4 * 0x80, 250);   // hidden, leaving, beaten, over the top
+  CtUiBattleHud h = hud(0x0CC0, 120, 150);
+  for (int k = 0; k < 8; k++) { h.foeX[k] = 40 + 20 * k; h.foeY[k] = 90; }
+  h.foeY[5] = 223;
+  publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 3, "inimigos: barra só em quem está em campo e com vida");
+  ck(g_rec[0].type == 4 && g_rec[0].a == CT_UI_G_FOE && g_rec[0].x + g_rec[0].w / 2 == 40 && g_rec[0].y > 90, "inimigos: centrada sob os pés, antes dos painéis");
+  ck(g_rec[0].v1 == 100 && g_rec[0].v2 == 100 && g_rec[1].v1 == 100 && g_rec[2].v1 == 50, "inimigos: vida e máximo, sem passar do cheio");
+  ck(g_rec[2].y + g_rec[2].h < 224, "inimigos: não sai da tela embaixo");
+  h.bandLines = 0; publish(&h);
+  ck(CtUiCount() == 0, "inimigos: sem a faixa da luta, nada");
+}
+
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
   if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1, "TRS_UI_BATALHA=compacto liga o menu compacto"); compacto(); }
   else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); }
   else if (!strcmp(modo, "classico")) { ck(CtUiBattleCompact() == 0, "sem TRS_UI_BATALHA: menu clássico"); classico(); }
-  else { fprintf(stderr, "uso: %s classico|compacto|rebirth\n", argv[0]); return 2; }
+  else if (!strcmp(modo, "inimigos")) inimigos();
+  else { fprintf(stderr, "uso: %s classico|compacto|rebirth|inimigos\n", argv[0]); return 2; }
   printf("menu_batalha %s: %d ok, %d falhas\n", modo, g_ok, g_falhas);
   return g_falhas ? 1 : 0;
 }

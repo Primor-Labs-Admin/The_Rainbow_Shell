@@ -382,6 +382,7 @@ var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de fi
 var balanceamento := 0   # 25/12: 0 original, 1 equilibrado, 2 desafiador (motor: TRS_BALANCO); fora do modo clássico (docs/BALANCEAMENTO.md)
 var texto_veloc := 2   # 23/12: letras por quadro nos diálogos (1 = cartucho; motor: TRS_TEXTO_VELOC); só com a interface moderna
 var mapa_hd := false   # 26/12: os sete personagens redesenhados no mapa-múndi (motor: CT_SPRITES_MUNDO; arte em mapa_mundi/)
+var barra_inimigo := false  # na luta, a vida de cada inimigo numa barra sob ele (motor: TRS_BARRA_INIMIGO; docs/BARRA_INIMIGO.md)
 var ataque_auto := false   # 1.1.4: na luta, quem fica pronto e não é tocado ataca sozinho (motor: TRS_ATAQUE_AUTO); o jogador assume apertando qualquer tecla
 # 1.1.0: imagens dos retratos e figuras novos da última partida aberta (Retratos.carregar); {} = arte do jogo.
 # O launcher entrega estas imagens à interface Abalone; o motor só deixa o lugar livre com TRS_UI_RETRATOS=1.
@@ -688,6 +689,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# Ataque automático (opcional, desligado por padrão; vale também no modo clássico): o personagem pronto que o jogador não toca ataca sozinho com o ataque físico; qualquer tecla devolve o comando.
 	env["TRS_TEXTO_VELOC"]=str(texto_veloc) if embedded and env["TRS_UI_ABALONE"]=="1" and not classic and texto_veloc > 1 else ""
 	env["TRS_ATAQUE_AUTO"]="1" if embedded and ataque_auto else ""
+	env["TRS_BARRA_INIMIGO"]="1" if embedded and barra_inimigo and env["TRS_UI_ABALONE"]=="1" and not classic else ""
 	# Personagens em HD no mapa-múndi: a arte vem com o Abalone; o motor confere a pasta e, com qualquer erro nela, deixa os bonecos do jogo.
 	env["CT_SPRITES_MUNDO"]=ProjectSettings.globalize_path("res://mapa_mundi") if embedded and mapa_hd and not classic and not recovery and not visual_seguro else ""
 	env["TRS_BALANCO"]=str(balanceamento) if embedded and not classic and balanceamento > 0 else ""

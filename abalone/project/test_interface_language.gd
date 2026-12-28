@@ -39,6 +39,8 @@ func _initialize() -> void:
 	composed["Velocidade do texto: rápida (duas por quadro). Vale na próxima partida."] = "Text speed: fast (two per frame). Applies on the next session."
 	composed["Velocidade do texto: original (uma letra por quadro). Vale na próxima partida."] = "Text speed: original (one letter per frame). Applies on the next session."
 	composed["Velocidade do texto: muito rápida (três por quadro). Vale na próxima partida."] = "Text speed: very fast (three per frame). Applies on the next session."
+	composed["Barra de vida dos inimigos: aparece embaixo de cada inimigo. Vale na próxima partida."] = "Enemy HP bars: shown under each enemy. Applies on the next session."
+	composed["Barra de vida dos inimigos: desligada, a luta não mostra a vida deles. Vale na próxima partida."] = "Enemy HP bars: off, battles do not show their HP. Applies on the next session."
 	composed["Ataque automático: desligado, você escolhe todos os comandos. Vale na próxima partida."] = "Auto attack: off, you choose every command. Applies on the next session."
 	composed["Ataque automático: o personagem pronto que você não toca ataca sozinho; aperte qualquer tecla no card dele para assumir. Vale na próxima partida."] = "Auto attack: a ready character you leave alone attacks by itself; press any key on their card to take over. Applies on the next session."
 	composed["Preferência gravada. Requer falas homologadas. Vale na próxima partida."] = "Preference saved. Requires approved lines. Applies on the next session."
@@ -70,5 +72,5 @@ func _initialize() -> void:
 	if Language.compose("Pasta local indisponível.") != "Pasta local indisponível.":
 		printerr("FAIL compose in pt")
 		failures += 1
-	print("Interface language: ", 36 + 26, " checks, ", failures, " failures")
+	print("Interface language: ", 36 + 28, " checks, ", failures, " failures")
 	quit(0 if failures == 0 else 1)

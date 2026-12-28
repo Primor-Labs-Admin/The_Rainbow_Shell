@@ -19,6 +19,7 @@ typedef struct {
   // offset in the picture; 0-2 the party, 3-10 the enemies), for the list that opens beside the seat choosing and
   // keeps off the others.
   int footX[11], footY[11];
+  int foeX[8], foeY[8];    // the enemies' feet where the picture draws them, for the HP bars (set only when they are on)
 } CtUiBattleHud;
 
 // The compact battle menu (the producer's choice of 2026-12-13, "Lista ao lado", docs/MENU_BATALHA_COMPACTO.md): the
@@ -29,6 +30,8 @@ int CtUiBattleCompact(void);
 int CtUiBattleRebirth(void);
 // The compact menu's party cards: their left edge (*x) and the line under them, in the picture's space.
 int CtUiBattleCardsBottom(int spaceW, int* x);
+// A bar with the HP left under each enemy on the field (TRS_BARRA_INIMIGO=1; docs/BARRA_INIMIGO.md).
+int CtUiBattleFoeBars(void);
 void CtUiBattleHudPublish(const CtUiBattleHud* in);
 
 // The message window (tech names, target names, descriptions, system messages, the victory's lines): the window's band
