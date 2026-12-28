@@ -1303,6 +1303,14 @@ enum { LL_CONT_BOOT = 0, LL_CONT_ITER = 1, LL_CONT_H12 = 2, LL_CONT_DISPATCH = 3
 static int battleH12Tail(CtBattleHost* h, int cont, int slot);  // fwd: C1/860D-883C, the ATB handler's tail (C1/B223, C1/881C)
 static int battleDeadFlagSweep(CtBattleHost* h, int from, int cont);  // fwd: C1/B223, the dead-flag sweep
 static int battleThinkPending(const CtBattleHost* h);                 // fwd: a turn is inside C1/4058
+static void battleAcaoQuadro(CtBattleHost* h);                     // fwd: the Rainbow Shell's action combat
+static void battleAcaoDispara(CtBattleHost* h);
+static void battleAcaoAbre(CtBattleHost* h);
+static int battleAcaoEmenda(CtBattleHost* h, int rel);
+static void battleAcaoFecha(CtBattleHost* h, int seat);
+static void battleDispatchScheduled(CtBattleHost* h);
+static void battleOpenWipe(CtBattleHost* h);
+static int battleActPreroll(CtBattleHost* h);
 static void battleH12TailRest(CtBattleHost* h, int slot);       // fwd: ...its C1/881C part
 static int battleLifelineMsgTick(CtBattleHost* h, int aHeld);   // fwd: CD/01B3 #9, the revive's message (inside C1/B223)
 static void battleDisabledSweep883D(CtBattleHost* h);          // fwd: C1/883D, a disabled PC's pending turn cancelled
@@ -6765,6 +6773,84 @@ static void battleAutoAttack(CtBattleHost* h, int cur) {
   s[0x00EE] |= 0x80;                                                  // A on it
   h->autoWait = 0;
 }
+// ---- The Rainbow Shell: action combat (TRS_LUTA_ACAO=1; unset = the cartridge's rule; docs/COMBATE_ACAO.md) ----
+// The pad's Y (no fight handler reads it) makes Crono strike the nearest enemy at once: the cartridge's own physical, with
+// its script, sounds, hit roll and critical, dispatched like a committed command but taking no turn -- his gauge, his queue
+// place and an open card stay as they are, so the gauge pays for techs and items only. Pressed again during the hit (or
+// held), the next one starts where he stands: the script's way home `1E 2A` is left out. The rules are ct_acao.h's.
+static int battleAcaoOn(void) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("TRS_LUTA_ACAO"); on = (e && !strcmp(e, "1")) ? 1 : 0; }
+  return on;
+}
+static int battleAcaoAlvoVale(const uint8_t* s, int c) {          // what the target select would light (battleEnemyList)
+  return c >= 3 && c < 11 && s[0xAF02 + c - 3] != 0xFF && s[0x96F5 + c] && !(s[0x9FF7 + c] & 0x80) && !s[0xA0A8 + c]
+         && !s[0xA09B + c];
+}
+static void battleAcaoQuadro(CtBattleHost* h) {
+  if (!battleAcaoOn()) return;
+  CtAcaoQuadro(&h->acao, (h->joyAutoRead & 0x4000) != 0, h->acaoGolpe, h->mem[0xA013] != 0);
+  if (h->acao.segue && !h->acaoGolpe && !h->mem[0xA013] && ++h->acaoEspera > 120) {   // asleep, stopped, fallen: let it go
+    h->acao.segue = 0; h->acaoEspera = 0; CtAcaoFecha(&h->acao); }
+}
+static void battleAcaoDispara(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  if (!battleAcaoOn() || !CtAcaoPronto(&h->acao)) return;
+  if (h->actActive || s[0xA013] || battleThinkPending(h) || h->mvPendAtk >= 0 || h->schedN > 0 || h->dispOpenPend
+      || h->demoDispatchAt >= 0 || (s[0x2989] & 0x20) || h->fleeTriggered || h->victoryHold || h->stSweepAtEnd) return;
+  int seat = -1, tgt = -1;
+  long best = 0;
+  for (int k = 0; k < 3; k++) if (s[0xAEFF + k] == 0) seat = k;    // Crono, wherever he stands in the party
+  if (seat < 0 || !battleAlive(s, seat) || battleDisabledA8B0(s, seat)) return;
+  if (h->acao.segue && battleAcaoAlvoVale(s, h->acaoAlvo)) tgt = h->acaoAlvo;   // the combo keeps its enemy
+  else for (int c = 3; c < 11; c++) {
+    if (!battleAcaoAlvoVale(s, c)) continue;
+    long dx = BT_LIVEX(h, c) - BT_LIVEX(h, seat), dy = BT_LIVEY(h, c) - BT_LIVEY(h, seat), d = dx * dx + dy * dy;
+    if (tgt < 0 || d < best) { tgt = c; best = d; }
+  }
+  if (tgt < 0) return;
+  h->schedAtk[0] = seat; h->schedTgtSlot[0] = tgt - 3; h->schedTech[0] = 0; h->schedItem[0] = 0;
+  h->schedItemTgt[0] = -1; h->schedVoid[0] = 0; h->schedN = 1;
+  h->acaoGolpe = 1; h->schedDispatchDelay = 0;
+  battleDispatchScheduled(h);
+  if (!h->dispOpenPend) { h->acaoGolpe = 0; return; }
+  CtAcaoAbre(&h->acao); h->acaoEspera = 0; h->acaoAlvo = h->dispTgt;
+  h->pcThinkDelay = CT_BATTLE_ENEMY_THINK; battleOpenWipe(h);     // C1/4058's two waits, as battleTurnHandler12's command
+  h->h12TailPc = 1;
+}
+static void battleAcaoAbre(CtBattleHost* h) {                      // the staging's frames run at once: the hit answers the key
+  int pr = battleActPreroll(h);
+  if (pr > 2) h->actStart -= pr - 2;
+}
+// The script stands at the way home. 0 = let it go; 1 = stay (the damage number is not up yet); 2 = the hit ends here.
+static int battleAcaoEmenda(CtBattleHost* h, int rel) {
+  uint8_t* s = h->mem;
+  int tgt = h->actTarget, resta = 0;
+  for (int c = 3; c < 11; c++) if (c != tgt && battleAcaoAlvoVale(s, c)) resta = 1;
+  if (tgt >= 3 && tgt < 11) { int b = battleBlock(tgt);
+    if ((s[b + 3] | (s[b + 4] << 8)) > (h->actMiss ? 0 : h->actTgtVal[0])) resta = 1; }
+  if (h->schedN > 0) resta = 0;                                    // a tech or an item was chosen meanwhile: the combo ends
+  if (!CtAcaoEmenda(&h->acao, resta)) return 0;
+  if (!s[0xA3D1] && h->acaoEspera < 40) { h->acaoEspera++; return 1; }
+  h->acaoEspera = 0;
+  for (int t = 0; t < 16; t++) h->ascLive[t] = 0;                 // C1/4D00 for the whole script
+  s[0xA3D1] = 0; s[0xAC5A] = 0;                                   // the number goes on by itself (the popup pool)
+  s[0x9876]++;
+  if (h->actEndRel <= 0) h->actEndRel = rel;
+  return 2;
+}
+static void battleAcaoFecha(CtBattleHost* h, int seat) {
+  uint8_t* s = h->mem;
+  int t = CtAcaoTempo(s[0xB158 + seat]);
+  for (int x = 0; t && x < 11; x++)                               // the time a hit costs, on every running gauge
+    if (s[0xB03A + x] == 0x01 && s[0xAFAB + x] != 0xFF && s[0xAFAB + x] > 1)
+      s[0xAFAB + x] = (uint8_t)(s[0xAFAB + x] > t ? s[0xAFAB + x] - t : 1);
+  if (getenv("CT_BATTLE_TRACE"))
+    fprintf(stderr, "acao f%d golpe=%d segue=%d alvo=%d dano=%d erro=%d tempo=%d pe=(%d,%d)\n", h->frames, h->acao.n,
+            h->acao.segue, h->actTarget, h->actTgtVal[0], h->actMiss, t, BT_LIVEX(h, seat), BT_LIVEY(h, seat));
+  CtAcaoFecha(&h->acao);
+  h->acaoGolpe = 0;
+}
 static void battleMenuPass(CtBattleHost* h, int masha, const char* pass) {
   uint8_t* s = h->mem;
   int boxed = battleQueueBoxMove(s);                             // C1/10CE / 10ED / 1104 JSR C1/1B67
@@ -7345,6 +7431,7 @@ static int battleD2DE(CtBattleHost* h, int atk, int tgt) {
     // Wall, the 9999 cap, the absorb, a fallen target's nothing, the slot (C1/EBF8) and the record (kind 3).
     int staged = 0;
     dmg = battleBalanco(h, atk, tgt, dmg, battleIsPc(atk) && pcType == 2, 0);
+    if (h->acaoGolpe && battleIsPc(atk)) dmg = CtAcaoDano(dmg);   // (the Rainbow Shell's action combat; off: nothing)
     dmg = battleDcfdTail(h, atk, tgt, dmg, &staged);
   }
   if ((woke & 0x06) && getenv("CT_BATTLE_TRACE")) {            // +1E bit 1 (sleep) or bit 2 (chaos) cleared (C1/E63B)
@@ -12378,6 +12465,7 @@ static void battleDispatchOpen(CtBattleHost* h) {
             actor, techId, tgt, h->actTgtN, h->actValue,
             s[0x5E34] | (s[0x5E35] << 8), s[0x5EB4] | (s[0x5EB5] << 8), s[0x5F34] | (s[0x5F35] << 8),
             s[0x9877], h->actSpan, h->demoPass);
+  if (h->acaoGolpe) battleAcaoAbre(h);                         // (the action combat's hit: no staging wait)
   battleTrace(h, ev);                                          // the scheduled action now animates
   if (itemId > 0) battleItemTrace(h, ev); else if (techId > 0) battleTechTrace(h, ev, actor);
 }
@@ -13253,6 +13341,10 @@ static void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide) {
   for (int k = 0; k < 3; k++) {                                     // $99AF/$99B2 = role k's dispatch pos
     int c = h->ascRole[k];
     if (c >= 0 && c < 11) { h->ascHomeX[k] = BT_LIVEX(h, c); h->ascHomeY[k] = BT_LIVEY(h, c); }
+    if (k == 0 && h->acaoGolpe) {                                 // (the action combat: home is where the combo began)
+      if (h->acao.n <= 1) { h->acaoCasaX = h->ascHomeX[0]; h->acaoCasaY = h->ascHomeY[0]; }
+      h->ascHomeX[0] = h->acaoCasaX; h->ascHomeY[0] = h->acaoCasaY;
+    }
   }
   int loaded = 0;
   for (int b = 15; b >= 0; b--) {                                   // MSB-first: bit 15 -> track 0
@@ -14027,6 +14119,10 @@ static void battleAscTick(CtBattleHost* h, int rel) {
       /* A host-paced Tech may wait at the real pre-close boundary, before
        * the interpreter advances or the sound stop is issued. */
       if (cls == ANIM_ENDACT && gTechEndGate && gTechEndGate(gTechEndCtx,h)) break;
+      if (op == 0x1E && h->acaoGolpe && t == 0 && CtRomByte(rom, 0x400000L, (long)(ip + 1)) == 0x2A) {
+        int r = battleAcaoEmenda(h, rel);                           // the way home (`1E 2A`): the action combat's next hit
+        if (r) { if (r == 2) return; break; }                       //   follows from here (2), or its number is still due (1)
+      }
       if (cls == ANIM_TRACKEND || cls == ANIM_ENDACT) {             // 00 Return / 01 EndTech (C1/4CF0,4CF7):
         h->ascLive[t] = 0;                                          //   this track (or the script) is done.
         if (cls == ANIM_ENDACT) {                                   // C1/4CF7 -> C1/4D00 `INC $9876`: the action
@@ -15736,7 +15832,7 @@ static void battleAdvanceAction(CtBattleHost* h) {
     // close. MEASURED on the rule's cartridge, playthrough leg 110 (the fight from f20536, run away): the run-off's window
     // ends on f20975 and seat 0's `$99DD` / `$9F22` stay 00 / 01 -- its gauge full on the exit's pictures; the port
     // reloaded them to 42 / 42 and drew the gauge empty (224 px, f21000).
-    if (!wasCounter && !h->actEndByScript) {   // (NO RELOAD FOR THE RUN-OFF)
+    if (!wasCounter && !h->actEndByScript && !h->acaoGolpe) {   // (NO RELOAD FOR THE RUN-OFF, nor for a free hit)
     battleAtbLoad(s, atk);                                      // reload the countdown (C1/BCE5-BCEB, C1/BD6F: a PC's $9F22 too)
     battleAtbRearm(s, atk);                                     //   ...and re-arm its flag (C1/BCEE-BCF5)
     }
@@ -15753,9 +15849,10 @@ static void battleAdvanceAction(CtBattleHost* h) {
       battleTechCoReloadBDB3(h, h->actDropTech);
       s[0xAF22] = 0;
     } else if (isPc && h->actTechId > 0) battleTechCoReloadBDB3(h, h->actTechId);
-    if (isPc && !wasCounter) battleCloseRecordsBCF8(h, atk);   // C1/BCE1 / C1/BC5A, both into C1/BCF8
+    if (isPc && !wasCounter && !h->acaoGolpe) battleCloseRecordsBCF8(h, atk);   // C1/BCE1 / C1/BC5A, both into C1/BCF8
     }
-    if (isPc && atk >= 0 && atk < 3 && !statusFx) h->pcInTurn[atk] = 0;   // battle_atb_reload.md sec. D: clear the turn
+    if (h->acaoGolpe) battleAcaoFecha(h, atk);                 // (the action combat: a free hit takes no turn)
+    else if (isPc && atk >= 0 && atk < 3 && !statusFx) h->pcInTurn[atk] = 0;   // battle_atb_reload.md sec. D: clear the turn
                                                                //   latch at span end (C1:85D8, the C1:BCEB reload twin) ->
                                                                //   the seat re-arms only after a full recharge
     // The acting PC already left the queue at dispatch (battleOpenAction): no dequeue here.
@@ -16787,6 +16884,7 @@ void CtBattleBegin(CtBattleHost* h) {
   for (int i = 0; i < 8; i++) h->charmTaken[i] = 0;          //   no enemy charmed yet (the $AE5A bit7/bit6 image)
   h->rewLevels[0] = h->rewLevels[1] = h->rewLevels[2] = 0;    // battle_victory_rewards.md: no level-ups yet
   h->resultN = 0; h->resultLine = -1; h->resultPhase = -1; h->resultPhaseT = 0;   // (no victory results sequence)
+  memset(&h->acao, 0, sizeof h->acao); h->acaoGolpe = 0; h->acaoEspera = 0; h->acaoAlvo = -1;
   h->schedN = 0;                                             // battle_confirm_queue.md sec. C.1: no committed-but-unanimated PC actions
   h->schedDispatchDelay = 0;                                 // the dispatch latency counter (CT_BATTLE_DISPATCH_LAT)
   for (int si = 0; si < 3; si++) { h->schedAtk[si] = -1; h->schedTgtSlot[si] = -1; h->schedTech[si] = 0; h->pcInTurn[si] = 0;
@@ -23091,6 +23189,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // Twins, ended here with no victory). A harness may still set one (maxFrames > 0).
   int cap = h->maxFrames > 0 ? h->maxFrames : 0x7FFFFFFF;
   h->frames++;
+  battleAcaoQuadro(h);                                           // (the Rainbow Shell's action combat; off: nothing)
   battleOamPrioBefore(h);                                        // (the cells' priority as the frame before left it)
   // The rule's frame NMI, as the main thread will find it (battleSndPostJsl): the action frame's line wait CD/09AA (the
   // program's op C1 adds its own, battleFleeProgOp), and the pad latch from the band's arm on ($7E = 1/2).
@@ -23614,6 +23713,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
       battleCursorPass(s);                                       // C1/82A2-8311, all thirteen arrays
       battleStatusDispatch(h, 0);                                // C1/8313-8340: the status handlers, then C1/8461
     }
+    battleAcaoDispara(h);                                        // (the action combat's hit, after every turn that was due)
   }
   battleRemoveDead(h);                                        // Target 2(a): drop dead PCs from queue+FIFO (Q2)
   // (battle_queue_death.md Q1, the hand re-resolving off a dead target, is the non-empty branch of

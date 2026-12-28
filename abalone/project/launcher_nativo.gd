@@ -527,6 +527,7 @@ func _load_choices() -> void:
 	converter.crono_falante = v.get(".crono_falante",false) == true
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
+	converter.combate_acao = v.get(".combate_acao",false) == true
 	converter.mapa_hd = v.get(".mapa_hd",false) == true
 	converter.balanceamento = maxi(["original","equilibrado","desafiador"].find(str(v.get(".balanceamento","original"))),0)   # 25/12: padrão Original
 	converter.texto_veloc = clampi(int(v.get(".texto_veloc",2)),1,3)   # 23/12: padrão Rápido (2 letras por quadro)
@@ -589,6 +590,7 @@ func _save_choices() -> void:
 	saved[".crono_falante"] = converter.crono_falante
 	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".ataque_auto"] = converter.ataque_auto
+	saved[".combate_acao"] = converter.combate_acao
 	saved[".mapa_hd"] = converter.mapa_hd
 	saved[".balanceamento"] = ["original","equilibrado","desafiador"][converter.balanceamento]
 	saved[".texto_veloc"] = converter.texto_veloc
@@ -1135,6 +1137,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("secao","Durante a luta","","secao"))
 				rows.append(_line("cursor_segue","Cursor segue quem está pronto","Ligado" if converter.cursor_segue else "Desligado","escolha","Quando a barra de um personagem enche e o cursor está parado no card de outro em que você ainda não mexeu, o cursor passa para quem acabou de ficar pronto. Desligado: como no original (o cursor fica com o primeiro; esquerda e direita trocam). Vale na próxima partida."))
 				rows.append(_line("ataque_auto","Ataque automático","Ligado" if converter.ataque_auto else "Desligado","escolha","Na luta, o personagem que fica pronto e que você não toca ataca sozinho com o ataque físico (como na versão da Steam). Para assumir o comando, é só apertar qualquer tecla no card dele: ele não ataca mais naquela vez. Desligado: você escolhe tudo. Vale na próxima partida."))
+				if not original: rows.append(_line("combate_acao","Combate de ação","Ligado" if converter.combate_acao else "Desligado","escolha","Fora do menu, o botão Y faz o Crono atacar na hora o inimigo mais próximo: até 3 golpes seguidos, cada um com 40% da força normal, e uma pausa curta. A barra fica para técnicas e itens. Os outros personagens seguem como antes. Experimental. Vale na próxima partida."))
 			if option_group==0: _append_extras(rows, 0, "Personagens")
 			if option_group==2: _append_extras(rows, 2, "Animações e ritmo")
 			if option_group==3: _append_extras(rows, 3, "Outros recursos")
@@ -1501,6 +1504,11 @@ func _menu_mudar(id: String, delta: int) -> void:
 		converter.ataque_auto = not converter.ataque_auto
 		_save_choices()
 		_msg("Ataque automático: " + ("o personagem pronto que você não toca ataca sozinho; aperte qualquer tecla no card dele para assumir." if converter.ataque_auto else "desligado, você escolhe todos os comandos.") + " Vale na próxima partida.")
+		return
+	if id=="combate_acao":
+		converter.combate_acao = not converter.combate_acao
+		_save_choices()
+		_msg("Combate de ação: " + ("na luta, o botão Y faz o Crono atacar na hora; a barra fica para técnicas e itens." if converter.combate_acao else "desligado, a luta original.") + " Vale na próxima partida.")
 		return
 	if id=="cursor_segue":
 		converter.cursor_segue = not converter.cursor_segue

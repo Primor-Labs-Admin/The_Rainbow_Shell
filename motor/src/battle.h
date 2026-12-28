@@ -11,6 +11,7 @@
 
 #define CT_BATTLE_H
 
+#include "ct_acao.h"
 #include <stdint.h>
 
 // Input bitmask routed into CtBattleTick's `input` arg while the field is in battlePhase (the field
@@ -205,6 +206,9 @@ typedef struct CtBattleHost {
   // The Rainbow Shell's automatic attack (TRS_ATAQUE_AUTO=1, battle.c battleAutoAttack; off = the cartridge's rule):
   // the chooser the option is watching, whether the player took the card over (any key), and the idle passes left.
   int autoSeat, autoManual, autoWait;
+  // The Rainbow Shell's action combat (TRS_LUTA_ACAO=1, battle.c battleAcao*; off = the cartridge's rule): the combo's
+  // state, and whether the action on stage is one of its free hits (no turn taken, no gauge spent).
+  CtAcao acao; int acaoGolpe, acaoEspera, acaoAlvo, acaoCasaX, acaoCasaY;
   int mashaRelease;          // CT_BATTLE_MASHA alternate press/release toggle (tick-based): the target-select
                              // confirm (battle_actionfx.md P5) needs two distinct A edges per attack
                              // (Att -> target-select, then confirm), so MASHA emits A on "press" ticks and
