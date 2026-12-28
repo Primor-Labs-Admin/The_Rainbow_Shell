@@ -369,3 +369,15 @@ A pedido do usuário, para o PR #140. Um conflito, em `atualizar` (`abalone/proj
 - Uso pelo launcher no macOS, em cópia dos dados: Equipar, pausa, Salvar estado, menu do app e Configurações no Rebirth, sem erros de script.
 - Sem teste: o modo sem placa de vídeo e o F3, que vieram da `main`, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: revisão do PR #140.
+
+## Figuras próprias do tema Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: as sete figuras de corpo inteiro que ele forneceu entram no tema (`rebirth/corpo/`) e valem com o mod "Retratos e figuras novos" ligado ou desligado. São imagens geradas: os originais trazem a assinatura C2PA da OpenAI. Os rostos não mudaram.
+
+- Compilação: motor no macOS, sem erros.
+- Teste sintético em C: `ct_ui_falante_test` 16 e, no modo novo `figuras`, 2 (com as figuras do tema e sem o mod, os rostos do jogo continuam); ele não ligava por falta de um substituto, acrescentado aqui. `ct_ui_batalha_compacta_test`: classico 6, compacto 63, rebirth 63, abalone 60, timeegg 60, inimigos 16, derrotados 6 e equipe 8. `ct_te_janela_test` 10, `ct_ui_menu_novo_test` 18, 1 e 2. Sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_menu` 77 (as verificações da figura do mod deram lugar às do tema) e as outras 16 suítes, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal e Equipar com o mod ligado e desligado, em 2,39:1 e em 4:3; Grupo e a troca com a reserva, com Ayla e Frog entrando no grupo. Sem erros de script. Em 4:3, a capa do Frog passa um pouco da borda direita da janela.
+- Numa captura da troca, a janela saiu preta por dois quadros do roteiro; o mesmo roteiro, repetido duas vezes, não mostrou isso. Causa não encontrada.
+- Sem teste: Frog e Magus lado a lado, a Loja, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

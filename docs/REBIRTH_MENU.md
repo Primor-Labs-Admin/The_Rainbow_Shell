@@ -47,9 +47,11 @@ Na lista vertical, cima e baixo percorrem as opções; esquerda e direita contin
 
 ## Imagens dos personagens
 
-O menu largo do Rebirth usa as figuras de corpo inteiro do mod "Retratos e figuras novos" (`retratos_novos/retratos/corpo/` na pasta de mods instalados) no lugar dos sprites. Vale a chave "Retratos e figuras novos" do app: desligada, ficam os sprites do jogo. Quem não tem figura válida continua com o sprite do jogo.
+O menu do Rebirth usa figuras de corpo inteiro próprias do tema, em `abalone/project/rebirth/corpo/`, no lugar dos sprites. Valem com ou sem o mod "Retratos e figuras novos", e a chave dele no app não as desliga; as figuras do mod não aparecem no Rebirth. Os rostos continuam vindo do mod, ou do próprio jogo sem ele. Nos outros temas nada muda.
 
-Os arquivos têm todos a mesma altura, então a estatura de cada um vem de `ESTATURA`, em `personagens.gd`. São lidos quando o app abre. O app informa ao motor quais encontrou (`TRS_UI_PERSONAGENS`), o motor deixa de pintar aqueles sprites e pede a figura num registro de ícone: `altura << 8 | 0x80 | personagem`, com os pés no ponto. As figuras são do mod; nenhuma entra no Git.
+São sete imagens geradas por IA, fornecidas pelo usuário (os originais trazem a assinatura C2PA da OpenAI), recortadas rente ao desenho e gravadas em WebP com transparência. Não vêm da ROM.
+
+Cada arquivo tem a altura do próprio desenho; a estatura vem de `ESTATURA` e o ponto do chão, no meio dos pés, de `PES`, em `personagens.gd`. Cada figura é lida no primeiro uso (cerca de 30 ms cada). O app informa ao motor quais tem (`TRS_UI_PERSONAGENS`), o motor deixa de pintar aqueles sprites e pede a figura num registro de ícone: `altura << 8 | 0x80 | personagem`, com os pés no ponto. Quem não tem arquivo fica com o sprite do jogo. O motor só considera que o app tem rostos quando os retratos do mod estão ligados (`TRS_UI_RETRATOS`); senão entrega os do jogo.
 
 ## Onde está
 
@@ -79,7 +81,7 @@ A tela de Jogar e as listas dela (jogos salvos, importar, exportar) usam a colun
 ## Rostos nas linhas
 Com o mod "Retratos e figuras novos", o rosto do personagem aparece esmaecido na ponta direita da linha dele em Grupo, e num disco em Equipar e Técnicas, e no cabeçalho dos comandos e das listas da luta. O motor pede o rosto por um ícone (`E000 | altura << 4 | 8 numa etiqueta de pontas | personagem`) e `rebirth/personagens.gd` faz o recorte. Na troca com a reserva, as linhas ficam mais altas e o MP desce para baixo do HP.
 
-Sem o mod, ou com ele desligado, os rostos são os retratos do próprio jogo, ampliados em pixels nítidos. O motor grava os sete, uma vez, no arquivo `rostos` da pasta da sessão (`TRF1` e depois 48×48 RGB de cada um), e o app o apaga ao fechar a partida. As figuras de corpo inteiro continuam sendo os sprites do jogo.
+Sem o mod, ou com ele desligado, os rostos são os retratos do próprio jogo, ampliados em pixels nítidos. O motor grava os sete, uma vez, no arquivo `rostos` da pasta da sessão (`TRF1` e depois 48×48 RGB de cada um), e o app o apaga ao fechar a partida.
 
 ## Idioma
 As palavras próprias do tema estão em português no código, com a chave da tabela de textos do jogo. Com o jogo em inglês (nenhuma tabela de textos e a interface do motor fora do português), elas saem da lista `kRbEn` de `menu_wide.c`; vale também para os rótulos do mod `menus_amplos`, que só existem em português. No app, a tradução inglesa está em `interface_language.gd`.

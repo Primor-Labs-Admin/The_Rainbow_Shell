@@ -31,7 +31,7 @@ func com_elenco() -> bool:
 	var f = _figuras()
 	if f == null: return false
 	for e in ELENCO:
-		if not f._imagens.has(e[0]): return false
+		if not f.tem(e[0]): return false
 	return true
 
 func _process(_dt: float) -> void:

@@ -55,9 +55,11 @@ func _init() -> void:
 	var mods := OS.get_cache_dir().path_join("trs-rostos-%d" % OS.get_process_id())
 	var pasta := mods.path_join("retratos_novos/retratos/rosto")
 	DirAccess.make_dir_recursive_absolute(pasta)
-	ck(ui.personagens.carregar(mods) == "" and ui.personagens.tira(0, 32) == null, "sem retratos: sem rostos")
+	ui.personagens.carregar(mods)
+	ck(ui.personagens.tira(0, 32) == null, "sem retratos: sem rostos")
 	Image.create_empty(64, 64, false, Image.FORMAT_RGB8).save_png(pasta.path_join("crono.png"))
 	Image.create_empty(64, 32, false, Image.FORMAT_RGB8).save_png(pasta.path_join("marle.png"))
+	ui.personagens.corpos = "res://nada"
 	ck(ui.personagens.carregar(mods) == "", "rosto não conta como figura de corpo")
 	ck(ui.personagens.tira(0, 32) != null and ui.personagens.tira(0, 32).get_size() == Vector2(32, 22), "rosto recortado na proporção da lista")
 	ck(ui.personagens.tira(1, 32) == null and ui.personagens.tira(7, 32) == null, "retrato que não é quadrado e lugar vazio ficam de fora")
