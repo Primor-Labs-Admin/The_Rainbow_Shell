@@ -530,7 +530,7 @@ func _load_choices() -> void:
 	converter.mapa_hd = v.get(".mapa_hd",false) == true
 	converter.balanceamento = maxi(["original","equilibrado","desafiador"].find(str(v.get(".balanceamento","original"))),0)   # 25/12: padrão Original
 	converter.texto_veloc = clampi(int(v.get(".texto_veloc",2)),1,3)   # 23/12: padrão Rápido (2 letras por quadro)
-	vozes_duplas = "dialogo" if v.get(".vozes_duplas","unissono") == "dialogo" else "unissono"   # 1.0.6: padrão Uníssono
+	vozes_duplas = str(v.get(".vozes_duplas","unissono")) if str(v.get(".vozes_duplas","unissono")) in ["dialogo","misto"] else "unissono"   # 1.0.6: padrão Uníssono; Misto (28/12): sorteia a cada golpe
 	native_voxel = false
 	native_depth = "off"
 	var native = v.get(".native_visual",{})
@@ -750,6 +750,8 @@ func _group_set(key: String, on: bool) -> void:
 
 # Falas das técnicas duplas e triplas (2026-12-12): "unissono" = todos dizem o nome da técnica juntos (o padrão novo);
 # "dialogo" = um chama e o outro responde (a gravação anterior, sem mudança). Vale para o módulo que oferece as duas.
+# 28/12: "misto" = o motor sorteia a cada golpe (uníssono em 75% das vezes, diálogo em 25%, nunca dois diálogos seguidos);
+# se o módulo não tiver o mapa Misto (Vozes antigo), vale o uníssono.
 var vozes_duplas := "unissono"
 
 func _option_mapa(m: Dictionary, arquivo: String) -> Dictionary:
@@ -774,12 +776,20 @@ func _option_voz(m: Dictionary) -> Dictionary:
 			var dial_en := _option_mapa(m,AudioMapa.MAPA_DIALOGO_EN)
 			if not dial_en.is_empty():
 				return dial_en
+		if vozes_duplas == "misto":
+			var misto_en := _option_mapa(m,AudioMapa.MAPA_MISTO_EN)
+			if not misto_en.is_empty():
+				return misto_en
 		# 1.1.1: with an older Vozes (no English dialogue) an English game always uses the English unison (the preference
 		# is kept for when the game goes back to Portuguese or the pack is updated).
 		var duplas_en := _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN)
 		if not duplas_en.is_empty():
 			return duplas_en
-	if vozes_duplas == "unissono":
+	if vozes_duplas == "misto" and not _jogo_em_ingles():
+		var misto := _option_mapa(m,AudioMapa.MAPA_MISTO)
+		if not misto.is_empty():
+			return misto
+	if vozes_duplas != "dialogo":
 		if _jogo_em_ingles():
 			var en := _option_mapa(m,AudioMapa.MAPA_UNISSONO_EN)
 			if not en.is_empty():
@@ -807,6 +817,33 @@ func _dialogo_ingles_tem() -> bool:
 		if not _option_mapa(m,AudioMapa.MAPA_DIALOGO_EN).is_empty():
 			return true
 	return false
+
+# O Misto precisa do mapa certo do idioma do jogo (Vozes de 28/12 em diante).
+func _tem_misto() -> bool:
+	var arq := AudioMapa.MAPA_MISTO_EN if _jogo_em_ingles() else AudioMapa.MAPA_MISTO
+	for m in mods:
+		if not _option_mapa(m,arq).is_empty():
+			return true
+	return false
+
+func _vozes_duplas_modos() -> Array:
+	var modos := ["unissono","dialogo"]
+	if _tem_misto():
+		modos.append("misto")
+	return modos
+
+func _vozes_duplas_rotulo() -> String:
+	var ing := _jogo_em_ingles()
+	var modo := vozes_duplas
+	if modo == "misto" and not _tem_misto():
+		modo = "unissono"
+	if _uni_ingles_ativo():
+		return "Uníssono em inglês"
+	if modo == "misto":
+		return "Misto em inglês" if ing else "Misto"
+	if modo == "dialogo":
+		return "Diálogo em inglês" if (ing and _dialogo_ingles_tem()) else "Diálogo"
+	return "Uníssono em inglês" if (ing and _dialogo_ingles_tem()) else "Uníssono"
 
 func _tem_unissono() -> bool:
 	for m in mods:
@@ -1121,7 +1158,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("secao","Vozes","","secao"))
 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
 				if _tem_unissono():
-					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio","Uníssono em inglês" if _uni_ingles_ativo() else (("Uníssono em inglês" if vozes_duplas == "unissono" else "Diálogo em inglês") if (_jogo_em_ingles() and _dialogo_ingles_tem()) else ("Uníssono" if vozes_duplas == "unissono" else "Diálogo")),"info" if _uni_ingles_ativo() else "escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Vale na próxima partida."))
+					rows.append(_line("vozes_duplas","Falas das técnicas em dupla e trio",_vozes_duplas_rotulo(),"info" if _uni_ingles_ativo() else "escolha","Diálogo: um personagem chama e o outro responde com o nome da técnica. Uníssono: todos dizem o nome da técnica ao mesmo tempo; com o jogo em inglês, dizem o nome original em inglês. Misto: a cada golpe o jogo sorteia, uníssono na maioria das vezes e diálogo de vez em quando (nunca dois diálogos seguidos). Vale na próxima partida."))
 				rows.append(_line("secao","Música e efeitos","","secao"))
 				_append_audio_rows(rows)
 				_append_extras(rows, 1, "Sincronização")
@@ -1474,13 +1511,15 @@ func _menu_mudar(id: String, delta: int) -> void:
 		if _uni_ingles_ativo():
 			_msg("Com o jogo em inglês, as técnicas em dupla e trio usam sempre o uníssono em inglês (o diálogo é em português).")
 			return
-		vozes_duplas = "dialogo" if vozes_duplas == "unissono" else "unissono"
+		var modos := _vozes_duplas_modos()
+		var pos := modos.find("unissono" if (vozes_duplas == "misto" and not _tem_misto()) else vozes_duplas)
+		vozes_duplas = modos[posmod(pos + (1 if delta >= 0 else -1),modos.size())]
 		if _group_on("mapa_voz"):
 			for m in mods:
 				if not _option_mapa(m,AudioMapa.MAPA_UNISSONO).is_empty():
 					choices[m["id"]] = _option_voz(m)["id"]
 		_save_choices()
-		_msg("Falas das técnicas em dupla e trio: " + ("todos juntos (uníssono)." if vozes_duplas == "unissono" else "um chama e o outro responde (diálogo).") + " Vale na próxima partida.")
+		_msg("Falas das técnicas em dupla e trio: " + {"unissono":"todos juntos (uníssono).","dialogo":"um chama e o outro responde (diálogo).","misto":"sorteadas a cada golpe (uníssono na maioria das vezes, diálogo de vez em quando)."}[vozes_duplas] + " Vale na próxima partida.")
 		return
 	if id=="texto_veloc":
 		converter.texto_veloc = converter.texto_veloc % 3 + 1

@@ -24,3 +24,13 @@ O motor já sabe tocar as reações, mas o lançador ainda não as liga. Crono, 
 O mapa tem uma linha por fala, separada por TAB: personagem, situação (`dor` ou `caiu`) e arquivo. As situações `inicio`,
 `quasemorte`, `vitoria` e `derrota` já têm áudio de piloto, mas o motor ainda não as usa. As reações só leem a luta e nunca mudam o
 resultado. Teste: `motor/tests/ct_voz_reacao_test.py`.
+
+## Modo Misto das duplas e triplas
+
+`voz_duplas` oferece, além de Uníssono e Diálogo, a opção **Misto** (`eventos_voz_misto.txt`, e `eventos_voz_misto_en.txt` para o
+jogo em inglês). O mapa junta as duas gravações: as linhas de uníssono levam a 6ª coluna `uni` e as de diálogo levam `dia`
+(só em técnicas, na fase `abertura`). A cada golpe o motor (`motor/src/voz.c`) sorteia um dos dois: 25% dos golpes em diálogo, 75% em
+uníssono, e nunca dois diálogos seguidos (o sorteio de 33% só vale depois de um uníssono). `CT_VOZ_MISTO_DIALOGO` muda a chance do
+sorteio (0 a 100, só para teste). Sem as duas colunas para a mesma técnica o motor não sorteia e toca tudo, como antes. Teste:
+`motor/tests/ct_voz_misto_test.py`. O pacote `Vozes.trsmod` precisa ser refeito para trazer as duas opções novas; um Vozes antigo
+continua valendo e o lançador usa o uníssono no lugar do Misto.
