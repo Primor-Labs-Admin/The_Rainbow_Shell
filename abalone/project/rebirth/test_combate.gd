@@ -81,8 +81,8 @@ func _init() -> void:
 		ui._redesenhar()
 		ck(ui._anima == caso[1], "das barras, só a de ação se move: %s" % str(caso))
 	var paradas := [Color.RED, Color.BLUE]
-	var luz := Combate._luz(paradas, 0.0, 1.0)
-	ck(luz[0].g < 0.01 and luz[-1].g < 0.01 and luz[0].r > 0.99 and luz[-1].b > 0.99 and Combate._luz(paradas, 0.5, 1.0)[8].r > 0.9, "a luz atravessa a barra e fica fora dela quando parada")
+	var luz := Combate._luz(paradas, 1.0)
+	ck(luz[0].g < 0.01 and luz[-1].g < 0.01 and luz[0].r > 0.99 and luz[-1].b > 0.99 and luz[8].r > 0.9 and luz[8].g > 0.9, "a luz fica no meio da barra e não chega às pontas")
 	ui.atual = {"tela": Ui.TELA_CAMPO, "recs": [], "w": 256, "h": 224}
 	ck(not ui.combate_rebirth(), "fora da luta não vale")
 	ui.free()

@@ -299,7 +299,7 @@ int CtUiBattleCompact(void) {
 int CtUiBattleRebirth(void) { return CtUiBattleCompact() && CtTeUiTema() == 'R'; }
 static int g_rebParty;                                       // the Tech / Item list is open: the party gets its panel too
 static int g_reb, g_rebTop;                             // this publish: on, and the first line of both groups
-enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_LIST = 100, RB_Y = 148, RB_HEAD = 11, RB_FACE_UP = 5,
+enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_RIM = 2, RB_LIST = 100, RB_Y = 148, RB_HEAD = 11, RB_FACE_UP = 5,
        RB_SWITCH_H = 14, RB_SWITCH_TOP = 12 };               // the strip over the list, and how far it pushes the list at the top
 
 enum { CK_W = 80, CK_H = 22, CK_GAP = 2, CK_TOP = 4, CK_EDGE = 4 };   // the party cards
@@ -315,14 +315,16 @@ int CtUiBattleCardsBottom(int spaceW, int* x) {        // the cards' left edge a
 
 static void rebirthCards(const CtUiBattleHud* in, int chooser, int readyMask, int techCost) {
   const uint8_t* m = in->mem; const uint8_t* v = in->vram;
-  const int x0 = in->spaceW - RB_EDGE - RB_W, lay = m[0x9F20];
+  const int lay = m[0x9F20];
+  int x0 = in->spaceW - RB_EDGE - RB_W;
   int y = g_rebTop;
   if (g_rebParty) {                                          // a panel like the list's: the heading, and the cards on it
     int n = 0; for (int s = 0; s < 3; s++) n += m[0x96F5 + s] != 0;
     const int top = y == RB_Y ? y - RB_HEAD : y - RB_FACE_UP;   // (the cards stay put at the bottom, and move down at the top)
     y = top + RB_HEAD;
-    CtUiPanel(x0, top, RB_W, RB_HEAD + n * (RB_H + RB_GAP) - RB_GAP, CT_UI_P_MEMBERS, 255);
-    CtUiText(x0 + RB_W - 5 - 48, top + 2, 6, CT_S_NAME, CT_UI_C_TITLE, CT_UI_A_RIGHT,
+    x0 += RB_OUT - RB_RIM;                                   // (narrower than a card: a thin rim shows on the right)
+    CtUiPanel(x0, top, RB_W - RB_OUT + RB_RIM, RB_HEAD + n * (RB_H + RB_GAP) - RB_GAP, CT_UI_P_MEMBERS, 255);
+    CtUiText(x0 + RB_W - RB_OUT + RB_RIM - 5 - 48, top + 2, 6, CT_S_NAME, CT_UI_C_TITLE, CT_UI_A_RIGHT,
              sis("batalha.membros", CtIdioma() == CT_IDIOMA_PT ? "Membros" : "Members"));
   } else
     CtUiPanel(x0, y - 4, RB_W, 2, CT_UI_P_BANNER, 255);      // the line over the party; it also marks the leaning group

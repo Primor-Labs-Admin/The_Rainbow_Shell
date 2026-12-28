@@ -321,7 +321,7 @@ static void rebirth(void) {
     for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_MEMBERS) p = &g_rec[i];
     for (int i = 0; p && i < g_nrec; i++) {
       const Rec* r = &g_rec[i];
-      if (r->type == 1 && r->h == RB_H && r->w == RB_W && r > p && r->x == p->x - RB_OUT && r->y >= p->y + RB_HEAD && r->y + r->h <= p->y + p->h) in++;
+      if (r->type == 1 && r->h == RB_H && r->w == RB_W && r > p && r->x == p->x - RB_OUT && p->x + p->w - (r->x + r->w) == RB_RIM && p->x + p->w == 256 - RB_EDGE && r->y >= p->y + RB_HEAD && r->y + r->h <= p->y + p->h) in++;
     }
     ck(p && in == 3 && p->y >= 0 && count(1, CT_UI_P_MEMBERS) == 1, top ? "rebirth: painel da equipe em cima" : "rebirth: painel da equipe embaixo");
   }
