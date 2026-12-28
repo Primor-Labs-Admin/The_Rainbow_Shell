@@ -314,3 +314,43 @@ static func _correnteza(ci: CanvasItem, r: Rect2, op: float, u: float, tempo: fl
 		var a := sin(vida * PI) * op
 		ci.draw_circle(p, u * 1.0, Color(0.55, 0.88, 1.0, 0.22 * a), true, -1.0, true)
 		ci.draw_circle(p, u * 0.38, Color(0.92, 0.98, 1.0, 0.85 * a), true, -1.0, true)
+
+## Uma linha do que a luta rendeu: o ícone num quadrado e a frase numa faixa escura que some para a direita. Entra
+## deslizando enquanto `alfa` cresce. `tipo` = a mensagem do jogo (0 e 1 experiência e pontos, 2 dinheiro, 3 item,
+## 4 nível, 5 a 7 técnica aprendida).
+static func ganho(ci: CanvasItem, fonte: Font, r: Rect2, txt: String, tipo: int, tam: int, alfa: float, u: float) -> void:
+	r.position.x += (1.0 - alfa) * u * 14.0
+	var q := Rect2(r.position, Vector2(r.size.y, r.size.y))
+	var faixa := Rect2(Vector2(q.end.x + u, r.position.y), Vector2(r.size.x - q.size.x - u, r.size.y))
+	_caixa(ci, q, Color(0.10, 0.12, 0.15, 0.78 * alfa))
+	ci.draw_rect(q, Color(0.85, 0.90, 0.96, 0.40 * alfa), false, maxf(u * 0.22, 1.0), true)
+	_faixa(ci, faixa, [Color(0.03, 0.04, 0.06, 0.80 * alfa), Color(0.03, 0.04, 0.06, 0.66 * alfa), Color(0.03, 0.04, 0.06, 0.18 * alfa)])
+	_icone_ganho(ci, q.get_center(), tipo, u, Color(D.PEARL, alfa))
+	var larg := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var cabe := faixa.size.x - u * 5.0
+	if larg > cabe: tam = maxi(floori(tam * cabe / larg), 6)         # frase comprida: letra menor, nunca cortada
+	var o := Vector2(faixa.position.x + u * 2.5, r.get_center().y + (fonte.get_ascent(tam) - fonte.get_descent(tam)) * 0.5)
+	ci.draw_string(fonte, o + Vector2(0.35, 0.45) * u, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0, 0, 0, 0.85 * alfa))
+	ci.draw_string(fonte, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0.97, 0.98, 1.0, alfa))
+
+static func _brilho(ci: CanvasItem, c: Vector2, raio: float, cor: Color) -> void:   # estrela de quatro pontas
+	for q in 4:
+		var d := Vector2.from_angle(q * PI * 0.5)
+		_poli(ci, PackedVector2Array([c + d * raio, c + d.rotated(PI * 0.25) * raio * 0.28, c, c + d.rotated(-PI * 0.25) * raio * 0.28]), cor)
+
+static func _icone_ganho(ci: CanvasItem, c: Vector2, tipo: int, u: float, cor: Color) -> void:
+	match tipo:
+		0, 1:
+			_brilho(ci, c + Vector2(-1.1, -0.8) * u, u * 3.1, cor)
+			_brilho(ci, c + Vector2(2.3, 2.2) * u, u * 1.9, cor)
+		2:                                           # moeda
+			ci.draw_arc(c, u * 2.9, 0, TAU, 28, cor, u * 0.75, true)
+			ci.draw_line(c + Vector2(0, -1.3) * u, c + Vector2(0, 1.3) * u, cor, u * 0.8, true)
+		3:                                           # bolsa
+			ci.draw_circle(c + Vector2(0, 1.0) * u, u * 2.6, cor, true, -1.0, true)
+			_poli(ci, PackedVector2Array([c + Vector2(-1.7, -3.3) * u, c + Vector2(1.7, -3.3) * u, c + Vector2(0.9, -1.2) * u, c + Vector2(-0.9, -1.2) * u]), cor)
+		4:                                           # subiu de nível
+			_poli(ci, PackedVector2Array([c + Vector2(0, -3.4) * u, c + Vector2(3.0, 0.1) * u, c + Vector2(-3.0, 0.1) * u]), cor)
+			_caixa(ci, Rect2(c + Vector2(-1.1, 0.1) * u, Vector2(2.2, 3.0) * u), cor)
+		_:                                           # técnica aprendida
+			_brilho(ci, c, u * 3.8, cor)

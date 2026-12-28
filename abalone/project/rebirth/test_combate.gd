@@ -113,6 +113,6 @@ func _init() -> void:
 	var C = load("res://rebirth/combate.gd")
 	ck(range(3, 7).all(func(n): return C.cabeca(14.0 + 12.0 * n) == 9.0 and C.cabeca(19.0 + 12.0 * n) == 14.0), "cabeçalho do submenu, sem e com rosto")
 	ck(p.faixa(0, Vector2i(56, 28)) == p.faixa(0, Vector2i(56, 28)), "recorte pronto é reaproveitado")
-	for tipo in [4, 5]: ck(C.transformacao([{"r": Rect2(0, 0, 256, 224), "a": Vector2.ZERO, "d": 0.0, "k": 0.035}], {"t": 4, "a": tipo, "x": 20, "y": 20}, Vector2(4, 4)) == Transform2D.IDENTITY, "nome da técnica pertence à cena: não se inclina com o menu")
+	for tipo in [4, 5, 6]: ck(C.transformacao([{"r": Rect2(0, 0, 256, 224), "a": Vector2.ZERO, "d": 0.0, "k": 0.035}], {"t": 4, "a": tipo, "x": 20, "y": 20}, Vector2(4, 4)) == Transform2D.IDENTITY, "nome da técnica e ganhos: pertence à cena: não se inclina com o menu")
 	print("REBIRTH_COMBATE: %d checks, %d failures" % [total, falhas])
 	quit(1 if falhas else 0)

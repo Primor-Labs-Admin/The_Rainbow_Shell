@@ -25,7 +25,7 @@ enum { CT_UI_A_LEFT = 0, CT_UI_A_RIGHT = 1, CT_UI_A_CENTER = 2 };
 // Text size classes: the 8x8 menu grid, the 12-line dialogue/VWF text, large titles.
 enum { CT_UI_S_MENU = 8, CT_UI_S_DIALOGUE = 12, CT_UI_S_TITLE = 16 };
 enum { CT_UI_G_HP = 0, CT_UI_G_MP = 1, CT_UI_G_ATB = 2, CT_UI_G_FOE = 3,
-       CT_UI_G_SKILL = 4, CT_UI_G_SKILL_FOE = 5 };   // 3: an enemy's HP, under its feet; 4, 5: a technique's name over who uses it
+       CT_UI_G_SKILL = 4, CT_UI_G_SKILL_FOE = 5, CT_UI_G_REWARD = 6 };   // 3: an enemy's HP, under its feet; 4, 5: a technique's name over who uses it
 enum { CT_UI_K_HAND = 0, CT_UI_K_ARROW = 1, CT_UI_K_TARGET = 2, CT_UI_K_SCROLL_UP = 3, CT_UI_K_SCROLL_DOWN = 4,   // 3/4: setas de rolagem das listas (8x8, centro da caixa)
        CT_UI_K_HAND_LEFT = 5 };   // 5: a mão espelhada, que aponta para a célula à esquerda (coluna da direita na troca de grupo)
 
@@ -81,6 +81,7 @@ void CtUiCursor(int x, int y, int kind);
 // max = 0: the HP is not known yet, and the host writes a "?" there.
 // A technique's name (Rebirth theme): centred on x, its line at y; foe = an enemy's; alpha 0-255.
 void CtUiSkillName(int x, int y, int foe, int alpha, const char* name);
+void CtUiReward(int x, int y, int w, int h, int kind, int alpha, const char* words);   // a row of the pile of rewards
 void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int turn, const char* name, int digits);
 void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind);
 // The host asks for its own art (never on by default; both need CtUiOn()):
