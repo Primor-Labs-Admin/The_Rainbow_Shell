@@ -7,6 +7,11 @@ const CLARO := Color(0.80, 0.90, 1.0)
 
 var pecas: Array = []            # [tipo do painel, retângulo, unidade, onde as órbitas podem aparecer (no feixe: a caixa do ícone)]
 var parado := false
+const QUADRADOS := 99            # os quadrados em volta do rosto do título (não é um painel do motor)
+const ABRE := 0.75               # segundos que levam para abrir
+var _dono := -1
+var _abriu := 0
+var _fios: Array = []            # os pedaços já cortados, depois de abertos: [linha, cor]
 
 func _init() -> void:
 	name = "LuzesRebirth"
@@ -16,7 +21,14 @@ func _init() -> void:
 
 func mostrar(novas: Array, quieto := false) -> void:
 	if novas.is_empty() and pecas.is_empty(): return
+	var dono := -1
+	for p in novas:
+		if p[0] == QUADRADOS: dono = p[4]
+	if dono != _dono:                                # outro personagem, ou a página acabou de abrir: nascem de novo
+		_dono = dono
+		_abriu = Time.get_ticks_msec()
 	pecas = novas
+	_fios = []
 	parado = quieto
 	set_process(not pecas.is_empty() and not parado)
 	queue_redraw()
@@ -39,10 +51,71 @@ static func do_quadro(recs: Array, s: Vector2, borda: float) -> Array:
 		if int(r["a"]) == 12:
 			if disco: continue                       # o da descrição não leva órbitas
 			disco = true
+			var dono := _rosto_do_titulo(recs, r)
+			if dono >= 0:
+				var tapa: Array = []                 # o que está por cima deles
+				for o in recs:
+					if int(o["t"]) == 1 and int(o["a"]) in [0, 3, 5, 12, 13, 14, 16]: tapa.append(_forma(o, s, borda))
+				var faixa := Rect2()
+				for o in recs:
+					if int(o["t"]) == 1 and int(o["a"]) == 1: faixa = Rect2(Vector2(o["x"], o["y"]) * s, Vector2(o["w"], o["h"]) * s)
+				out.append([QUADRADOS, Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s), s.y, [faixa, minf(borda, 0.0), tapa], dono])
+				continue
 		var q := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
 		if int(r["a"]) == 10 and borda < q.position.x: q = Rect2(borda, q.position.y, q.end.x - borda, q.size.y)
 		out.append([int(r["a"]), q, s.y, _icone(recs, s, q) if int(r["a"]) == 10 else area])
 	return out
+
+## O contorno de um painel que tapa os quadrados: redondo nos discos; o que nasce na borda da imagem vai até a da janela.
+static func _forma(o: Dictionary, s: Vector2, borda: float) -> PackedVector2Array:
+	var q := Rect2(Vector2(o["x"], o["y"]) * s, Vector2(o["w"], o["h"]) * s)
+	var pts := PackedVector2Array()
+	if int(o["a"]) in [12, 13, 16]:
+		for i in 32: pts.append(q.get_center() + Vector2.from_angle(TAU * i / 32.0) * (q.size.x * 0.5 + s.y * 0.2))
+		return pts
+	var x := minf(borda, q.position.x) if int(o["x"]) == 0 else q.position.x
+	return PackedVector2Array([Vector2(x, q.position.y), Vector2(q.end.x, q.position.y), q.end, Vector2(x, q.end.y)])
+
+## Quem está no disco do título (o rosto redondo que cabe nele), -1 = ninguém.
+static func _rosto_do_titulo(recs: Array, disco: Dictionary) -> int:
+	var q := Rect2(disco["x"], disco["y"], disco["w"], disco["h"])
+	for r in recs:
+		var c := int(r.get("v1", 0))
+		if int(r["t"]) == 5 and c >= 0xE800 and c < 0xF000 and q.has_point(Vector2(r["x"], r["y"])): return c & 7
+	return -1
+
+## O quadrado `k`, em unidades a partir do centro do rosto: cada um maior que o anterior e mais girado, até ficar de pé.
+const QUANTOS := 12
+static func quadrado(k: int, abertura := 1.0) -> PackedVector2Array:
+	var raio := lerpf(9.0, 12.5 * pow(1.215, k), abertura)
+	var giro := PI * 0.5 - deg_to_rad(9.5) * (QUANTOS - 1 - k) - (1.0 - abertura) * 1.2
+	var pts := PackedVector2Array()
+	for i in 5: pts.append(Vector2.from_angle(giro + PI * 0.5 * i) * raio)
+	return pts
+
+func _quadrados(p: Array) -> void:
+	var u: float = p[2]
+	var f := 1.0 if parado else clampf((Time.get_ticks_msec() - _abriu) / 1000.0 / ABRE, 0.0, 1.0)
+	if _fios.is_empty() or f < 1.0:
+		_fios = []
+		var c: Vector2 = p[1].get_center()
+		var faixa: Rect2 = p[3][0]
+		var cima := Menu.corte(faixa, u, 0.0)
+		var baixo := Menu.corte(faixa, u, 1.0)
+		var forma := PackedVector2Array([Vector2(p[3][1], faixa.position.y), Vector2(cima.x, faixa.position.y), Vector2(baixo.x, faixa.end.y), Vector2(p[3][1], faixa.end.y)])
+		for k in QUANTOS:
+			var g := clampf(f * 1.6 - 0.6 * k / QUANTOS, 0.0, 1.0)     # os de dentro saem primeiro
+			g = 1.0 - pow(1.0 - g, 3.0)
+			var linha := PackedVector2Array()
+			for v in quadrado(k, g): linha.append(c + v * u)
+			var partes: Array = Geometry2D.intersect_polyline_with_polygon(linha, forma)
+			for t in p[3][2]:
+				var fora: Array = []
+				for parte in partes: fora.append_array(Geometry2D.clip_polyline_with_polygon(parte, t))
+				partes = fora
+			var cor := Color(CLARO, lerpf(0.46, 0.20, float(k) / QUANTOS) * g)
+			for parte in partes: _fios.append([parte, cor])
+	for x in _fios: draw_polyline(x[0], x[1], maxf(u * 0.3, 1.0), true)
 
 ## O ícone aceso sobre o feixe: a opção escolhida, o rosto redondo ou o disco da peça. Devolve a caixa em que o aro cabe.
 static func _icone(recs: Array, s: Vector2, feixe: Rect2) -> Rect2:
@@ -64,6 +137,7 @@ func _draw() -> void:
 		match p[0]:
 			4: _linha(p[1], p[2], t)
 			10: _feixe(p[1], p[2], t, p[3])
+			QUADRADOS: _quadrados(p)
 			_: _ceu(p[1].get_center(), p[2], t, p[3])
 
 # Órbitas largas em volta do título, com pequenos astros, e um pó de estrelas que cintila.
