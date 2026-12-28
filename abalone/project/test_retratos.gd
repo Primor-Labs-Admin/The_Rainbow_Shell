@@ -201,5 +201,13 @@ func _initialize() -> void:
 	ck(nenhum, "controle negativo: códigos fora da tabela não têm desenho")
 	ck(Icones.caixa(Icones.VELOZ) == Vector2(16, 8) and Icones.caixa(Icones.AJUSTE) == Vector2(16, 16), "caixas 16×16 e 16×8 nas pontas da régua")
 
+	# o recorte dos retratos nas páginas da Abalone (pé desfeito) e do Time Egg (disco)
+	var cheia := Image.create_empty(200, 200, false, Image.FORMAT_RGBA8)
+	cheia.fill(Color.RED)
+	var UiA = load("res://ui_abalone.gd")
+	var disco: Image = UiA._recorte(cheia.duplicate(), true, false)
+	ck(disco.get_pixel(0, 0).a == 0.0 and disco.get_pixel(199, 199).a == 0.0 and disco.get_pixel(100, 100).a == 1.0 and disco.get_pixel(100, 2).a == 1.0 and disco.get_pixel(197, 100).a == 1.0, "disco: cantos fora, o resto inteiro")
+	var pe: Image = UiA._recorte(cheia.duplicate(), false, true)
+	ck(pe.get_pixel(100, 150).a == 1.0 and pe.get_pixel(100, 178).a < 0.6 and pe.get_pixel(100, 199).a < 0.05, "pé desfeito só embaixo")
 	print("1.1.0 retratos e ícones: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

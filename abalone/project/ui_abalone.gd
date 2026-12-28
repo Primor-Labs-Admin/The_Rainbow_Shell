@@ -1646,7 +1646,7 @@ func definir_retratos(imagens: Dictionary) -> void:
 	_redesenhar()
 
 
-# A imagem `chave` reduzida para a altura da tela (Lanczos, uma vez por tamanho): nítida em qualquer janela.
+# A imagem `chave` reduzida para `alto_px` pixels da tela (Lanczos, uma vez por tamanho): nítida em qualquer janela.
 func _arte_tex(chave: String, alto_px: float) -> Texture2D:
 	var im: Image = retratos.get(chave)
 	if im == null:
@@ -1674,9 +1674,10 @@ func _arte(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var id := int(r["v1"])
 	var caixa := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
 	var apagado := (int(r["b"]) & 1) != 0
+	var nitidez := Personagens.nitidez(ci)
 	if rosto:
-		var pequeno := minf(caixa.size.x, caixa.size.y) <= float(Retratos.ROSTINHO)
-		var tr := _arte_tex(("rostinho:%d" % id) if pequeno else Retratos.chave(true, id), caixa.size.y)
+		var pequeno := minf(caixa.size.x, caixa.size.y) * nitidez <= float(Retratos.ROSTINHO)
+		var tr := _arte_tex(("rostinho:%d" % id) if pequeno else Retratos.chave(true, id), caixa.size.y * nitidez)
 		if tr == null:
 			return
 		artes_desenhadas += 1
@@ -1689,7 +1690,7 @@ func _arte(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var t := Vector2(im.get_size())
 	var k := minf(caixa.size.x / t.x, caixa.size.y / t.y)
 	var tam := t * k
-	var tex := _arte_tex(Retratos.chave(false, id), tam.y)
+	var tex := _arte_tex(Retratos.chave(false, id), tam.y * nitidez)
 	if tex == null:
 		return
 	artes_desenhadas += 1
@@ -1734,26 +1735,45 @@ func _arte_rosto(ci: CanvasItem, tex: Texture2D, caixa: Rect2) -> void:
 			Menu.Desenho.borda_arco(ci, caixa.grow(larg * 0.5), raio + larg * 0.5, larg, 0.0)
 
 
+## O retrato quadrado `im` em disco (`redondo`) ou com o pé desfeito (`pe`). Direto nos bytes, e só onde a transparência
+## muda: numa janela grande ele passa de meio milhão de pixels.
+static func _recorte(im: Image, redondo: bool, pe: bool) -> Image:
+	im.convert(Image.FORMAT_RGBA8)
+	var n := im.get_width()
+	var b := im.get_data()
+	if redondo:
+		var m := n * 0.5
+		for y in n:
+			var dy := y + 0.5 - m
+			var dentro := maxf(m - 0.5, 0.0)
+			var meia := sqrt(maxf(dentro * dentro - dy * dy, 0.0))      # até aqui, a partir do meio, nada muda
+			var livre := maxi(ceili(m - meia), 0)
+			for x in mini(livre + 1, ceili(m)):
+				var a := clampf(m - Vector2(x + 0.5 - m, dy).length() + 0.5, 0.0, 1.0)
+				for c in ([x, n - 1 - x] if x != n - 1 - x else [x]):
+					var i: int = (y * n + c) * 4 + 3
+					b[i] = roundi(b[i] * a)
+	elif pe:
+		for y in range(floori(n * 0.78), n):
+			var a := clampf((1.0 - float(y) / n) / 0.22, 0.0, 1.0)
+			for i in range(y * n * 4 + 3, (y + 1) * n * 4, 4): b[i] = roundi(b[i] * a)
+	return Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, b)
+
+
 ## O retrato pedido pelas páginas do Time Egg (redondo, num mostrador) e da Abalone (inteiro, com o pé desfeito na cena).
 var _rostos_tema := {}
 func _rosto_tema(ci: CanvasItem, id: int, r: Rect2) -> void:
 	var base: Image = personagens._rosto(id)
-	var lado := int(roundf(r.size.y * (0.79 if y_egg() else 1.0)))
+	var nitidez := Personagens.nitidez(ci)
+	var alto := r.size.y * (0.79 if y_egg() else 1.0)
+	var lado := roundi(alto * nitidez)
 	if base == null or lado < 4: return
 	var chave := [tema_visual, id, lado, base.get_instance_id()]
 	if not _rostos_tema.has(chave):
 		if _rostos_tema.size() > 40: _rostos_tema.clear()
 		var im: Image = base.duplicate()
 		personagens._ajustar(im, lado, lado)
-		var m := float(lado) * 0.5
-		for y in lado:
-			var pe := clampf((1.0 - float(y) / lado) / 0.22, 0.0, 1.0) if lado > 120 else 1.0
-			for x in lado:
-				var c := im.get_pixel(x, y)
-				if y_egg(): c.a *= clampf(m - Vector2(x + 0.5 - m, y + 0.5 - m).length() + 0.5, 0.0, 1.0)
-				else: c.a *= pe
-				im.set_pixel(x, y, c)
-		_rostos_tema[chave] = ImageTexture.create_from_image(im)
+		_rostos_tema[chave] = ImageTexture.create_from_image(_recorte(im, y_egg(), alto > 120.0))
 	if y_egg():
 		Egg.mostrador_rosto(ci, _rostos_tema[chave], r)
 		return
