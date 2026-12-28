@@ -1549,6 +1549,9 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if int(r["a"]) == 3:
 		_barra_inimigo(ci, r, s)
 		return
+	if int(r["a"]) == 6:                           # uma linha do que a luta rendeu (só o Rebirth pede)
+		Combate.ganho(ci, _fonte(), Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s), String(r["txt"]), int(r["v2"]), roundi(6.4 * s.y * escala_texto), float(r["v1"]) / 255.0, s.y)
+		return
 	if int(r["a"]) >= 4:                           # o nome da técnica sobre quem a usa (só a luta do Rebirth pede)
 		Combate.tecnica(ci, _fonte(), Vector2(r["x"], r["y"]) * s, String(r["txt"]), maxi(roundi(5.3 * s.y * escala_texto), 9), int(r["a"]) == 5, float(r["v1"]) / 255.0, float(atual["w"]) * s.x, s.y)
 		return

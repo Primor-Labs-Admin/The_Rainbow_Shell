@@ -198,6 +198,11 @@ void CtUiSkillName(int x, int y, int foe, int alpha, const char* name) {
   Rec* r = &g_rec[n0];
   r->text = pooled(pt && *pt ? pt : name, &r->len);
 }
+void CtUiReward(int x, int y, int w, int h, int kind, int alpha, const char* words) {
+  int n0 = g_nrec;
+  CtUiGauge(x, y, w, h, alpha, kind, CT_UI_G_REWARD);
+  if (g_nrec > n0) g_rec[n0].text = pooled(words, &g_rec[n0].len);
+}
 void CtUiArte(int x, int y, int w, int h, int kind, int charId, int flags) {
   if (w <= 0 || h <= 0 || charId < 0 || charId > 7) return;
   Rec* r = add(6); if (!r) return;

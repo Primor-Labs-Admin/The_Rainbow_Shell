@@ -10322,6 +10322,7 @@ static void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_
   if (band) boxTop = bandTop;
   if (g_bUiCap) {                                       // DEV09 interface Abalone: the window and its words to the host
     if (CtUiBattleFoeBars() && CtBattleUiMsgTarget()) return;   // (the name and HP stand over the enemy's bar)
+    if (CtBattleUiMsgReward()) return;                            // (the line is in the pile: CtUiBattleReward)
     if (CtBattleUiMsgSkill()) return;                             // (the name stands over the enemy: CtUiBattleSkill)
     if (CtUiBattleRebirth() && CtBattleUiMsgTech()) return;       // (the description stands under the list: rebirthNote)
     char words[600]; CtBattleUiMsgText(words, sizeof words);
@@ -24132,7 +24133,7 @@ int main(int argc, char** argv) {
     // before CtSceneTick ran this frame's machine, so it is read again here.
     if (f.vm) tbAnim = CtSceneMem7E(f.vm)[0x0127];
     CtUiDFilaLimpar();                                 // (TUI1: this frame's box records, published with its brightness)
-    if (CtUiOn() && !battlePhase) CtUiSetScreen(CT_UI_FIELD);
+    if (CtUiOn() && !battlePhase) { CtUiSetScreen(CT_UI_FIELD); CtUiBattleRewardsField(hostWideW(), tbAnim != 0); }
     // ...and the window's side is the machine's $0126 (1 = top, 2 = bottom), the byte C0/1FCD resolves and C0/1985 flips
     // on Y. The layout's own speaker rule above only places a window the machine has not created yet ($0126 = 0, while
     // $0127 is still 0 and nothing of it shows).

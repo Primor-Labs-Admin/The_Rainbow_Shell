@@ -4976,11 +4976,11 @@ static uint8_t g_btMsg7F[0x201];
 // (0x8000 | the code the call ended on). The real calls then step a cursor over the units the same way (a quota of
 // glyphs, or up to a control code), so the words shown are the ones the strip has drawn.
 enum { UI_MSG_MAX = 640 };
-static struct { uint16_t u[UI_MSG_MAX]; int n, cur, techDesc, target, skill, resolved; char localized[600]; } g_uiMsg;
+static struct { uint16_t u[UI_MSG_MAX]; int n, cur, techDesc, target, skill, reward, resolved; char localized[600]; } g_uiMsg;
 static uint8_t g_uiMsgBank[0x10000], g_uiMsg7F[sizeof g_btMsg7F];
 static void uiMsgCapture(const CtBattleHost* h, const uint8_t* rom, long rl) {
   g_uiMsg.n = g_uiMsg.cur = 0;
-  g_uiMsg.resolved = 0; g_uiMsg.localized[0] = 0; g_uiMsg.skill = 0;
+  g_uiMsg.resolved = 0; g_uiMsg.localized[0] = 0; g_uiMsg.skill = g_uiMsg.reward = 0;
   // The technique list posts its description through the system message bank CC:3A09.
   g_uiMsg.techDesc = h->mem[0x95DB] == 1 && !h->mem[0x9609] &&
     h->mem[0x020D] == 0x09 && h->mem[0x020E] == 0x3A && h->mem[0x020F] == 0xCC &&
@@ -5027,6 +5027,14 @@ static int uiMsgDecode(char* out, int cap, int end) {
 int CtBattleUiMsgTech(void) { return g_uiMsg.techDesc; }
 int CtBattleUiMsgTarget(void) { return g_uiMsg.target; }
 int CtBattleUiMsgSkill(void) { return g_uiMsg.skill; }
+int CtBattleUiMsgReward(void) { return g_uiMsg.reward; }
+// A results line's words go to the pile on the right instead (Rebirth theme), whole and at once.
+static void uiMsgReward(int kind) {
+  if (!CtUiOn() || !CtUiBattleRebirth()) return;
+  char t[UI_MSG_MAX * 4 + 8];
+  uiMsgDecode(t, sizeof t, g_uiMsg.n);
+  g_uiMsg.reward = CtUiBattleReward(kind, t);
+}
 // The name box's words go over the enemy using the tech (`cmb`, 3-10) instead, in the Rebirth theme; -1, or words too long
 // for a label (a boss's line): the window keeps them. The box is captured already, or it is the one still up.
 static void uiMsgSkill(int cmb) {
@@ -16280,6 +16288,7 @@ static void battleResultLinePost(CtBattleHost* h, int line) {
   s[0x020D] = 0x11; s[0x020E] = 0xEF; s[0x020F] = 0xCE;          // CD/01B6-01BE
   battleMsgPostTail(h, (uint8_t)kind);                           // CD/01D2 JSR CD/025E
   battleMsgVwfRun(h, 0x40);                                      // CD/01D5 JSR CD/027F
+  uiMsgReward(kind);
 }
 void CtBattleResultLineText(CtBattleHost* h, int line) { if (h && h->mem) battleResultLinePost(h, line); }
 // CD/01C1-01CE, ahead of every line's build (the first one's as well): `PLA / TAX / LDA D1:EE99,X / CMP #FF / BEQ` and
@@ -16330,14 +16339,18 @@ static void battleResultsTick(CtBattleHost* h, int aHeld) {
   // through the results.
   if (s[0x993A]) { s[0x993A] = 0; s[0x00E5] = 0; battleMenuPass(h, 0, "frozen"); }
   h->resultPhaseT++;
+  // A line that went to the pile (Rebirth theme) stays there, so nobody has to wait for it or press A: the next one
+  // follows at once, and a line with a sound of its own (4-7: a level, a technique) leaves it time to be heard.
+  const int piled = CtBattleUiMsgReward(), ramp = piled ? 2 : CT_BATTLE_RESULT_RAMP;
   switch (h->resultPhase) {
     case 0:                                                                          // 16f post-open hold
-      if (h->resultPhaseT >= CT_BATTLE_RESULT_RAMP) { h->resultPhase = 1; h->resultPhaseT = 0; }
+      if (h->resultPhaseT >= ramp) { h->resultPhase = 1; h->resultPhaseT = 0; }
       break;
     case 1: {                                                                        // the dwell
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       int idx = (s[0x2991] >> 3) & 7;                                                 // CD/01A5, Message Speed
       int dwell = (rom && rl > (long)(ROM_MSG_DWELL_TBL + idx)) ? CtRomByte(rom, 0x400000L, (long)(ROM_MSG_DWELL_TBL + idx)) : 0xA0;
+      if (piled) dwell = h->resultKind[h->resultLine] >= 4 ? 30 : 6;
       if (aHeld || h->resultPhaseT >= dwell) {
         h->resultPhase = 2; h->resultPhaseT = 0;
         s[0xCCEC] = 0; s[0xCCED] = 0; s[0xCA24]++;                                    // CD/01FD-0203: the window down
@@ -16346,7 +16359,7 @@ static void battleResultsTick(CtBattleHost* h, int aHeld) {
       }
       break; }
     case 2:                                                                          // 16f post-close hold
-      if (h->resultPhaseT >= CT_BATTLE_RESULT_RAMP) {
+      if (h->resultPhaseT >= ramp) {
         h->resultPhaseT = 0;
         if (h->resultLine < h->resultN - 1) {                                        // another line: build it
           h->resultPhase = 3;
@@ -16620,7 +16633,7 @@ static const uint8_t* gArenaFillMem;
 static int gPcTileHeld[3];                                         // (the ladder's, below)
 void CtBattleBegin(CtBattleHost* h) {
   if (!h || !h->mem || !h->glb) return;
-  CtUiBattleSkill(0, NULL);                                         // (no name left from the last fight)
+  CtUiBattleSkill(0, NULL); CtUiBattleReward(-1, NULL);             // (no name, no reward left from the last fight)
   // D1/F210-F29E, the module's HDMA/window init at the field-to-battle transition (60 frames before the wipe): a
   // pre-battle seed carries the field's leftovers in the bytes the system-message box reads. The bytes taken from that
   // routine are the ones this port reads: `STZ $CCEA / STZ $CCEB / STX $CCEC` (16-bit: $CCEC/$CCED), `STX $CD02`,
