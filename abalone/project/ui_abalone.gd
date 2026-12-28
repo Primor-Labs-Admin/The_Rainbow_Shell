@@ -82,6 +82,11 @@ var tema_visual := "abalone"
 var D: GDScript = Madre        # design do tema atual (temas.gd)
 var _cores_design: Dictionary = MADRE_CORES
 var escala_texto := 1.0
+var efeitos_reduzidos := false:  # acessibilidade: a linha escolhida do Rebirth fica parada
+	set(v):
+		efeitos_reduzidos = v
+		_redesenhar()
+var _anima := false             # há algo que se move sozinho, sem registro novo do motor
 var escala_ampliacoes := 0 # diagnostic count of actual font growth
 var desenhos := 0              # quadros desenhados (testes)
 var registrar_medidas := false   # testes: guarda onde cada linha foi desenhada
@@ -225,11 +230,16 @@ func tela() -> int:
 	return int(atual.get("tela", -1))
 
 
+func _process(_dt: float) -> void:
+	if _anima: queue_redraw()
+
+
 func _redesenhar() -> void:
 	# Brilho da tela do jogo (0-15, como o INIDISP do SNES): as esmaecidas do jogo (fuga, derrota, fim de combate)
 	# escurecem também os painéis e as letras, como a imagem.
 	var k := float(atual.get("brilho", 15)) / 15.0
 	modulate = Color(k, k, k, 1.0)
+	_anima = not efeitos_reduzidos and combate_rebirth() and atual["recs"].any(func(r): return int(r["t"]) == 1 and int(r["a"]) == 4)
 	if fundo != null: fundo.modulate = modulate
 	queue_redraw()
 	if fundo != null: fundo.queue_redraw()
@@ -617,7 +627,7 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 		MenuRebirth.painel(ci, rect, int(r["a"]), u, -get_global_position().x if int(r["x"]) == 0 else INF)
 		return
 	if combate_rebirth():
-		Combate.painel(ci, rect, int(r["a"]), op, u)
+		Combate.painel(ci, rect, int(r["a"]), op, u, fmod(Time.get_ticks_msec() / 1000.0, 3600.0) if _anima else 0.0)
 		return
 	if tema_visual == "rebirth" and int(r["a"]) == 5:      # nome do lugar e época
 		JanelaRebirth.placa(ci, rect, u, absf(rect.get_center().x - size.x * 0.5) < 12.0 * s.x, op)
