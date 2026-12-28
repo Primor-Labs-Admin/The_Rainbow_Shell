@@ -2,9 +2,10 @@ extends Control
 ## O que se move atrás das letras do menu Rebirth: as órbitas do mostrador do título, as da linha escolhida e os fios de
 ## luz do feixe. Camada à parte, sobre os painéis e sob o texto: a cada quadro só ela é redesenhada. Sem nada disso na
 ## tela, não gasta nada; com efeitos reduzidos, fica desenhada e parada.
+const Menu = preload("res://rebirth/menu.gd")
 const CLARO := Color(0.80, 0.90, 1.0)
 
-var pecas: Array = []            # [tipo do painel, retângulo, unidade, onde as órbitas podem aparecer]
+var pecas: Array = []            # [tipo do painel, retângulo, unidade, onde as órbitas podem aparecer (no feixe: a caixa do ícone)]
 var parado := false
 
 func _init() -> void:
@@ -33,6 +34,9 @@ static func do_quadro(recs: Array, s: Vector2, borda: float) -> Array:
 		var q := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
 		if int(r["a"]) == 1: area = Rect2(minf(borda, q.position.x), q.position.y, q.end.x - minf(borda, q.position.x) - 20.0 * s.y, q.size.y)
 		elif q.position.x < area.end.x and q.position.y < area.end.y: area.size.y = maxf(q.position.y - area.position.y, 0.0)
+	var icone := Rect2()                             # o da opção escolhida
+	for r in recs:
+		if int(r["t"]) == 5 and int(r["v1"]) >= 0x70 and int(r["v1"]) <= 0x76: icone = Rect2(Vector2(r["x"], r["y"]) * s, Vector2.ONE * 9.0 * s.y)
 	for r in recs:
 		if int(r["t"]) != 1 or int(r["a"]) not in [4, 10, 11, 12]: continue
 		if int(r["a"]) == 12:
@@ -40,7 +44,7 @@ static func do_quadro(recs: Array, s: Vector2, borda: float) -> Array:
 			disco = true
 		var q := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
 		if int(r["a"]) == 10 and borda < q.position.x: q = Rect2(borda, q.position.y, q.end.x - borda, q.size.y)
-		out.append([int(r["a"]), q, s.y, area])
+		out.append([int(r["a"]), q, s.y, icone if int(r["a"]) == 10 else area])
 	return out
 
 func _draw() -> void:
@@ -48,7 +52,7 @@ func _draw() -> void:
 	for p in pecas:
 		match p[0]:
 			4: _linha(p[1], p[2], t)
-			10: _feixe(p[1], p[2], t)
+			10: _feixe(p[1], p[2], t, p[3])
 			_: _ceu(p[1].get_center(), p[2], t, p[3])
 
 # Órbitas largas em volta do título, com pequenos astros, e um pó de estrelas que cintila.
@@ -97,13 +101,34 @@ func _linha(r: Rect2, u: float, t: float) -> void:
 		draw_polygon(PackedVector2Array([Vector2(de, r.position.y), Vector2(ate, r.position.y), Vector2(ate, r.end.y), Vector2(de, r.end.y)]),
 			PackedColorArray([forte, Color(forte, 0.0), Color(forte, 0.0), forte]))
 
-# Dois fios de luz que ondulam ao longo do feixe.
-func _feixe(r: Rect2, u: float, t: float) -> void:
-	for k in 2:
+# O pulso da opção escolhida, a cada PULSO segundos: acende de repente e se apaga devagar (1 a 0).
+const PULSO := 2.0
+static func pulso(t: float) -> float:
+	var f := fposmod(t / PULSO, 1.0)
+	return pow(1.0 - f / 0.86, 2.0) if f < 0.86 else smoothstep(0.86, 1.0, f)
+
+# O feixe clareia, o ícone acende e um aro sai dele, cresce e some; no meio, fios de luz que correm devagar.
+func _feixe(r: Rect2, u: float, t: float, icone: Rect2) -> void:
+	var p := 0.35 if parado else pulso(t)
+	Menu.feixe(self, r, Color(0.20, 0.42, 1.0), Color(0.36, 0.66, 1.0), 0.16 * p)
+	for k in 3:
 		var pts := PackedVector2Array()
 		var cores := PackedColorArray()
-		for i in 33:
-			var f := i / 32.0
-			pts.append(Vector2(r.position.x + r.size.x * f, r.get_center().y + sin(f * (5.0 + 2.0 * k) - t * (0.9 + 0.35 * k) + k * 2.1) * r.size.y * 0.30))
-			cores.append(Color(CLARO, 0.42 * (1.0 - f) * (0.75 + 0.25 * sin(t * 1.3 + k))))
-		draw_polyline_colors(pts, cores, maxf(u * 0.35, 1.0), true)
+		for i in 41:
+			var f := i / 40.0
+			pts.append(Vector2(r.position.x + r.size.x * f * 0.9, r.get_center().y + sin(f * (3.4 + 1.3 * k) - t * (0.55 + 0.22 * k) + k * 2.1) * r.size.y * (0.34 - 0.06 * k)))
+			cores.append(Color(0.55, 0.80, 1.0, 0.50 * sin(PI * minf(f * 1.15, 1.0)) * (0.65 + 0.35 * sin(t * 0.8 + k * 1.9 + f * 4.0))))
+		draw_polyline_colors(pts, cores, maxf(u * (0.55 - 0.12 * k), 1.0), true)
+	if icone.size.x <= 0.0: return
+	var c := icone.get_center()
+	var raio := icone.size.x * Menu.ARO
+	Menu.brilho(self, Rect2(c - Vector2.ONE * raio * 2.1, Vector2.ONE * raio * 4.2), Color(0.35, 0.65, 1.0, 0.25 + 0.65 * p))
+	Menu.brilho(self, Rect2(c - Vector2.ONE * raio * 1.1, Vector2.ONE * raio * 2.2), Color(0.60, 0.90, 1.0, 0.85 * p))
+	if parado: return
+	for atraso in [0.0, 0.20]:                       # dois aros, o segundo mais fraco
+		var f := fposmod(t / PULSO - atraso, 1.0)
+		var forca := maxf(1.0 - pow(f / 0.88, 2.0), 0.0) * (0.60 if atraso == 0.0 else 0.22)
+		if forca > 0.0: draw_arc(c, raio * (1.0 + 0.95 * f), 0, TAU, 72, Color(0.84, 0.92, 1.0, forca), maxf(u * 0.35, 1.0), true)
+	for k in 3:                                      # astros miúdos em volta
+		var v := Vector2.from_angle(t * (0.9 - 0.35 * k) + k * 2.2) * raio * (1.10 + 0.13 * k)
+		draw_circle(c + v, u * 0.32, Color(0.90, 0.96, 1.0, 0.55), true, -1.0, true)

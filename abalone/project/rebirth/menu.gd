@@ -83,15 +83,27 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) 
 const ETIQUETA := Color(0.0, 0.004, 0.012, 0.97)
 const FIO_CLARO := Color(0.88, 0.95, 1.0, 0.90)
 
-## Feixe de luz atrás da opção escolhida: cheio à esquerda, afina e some à direita.
-static func _feixe(ci: CanvasItem, r: Rect2, u: float) -> void:
+## Feixe de luz atrás da opção escolhida: cheio à esquerda, afina e some à direita. O pulso dele fica em luzes.gd.
+static func _feixe(ci: CanvasItem, r: Rect2, _u: float) -> void:
+	feixe(ci, r, Color(0.20, 0.27, 1.0), Color(0.29, 0.42, 1.0), 0.42)
+
+## Camadas cada vez mais finas, da cor da beira à do meio: a borda sai macia.
+static func feixe(ci: CanvasItem, r: Rect2, beira: Color, miolo: Color, forca: float) -> void:
 	var meio := r.get_center().y
-	for k in 7:                                  # camadas cada vez mais finas e claras: a borda sai macia
-		var a := r.size.y * (0.66 - 0.075 * k)
-		var cor := Color(0.12, 0.28, 1.0, 0.30).lerp(Color(0.34, 0.60, 1.0, 0.52), k / 6.0)
-		var x1 := r.position.x + r.size.x * 0.55
-		ci.draw_polygon(PackedVector2Array([Vector2(r.position.x, meio - a), Vector2(x1, meio - a * 0.9), Vector2(r.end.x, meio - a * 0.35), Vector2(r.end.x, meio + a * 0.35), Vector2(x1, meio + a * 0.9), Vector2(r.position.x, meio + a)]),
-			PackedColorArray([cor, Color(cor, cor.a * 0.75), Color(cor, 0.0), Color(cor, 0.0), Color(cor, cor.a * 0.75), cor]))
+	for k in 7:
+		var a := r.size.y * (0.60 - 0.055 * k)
+		var cor := Color(beira.lerp(miolo, k / 6.0), forca)
+		var xs := [0.0, 0.42, 0.72, 1.0]
+		var alto := [1.0, 0.98, 0.72, 0.25]
+		var luz := [1.0, 0.85, 0.34, 0.0]
+		for i in 3:
+			var x0 := r.position.x + r.size.x * float(xs[i])
+			var x1 := r.position.x + r.size.x * float(xs[i + 1])
+			var a0 := a * float(alto[i])
+			var a1 := a * float(alto[i + 1])
+			var c0 := Color(cor, forca * float(luz[i]))
+			var c1 := Color(cor, forca * float(luz[i + 1]))
+			ci.draw_polygon(PackedVector2Array([Vector2(x0, meio - a0), Vector2(x1, meio - a1), Vector2(x1, meio + a1), Vector2(x0, meio + a0)]), PackedColorArray([c0, c1, c1, c0]))
 
 ## Atrás do título: o mostrador aceso e o traço que vem da borda da janela (`x`).
 static func _titulo(ci: CanvasItem, r: Rect2, u: float, x: float) -> void:
@@ -135,13 +147,19 @@ static func ponteiro(ci: CanvasItem, c: Vector2, u: float) -> void:
 	ci.draw_polyline(l.call(4.6, 2.5), Color(0.72, 0.90, 1.0, 0.95), maxf(u * 0.4, 1.0), true)
 	Combate._poli(ci, l.call(3.0, 1.3).slice(0, 4), Color.WHITE)
 
+const ARO := 0.72                        # o raio do aro da opção escolhida, em lados do ícone
+
 ## Opção da lista principal: um losango com ponto; a escolhida mostra o ícone dela dentro de um aro.
 static func opcao(ci: CanvasItem, qual: int, o: Vector2, lado: float, aceso: bool) -> void:
 	var c := o + Vector2.ONE * lado * 0.5
 	var u := lado / 9.0
 	if aceso:
-		ci.draw_arc(c, lado * 0.80, 0, TAU, 72, Color(0.90, 0.96, 1.0, 0.95), maxf(u * 0.45, 1.0), true)
-		icone(ci, qual, o + Vector2.ONE * lado * 0.06, lado * 0.88, true)
+		ci.draw_arc(c, lado * ARO, 0, TAU, 72, Color(0.84, 0.92, 1.0, 0.72), maxf(u * 0.28, 1.0), true)
+		for i in 4:                              # o aro de dentro é partido: em cima e embaixo abre mais que dos lados
+			var de := PI * 0.5 * i + (0.10 if i % 2 == 0 else 0.20)
+			var ate := PI * 0.5 * (i + 1) - (0.20 if i % 2 == 0 else 0.10)
+			ci.draw_arc(c, lado * ARO * 0.84, de, ate, 24, Color(0.93, 0.97, 1.0, 0.92), maxf(u * 0.55, 1.0), true)
+		_icone(ci, qual, o + Vector2.ONE * lado * 0.11, lado * 0.78 / 24.0, Color.WHITE)
 		return
 	var l := func(a: float) -> PackedVector2Array: return PackedVector2Array([c + Vector2(-a, 0) * u, c + Vector2(0, -a) * u, c + Vector2(a, 0) * u, c + Vector2(0, a) * u, c + Vector2(-a, 0) * u])
 	Combate._poli(ci, l.call(2.9).slice(0, 4), Color(0, 0.02, 0.10, 0.35))

@@ -916,7 +916,13 @@ static const char* rbLabel(const char* form, const char* name, const char* loade
   char k[48]; snprintf(k, sizeof k, form, name); return rbEnglish() ? rbWord(k, loaded) : loaded;
 }
 static const char* rbOption(int i) { return rbLabel("menu.rebirth.op.%s", kRbOp[i], L.rotulo[i]); }
-static const char* rbHint(int i) { return rbLabel("menu.rebirth.op.%s.d", kRbOp[i], L.dica[i]); }
+// The option's description alone: the texts, shared with the other arrangements, open with the button ("A: ").
+static const char* rbHint(int i) {
+  static char d[sizeof L.dica[0] + 64]; const char* s = rbLabel("menu.rebirth.op.%s.d", kRbOp[i], L.dica[i]);
+  if (strncmp(s, "A: ", 3)) return s;
+  snprintf(d, sizeof d, "%s", s + 3); if (d[0] >= 'a' && d[0] <= 'z') d[0] = (char)(d[0] - 'a' + 'A');
+  return d;
+}
 static const char* rbStat(int i) { const char n[2] = { (char)('1' + i), 0 }; return rbLabel("menu.rebirth.atributo.%s", n, L.atrib[i]); }
 static void rbLabels(void) {   // the options' names, hints and stats, when no layout brought them
   static const char* const rk[6] = { "equipar", "itens", "tecnicas", "ajustes", "grupo", "salvar" };
@@ -1107,7 +1113,7 @@ static void rebirthMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
   rbText(13, 8, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.titulo", "Menu principal"));
   for (int i = 0; i < 6; i++) {
     int y = 27 + i * 12;
-    if (i == s->opt) CtUiMPanel(0, y - 2, sw, 12, RB_BEAM);
+    if (i == s->opt) CtUiMPanel(0, y - 2, sw + 34, 11, RB_BEAM);   // (past the band, over the scene)
     CtUiMIcon(9, y - 1, (i == s->opt ? RB_ICON_ON : RB_ICON) + i);
     rbL1(24, y, sw - 24, 8, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(i), 0);
   }
