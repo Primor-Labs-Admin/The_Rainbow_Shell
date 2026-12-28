@@ -72,7 +72,10 @@ const VOZES_ANTERIORES := [
 # 1.1.6: Inimigos 2a9dbd03 is the 1.1.5 one. An installed older one is replaced like the other bundled packages.
 const INIMIGOS_ANTERIORES := [
 	"2a9dbd030dfca15de9876a26d3b3e435789edb1cc7c78d97c6053fd19dbf234a",
+	"a967685c78bbfd36b4171efd0862ff7f31a1e406ab3a6d308bf1e8fa8146350a",
 ]
+# 28/12 (later): Inimigos a591ae9a = a967685c with the approved boss voice effects and fixes: Azala lizard voice, Flea brighter and
+# more flamboyant, Mae Cerebro strong robot effect, Zeal "Ajoelhem-se" with the closed e, Masa "Juntos"/"Ventania" re-recorded (and the Masa+Mune mixes).
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
 const EXTENSOES_ANTERIORES := [
@@ -116,7 +119,7 @@ const PLAY_BUNDLED := {
 # 23/12: pacotes opcionais que podem vir na pasta mods junto dos quatro (hash fixado, como os outros). Nunca impedem a
 # instalação dos quatro; instalam e já vêm ligados ("Todos os ataques e dor" nas vozes dos inimigos e chefes).
 const PLAY_OPCIONAIS := {
-	"Inimigos.trsmod": "a967685c78bbfd36b4171efd0862ff7f31a1e406ab3a6d308bf1e8fa8146350a",
+	"Inimigos.trsmod": "a591ae9a051487ed58c5d742845dc9e07b47bd07e7fe10b17a5b57cebb37e90c",
 }
 
 var converter = Converter.new()
