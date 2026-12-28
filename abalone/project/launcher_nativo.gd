@@ -177,6 +177,7 @@ var pkg_idx := 0
 var view: TextureRect
 var embed_loading: Label
 var fast_status: Label
+var desempenho: Label
 var embed_texture: ImageTexture
 var embed_seq: int = -1
 var embed_logico := Vector2.ZERO   # DEV09: pixels do jogo (TAF2)
@@ -293,6 +294,9 @@ func _ready() -> void:
 	fast_status.hide()
 	PainelAbalone.Janela.atras(fast_status,"etiqueta")
 	add_child(fast_status)
+	desempenho=preload("res://desempenho.gd").new()
+	PainelAbalone.Janela.atras(desempenho,"etiqueta")
+	add_child(desempenho)
 	menu = Menu.new(self)
 	add_child(menu)
 	menu.montar()
@@ -3284,6 +3288,7 @@ func _input(event: InputEvent) -> void:
 				# DEV09: o F12 é do Abalone: janelas, letras e filtros são desenhados aqui, o quadro do motor não os tem
 				if event.physical_keycode==KEY_F12: _captura_tela()
 				if event.physical_keycode==KEY_F9 and not live_original: _embed_marker("f9")
+				if event.physical_keycode==KEY_F3: desempenho.alternar()
 			_embed_poll_input()
 			get_viewport().set_input_as_handled()
 			return
@@ -3447,6 +3452,8 @@ func _embed_begin(original: bool=false) -> void:
 	embed_resume_pending=false
 	embed_active=true
 	embed_last_frame_ms=Time.get_ticks_msec()
+	desempenho.comecar()
+	_display_apply()
 	embed_texture=null
 	view.texture=null
 	ui_abalone.limpar()
@@ -3462,6 +3469,8 @@ func _embed_end() -> void:
 	estado_pedido=""
 	estado_pedido_incerto=false
 	fast_status.hide()
+	desempenho.terminar()
+	_display_apply()
 	battle_hud.hide()
 	video_candidate=""
 	start_pause_panel.hide()
@@ -3661,6 +3670,7 @@ func _embed_frame() -> void:
 	embed_loading.hide()
 
 func _embed_tick() -> void:
+	var inicio_us := Time.get_ticks_usec()
 	if embed_exit_pending: return
 	_estado_tick()
 	if embed_exit_pending: return
@@ -3675,6 +3685,7 @@ func _embed_tick() -> void:
 			fast_status.text = InterfaceLanguage.compose("2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9")
 	if paused:
 		battle_hud.hide()
+		desempenho.hide()
 		if embed_active:
 			embed_active=false
 			embed_pause_pending=false
@@ -3708,6 +3719,7 @@ func _embed_tick() -> void:
 	var hud_file:=FileAccess.open(converter.session_dir.path_join("battle-hud"),FileAccess.READ) if not ui_abalone.valido() else null
 	battle_hud.set_packet(hud_file.get_buffer(104) if hud_file!=null and hud_file.get_length()==104 else PackedByteArray())
 	_embed_poll_input()
+	desempenho.quadro(embed_seq,Time.get_ticks_usec()-inicio_us)
 	if embed_seq<0 and Time.get_ticks_msec()-embed_last_frame_ms>15000:
 		embed_loading.text=InterfaceLanguage.compose("O motor ainda não enviou vídeo. Home: pausar | Fechar: encerrar com segurança.")
 
@@ -4194,7 +4206,7 @@ func _tema_aplicar_paineis() -> void:
 	_start_pause_aplicar_tema()
 	for dialog in [embed_dialog,modal_abalone]:
 		if is_instance_valid(dialog): dialog.aplicar_tema(tema_visual,acess_escala)
-	for panel in [captura_aviso,embed_loading,fast_status]:
+	for panel in [captura_aviso,embed_loading,fast_status,desempenho]:
 		if is_instance_valid(panel): PainelAbalone.aplicar_start(panel,tema_visual,acess_escala)
 
 # Visual theme is a local host preference; separate from mod choices and saves.
@@ -4291,7 +4303,7 @@ func _display_apply() -> void:
 			if target==Window.MODE_WINDOWED and display_window_size!=Vector2i.ZERO:
 				w.size=display_window_size
 				w.position=display_window_position
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_prefs.vsync else DisplayServer.VSYNC_DISABLED,w.get_window_id())
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_prefs.vsync and not desempenho.leve else DisplayServer.VSYNC_DISABLED,w.get_window_id())
 	_display_aperture()
 
 func _display_aperture() -> void:
