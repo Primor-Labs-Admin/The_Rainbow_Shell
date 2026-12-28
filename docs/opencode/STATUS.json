@@ -9,7 +9,17 @@
   "agent": "OpenCode local",
   "model": "ollama/qwen3-coder:30b",
   "report": "docs/opencode/RELATORIO.md",
-  "checks": [],
+  "checks": [
+    {
+      "batch": "combate-acao-passo-1",
+      "commit": "4097c80",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "combate-acao-passo-2"
+    }
+  ],
   "limitations": [
     "Local agent execution not yet observed",
     "ROM and private data must remain outside repository"
