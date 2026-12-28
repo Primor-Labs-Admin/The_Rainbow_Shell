@@ -1060,6 +1060,10 @@ int CtBattleEnemyIdleGather(int id, int mode, int facing, int ncell, int* nonbla
 // Decode enemy `id`'s name from ROM CC/6500 + id*11 (11-byte records, pad byte 0xEF) into ASCII.
 // Returns the length written (out NUL-terminated; cap should be >= 12). 0 if the ROM is absent.
 int CtBattleEnemyName(int id, char* out, int cap);
+// The enemies beaten at least once in this game, one bit per id (ct_derrotados.h keeps it with each save). The fight only
+// writes it; nothing of the game reads it. Beating one marks every id with the same name (a story twin of it).
+uint8_t* CtBattleBeaten(void);                   // the 32 bytes
+int CtBattleFoeBeaten(int id);
 
 // ---- The facing engine (disasm/notes/battle_facing_engine.md) ----
 // PC pose staging is the same E4 table walk as enemies, keyed by charId 0..6 (CC/E97E):

@@ -17,6 +17,8 @@ const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chav
 int CtTextoJogoAtivo(void) { return 0; }
 int CtTextoJogoTroca(void) { return 1; }
 int CtBattleEnemyName(int id, char* out, int cap) { return snprintf(out, (size_t)cap, "Foe%d", id); }
+static int g_known = -1;
+int CtBattleFoeBeaten(int id) { return id == g_known; }
 static int g_localized;
 const char* CtTextoJogo(int cat, int id) { (void)cat; return g_localized && id == 2 ? "Localized action" : NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
@@ -360,6 +362,23 @@ static void inimigos(void) {
   ck(CtUiCount() == 0, "inimigos: sem a faixa da luta, nada");
 }
 
+// Mode 2: a "?" (max 0) for the HP of the enemies never beaten. The first of a kind falls without showing it.
+static void derrotados(void) {
+  fight(); openWindow(0, 0);
+  for (int k = 0; k < 3; k++) { mem[0x96F8 + k] = 1; mem[0x5FAD + k * 0x80] = k == 2 ? 9 : 7; put16(0x5FB0 + k * 0x80, 60); put16(0x5FB2 + k * 0x80, 100); }
+  CtUiBattleHud h = hud(0x0CC0, 120, 150);
+  for (int k = 0; k < 8; k++) { h.foeX[k] = 40 + 20 * k; h.foeY[k] = 90; }
+  h.foeHand = 0x101; publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 3 && !g_rec[0].v2 && !g_rec[1].v2 && !g_rec[2].v2 && !g_rec[0].v1 && !g_rec[0].b, "derrotados: inimigo novo com a vida desconhecida, sem pista dela");
+  ck(g_rec[0].len == 4 && !strncmp(g_pool + g_rec[0].text, "Foe7", 4), "derrotados: o nome aparece na mira");
+  put16(0x5FB0, 0); publish(&h); g_known = 7; publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 2 && g_rec[0].v1 == 60 && g_rec[0].v2 == 100 && !g_rec[1].v2, "derrotados: vencido o primeiro, o outro da espécie mostra a vida");
+  mem[0x9F34] = 1; mem[0x9F29 + 5] = 1; publish(&h);
+  ck(g_rec[1].v2 == 100, "derrotados: o item que lê a vida mostra a de um desconhecido");
+  mem[0x9F34] = 0; put16(0x5FB0 + 0x80, 0); publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 2 && !g_rec[0].v1 && g_rec[0].b, "derrotados: o conhecido, ao cair, esvazia a barra");
+}
+
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
@@ -367,7 +386,8 @@ int main(int argc, char** argv) {
   else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); }
   else if (!strcmp(modo, "classico")) { ck(CtUiBattleCompact() == 0, "sem TRS_UI_BATALHA: menu clássico"); classico(); }
   else if (!strcmp(modo, "inimigos")) inimigos();
-  else { fprintf(stderr, "uso: %s classico|compacto|rebirth|inimigos\n", argv[0]); return 2; }
+  else if (!strcmp(modo, "derrotados")) derrotados();
+  else { fprintf(stderr, "uso: %s classico|compacto|rebirth|inimigos|derrotados\n", argv[0]); return 2; }
   printf("menu_batalha %s: %d ok, %d falhas\n", modo, g_ok, g_falhas);
   return g_falhas ? 1 : 0;
 }

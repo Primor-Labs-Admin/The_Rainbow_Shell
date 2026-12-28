@@ -674,6 +674,8 @@ static char ctChar(uint8_t c) {
   if (c == 0xFF) return ' ';
   return '?';
 }
+static uint8_t g_beaten[32];                     // the enemies beaten in this game (ct_derrotados.h)
+static void battleFoeMark(int id);
 int CtBattleEnemyName(int id, char* out, int cap) {
   if (!out || cap < 1) return 0;
   out[0] = 0;
@@ -8067,6 +8069,7 @@ static void battleApplyHpED1A(CtBattleHost* h, int tgt, int dmg) {
       // The death is a nameable moment (CT_BATTLESHOT_ON anchors), fired before the stand-vs-dissolve branch so
       // "death#N" counts deaths (a tech can kill several enemies in one strike, or none).
       battleTrace(h, "death");
+      if (!(s[0x2989] & 0x20)) battleFoeMark(s[tb]);           // (the list of the beaten; not in the title's demo fights)
       // The death sound (disasm/notes/battle_enemy_anim_script.md 8.5): the enemy's death runs CD/0043 (vector #12,
       // `JSL CD/0024` from CF/FE76) with A = the dying combatant (-> $CD00). It waits (`JSR CD/3E75 / JSL CD/04AA`)
       // until $CCEA == 0, two frames after curHP reaches 0, then posts `LDA #95 / JSR CD/3B71` with X = $1D0C[$CD00]
@@ -15275,9 +15278,26 @@ static void battleThinkTick(CtBattleHost* h) {
 // (= $AEB0 + combatant) is set gets `$AE85,X := 1` -- the battle's "killed" list that FD/AAB0 hands to the field at
 // the end. Idempotent: called before each store that clears a death byte (CF/FE30) and at the module's end (a death the
 // scan never routines -- $9FF7, a demo -- keeps its byte to there).
+uint8_t* CtBattleBeaten(void) { return g_beaten; }
+int CtBattleFoeBeaten(int id) { return id >= 0 && id < 256 && (g_beaten[id >> 3] >> (id & 7) & 1); }
+// Called at the blow that empties its HP, and by the killed list below for a death that has no blow (idempotent).
+static void battleFoeMark(int id) {
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  uint8_t name[11]; int plain = 1;                               // (a name of one repeated byte is an unused, blank one)
+  g_beaten[id >> 3] |= (uint8_t)(1 << (id & 7));
+  if (!rom || id >= 251) return;
+  for (int k = 0; k < 11; k++) { name[k] = CtRomByte(rom, rl, 0x0C6500L + id * 11 + k); if (name[k] != name[0]) plain = 0; }
+  for (int i = 0; !plain && i < 251; i++) {
+    int k = 0; while (k < 11 && CtRomByte(rom, rl, 0x0C6500L + i * 11 + k) == name[k]) k++;
+    if (k == 11) g_beaten[i >> 3] |= (uint8_t)(1 << (i & 7));
+  }
+}
 static void battleKilledLatchAC5E(uint8_t* s) {
   if (!s[0xAEB2]) return;                                        // AC5E LDA $AEB2 / BEQ AC81
-  for (int x = 0; x < 8; x++) if (s[0xAEB3 + x]) s[0xAE85 + x] = 1;   // AC63-AC73
+  for (int x = 0; x < 8; x++) if (s[0xAEB3 + x]) {
+    if (!s[0xAE85 + x] && !(s[0x2989] & 0x20)) battleFoeMark(s[0x5FAD + x * 0x80]);   // (not in the title's demo fights)
+    s[0xAE85 + x] = 1;                                           // AC63-AC73
+  }
 }
 static void battleDeathScanStores(CtBattleHost* h, int cmb) {
   uint8_t* s = h->mem;
