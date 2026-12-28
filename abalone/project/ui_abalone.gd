@@ -1318,7 +1318,20 @@ func _seta_rolagem(ci: CanvasItem, o: Vector2, s: Vector2, sobe: bool) -> void:
 	contorno.append(pts[0])
 	ci.draw_polyline(contorno, Color(TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
 
+## HP do inimigo, sob os pés: igual em todos os temas, com contorno escuro para se ler sobre qualquer cenário.
+func _barra_inimigo(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
+	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
+	var k := clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0)
+	ci.draw_rect(rect.grow(maxf(s.y * 0.6, 1.0)), Color(0.03, 0.02, 0.05, 0.85))
+	ci.draw_rect(rect, Color(0.28, 0.07, 0.10, 0.95))
+	var cheio := Rect2(rect.position, Vector2(maxf(rect.size.x * k, 1.0), rect.size.y))
+	ci.draw_rect(cheio, Color("e8453c"))
+	ci.draw_rect(Rect2(cheio.position, Vector2(cheio.size.x, cheio.size.y * 0.4)), Color("ff9a80"))
+
 func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
+	if int(r["a"]) == 3:
+		_barra_inimigo(ci, r, s)
+		return
 	var h := float(r["h"]) if int(r["h"]) > 0 and int(r["h"]) <= 8 else 2.0
 	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(maxf(float(r["w"]), 1.0) * s.x, maxf(h * s.y, 3.0)))
 	var raio := rect.size.y * 0.5

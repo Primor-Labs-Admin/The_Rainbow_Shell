@@ -527,6 +527,7 @@ func _load_choices() -> void:
 	converter.crono_falante = v.get(".crono_falante",false) == true
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
+	converter.barra_inimigo = v.get(".barra_inimigo",false) == true
 	converter.mapa_hd = v.get(".mapa_hd",false) == true
 	converter.balanceamento = maxi(["original","equilibrado","desafiador"].find(str(v.get(".balanceamento","original"))),0)   # 25/12: padrão Original
 	converter.texto_veloc = clampi(int(v.get(".texto_veloc",2)),1,3)   # 23/12: padrão Rápido (2 letras por quadro)
@@ -589,6 +590,7 @@ func _save_choices() -> void:
 	saved[".crono_falante"] = converter.crono_falante
 	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".ataque_auto"] = converter.ataque_auto
+	saved[".barra_inimigo"] = converter.barra_inimigo
 	saved[".mapa_hd"] = converter.mapa_hd
 	saved[".balanceamento"] = ["original","equilibrado","desafiador"][converter.balanceamento]
 	saved[".texto_veloc"] = converter.texto_veloc
@@ -1135,6 +1137,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("secao","Durante a luta","","secao"))
 				rows.append(_line("cursor_segue","Cursor segue quem está pronto","Ligado" if converter.cursor_segue else "Desligado","escolha","Quando a barra de um personagem enche e o cursor está parado no card de outro em que você ainda não mexeu, o cursor passa para quem acabou de ficar pronto. Desligado: como no original (o cursor fica com o primeiro; esquerda e direita trocam). Vale na próxima partida."))
 				rows.append(_line("ataque_auto","Ataque automático","Ligado" if converter.ataque_auto else "Desligado","escolha","Na luta, o personagem que fica pronto e que você não toca ataca sozinho com o ataque físico (como na versão da Steam). Para assumir o comando, é só apertar qualquer tecla no card dele: ele não ataca mais naquela vez. Desligado: você escolhe tudo. Vale na próxima partida."))
+				if not original: rows.append(_line("barra_inimigo","Barra de vida dos inimigos","Ligado" if converter.barra_inimigo else "Desligado","escolha","Mostra uma barra com a vida que resta embaixo de cada inimigo, em todas as lutas, inclusive chefes. Precisa da interface do Abalone ligada. Vale na próxima partida."))
 			if option_group==0: _append_extras(rows, 0, "Personagens")
 			if option_group==2: _append_extras(rows, 2, "Animações e ritmo")
 			if option_group==3: _append_extras(rows, 3, "Outros recursos")
@@ -1496,6 +1499,11 @@ func _menu_mudar(id: String, delta: int) -> void:
 		converter.mapa_hd = not converter.mapa_hd
 		_save_choices()
 		_msg("Personagens em HD no mapa: " + ("os sete e a Epoch redesenhados no mapa-múndi." if converter.mapa_hd else "desligado, os bonecos originais.") + " Vale na próxima partida.")
+		return
+	if id=="barra_inimigo":
+		converter.barra_inimigo = not converter.barra_inimigo
+		_save_choices()
+		_msg("Barra de vida dos inimigos: " + ("aparece embaixo de cada inimigo." if converter.barra_inimigo else "desligada, a luta não mostra a vida deles.") + " Vale na próxima partida.")
 		return
 	if id=="ataque_auto":
 		converter.ataque_auto = not converter.ataque_auto

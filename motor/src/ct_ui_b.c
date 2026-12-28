@@ -794,6 +794,27 @@ static void compactPublish(const CtUiBattleHud* in) {
   else compactCommands(in, chooser, mask, combo, 0, level == 1 ? 1 : level == 2 ? 2 : -1);
 }
 
+// ---- the enemies' HP bars (docs/BARRA_INIMIGO.md) ----
+int CtUiBattleFoeBars(void) {
+  static int v = -1;
+  if (v < 0) { const char* e = getenv("TRS_BARRA_INIMIGO"); v = (e && !strcmp(e, "1")) ? 1 : 0; }
+  return v;
+}
+enum { FB_W = 24, FB_H = 2, FB_DY = 5, FB_FOOT = 219 };
+// Shown for the enemies the target hand can reach (C1/2045: present, not hidden, not leaving) with HP left.
+static void foeBars(const CtUiBattleHud* in) {
+  const uint8_t* m = in->mem;
+  for (int k = 0; k < 8; k++) {
+    const int x = 3 + k, b = 0x5FAD + k * 0x80;
+    if (!m[0x96F5 + x] || (m[0x9FF7 + x] & 0x80) || m[0xA0A8 + x] || m[0xA09B + x]) continue;
+    const int hp = r16(m, b + 3), top = r16(m, b + 5);
+    if (hp <= 0 || top <= 0 || in->foeY[k] <= 0) continue;
+    int y = in->foeY[k] + FB_DY;
+    if (y > FB_FOOT) y = FB_FOOT;
+    CtUiGauge(in->foeX[k] - FB_W / 2, y, FB_W, FB_H, hp > top ? top : hp, top, CT_UI_G_FOE);
+  }
+}
+
 void CtUiBattleHudPublish(const CtUiBattleHud* in) {
   if (!CtUiOn() || !in || !in->mem || !in->vram || in->bandLines <= 0) return;
   int x0, w; CtUiBattleFrame(in->spaceW, &x0, &w);
@@ -802,6 +823,7 @@ void CtUiBattleHudPublish(const CtUiBattleHud* in) {
   int vt = in->bandTop > in->y0 ? in->bandTop : in->y0;
   int vb = in->bandTop + in->bandLines < in->y0 + HUD_H ? in->bandTop + in->bandLines : in->y0 + HUD_H;
   if (vb <= vt) return;
+  if (CtUiBattleFoeBars()) foeBars(in);                       // (first: every panel lies over them)
   if (CtUiBattleCompact()) { compactPublish(in); return; }   // (no strip: shown while any of its band is, not only whole)
   if (vb - vt < HUD_H) { CtUiPanel(x0, vt, w, vb - vt, CT_UI_P_MENU, in->alpha); return; }
   int y = in->y0;
