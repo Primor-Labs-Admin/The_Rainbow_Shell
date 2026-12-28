@@ -69,13 +69,20 @@ func _init() -> void:
 		ui.aplicar_tema(tema)
 		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [], "w": 256, "h": 224}
 		ck(ui.combate_rebirth() == (tema == "rebirth"), "desenho próprio só no Rebirth: " + tema)
-	for caso in [["rebirth", 4, false, true], ["rebirth", 4, true, false], ["rebirth", 2, false, false], ["abalone", 4, false, false]]:
+	for caso in [["rebirth", 4, false, true], ["rebirth", 4, true, false], ["rebirth", 2, false, true], ["rebirth", 2, true, false], ["rebirth", 5, false, false], ["abalone", 4, false, false]]:
 		ui.aplicar_tema(caso[0])
 		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [{"t": 1, "a": caso[1], "x": 8, "y": 20, "w": 90, "h": 11, "b": 255}], "w": 256, "h": 224}
 		ui.efeitos_reduzidos = caso[2]
-		ck(ui._anima == caso[3], "a linha escolhida só se move no Rebirth e sem \"Reduzir efeitos\": %s" % str(caso))
+		ck(ui._anima == caso[3], "a linha escolhida e o cartão de quem age só se movem no Rebirth e sem \"Reduzir efeitos\": %s" % str(caso))
 	ui.efeitos_reduzidos = false
 	ui.aplicar_tema("rebirth")
+	for caso in [[2, true], [0, false], [3, false]]:
+		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [{"t": 4, "a": caso[0], "x": 8, "y": 20, "w": 61, "h": 3, "v1": 9, "v2": 32}], "w": 256, "h": 224}
+		ui._redesenhar()
+		ck(ui._anima == caso[1], "das barras, só a de ação se move: %s" % str(caso))
+	var paradas := [Color.RED, Color.BLUE]
+	var luz := Combate._luz(paradas, 0.0, 1.0)
+	ck(luz[0].g < 0.01 and luz[-1].g < 0.01 and luz[0].r > 0.99 and luz[-1].b > 0.99 and Combate._luz(paradas, 0.5, 1.0)[8].r > 0.9, "a luz atravessa a barra e fica fora dela quando parada")
 	ui.atual = {"tela": Ui.TELA_CAMPO, "recs": [], "w": 256, "h": 224}
 	ck(not ui.combate_rebirth(), "fora da luta não vale")
 	ui.free()

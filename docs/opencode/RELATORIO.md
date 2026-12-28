@@ -179,3 +179,12 @@ A pedido do usuário: com o jogador parado, a palavra "Menu" usa a mesma letra d
 - Launcher, em cópia isolada: `rebirth/test_campo` 14, `rebirth/test_combate` 51, `rebirth/test_menu` 25 e `rebirth/test_dialogo` 17, sem falhas.
 - Gameplay pelo launcher no macOS, em cópia dos dados: parado no mapa-múndi. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Barra de ação brilhando, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: uma luz atravessa a barra de ação dos cartões da equipe, e o cartão de quem age ganha um clarão leve (`docs/REBIRTH_COMBATE.md`). Desenho próprio; o motor não mudou.
+
+- Launcher, em cópia isolada: `rebirth/test_combate` 57, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: três barras cheias. 93 quadros por segundo com e sem o movimento; o processamento por quadro foi de 20,6 para 23,3 ms.
+- Sem teste: a barra enchendo não foi capturada; máquina lenta, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

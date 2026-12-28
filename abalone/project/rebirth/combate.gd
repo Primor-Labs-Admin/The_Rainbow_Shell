@@ -134,6 +134,7 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float, tem
 			_faixa(ci, r.grow_individual(u * 3.0, u * 0.6, 0, u * 0.6), [Color(CIANO, 0.0), Color(CIANO, 0.22 * op), Color(AZUL_B, 0.0)])
 			_faixa(ci, r, [Color(AZUL_A, 0.95 * op), Color(AZUL_B, 0.92 * op), Color(AZUL_C, 0.90 * op)])
 			if kind == 4: _correnteza(ci, r, op, u, tempo)
+			else: _clarao(ci, r, op, u, tempo)
 			ci.draw_rect(r, Color(0.72, 0.87, 1.0, 0.85 * op), false, fio, true)
 			if kind == 2:
 				var c := Vector2(r.position.x, r.get_center().y)
@@ -174,17 +175,18 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float, tem
 			_faixa(ci, r, [Color(0.01, 0.015, 0.03, 0.84 * op), Color(0.01, 0.015, 0.03, 0.78 * op), Color(0.01, 0.015, 0.03, 0.66 * op)])
 			ci.draw_line(Vector2(r.position.x, r.end.y), r.end, Color(1, 1, 1, 0.14 * op), fio, true)
 
-static func barra(ci: CanvasItem, r: Rect2, tipo: int, k: float, u: float) -> void:
+static func barra(ci: CanvasItem, r: Rect2, tipo: int, k: float, u: float, tempo := 0.0) -> void:
 	var cheio := Rect2(r.position, Vector2(r.size.x * k, r.size.y))
 	match tipo:
 		2:                                           # ATB: moldura fina; cheia, acende
 			_caixa(ci, r, Color(0.01, 0.03, 0.06, 0.75))
 			if k >= 1.0:
-				_caixa(ci, r.grow(u * 1.3), Color(CIANO, 0.16))
-				_caixa(ci, r.grow(u * 0.6), Color(CIANO, 0.24))
-				_faixa(ci, r, [Color("#2BB8E0"), Color("#A5FFFF"), Color("#2BB8E0")])
+				var sopro := 0.5 + 0.5 * sin(tempo * 3.2)
+				_caixa(ci, r.grow(u * (1.3 + 0.5 * sopro)), Color(CIANO, 0.12 + 0.10 * sopro))
+				_caixa(ci, r.grow(u * 0.6), Color(CIANO, 0.20 + 0.14 * sopro))
+				_faixa(ci, r, _luz([Color("#1F9FD8"), Color("#8DF3FF"), Color("#1F9FD8")], tempo / 1.6, 0.95))
 			elif k > 0.0:
-				_faixa(ci, cheio, [Color("#1C6FA8"), Color("#27B7C4")])
+				_faixa(ci, cheio, _luz([Color("#1C6FA8"), Color("#27B7C4")], tempo / 2.4, 0.45))
 				_caixa(ci, Rect2(cheio.end.x - u * 0.4, r.position.y, u * 0.4, r.size.y), Color(0.85, 1, 1, 0.95))
 			ci.draw_rect(r, Color(0.78, 0.84, 0.88, 0.85), false, maxf(u * 0.2, 1.0), true)
 		1:
@@ -354,3 +356,29 @@ static func _icone_ganho(ci: CanvasItem, c: Vector2, tipo: int, u: float, cor: C
 			_caixa(ci, Rect2(c + Vector2(-1.1, 0.1) * u, Vector2(2.2, 3.0) * u), cor)
 		_:                                           # técnica aprendida
 			_brilho(ci, c, u * 3.8, cor)
+
+## `cores` (igualmente espaçadas) com uma luz que atravessa da esquerda para a direita a cada volta de `fase`. Em volta
+## inteira a luz está fora: com `fase` zero, são as cores paradas.
+static func _luz(cores: Array, fase: float, forca: float) -> Array:
+	var onde := lerpf(-0.35, 1.35, fposmod(fase, 1.0))
+	var saida := []
+	for i in 17:
+		var x := i / 16.0
+		var p := x * (cores.size() - 1)
+		var a := mini(floori(p), cores.size() - 2)
+		var cor: Color = (cores[a] as Color).lerp(cores[a + 1], p - a)
+		var d := (x - onde) / 0.13
+		saida.append(cor.lerp(Color(0.94, 1.0, 1.0, cor.a), forca * exp(-d * d)))
+	return saida
+
+## O cartão de quem age: a borda direita respira e um clarão largo e fraco o atravessa, por baixo do texto.
+static func _clarao(ci: CanvasItem, r: Rect2, op: float, u: float, tempo: float) -> void:
+	var sopro := 0.5 + 0.5 * sin(tempo * 1.7)
+	_faixa(ci, Rect2(r.position.x + r.size.x * 0.72, r.position.y, r.size.x * 0.28, r.size.y), [Color(0.62, 0.86, 1.0, 0.0), Color(0.62, 0.86, 1.0, (0.10 + 0.24 * sopro) * op)])
+	var onde := lerpf(-0.35, 1.35, fposmod(tempo / 3.8, 1.0))
+	var luz := []
+	for i in 17:
+		var d := (i / 16.0 - onde) / 0.16
+		luz.append(Color(0.70, 0.90, 1.0, 0.26 * op * exp(-d * d)))
+	_faixa(ci, r, luz)
+	_losango(ci, Vector2(r.end.x, r.get_center().y), u * (0.9 + 0.5 * sopro), Color(0.90, 0.97, 1.0, (0.45 + 0.45 * sopro) * op))
