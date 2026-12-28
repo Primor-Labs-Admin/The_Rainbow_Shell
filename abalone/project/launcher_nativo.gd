@@ -73,6 +73,7 @@ const VOZES_ANTERIORES := [
 	"440fefddd03d96dedc8584a46268ef9cf0d9e6dd3261296f219b00125f794727",
 	"67becd9b1c727d4769f7885aa897fa0228f62f0b37ead373c960fed7e828e00d",
 	"b4f2f7fc15a8c99e9a570098495a515ff9a9b6cbab4bd4c2730824ac34c79263",
+	"18c159e3e29bf4eb62f37cc7d451976b78a572351ab5205a775c6c80678a4557",
 ]
 # 27/12: Inimigos a096c373 = a967685c (1.1.6) plus vozes_en/: the bosses' spoken lines in English, used by the English game.
 # 1.1.6: Inimigos 2a9dbd03 is the 1.1.5 one. An installed older one is replaced like the other bundled packages.
@@ -106,6 +107,7 @@ const IDIOMA_ANTERIORES := [
 	"b487ed3cf07e4c3dd8c233f0377b710d1c5afc866566324e448475d9bb593685",
 	"9153964c96d47969d8f464fc3966634cfa981796a0341c21e56cdfd1bc6d8342",
 	"b99a293b5da1af0cd69e06e0c5c122feb13799d5f22b2486658f283ce81c7ce4",
+	"d26d3fc829dca33377b82bb7be11874087f5873cb7a4cf63f81c7aee61b05815",
 ]
 # 28/12 (later): all Robo lines re-recorded with the Andhy voice, energetic delivery and the doubled-distortion robot effect (solo PT/EN, dialogue PT/EN with recomputed delays, reactions); Vozes b4f2f7fc = a58011fd with those lines ("Sôco" re-recorded with the closed ô).
 # 28/12: Robo tech 29 is now "Reparo Total" (Abalone) / "Reparo" (classic) with a new voice line, and the 8 Portuguese Frog spell shouts were re-recorded with one voice and one delivery: Idioma b99a293b = 9153964c with TECNICA 29; Vozes a58011fd = 8b54fc56 with those voices.
@@ -119,10 +121,11 @@ const IDIOMA_ANTERIORES := [
 # 22/12: Vozes R14.14 = R14.13 (e3900314…, still accepted) with the repeating field effects looped on their real cycle (up to 2 s).
 # 22/12: Vozes R14.13 = R14.12 (979f14d4…, still accepted) with the 203 synthesized sound effects redone softer and at the original's loudness.
 # 1.1.7: Vozes 18c159e3, Inimigos 7f2ec6dd and Idioma d26d3fc8 join the two lines of work of 27-28/12 (new cast and boss voices + English boss lines and clearer English), rebuilt from vozes/.
+# 1.1.7 (28/12, second build): Vozes 9e2329d9 re-records the 54 double/triple tech dialogue lines with the new tech names; Idioma 032b93ce fixes the five triple-tech stones.
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "d26d3fc829dca33377b82bb7be11874087f5873cb7a4cf63f81c7aee61b05815",
-	"Vozes.trsmod": "18c159e3e29bf4eb62f37cc7d451976b78a572351ab5205a775c6c80678a4557",
+	"Idioma.trsmod": "032b93ce8903330b9b37b1d6ab28abdf6f8cce76fe28c8e7192a76a50790e176",
+	"Vozes.trsmod": "9e2329d9a91fc26aef98e2ac37a90c7369a0781d19e9cc68595a5ad4985e4bcd",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
