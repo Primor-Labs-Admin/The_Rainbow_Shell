@@ -48,3 +48,12 @@ A pedido do usuário, com imagem de referência: a descrição fica embaixo do m
 - Gameplay pelo launcher no macOS, em cópia dos dados, 60 quadros por segundo: técnicas, técnica dupla, itens e mira, com o menu em cima e embaixo.
 - Sem mudança nos outros temas, onde a descrição continua na faixa do jogo. Sem teste: Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Lista de seis linhas de volta ao pé da tela, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+O usuário apontou, com imagem, que o menu de técnicas embaixo tinha subido demais. Foi causado pelo lote anterior: a lista passou a começar acima da linha 100, e o launcher usava esse limite para decidir se o menu está em cima ou embaixo, então a encolhia na direção do topo.
+
+- Correção em `abalone/project/rebirth/combate.gd`: o limite passou para a linha 60, e a área que se inclina agora inclui a segunda linha da descrição. O motor não mudou.
+- `rebirth/test_combate.gd`: 42 verificações sem falhas, com 3 novas para este caso. Launcher, em cópia isolada: 64, 86 e 53 verificações, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados, a 60 quadros por segundo: técnicas, técnicas duplas, itens e mira, nas duas posições do menu. A descrição em duas linhas foi vista com um texto longo posto só na cópia.
+- Aprovação humana pendente. Próximo lote: ajustes depois do teste do usuário.

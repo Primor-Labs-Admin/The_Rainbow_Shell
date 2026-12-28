@@ -84,10 +84,10 @@ static func grupos(recs: Array, largura: float) -> Array:
 			var w := float(r["w"])
 			var y := float(r["y"])
 			var direita := x + w * 0.5 > largura * 0.5
-			var area := Rect2(x - 14.0, y - 1.0, w + 28.0, maxf(70.0, float(r["h"]) + (2.0 if direita else 10.0)))   # a lista leva junto a descrição embaixo dela
+			var area := Rect2(x - 14.0, y - 1.0, w + 28.0, maxf(70.0, float(r["h"]) + (2.0 if direita else 20.0)))   # a lista leva junto a descrição embaixo dela, até a segunda linha
 			var ancora := Vector2(x + w if direita else x, y)      # em cima: preso à primeira linha
 			var destino := y
-			if y > 100.0:                                          # embaixo: preso à base
+			if y > 60.0:                                           # embaixo: preso à base (a lista de seis linhas começa perto de 90)
 				ancora.y = BASE
 				destino = BASE
 				if direita:                                        # equipe de um ou dois: o último cartão também desce
