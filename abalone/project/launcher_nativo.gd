@@ -65,11 +65,17 @@ const VOZES_ANTERIORES := [
 	"cd462ed54e9dcff7b9234feda71733e5e3c8b4fa9c078350451a357ac7f08d23",
 	"355bdcac0548a8955eab52c78bcb46f3edbcd33e0773cda5b9aae2b43cc30c1b",
 	"af6e2801aa2997c092957f82fec1fc27425520e08e7e392a7d1800df7d9e12a2",
+	"8b54fc5610a91ec31e47132b39742cd0198b3ec32d2303edba8be84f58ee892e",
+	"a58011fdc6ceafaa4c916a0f59bc4d12c86d1ee45e51d590b905d6551dfdbb49",
+	"440fefddd03d96dedc8584a46268ef9cf0d9e6dd3261296f219b00125f794727",
 ]
 # 1.1.6: Inimigos 2a9dbd03 is the 1.1.5 one. An installed older one is replaced like the other bundled packages.
 const INIMIGOS_ANTERIORES := [
 	"2a9dbd030dfca15de9876a26d3b3e435789edb1cc7c78d97c6053fd19dbf234a",
+	"a967685c78bbfd36b4171efd0862ff7f31a1e406ab3a6d308bf1e8fa8146350a",
 ]
+# 28/12 (later): Inimigos a591ae9a = a967685c with the approved boss voice effects and fixes: Azala lizard voice, Flea brighter and
+# more flamboyant, Mae Cerebro strong robot effect, Zeal "Ajoelhem-se" with the closed e, Masa "Juntos"/"Ventania" re-recorded (and the Masa+Mune mixes).
 # 1.1.0: Extensoes R65 = R64 (6b3f14d6…, the 1.0.x one, still accepted) plus the retratos_novos module (new character
 # portraits and figures for the new interfaces); the five old modules byte for byte the same.
 const EXTENSOES_ANTERIORES := [
@@ -90,7 +96,10 @@ const IDIOMA_ANTERIORES := [
 	"87d7115a4de29781ea63a8f4be6b66ecc7500fd7a624b2f50974adc3902f6e08",
 	"abd5aec1bee9bde945eb7289dabb9d481faf04bfe616e93c64aad13c6df506f4",
 	"b487ed3cf07e4c3dd8c233f0377b710d1c5afc866566324e448475d9bb593685",
+	"9153964c96d47969d8f464fc3966634cfa981796a0341c21e56cdfd1bc6d8342",
 ]
+# 28/12 (later): all Robo lines re-recorded with the Andhy voice, energetic delivery and the doubled-distortion robot effect (solo PT/EN, dialogue PT/EN with recomputed delays, reactions); Vozes b4f2f7fc = a58011fd with those lines ("Sôco" re-recorded with the closed ô).
+# 28/12: Robo tech 29 is now "Reparo Total" (Abalone) / "Reparo" (classic) with a new voice line, and the 8 Portuguese Frog spell shouts were re-recorded with one voice and one delivery: Idioma b99a293b = 9153964c with TECNICA 29; Vozes a58011fd = 8b54fc56 with those voices.
 # 27/12 (2): English tech names in the new interfaces (Thunderstorm, Glacier Fall, Firestorm, Deluge, Great Cure, Healing Tongue, Tongue Slash, Toad Drop, Gatling Punch, Rolling Kick): Idioma b487ed3c = abd5aec1 + idioma_textos_jogo/textos_en.txt (CT_NOMES_EN); Vozes af6e2801 = 355bdcac + 8 new English shouts (Crono t5, Marle t14/t15, Magus t49-51, Robo t30 with the robot effect, Ayla t42). Frog and Lucca English shouts still say the old names.
 # 27/12 (3): Marle Provocar says "Você não me pega!" and Ayla Charme "Vamos ver o que você tem aí, coração" (new cast voices); Marle+Ayla dupla t81 renamed "Dupla Sedução" (menus, new dialogue and unison shouts): Idioma 9153964c = b487ed3c with TECNICA 81; Vozes 8b54fc56 = af6e2801 with those voices.
 # 27/12: Marle tech 14 (Ice 2) is now "Tempestade de Gelo" (Abalone) / "Gelo Duplo" (classic) and Crono tech 4 "Salto Fatal": Idioma abd5aec1 = 5a6be4fc + those names; Vozes cd462ed5 = e671d442 + their new shouts. Magus tech 50 stays Nevasca.
@@ -102,15 +111,15 @@ const IDIOMA_ANTERIORES := [
 # 22/12: Vozes R14.13 = R14.12 (979f14d4…, still accepted) with the 203 synthesized sound effects redone softer and at the original's loudness.
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "9153964c96d47969d8f464fc3966634cfa981796a0341c21e56cdfd1bc6d8342",
-	"Vozes.trsmod": "8b54fc5610a91ec31e47132b39742cd0198b3ec32d2303edba8be84f58ee892e",
+	"Idioma.trsmod": "b99a293b5da1af0cd69e06e0c5c122feb13799d5f22b2486658f283ce81c7ce4",
+	"Vozes.trsmod": "b4f2f7fc15a8c99e9a570098495a515ff9a9b6cbab4bd4c2730824ac34c79263",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
 # 23/12: pacotes opcionais que podem vir na pasta mods junto dos quatro (hash fixado, como os outros). Nunca impedem a
 # instalação dos quatro; instalam e já vêm ligados ("Todos os ataques e dor" nas vozes dos inimigos e chefes).
 const PLAY_OPCIONAIS := {
-	"Inimigos.trsmod": "a967685c78bbfd36b4171efd0862ff7f31a1e406ab3a6d308bf1e8fa8146350a",
+	"Inimigos.trsmod": "a591ae9a051487ed58c5d742845dc9e07b47bd07e7fe10b17a5b57cebb37e90c",
 }
 
 var converter = Converter.new()
