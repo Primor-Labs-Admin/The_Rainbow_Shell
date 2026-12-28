@@ -32,6 +32,11 @@ func _init() -> void:
 	ck(Combate.transformacao(g, {"x": 60, "y": 60}, s) == Transform2D.IDENTITY, "mira e números ficam retos, no ponto do jogo")
 	var alta: Array = Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 112, "w": 100, "h": 86}], 256.0)
 	ck(Combate.transformacao(alta, {"x": 111, "y": 182}, s).x.y < 0.0, "a lista de seis linhas inclina inteira, com os rostos")
+	var cheia: Array = Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 95, "w": 100, "h": 91}], 256.0)
+	ck(is_equal_approx(float(cheia[0]["d"]), Combate.BASE), "a lista de seis linhas embaixo fica presa à base da tela")
+	ck(Combate.transformacao(cheia, {"x": 13, "y": 199}, s).x.y < 0.0, "a segunda linha da descrição inclina com a lista")
+	var topo: Array = Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 5, "w": 100, "h": 91}], 256.0)
+	ck(is_equal_approx(float(topo[0]["d"]), 5.0), "a lista em cima fica presa à primeira linha")
 	ck(Combate.grupos([{"t": 1, "a": 2, "x": 8, "y": 160, "w": 60, "h": 48}], 256.0).is_empty(), "menu clássico: nada inclina")
 	var janela := {"t": 1, "a": 3, "x": 8, "y": 8, "w": 240, "h": 24}
 	var gm: Array = Combate.grupos(recs + [janela], 256.0)
