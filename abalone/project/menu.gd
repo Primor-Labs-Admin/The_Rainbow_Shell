@@ -13,26 +13,28 @@ const Nome := preload("res://nome.gd")
 const Madre = preload("res://madreperola/design.gd")
 const Icones = preload("res://icones_interface.gd")
 const Temas = preload("res://temas.gd")
+const Egg = preload("res://timeegg/janela.gd")
+const Laca = preload("res://abalone_ui/janela.gd")
 const InicioRebirth = preload("res://rebirth/inicio.gd")
 const BASE := Vector2(1280, 720)           # o desenho e feito nesta medida e escalado para a janela (16:9 ou 4:3)
 # Paleta "Abalone" (aprovada pelo produtor em 2026-12-06)
-const FUNDO_ESCURO := Color("081419")
-const MAR := Color("10352f")               # azul-mar (degrade diagonal do fundo)
-const VIOLETA := Color("29213d")           # violeta (degrade diagonal do fundo)
-const TURQ := Color("53d5b6")
-const AZUL_VIVO := Color("79bfe8")
-const MAGENTA := Color("e595c5")
-const OURO := Color("e4c58b")              # dourado: avisos e o bloco Sair
-const TEXTO := Color("e9f7f4")
-const AZUL := Color("b9d8d6")              # texto secundario (nome antigo mantido)
-const EGG_NOITE := Color("0a0d24")            # Time Egg: noite indigo
-const EGG_MAR := Color("111a45")
-const EGG_VIOLETA := Color("261b4e")
-const EGG_AMBAR := Color("f0b84a")
-const EGG_OURO := Color("ffd98a")
-const EGG_TEXTO := Color("f7f0e0")
-const EGG_AZUL := Color("c6c2e2")
-const EGG_CEU := Color("8fa6ea")
+const FUNDO_ESCURO := Color("0c1522")
+const MAR := Color("101b2b")               # azul-mar (degrade diagonal do fundo)
+const VIOLETA := Color("17253a")           # violeta (degrade diagonal do fundo)
+const TURQ := Color("e2c68d")
+const AZUL_VIVO := Color("70d4c1")
+const MAGENTA := Color("cbab6c")
+const OURO := Color("ecd3a0")              # dourado: avisos e o bloco Sair
+const TEXTO := Color("ebf0f4")
+const AZUL := Color("aebcca")              # texto secundario (nome antigo mantido)
+const EGG_NOITE := Color("0a0d1c")            # Time Egg: noite indigo
+const EGG_MAR := Color("142040")
+const EGG_VIOLETA := Color("1c2a4a")
+const EGG_AMBAR := Color("e0b56e")
+const EGG_OURO := Color("f2cd86")
+const EGG_TEXTO := Color("f4ead4")
+const EGG_AZUL := Color("c3b79c")
+const EGG_CEU := Color("a9793c")
 const CL_FUNDO := Color("f3ecde")             # Madrepérola (painéis claros, 22/12): creme perolado sob texto escuro
 const CL_TEXTO := Color("2f241b")
 const CL_SUAVE := Color("5f4f42")
@@ -42,9 +44,9 @@ const CL_CEU := Color("6b5a4c")
 const SHADER_ARCO := """
 shader_type canvas_item;
 uniform float largura = 600.0;
-uniform vec4 c0 : source_color = vec4(0.325, 0.835, 0.714, 1.0);
-uniform vec4 c1 : source_color = vec4(0.475, 0.749, 0.910, 1.0);
-uniform vec4 c2 : source_color = vec4(0.898, 0.584, 0.773, 1.0);
+uniform vec4 c0 : source_color = vec4(0.922, 0.941, 0.957, 1.0);
+uniform vec4 c1 : source_color = vec4(0.953, 0.918, 0.831, 1.0);
+uniform vec4 c2 : source_color = vec4(0.886, 0.776, 0.553, 1.0);
 varying float px;
 void vertex() { px = VERTEX.x; }
 void fragment() {
@@ -99,6 +101,14 @@ var detalhe_caixa: Panel                   # 22/12: caixa de descricao da opcao 
 var detalhe: Label
 var cena_visivel := false
 var casa_titulo: Label
+var casa_nome: Label
+var casa_secao: Label
+var casa_credito: Label
+var casa_canal: Label
+var casa_coluna: Panel
+var casa_quadro: Panel
+var casa_sombra: TextureRect
+var veu_abalone: ColorRect
 var casa_hero: Label
 var estudio_logo: TextureRect
 var palco: Control
@@ -191,6 +201,11 @@ func montar() -> void:
 	add_child(luzes)
 	inicio_rebirth = InicioRebirth.new(self)
 	add_child(inicio_rebirth)
+	veu_abalone = ColorRect.new()                 # Abalone, ajustes: um véu sobre a arte, sem caixas
+	veu_abalone.color = Color(FUNDO_ESCURO, 0.74)
+	veu_abalone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veu_abalone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(veu_abalone)
 	palco = Control.new()
 	palco.size = BASE
 	palco.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -347,6 +362,10 @@ func montar() -> void:
 	_grad_egg = _gradiente_egg()
 	_fonte_madre = Madre.heading_font()
 	_tema_guardar(palco)
+	for entry in _tema_base:                      # os títulos do Abalone têm letra própria
+		if entry.has("material"):
+			entry["font"] = letra_tema("abalone")
+			entry["node"].add_theme_font_override("font", entry["font"])
 	resized.connect(_encaixar)
 	_encaixar()
 
@@ -530,9 +549,24 @@ func _montar_casa() -> void:
 	casa.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	casa.visible = false
 	palco.add_child(casa)
-	var nome := _titulo_arco(Nome.NOME.to_upper(), 34, 3)
-	nome.position = Vector2(60, 32)
-	casa.add_child(nome)
+	casa_sombra = TextureRect.new()               # Abalone: a sombra ao pé da arte, no lugar dos painéis
+	var gs := Gradient.new()
+	gs.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	gs.colors = PackedColorArray([Color(FUNDO_ESCURO, 0.0), Color(FUNDO_ESCURO, 0.72), Color(FUNDO_ESCURO, 0.94)])
+	var ts := GradientTexture2D.new()
+	ts.gradient = gs
+	ts.fill_to = Vector2(0.0, 1.0)
+	ts.width = 4
+	ts.height = 128
+	casa_sombra.texture = ts
+	casa_sombra.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	casa_sombra.position = Vector2(-640, 360)
+	casa_sombra.size = Vector2(BASE.x + 1280, 308)
+	casa_sombra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	casa.add_child(casa_sombra)
+	casa_nome = _titulo_arco(Nome.NOME.to_upper(), 34, 3)
+	casa_nome.position = Vector2(60, 32)
+	casa.add_child(casa_nome)
 	casa_modo = _rotulo("", 15, OURO, 1)
 	casa_modo.position = Vector2(64, 82)
 	casa.add_child(casa_modo)
@@ -553,10 +587,10 @@ func _montar_casa() -> void:
 	estudio_logo.size = Vector2(228, 120)
 	estudio_logo.visible = not cena_visivel
 	casa.add_child(estudio_logo)
-	_painel(casa, Rect2(0, 120, 372, 390), 0.70)          # 22/12: mesma coluna da esquerda dos ajustes (estilo Octopath)
-	var secao := _rotulo("MENU PRINCIPAL", 13, TURQ, 2)
-	secao.position = Vector2(34, 144)
-	casa.add_child(secao)
+	casa_coluna = _painel(casa, Rect2(0, 120, 372, 390), 0.70)          # 22/12: mesma coluna da esquerda dos ajustes (estilo Octopath)
+	casa_secao = _rotulo("MENU PRINCIPAL", 13, TURQ, 2)
+	casa_secao.position = Vector2(34, 144)
+	casa.add_child(casa_secao)
 	for i in CASA.size():
 		var cx := PanelContainer.new()
 		cx.position = Vector2(0, 448 if i==3 else 210 + i * 82)
@@ -596,7 +630,7 @@ func _montar_casa() -> void:
 	casa_hero.size = Vector2(470, 65)
 	casa_hero.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	casa.add_child(casa_hero)
-	_painel(casa, Rect2(414, 470, 826, 184), 0.76)
+	casa_quadro = _painel(casa, Rect2(414, 470, 826, 184), 0.76)
 	casa_titulo = _rotulo("", 26, TEXTO)
 	casa_titulo.position = Vector2(440, 488)
 	casa.add_child(casa_titulo)
@@ -611,13 +645,70 @@ func _montar_casa() -> void:
 	casa_pend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	casa_pend.max_lines_visible = 2
 	casa.add_child(casa_pend)
-	var credito := _rotulo("Produção · Capivara Elétrica", 13, AZUL)
-	credito.position = Vector2(440, 630)
-	casa.add_child(credito)
-	var canal := _rotulo("@CapivaraEletricaLab", 13, AZUL)
-	canal.position = Vector2(1010, 630)
-	casa.add_child(canal)
+	casa_credito = _rotulo("Produção · Capivara Elétrica", 13, AZUL)
+	casa_credito.position = Vector2(440, 630)
+	casa.add_child(casa_credito)
+	casa_canal = _rotulo("@CapivaraEletricaLab", 13, AZUL)
+	casa_canal.position = Vector2(1010, 630)
+	casa.add_child(casa_canal)
 	casa.add_child(_dicas([["↑ ↓", "escolher"], ["Enter · A", "confirmar"], ["Home", "jogo / menu"]]))
+
+## A letra de título das duas interfaces de 27/12, com o mesmo espaço do título antigo.
+static var _letras := {}
+static func letra_tema(tema: String) -> Font:
+	if not _letras.has(tema):
+		var fv := FontVariation.new()
+		fv.base_font = load(Egg.FONTE_TITULO if tema == "timeegg" else Laca.FONTE_TITULO)
+		fv.spacing_glyph = 2
+		_letras[tema] = fv
+	return _letras[tema]
+
+
+## A tela inicial tem uma disposição por interface: Madrepérola (e Rebirth) = coluna à esquerda e quadro embaixo;
+## Abalone = sem painéis, as opções numa linha ao pé da arte; Time Egg = um só instrumento, com tudo na mesma placa.
+func _layout_casa() -> void:
+	if casa_nome == null: return
+	var ab := tema_visual == "abalone"
+	var egg := tema_visual == "timeegg"
+	casa_sombra.visible = ab
+	veu_abalone.visible = ab and not na_casa
+	casa_coluna.visible = not ab
+	casa_quadro.visible = not ab and not egg
+	casa_secao.visible = not ab
+	casa_titulo.visible = not ab
+	casa_canal.visible = not egg
+	casa_nome.position = Vector2(64, 452) if ab else Vector2(60, 32)
+	casa_modo.position = Vector2(67, 502) if ab else Vector2(64, 82)
+	casa_coluna.position = Vector2(56, 126) if egg else Vector2(0, 120)
+	casa_coluna.size = Vector2(430, 528) if egg else Vector2(372, 390)
+	casa_secao.position = Vector2(88, 150) if egg else Vector2(34, 144)
+	for i in casa_nos.size():
+		var cx: PanelContainer = casa_nos[i]["caixa"]
+		var hb: HBoxContainer = cx.get_child(0)
+		casa_nos[i]["icone"].visible = not ab
+		hb.alignment = BoxContainer.ALIGNMENT_BEGIN
+		if ab:
+			cx.position = Vector2(56 + i * 262, 546)
+			cx.custom_minimum_size = Vector2(246, 44)
+		elif egg:
+			cx.position = Vector2(76, 184 + i * 58)
+			cx.custom_minimum_size = Vector2(390, 50)
+		else:
+			cx.position = Vector2(0, 448 if i == 3 else 210 + i * 82)
+			cx.custom_minimum_size = Vector2(372, 56)
+		cx.size = cx.custom_minimum_size
+	var x := 68.0 if ab else (92.0 if egg else 440.0)
+	var w := 1000.0 if ab else (358.0 if egg else 770.0)
+	casa_titulo.position = Vector2(x, 432 if egg else 488)
+	casa_desc.position = Vector2(x, 600 if ab else (470 if egg else 529))
+	casa_pend.position = Vector2(x, 630 if ab else (558 if egg else 587))
+	for l in [casa_desc, casa_pend]:
+		l.custom_minimum_size = Vector2(w, 0)
+		l.size.x = w
+	casa_credito.position = Vector2(x if not ab else 1000.0, 616 if egg else (608 if ab else 630))
+	casa_canal.position = Vector2(1000, 630) if ab else Vector2(1010, 630)
+	casa_coluna.queue_redraw()
+
 
 func _desenhar_casa(cx: Control, i: int) -> void:
 	if tema_visual == "rebirth":
@@ -625,28 +716,28 @@ func _desenhar_casa(cx: Control, i: int) -> void:
 		return
 	if casa_cursor == i:
 		_filete(cx, 4.0)
+		if tema_visual in ["abalone", "timeegg"]: return
 		var h := cx.size.y
 		cx.draw_colored_polygon(PackedVector2Array([Vector2(cx.size.x, h * 0.5 - 12), Vector2(cx.size.x + 14, h * 0.5), Vector2(cx.size.x, h * 0.5 + 12)]), _tema_cor(TURQ))
 
-# Time Egg: filete duplo dourado com losangos nos cantos, como o aro de um astrolabio.
+# Time Egg: o mesmo aro de latão das janelas do jogo.
 func _moldura_egg(c: CanvasItem, tam: Vector2) -> void:
-	var ouro := Color(EGG_AMBAR, 0.55)
-	c.draw_rect(Rect2(4, 4, tam.x - 8, tam.y - 8), Color(EGG_OURO, 0.18), false, 1.0)
-	for p in [Vector2(2, 2), Vector2(tam.x - 2, 2), Vector2(2, tam.y - 2), Vector2(tam.x - 2, tam.y - 2)]:
-		c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), ouro)
+	Egg.moldura(c, tam)
 
 
 func _filete(cx: Control, largura: float) -> void:
 	if tema_visual == "timeegg":
-		cx.draw_line(Vector2(1.5, 3), Vector2(1.5, cx.size.y - 3), EGG_AMBAR, 3.0, true)
-		cx.draw_colored_polygon(PackedVector2Array([Vector2(6, cx.size.y * 0.5 - 4), Vector2(10, cx.size.y * 0.5), Vector2(6, cx.size.y * 0.5 + 4), Vector2(2, cx.size.y * 0.5)]), EGG_OURO)
+		Egg.painel(cx, Rect2(Vector2(4, 0), cx.size - Vector2(8, 0)), 4, 1.0, 720.0 / 224.0)
 		return
 	if Temas.com_design(tema_visual):
 		D.draw_frame(cx, Rect2(Vector2.ZERO, cx.size), true)
 		if cx.size.y > 12.0:
 			cx.draw_line(Vector2(3,6),Vector2(3,cx.size.y-6),D.sheen(fase,efeitos_reduzidos),2.0,true)
 		return
-	cx.draw_polyline_colors(PackedVector2Array([Vector2(1.5, 5), Vector2(1.5, cx.size.y-5)]), PackedColorArray([TURQ, MAGENTA]), largura, true)
+	# Abalone: um traço de ouro ao pé da linha, que se apaga para a direita
+	var y := cx.size.y - 1.0
+	cx.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(cx.size.x, 0), cx.size, Vector2(0, cx.size.y)]), PackedColorArray([Color(TURQ, 0.05 * largura), Color(TURQ, 0), Color(TURQ, 0), Color(TURQ, 0.05 * largura)]))
+	cx.draw_polyline_colors(PackedVector2Array([Vector2(0, y), Vector2(cx.size.x * 0.55, y), Vector2(cx.size.x, y)]), PackedColorArray([TURQ, Color(TURQ, 0.7), Color(TURQ, 0)]), 2.0, true)
 
 
 func _dicas(lista_dicas: Array) -> HBoxContainer:
@@ -865,6 +956,7 @@ func _clique_linha(e: InputEvent, i: int) -> void:
 
 # ---- desenho --------------------------------------------------------------------------------------------
 func atualizar() -> void:
+	_layout_casa()
 	if na_casa:
 		var count := _casa_count()
 		if casa_cursor>=count: casa_cursor=0
@@ -872,7 +964,7 @@ func atualizar() -> void:
 			var no: Dictionary = casa_nos[i]
 			no["caixa"].visible=i<count
 			var sel := i == casa_cursor
-			var st := _caixa(Color(TURQ, 0.22) if sel else Color.TRANSPARENT, Color.TRANSPARENT, 0)
+			var st := _caixa(Color(TURQ, 0.22) if sel and not tema_visual in ["abalone", "timeegg"] else Color.TRANSPARENT, Color.TRANSPARENT, 0)
 			st.content_margin_top = 4
 			st.content_margin_bottom = 4
 			no["caixa"].add_theme_stylebox_override("panel", st)
@@ -887,7 +979,7 @@ func atualizar() -> void:
 		casa_titulo.text = casa_nos[casa_cursor]["rotulo"].text
 		casa_desc.text = "Volte à partida aberta sem reiniciar." if casa_cursor == 0 and host._game_running() else ("Encerre somente após confirmar; salve antes de sair." if casa_cursor==2 and host._game_running() else CASA[casa_cursor]["desc"])
 		if casa_cursor==3: casa_desc.text=host._update_description()
-		casa_modo.text = host._menu_modo_texto().to_upper()
+		casa_modo.text = tr(host._menu_modo_texto()).to_upper()
 		casa_pend.text = host._menu_pendente()
 		situacao.text = host._menu_situacao()
 		_tema_dinamico(casa_nos)
@@ -1036,15 +1128,28 @@ func atualizar() -> void:
 # Time Egg = abas na horizontal no alto e uma unica folha larga embaixo (como o mostrador de um astrolabio).
 func _layout_tema() -> void:
 	var egg := tema_visual == "timeegg"
+	var ab := tema_visual == "abalone"
+	left_panel.self_modulate.a = 0.0 if ab else 1.0
+	right_panel.self_modulate.a = 0.0 if ab else 1.0
 	var n := abas_nos.size() - 1
+	var larguras := PackedFloat32Array()
+	var soma := 0.0
+	for i in range(1, abas_nos.size()):
+		var r0: Label = abas_nos[i]["rotulo"]
+		var l := r0.get_theme_font("font").get_string_size(tr(r0.text), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(14 * escala_texto)).x
+		larguras.append(l)
+		soma += l
+	var folga := maxf((1160.0 - soma) / n, 0.0)
+	var x_aba := 60.0
 	for i in range(1, abas_nos.size()):
 		var cx: PanelContainer = abas_nos[i]["caixa"]
 		var rl: Label = abas_nos[i]["rotulo"]
 		var ic: Control = abas_nos[i]["icone"]
 		var hb: HBoxContainer = cx.get_child(0)
 		if egg:
-			var w := 1160.0 / n
-			cx.position = Vector2(60 + (i - 1) * w, 128)
+			var w := folga + larguras[i - 1]             # cada aba do tamanho da sua palavra: a escolhida não cobre a vizinha
+			cx.position = Vector2(x_aba, 104)
+			x_aba += w
 			cx.custom_minimum_size = Vector2(w, 34)
 			cx.size = Vector2(w, 34)
 			ic.visible = false
@@ -1054,15 +1159,15 @@ func _layout_tema() -> void:
 		else:
 			cx.position = Vector2(0, 164 + (i - 1) * 39)
 			cx.custom_minimum_size = Vector2(372, 39)
-			ic.visible = true
+			ic.visible = not ab
 			hb.alignment = BoxContainer.ALIGNMENT_BEGIN
 			rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			rl.add_theme_font_size_override("font_size", roundi(19 * escala_texto))
 	left_panel.visible = not egg
 	category_label.visible = not egg
 	if egg:
-		right_panel.position = Vector2(60, 124)
-		right_panel.size = Vector2(1160, 530)
+		right_panel.position = Vector2(60, 142)
+		right_panel.size = Vector2(1160, 518)
 		lista_scroll.position = Vector2(80, 214)
 		lista_scroll.size = Vector2(1120, 306)
 		desc.position = Vector2(84, 170)
@@ -1070,11 +1175,11 @@ func _layout_tema() -> void:
 		pendente.position = Vector2(84, 526)
 		pendente.custom_minimum_size = Vector2(1100, 0)
 		pendente.size.x = 1100
-		detalhe_caixa.position = Vector2(76, 574)
-		detalhe_caixa.size = Vector2(1128, 72)
-		detalhe.position = Vector2(96, 580)
-		detalhe.size = Vector2(1088, 60)
-		voltar_botao.position = Vector2(1060, 84)
+		detalhe_caixa.position = Vector2(76, 554)
+		detalhe_caixa.size = Vector2(1128, 90)
+		detalhe.position = Vector2(96, 560)
+		detalhe.size = Vector2(1088, 78)
+		voltar_botao.position = Vector2(1060, 66)
 		voltar_botao.size = Vector2(160, 30)
 	else:
 		right_panel.position = Vector2(400, 120)
@@ -1086,10 +1191,10 @@ func _layout_tema() -> void:
 		pendente.position = Vector2(420, 526)
 		pendente.custom_minimum_size = Vector2(800, 0)
 		pendente.size.x = 800
-		detalhe_caixa.position = Vector2(416, 574)
-		detalhe_caixa.size = Vector2(808, 72)
-		detalhe.position = Vector2(436, 580)
-		detalhe.size = Vector2(768, 60)
+		detalhe_caixa.position = Vector2(416, 556 if ab else 574)      # Abalone: cabem três linhas dentro da caixa
+		detalhe_caixa.size = Vector2(808, 90 if ab else 72)
+		detalhe.position = Vector2(436, 562 if ab else 580)
+		detalhe.size = Vector2(768, 78 if ab else 60)
 		voltar_botao.position = Vector2(30, 606)
 		voltar_botao.size = Vector2(300, 34)
 
@@ -1188,12 +1293,10 @@ func _desenhar_aba(cx: Control, i: int) -> void:
 		InicioRebirth.linha(cx, true, false, false, 1.0 if foco_abas else 0.5)
 		return
 	if tema_visual == "timeegg":                  # abas no alto: sublinhado ambar com losango no meio
-		var w := cx.size.x
-		var y := cx.size.y - 3.0
-		cx.draw_line(Vector2(6, y), Vector2(w - 6, y), EGG_AMBAR if foco_abas else Color(EGG_AMBAR, 0.5), 3.0, true)
-		cx.draw_colored_polygon(PackedVector2Array([Vector2(w * 0.5, y - 5), Vector2(w * 0.5 + 5, y), Vector2(w * 0.5, y + 5), Vector2(w * 0.5 - 5, y)]), EGG_OURO)
+		Egg.painel(cx, Rect2(Vector2(2, 0), cx.size - Vector2(4, 2)), 4, 1.0 if foco_abas else 0.5, 720.0 / 224.0)
 		return
 	_filete(cx, 4.0 if foco_abas else 2.5)
+	if tema_visual == "abalone": return
 	var h := cx.size.y
 	var seta := PackedVector2Array([Vector2(cx.size.x, h * 0.5 - 11), Vector2(cx.size.x + 14, h * 0.5), Vector2(cx.size.x, h * 0.5 + 11)])
 	cx.draw_colored_polygon(seta, _tema_cor(TURQ) if foco_abas else Color(_tema_cor(TURQ), 0.45))
@@ -1352,10 +1455,12 @@ func aplicar_tema(id: String) -> void:
 		return
 	tema_visual = target
 	D = Temas.design(target)
+	for c in [luzes, concha, concha_grande]:
+		if c != null: c.iris = target in ["rebirth", "madreperola"]
 	if rodape != null:
 		rodape.color = Color(0.97, 0.94, 0.89, 0.72) if target == "madreperola" else Color(0.03, 0.04, 0.07, 0.55)
 	var active := target != "abalone"
-	var letra: Font = D.heading_font() if target == "rebirth" else _fonte_madre
+	var letra: Font = D.heading_font() if target == "rebirth" else (letra_tema("timeegg") if target == "timeegg" else _fonte_madre)
 	fundo.texture = D.nacre_texture() if target == "rebirth" else _grad_madre if target == "madreperola" else (_grad_egg if target == "timeegg" else _grad_abalone)
 	_carregar_fundo(target)
 	inicio_rebirth.visible = target == "rebirth"
@@ -1485,7 +1590,7 @@ static func _rotulo(texto: String, tam: int, cor: Color, espaco: int = 0) -> Lab
 	return l
 
 
-# Titulo com o arco-iris (turquesa -> azul -> magenta) da esquerda para a direita, por shader (o texto continua texto).
+# Titulo com o filete de ouro (ouro -> perola -> ouro velho) da esquerda para a direita, por shader (o texto continua texto).
 static func _titulo_arco(texto: String, tam: int, espaco: int) -> Label:
 	var l := _rotulo(texto, tam, Color.WHITE, espaco)
 	var sh := Shader.new()
@@ -1540,12 +1645,16 @@ static func abertura(pai: Control, antes: Node = null) -> void:
 
 
 # ---- desenhos originais --------------------------------------------------------------------------------
-# Desenhos de destaque usados pelo menu e pelos blocos (arco-iris turquesa -> azul -> magenta).
+# Desenhos de destaque usados pelo menu e pelos blocos (filete ouro -> perola -> ouro velho).
 class Desenho:
-	# Cor do arco-iris (turquesa -> azul -> magenta) em k de 0 a 1.
+	# Cor do filete (ouro -> perola -> ouro velho) em k de 0 a 1.
+	# O arco-íris de sempre (turquesa -> azul -> magenta): a concha e as luzes do Rebirth.
+	static func iris(k: float) -> Color:
+		return Color("53d5b6").lerp(Color("79bfe8"), k * 2.0) if k < 0.5 else Color("79bfe8").lerp(Color("e595c5"), k * 2.0 - 1.0)
+
 	static func arco(k: float, a: float = 1.0) -> Color:
 		k = clampf(k, 0.0, 1.0)
-		var c := Color("53d5b6").lerp(Color("79bfe8"), k * 2.0) if k < 0.5 else Color("79bfe8").lerp(Color("e595c5"), k * 2.0 - 1.0)
+		var c := Color("e2c68d").lerp(Color("f3e6c6"), k * 2.0) if k < 0.5 else Color("f3e6c6").lerp(Color("cbab6c"), k * 2.0 - 1.0)
 		return Color(c, a)
 
 
@@ -1568,9 +1677,10 @@ class Desenho:
 		ci.draw_polyline_colors(pts, cores, larg, true)
 
 
-# Concha (vieira) so de contorno, com o degrade turquesa -> azul -> magenta. Desenho proprio: leque de costelas,
+# Concha (vieira) so de contorno, com o degrade ouro -> perola -> ouro velho. Desenho proprio: leque de costelas,
 # borda ondulada e as duas "orelhas" junto da dobradica.
 class Concha extends Control:
+	var iris := false
 	var madre := false
 	var D: GDScript = Madre
 	var fase := 0.0
@@ -1580,7 +1690,7 @@ class Concha extends Control:
 
 	func _cor(x: float) -> Color:
 		var k := clampf(x / maxf(size.x, 1.0), 0.0, 1.0)
-		var c := Color("53d5b6").lerp(Color("79bfe8"), k * 2.0) if k < 0.5 else Color("79bfe8").lerp(Color("e595c5"), k * 2.0 - 1.0)
+		var c := Desenho.iris(k) if iris else Desenho.arco(k)
 		return Color(c, alfa * (0.85 + 0.15 * sin(TAU * fase + x * 0.02)))
 
 	func _draw() -> void:
@@ -1635,6 +1745,7 @@ class Concha extends Control:
 
 # Pontinhos de luz subindo devagar pela tela inteira.
 class Luzes extends Control:
+	var iris := false
 	var t := 0.0
 
 	func _draw() -> void:
@@ -1645,7 +1756,7 @@ class Luzes extends Control:
 			var bx := sin(t * 0.7 + i) * 6.0
 			var a := 0.15 + 0.35 * (0.5 + 0.5 * sin(t * 1.3 + i * 2.1))
 			var k := fmod(i * 0.37, 1.0)            # cada luz com uma cor do arco-iris
-			var c := Color("53d5b6").lerp(Color("79bfe8"), k * 2.0) if k < 0.5 else Color("79bfe8").lerp(Color("e595c5"), k * 2.0 - 1.0)
+			var c := Desenho.iris(k) if iris else Desenho.arco(k)
 			draw_circle(Vector2(fx * size.x + bx, fy * size.y), 1.2 + fmod(i * 0.77, 1.0) * 1.4, Color(c, a * 0.35))
 
 

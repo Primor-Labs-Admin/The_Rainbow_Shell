@@ -8,7 +8,7 @@ interfaces (Abalone e Madrepérola) e nos dois idiomas. As duas interfaces desen
 
 | Antes | Agora | O que tem |
 |---|---|---|
-| Idioma (+ "Modo de jogo" repetido em todas as abas) | **Geral** | Modo de jogo, Restaurar configuração recomendada · Tema da interface · Idioma da interface, Idioma do jogo, Crono falante |
+| Idioma (+ "Modo de jogo" repetido em todas as abas) | **Geral** | Modo de jogo, Restaurar configuração recomendada · Tema da interface · Idioma (menus, telas do jogo, diálogos e vozes juntos), Crono falante |
 | Vídeo (17 linhas misturadas) | **Tela** | Janela: modo de exibição, proporção, VSync, Tela ampla · Imagem: filtro, resolução interna, movimentos suaves, recorte |
 | — | **Efeitos visuais** | Profundidade 2.5D (HD-2D), Diorama 3D voxel · Desempenho: ajuste automático + aviso de combinações pesadas |
 | — | **Interface** | Interface moderna no jogo, Menu de combate, Retratos · Mapa: Minimapa (vinha de Salvamentos) · mods de janelas |

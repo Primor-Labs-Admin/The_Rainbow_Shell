@@ -26,6 +26,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import secrets
 import struct
 import sys
@@ -352,6 +353,8 @@ def lista_sprites(dados):
 
 
 NOMES_ANIM = {0: 'parado', 1: 'andando', 6: 'correndo'}
+NOMES_ANIM_EN = {0: 'standing', 1: 'walking', 6: 'running'}
+DIRS_EN = {'U': 'back (up)', 'D': 'front (down)', 'L': 'left', 'R': 'right'}
 DIRS = {'U': 'costas (cima)', 'D': 'frente (baixo)', 'L': 'esquerda', 'R': 'direita'}
 
 
@@ -438,12 +441,12 @@ def animacao(dados, sid, anim, direcao, estado='atual'):
             'ticks_por_segundo': 60}
 
 
-def info_animacoes(dados, sid):
+def info_animacoes(dados, sid, idioma='pt'):
     m = _manifesto(dados)
     spr = next((s for s in m['sprites'] if s['id'] == sid), None)
     if spr is None:
         raise Recusa('sprite %s não existe.' % sid)
-    return [{'indice': i, 'nome': NOMES_ANIM.get(i, 'movimento %d' % i), 'passos': len(a)}
+    return [{'indice': i, 'nome': (NOMES_ANIM_EN if idioma == 'en' else NOMES_ANIM).get(i, ('movement %d' if idioma == 'en' else 'movimento %d') % i), 'passos': len(a)}
             for i, a in enumerate(spr['animacoes']) if a]
 
 
@@ -620,7 +623,163 @@ folhas();lista();banco();
 </script></html>'''
 
 
-def faz_handler(dados, mods, token, porta, srv=None):
+# ---- English page (servir --idioma en): the launcher passes its interface language -------------------------------
+PAGINA_EN = [
+    ('lang="pt-BR"',
+     'lang="en"'),
+    ('Laboratório de sprites',
+     'Sprite lab'),
+    ('1. Imagem oficial do banco',
+     '1. Official image from the bank'),
+    ('Arraste sobre a folha para escolher a região (blocos de 8x8). Sem arrastar = folha toda.',
+     'Drag over the sheet to choose the region (8x8 blocks). No drag = whole sheet.'),
+    ('Região: ',
+     'Region: '),
+    ('>folha toda<',
+     '>whole sheet<'),
+    (':"folha toda"',
+     ':"whole sheet"'),
+    ('>Folha toda<',
+     '>Whole sheet<'),
+    ('2. Seu sprite',
+     '2. Your sprite'),
+    ('Ajuste: ',
+     'Fit: '),
+    ('caber (mantém proporção)',
+     'fit (keeps proportions)'),
+    ('>esticar<',
+     '>stretch<'),
+    ('exato (só o mesmo tamanho)',
+     'exact (same size only)'),
+    ('3. Prévia',
+     '3. Preview'),
+    ('>antes<',
+     '>before<'),
+    ('>depois<',
+     '>after<'),
+    ('Usar novo sprite',
+     'Use new sprite'),
+    ('Trocas registradas</b> (valem quando o mod "Meus sprites" estiver ligado)',
+     'Saved replacements</b> (they apply while the "My sprites" mod is on)'),
+    ('Ver a animação</b> — marque vários sprites do banco; cada um mostra',
+     'See the animation</b> — tick several sprites from the bank; each one shows'),
+    ('<i>original</i> e <i>com suas trocas</i> lado a lado, com a ordem dos quadros e as esperas do jogo (60 por segundo).',
+     "<i>original</i> and <i>with your replacements</i> side by side, with the game's frame order and waits (60 per second)."),
+    ('filtrar por nome (',
+     'filter by name ('),
+    ('só os alterados',
+     'changed only'),
+    ('<label>velocidade ',
+     '<label>speed '),
+    ('>Pausar<',
+     '>Pause<'),
+    ('PAUSA?"Continuar":"Pausar"',
+     'PAUSA?"Resume":"Pause"'),
+    ('Fechar laboratório',
+     'Close lab'),
+    ('" troca"+(f.trocas>1?"s":"")',
+     '" replacement"+(f.trocas>1?"s":"")'),
+    ('" (x, y, larg., alt.)"',
+     '" (x, y, width, height)"'),
+    (' pixels mudam; ',
+     ' pixels change; '),
+    (' cor(es) ajustada(s) à paleta (erro médio ',
+     ' color(s) matched to the palette (average error '),
+    ('Troca registrada. Ligue o mod \\"Meus sprites\\" (opção Ligado) na aba Mods para ver no jogo.',
+     'Replacement saved. Turn on the \\"My sprites\\" mod in the Mods tab to see it in the game.'),
+    ('"Desfazer"',
+     '"Undo"'),
+    ('Laboratório fechado. Pode fechar esta aba.',
+     'Lab closed. You can close this tab.'),
+    ('" quadros)"',
+     '" frames)"'),
+    ('mk("com suas trocas")',
+     'mk("with your replacements")'),
+    ('"quadros "+',
+     '"frames "+'),
+]
+ERROS_EN = [
+    ('faltam os sprites extraídos (%s): importe a ROM antes.',
+     'the extracted sprites are missing (%s): import the ROM first.'),
+    ('a folha "%s" não existe no banco do jogo.',
+     'sheet "%s" is not in the game\'s bank.'),
+    ('trocas.json inválido: %s',
+     'invalid trocas.json: %s'),
+    ('envie um arquivo PNG.',
+     'send a PNG file.'),
+    ('não consegui ler a imagem: PNG incompleto.',
+     'could not read the image: incomplete PNG.'),
+    ('imagem grande demais (máximo 4096x4096).',
+     'image too large (maximum 4096x4096).'),
+    ('PNG entrelaçado: salve de novo sem entrelaçamento.',
+     'interlaced PNG: save it again without interlacing.'),
+    ('tipo de PNG não suportado.',
+     'unsupported PNG type.'),
+    ('não consegui ler a imagem: dados corrompidos.',
+     'could not read the image: corrupted data.'),
+    ('não consegui ler a imagem: dados incompletos.',
+     'could not read the image: incomplete data.'),
+    ('não consegui ler a imagem: filtro inválido.',
+     'could not read the image: invalid filter.'),
+    ('o arquivo passa de 8 MiB.',
+     'the file is over 8 MiB.'),
+    ('a região deve estar alinhada a blocos de 8x8 pixels.',
+     'the region must be aligned to 8x8 pixel blocks.'),
+    ('a região sai da folha (%s).',
+     'the region goes outside the sheet (%s).'),
+    ('modo inválido: use %s.',
+     'invalid mode: use %s.'),
+    ('a imagem tem %s e a região %s (modo exato não redimensiona).',
+     'the image is %s and the region %s (exact mode does not resize).'),
+    ('o sprite enviado ficou todo transparente.',
+     'the sprite you sent came out fully transparent.'),
+    ('falta %s: importe a ROM antes.',
+     '%s is missing: import the ROM first.'),
+    ('sprite %s não existe.',
+     'sprite %s does not exist.'),
+    ('esse sprite não tem a animação %s.',
+     'this sprite has no animation %s.'),
+    ('essa animação não desenha nada.',
+     'this animation draws nothing.'),
+    ('nada mudaria: o sprite enviado já é igual ao que está na região.',
+     'nothing would change: the sprite you sent already matches the region.'),
+    ('não existe a troca %s.',
+     'replacement %s does not exist.'),
+    ('região inválida.',
+     'invalid region.'),
+    ('pedido inválido.',
+     'invalid request.'),
+    ('pedido inválido: %s',
+     'invalid request: %s'),
+    ('erro interno: %s',
+     'internal error: %s'),
+    ('não encontrado',
+     'not found'),
+    ('host não permitido',
+     'host not allowed'),
+    ('sessão inválida: abra a página de novo',
+     'invalid session: open the page again'),
+]
+
+
+def pagina(idioma):
+    p = PAGINA
+    if idioma == 'en':
+        for pt, en in PAGINA_EN:
+            p = p.replace(pt, en)
+    return p
+
+
+def erro_en(texto):
+    for pt, en in ERROS_EN:
+        m = re.fullmatch(re.escape(pt).replace('%s', '(.*?)'), texto, re.S)
+        if m:
+            return en % m.groups() if m.groups() else en
+    return texto
+
+
+
+def faz_handler(dados, mods, token, porta, srv=None, idioma='pt'):
     hosts = {'127.0.0.1:%d' % porta, 'localhost:%d' % porta}
 
     class H(BaseHTTPRequestHandler):
@@ -628,6 +787,8 @@ def faz_handler(dados, mods, token, porta, srv=None):
             pass
 
         def _json(self, cod, obj):
+            if idioma == 'en' and 'erro' in obj:
+                obj = dict(obj, erro=erro_en(obj['erro']))
             b = json.dumps(obj, ensure_ascii=False).encode('utf-8')
             self.send_response(cod)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -653,7 +814,7 @@ def faz_handler(dados, mods, token, porta, srv=None):
             u = urlparse(self.path)
             try:
                 if u.path == '/':
-                    b = PAGINA.replace('__TOKEN__', token).encode('utf-8')
+                    b = pagina(idioma).replace('__TOKEN__', token).encode('utf-8')
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/html; charset=utf-8')
                     self.send_header('Content-Length', str(len(b)))
@@ -670,10 +831,10 @@ def faz_handler(dados, mods, token, porta, srv=None):
                 elif u.path == '/api/trocas':
                     self._json(200, {'trocas': le_registro(dados)['trocas']})
                 elif u.path == '/api/sprites':
-                    self._json(200, {'sprites': lista_sprites(dados), 'direcoes': DIRS})
+                    self._json(200, {'sprites': lista_sprites(dados), 'direcoes': DIRS_EN if idioma == 'en' else DIRS})
                 elif u.path == '/api/animacoes':
                     q = {k: v[0] for k, v in parse_qs(u.query).items()}
-                    self._json(200, {'animacoes': info_animacoes(dados, int(q.get('sprite', '-1')))})
+                    self._json(200, {'animacoes': info_animacoes(dados, int(q.get('sprite', '-1')), idioma)})
                 elif u.path == '/api/animacao':
                     q = {k: v[0] for k, v in parse_qs(u.query).items()}
                     self._json(200, animacao(dados, int(q.get('sprite', '-1')), int(q.get('anim', '0')),
@@ -732,20 +893,20 @@ def faz_handler(dados, mods, token, porta, srv=None):
     return H
 
 
-def servir(dados, mods, porta, abrir=False):
+def servir(dados, mods, porta, abrir=False, idioma='pt'):
     nomes_folhas(dados)
     token = secrets.token_urlsafe(16)
     srv = None
     for p in range(porta, porta + 11):                     # a porta pedida; se ocupada, as 10 seguintes
         try:
-            srv = ThreadingHTTPServer(('127.0.0.1', p), faz_handler(dados, mods, token, p))
+            srv = ThreadingHTTPServer(('127.0.0.1', p), faz_handler(dados, mods, token, p, None, idioma))
             porta = p
             break
         except OSError:
             continue
     if srv is None:
         raise OSError('nenhuma porta livre entre %d e %d' % (porta, porta + 10))
-    srv.RequestHandlerClass = faz_handler(dados, mods, token, porta, srv)
+    srv.RequestHandlerClass = faz_handler(dados, mods, token, porta, srv, idioma)
     url = 'http://127.0.0.1:%d/' % porta
     print('Laboratório de sprites em %s (Ctrl+C ou o botão Fechar para encerrar)' % url, flush=True)
     if abrir:
@@ -768,6 +929,7 @@ def main():
         if nome == 'servir':
             s.add_argument('--porta', type=int, default=8765)
             s.add_argument('--abrir', action='store_true', help='abre o navegador na página')
+            s.add_argument('--idioma', default='pt', choices=('pt', 'en'), help='idioma da página')
         if nome == 'usar':
             s.add_argument('--folha', required=True)
             s.add_argument('--png', required=True)
@@ -778,7 +940,7 @@ def main():
     a = ap.parse_args()
     try:
         if a.cmd == 'servir':
-            return servir(a.dados, a.mods, a.porta, a.abrir)
+            return servir(a.dados, a.mods, a.porta, a.abrir, a.idioma)
         if a.cmd == 'folhas':
             print('\n'.join(nomes_folhas(a.dados)))
         elif a.cmd == 'usar':

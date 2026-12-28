@@ -26,6 +26,7 @@ typedef struct {        // uma linha do mapa
   char acao[16];        // "ataque", "critico" ou "t<n>"
   int atraso;           // frames relative to the declared phase
   int fase;             // 0=open, 1=animation, 2=target effect, 3..6=damage sets 0..3
+  int grupo;            // 0 = sempre toca; 1 = uníssono, 2 = diálogo (modo Misto: o motor sorteia um dos dois a cada golpe)
   char arq[200];        // relativo a CT_VOZ_RAIZ
   VozSom som;
 } VozEntrada;
@@ -210,10 +211,16 @@ void CtVozInit(int outHz) {
     if (!delay) {good=0;break;} *delay++=0;
     char* arq=strchr(delay,'\t');
     if (!arq) {good=0;break;} *arq++=0;
-    int fase=0;
+    int fase=0, grupo=0;
     char* phase=strchr(arq,'\t');
     if (phase) {
       *phase++=0;
+      char* gr=strchr(phase,'\t');       // 6ª coluna opcional (modo Misto): "uni" ou "dia"
+      if (gr) {
+        *gr++=0;
+        if (!strcmp(gr,"uni")) grupo=1; else if (!strcmp(gr,"dia")) grupo=2; else {good=0;break;}
+        if (a[0]!='t' || strcmp(phase,"abertura")) {good=0;break;}
+      }
       if (!strcmp(phase,"abertura")) fase=0;
       else if (!strcmp(phase,"animacao")) fase=1;
       else if (!strcmp(phase,"efeito")) fase=2;
@@ -227,11 +234,11 @@ void CtVozInit(int outHz) {
     else if (strcmp(a,"ataque") && strcmp(a,"critico") && !(a[0]=='t' && a[1]>='1' && a[1]<='9' && strlen(a)<=4 && strspn(a+1,"0123456789")==strlen(a+1))) {good=0;break;}
     if (strspn(delay,"0123456789")!=strlen(delay) || !vozArquivoSeguro(arq)) {good=0;break;}
     int at=atoi(delay);
-    for (int i=0;i<g_n;++i) if (!strcmp(g_e[i].quem,q) && !strcmp(g_e[i].acao,a) && g_e[i].atraso==at && !strcmp(g_e[i].arq,arq) && g_e[i].fase==fase) good=0;
+    for (int i=0;i<g_n;++i) if (!strcmp(g_e[i].quem,q) && !strcmp(g_e[i].acao,a) && g_e[i].atraso==at && !strcmp(g_e[i].arq,arq) && g_e[i].fase==fase && g_e[i].grupo==grupo) good=0;
     if (!good) break;
     VozEntrada* e=&g_e[g_n++];
     snprintf(e->quem,sizeof e->quem,"%s",q); snprintf(e->acao,sizeof e->acao,"%s",a);
-    e->atraso=at; e->fase=fase; snprintf(e->arq,sizeof e->arq,"%s",arq);
+    e->atraso=at; e->fase=fase; e->grupo=grupo; snprintf(e->arq,sizeof e->arq,"%s",arq);
   }
   if (ferror(f) || !g_n) good=0;
   fclose(f);
@@ -279,17 +286,42 @@ int CtVozEffectiveDigest(uint8_t out[32], unsigned* unresolved, unsigned* playin
 }
 #endif
 
+// Modo Misto (duplas e triplas): quando o mapa tem, para a mesma técnica, linhas de uníssono (grupo 1) e de diálogo (grupo 2),
+// a cada golpe o motor sorteia um dos dois: diálogo em CT_VOZ_MISTO_DIALOGO % dos sorteios (padrão 33: como o sorteio só vale depois de um uníssono, dá 25% dos golpes
+// no total, 3 uníssonos para 1 diálogo), nunca dois diálogos seguidos. Linhas sem grupo (0) tocam sempre. g_modo: 0 = sem sorteio (toca tudo), 1 = só uníssono, 2 = só diálogo.
+static int g_modo, g_ultModo, g_ultDialogo, g_mistoPct = -1;
+static uint32_t g_mistoSem = 0xA11CE5EDu;
+static unsigned mistoSorteio(void) { g_mistoSem ^= g_mistoSem << 13; g_mistoSem ^= g_mistoSem >> 17; g_mistoSem ^= g_mistoSem << 5; return g_mistoSem; }
 static int vozCasa(const VozEntrada* e, const char* quem, const char* acao) {
+  if (e->grupo && g_modo && e->grupo != g_modo) return 0;
   return (!strcmp(e->quem, "*") || !strcmp(e->quem, quem)) && !strcmp(e->acao, acao);
 }
+static int vozSorteiaModo(const char* quem, const char* acao, int fase) {
+  int uni = 0, dia = 0;
+  for (int i = 0; i < g_n; i++) {
+    const VozEntrada* e = &g_e[i];
+    if (!e->grupo || e->fase != fase || strcmp(e->acao, acao) || (strcmp(e->quem, "*") && strcmp(e->quem, quem))) continue;
+    if (e->grupo == 1) uni = 1; else dia = 1;
+  }
+  if (!uni || !dia) return 0;
+  if (g_mistoPct < 0) {
+    const char* e = getenv("CT_VOZ_MISTO_DIALOGO"); int v = (e && *e) ? atoi(e) : 33;
+    g_mistoPct = v < 0 ? 0 : v > 100 ? 100 : v;
+  }
+  int modo = (!g_ultDialogo && (int)(mistoSorteio() % 100u) < g_mistoPct) ? 2 : 1;
+  g_ultDialogo = modo == 2;
+  return modo;
+}
 
-static void vozAcao(int frame, int charId, int techId, int crit, int impacto, int fase) {
+static void vozAcaoInt(int frame, int charId, int techId, int crit, int impacto, int fase) {
   if (!g_ini) CtVozInit(0);
   if (charId < 0 || charId > 6) return;
   const char* quem = NOME[charId];
   char acao[16];
   if (techId > 0) snprintf(acao, sizeof acao, "t%d", techId);
   else snprintf(acao, sizeof acao, "%s", crit ? "critico" : "ataque");
+  g_modo = fase == 0 && !impacto && techId > 0 ? vozSorteiaModo(quem, acao, fase) : 0;
+  if (g_modo) g_ultModo = g_modo;
   int n = 0;
   for (int i = 0; i < g_n; i++) n += vozCasa(&g_e[i], quem, acao) && g_e[i].fase==fase;
   if (n == 0 && techId == 0 && crit) {       // sem voz própria de crítico: a do ataque
@@ -305,8 +337,10 @@ static void vozAcao(int frame, int charId, int techId, int crit, int impacto, in
       if (vozCasa(&g_e[i], quem, acao) && g_e[i].atraso < origem) origem = g_e[i].atraso;
   }
   int lig = CtVozLigado();
-  if (g_log) { fprintf(g_log, "quadro=%d personagem=%s tecnica=%d critico=%d acao=%s arquivos=%d %s fase=%s\n", frame, quem,
-                       techId, crit, acao, n, lig ? "toca" : "desligado", impacto ? "impacto" : fase==1 ? "animacao" : fase==2 ? "efeito" : fase==3 ? "dano0" : fase==4 ? "dano1" : fase==5 ? "dano2" : fase==6 ? "dano3" : "abertura"); fflush(g_log); }
+  if (g_log) { fprintf(g_log, "quadro=%d personagem=%s tecnica=%d critico=%d acao=%s arquivos=%d %s fase=%s", frame, quem,
+                       techId, crit, acao, n, lig ? "toca" : "desligado", impacto ? "impacto" : fase==1 ? "animacao" : fase==2 ? "efeito" : fase==3 ? "dano0" : fase==4 ? "dano1" : fase==5 ? "dano2" : fase==6 ? "dano3" : "abertura");
+                       if (g_modo) fprintf(g_log, " modo=%s", g_modo == 2 ? "dialogo" : "unissono");
+                       fprintf(g_log, "\n"); fflush(g_log); }
   if (!lig || n == 0) return;
   for (int i = 0; i < g_n; i++) {
     VozEntrada* e = &g_e[i];
@@ -319,6 +353,11 @@ static void vozAcao(int frame, int charId, int techId, int crit, int impacto, in
     if (k == VOZ_MAX_TOCANDO) break;
     g_toc[k].som = &e->som; g_toc[k].pos = -(long)(e->atraso - origem) * g_hz / 60;
   }
+}
+
+static void vozAcao(int frame, int charId, int techId, int crit, int impacto, int fase) {
+  vozAcaoInt(frame, charId, techId, crit, impacto, fase);
+  g_modo = 0;
 }
 
 void CtVozAcao(int frame, int charId, int techId, int crit) {
@@ -340,10 +379,25 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
   int lig = CtVozLigado();
   if (g_log) { fprintf(g_log, "quadro=%d inimigo=%02X grupo=%s acao=%s arquivos=%d %s\n", frame, enemyId, grupo, acao, n, lig ? "toca" : "desligado"); fflush(g_log); }
   if (!lig || n == 0) return;
-  // Dor não cansa: no máximo uma reação a cada 4 s, somando todos os inimigos (ataque que pega vários soa uma vez só).
-  static int ultDor = -100000;
-  if (tipo == 'd') {
-    if (frame >= ultDor && frame - ultDor < 240) { if (g_log) { fprintf(g_log, "  dor calada: muito perto da anterior\n"); fflush(g_log); } return; }
+  // Não cansa (28/12/2026): a fala de um chefe é rara e nunca atropela outra voz. Derrota ('m') sempre toca. As demais passam por
+  // três filtros: (1) no mínimo 5 s desde qualquer fala de chefe e 10 s desde a última dor; (2) sorteio (daqui, nunca o do jogo):
+  // dor 1 em 3, ataque e golpe 1 em 2; (3) se há voz de personagem tocando ou na fila, espera ela acabar (+0,2 s), e se a espera
+  // passar de 3 s a fala é calada (já não faz sentido). "logo depois do ataque": o grito do herói termina, então o chefe reage.
+  static int ultDor = -100000, ultQualquer = -100000; static uint32_t sorteio = 0xC0FFEE11u;
+  int esperaQuadros = 0;
+  static int sempre = -1; if (sempre < 0) { const char* e = getenv("CT_VOZ_FALA_SEMPRE"); sempre = e && *e == '1'; }   // teste/demonstração: sem filtros
+  if (tipo != 'm' && !sempre) {
+    if (frame >= ultQualquer && frame - ultQualquer < 300) { if (g_log) { fprintf(g_log, "  calada: outra fala de chefe há menos de 5 s\n"); fflush(g_log); } return; }
+    if (tipo == 'd' && frame >= ultDor && frame - ultDor < 600) { if (g_log) { fprintf(g_log, "  dor calada: muito perto da anterior\n"); fflush(g_log); } return; }
+    sorteio ^= (uint32_t)frame * 2246822519u; if (!sorteio) sorteio = 0xC0FFEE11u;
+    sorteio ^= sorteio << 13; sorteio ^= sorteio >> 17; sorteio ^= sorteio << 5;
+    unsigned modulo = tipo == 'd' ? 3u : 2u;
+    if ((sorteio >> 8) % modulo != 0) { if (g_log) { fprintf(g_log, "  calada: sorteio\n"); fflush(g_log); } return; }
+  }
+  if (g_ocupado > g_quadro) {
+    esperaQuadros = g_ocupado - g_quadro + 12;
+    if (tipo != 'm' && !sempre && esperaQuadros > 180) { if (g_log) { fprintf(g_log, "  calada: voz de personagem ainda por %d quadros\n", esperaQuadros); fflush(g_log); } return; }
+    if (g_log) { fprintf(g_log, "  espera %d quadros (voz de personagem)\n", esperaQuadros); fflush(g_log); }
   }
   // Mais de uma fala para a mesma ação (chefes): toca uma só por vez (ataque em rodízio, dor em sorteio), para não falarem todas juntas.
   static unsigned rod[64]; static char rodAcao[64][16]; int ri = 0;
@@ -367,11 +421,12 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
     if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
     if (e->som.falhou) continue;
     if (tipo == 'd' && !strstr(e->arq, "Silencio")) { ultDor = frame; ultFala[ri] = i + 1; }   // a vez calada não segura a próxima
-    vozMarca(e->arq, &e->som, e->atraso);
+    if (!strstr(e->arq, "Silencio")) ultQualquer = frame;
+    vozMarca(e->arq, &e->som, e->atraso + esperaQuadros);
     int k = 0;
     for (; k < VOZ_MAX_TOCANDO; k++) if (!g_toc[k].som) break;
     if (k == VOZ_MAX_TOCANDO) break;
-    g_toc[k].som = &e->som; g_toc[k].pos = -(long)e->atraso * g_hz / 60;
+    g_toc[k].som = &e->som; g_toc[k].pos = -(long)(e->atraso + esperaQuadros) * g_hz / 60;
   }
 }
 

@@ -72,7 +72,7 @@ static func conflitos_escolha(mods: Array, escolhas: Dictionary) -> Dictionary:
 	return result
 
 ## `amplo`: interface Abalone ligada. Os diálogos usam a variante sem o limite de letras (nomes completos dos itens), se o mod tiver.
-static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: String, amplo: bool = false) -> Dictionary:
+static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: String, amplo: bool = false, ingles: bool = false) -> Dictionary:
 	var env := {"CT_MODS": "", "CT_MODS_DIR": raiz, "CT_MODS_DADOS": dados.path_join("mods"),
 		"CT_MODS_LOG": dados.path_join("mods-motor.log"), "CT_SPRITES_MODS": "", "CT_SPRITE_MOD": "",
 		"CT_VOZES": "0", "CT_VOZ_MAPA": "", "CT_VOZ_RAIZ": "", "CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "",
@@ -270,6 +270,12 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 				return recusar("Eventos de áudio inválidos: " + id)
 			for linha in mapa["linhas"]:
 				var parts: PackedStringArray = linha.split("\t")
+				if ingles and AudioMapa.fala_em_portugues(parts[0], parts[3]):
+					# English game: the recorded English line when the package has it; otherwise the game's own sound.
+					var en := "vozes_en/" + parts[3].get_file()
+					if not AudioMapa.arquivo_seguro(raiz, id + "/" + en):
+						continue
+					parts[3] = en
 				var rel := id + "/" + parts[3]
 				if not AudioMapa.arquivo_seguro(raiz, rel):
 					return recusar("Áudio instalado ausente ou link: " + rel)
