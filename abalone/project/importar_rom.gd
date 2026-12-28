@@ -374,7 +374,7 @@ var tema_visual := "abalone"
 var adaptive_render := false
 var mmpx := false
 var interface_language := "pt"   # native launcher interface language, separate from content
-var personagens := ""     # personagens com figura no mod retratos_novos, um algarismo cada (rebirth/personagens.gd)
+var personagens := ""     # personagens com figura no tema Rebirth, um algarismo cada (rebirth/personagens.gd)
 var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só registra quando integrado
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
@@ -680,7 +680,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	# módulo de retratos ligado e carregado, retratos e figuras novos no lugar da arte dos personagens (docs/TUI1.md).
 	env["TRS_UI_ICONES"]="1" if env["TRS_UI_ABALONE"]=="1" else ""
 	env["TRS_UI_RETRATOS"]="1" if env["TRS_UI_ABALONE"]=="1" and not retratos_imagens.is_empty() else ""
-	env["TRS_UI_PERSONAGENS"]=personagens if env["TRS_UI_RETRATOS"]=="1" else ""   # as mesmas figuras, no menu do Rebirth
+	env["TRS_UI_PERSONAGENS"]=personagens if env["TRS_UI_ABALONE"]=="1" else ""   # as figuras do tema Rebirth, com ou sem o módulo
 	if env["TRS_UI_RETRATOS"]!="1":
 		retratos_imagens = {}
 	# 1.0.7: na luta, a barra de um personagem enche e o cursor está parado no card de outro em que o jogador ainda não

@@ -544,6 +544,7 @@ static void ganhos(int rebirthOn) {
 
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
+  setenv("TRS_UI_RETRATOS", "1", 1);   // the faces asked for below are the host's own
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
   if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1 && !CtUiBattleFixo(), "TRS_UI_BATALHA=compacto e TRS_UI_THEME=madreperola: o menu compacto ao lado de quem age"); compacto(); tecnicas(0); ganhos(0); }
   else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); tecnicas(1); ganhos(1); }

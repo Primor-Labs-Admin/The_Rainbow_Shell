@@ -57,7 +57,7 @@ func run() -> void:
 	m.ir_aba("opcoes")
 	ck(not m.fundo_img.visible, "configurações sem a arte")
 	m.abrir_inicio()
-	m.fundo_img.texture = null; m.rebirth_emblema()
+	m.fundo_img.texture = null; h.ui_abalone.personagens.corpos = "res://nada"; m.rebirth_emblema()
 	ck(not m.inicio_rebirth.com_elenco() and m.concha.visible and m.casa_hero.visible, "sem arte e sem figuras, o emblema")
 	var img := Image.create_empty(32, 64, false, Image.FORMAT_RGBA8)
 	img.fill_rect(Rect2i(8, 0, 16, 64), Color.RED)

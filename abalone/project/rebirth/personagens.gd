@@ -1,10 +1,13 @@
 extends RefCounted
-## Figuras de corpo inteiro dos personagens, lidas do mod "Retratos e figuras novos" quando ele está instalado.
-## Sem o mod, os rostos são os retratos do próprio jogo, que o motor deixa na pasta da sessão.
-## O projeto não traz nenhuma. PNG com fundo transparente, recortado rente ao desenho (os pés na borda de baixo).
+## As figuras de corpo inteiro são do próprio tema (rebirth/corpo/), com ou sem o mod "Retratos e figuras novos": WebP
+## com fundo transparente, recortado rente ao desenho (os pés na borda de baixo).
+## Os rostos vêm do mod; sem ele, são os retratos do próprio jogo, que o motor deixa na pasta da sessão.
+const CORPOS := "res://rebirth/corpo"
 const MOD := "retratos_novos"
 const NOMES := ["crono", "marle", "lucca", "robo", "frog", "ayla", "magus"]   # a ordem dos personagens no jogo
-const ESTATURA := [0.89, 0.84, 0.84, 0.80, 0.70, 0.86, 0.93]   # os arquivos têm todos a mesma altura; o Robo, largo, precisa caber entre as colunas
+const ESTATURA := [0.89, 0.84, 0.84, 0.80, 0.70, 0.86, 0.93]   # cada arquivo tem a altura do desenho: a estatura vem daqui
+# O meio dos pés, em fração da largura: capa, cabelo e lenço passam para os lados sem tirar a figura do lugar.
+const PES := [0.40, 0.30, 0.44, 0.48, 0.36, 0.50, 0.57]
 # Onde fica o recorte do rosto: canto e largura, em fração do retrato (a altura vem da proporção de TIRA).
 const ROSTO := [Vector3(0.06, 0.26, 0.86), Vector3(0.10, 0.36, 0.80), Vector3(0.14, 0.34, 0.80), Vector3(0.0, 0.26, 0.90), Vector3(0.04, 0.02, 0.94), Vector3(0.10, 0.32, 0.80), Vector3(0.04, 0.26, 0.86)]
 const TIRA := Vector2(16.0, 11.0)                 # um rosto na lista de técnicas da luta, em pixels do jogo
@@ -13,7 +16,8 @@ const OLHOS := [0.56, 0.62, 0.56, 0.52, 0.34, 0.58, 0.58]   # altura do meio do 
 const LADO_MAX := 1024
 const BYTES_MAX := 4 * 1024 * 1024
 
-var _imagens := {}
+var corpos := CORPOS
+var _imagens := {}       # personagem -> figura, lida no primeiro uso
 var _rostos := {}        # personagem -> retrato quadrado inteiro, do mod
 var _do_jogo := {}       # o mesmo, do jogo aberto agora: quando existe, o motor pediu estes
 var _sessao := ""
@@ -23,18 +27,35 @@ var _faixas := {}        # [personagem, tamanho em pixels, etiqueta] -> recorte 
 var _discos := {}            # [personagem, lado] -> rosto redondo
 var _texturas := {}      # personagem -> [altura em pixels, textura já reduzida]
 
-## `mods` = a pasta dos mods instalados. Devolve os personagens encontrados, um algarismo cada ("0" = Crono).
-## Arquivo ruim, ou um atalho no caminho: fica o sprite do jogo.
+## `mods` = a pasta dos mods instalados, de onde vêm os rostos. Devolve quem tem figura no tema, um algarismo cada
+## ("0" = Crono); quem não tem fica com o sprite do jogo.
 func carregar(mods: String) -> String:
 	_imagens.clear()
 	_texturas.clear()
 	_tiras.clear()
 	_faixas.clear()
-	_rostos = _ler(mods, "rosto", false)
-	_imagens = _ler(mods, "corpo", true)
+	_rostos = _ler_rostos(mods)
 	var achados := ""
-	for i in _imagens: achados += str(i)
+	for i in NOMES.size():
+		if tem(i): achados += str(i)
 	return achados
+
+func tem(id: int) -> bool:
+	return _imagens.has(id) or id >= 0 and id < NOMES.size() and FileAccess.file_exists(_arquivo(id))
+
+func _arquivo(id: int) -> String:
+	return corpos.path_join(NOMES[id] + ".webp")
+
+# Bytes, e não `load`: o projeto roda solto, sem passar pela importação do editor.
+func _figura(id: int) -> Image:
+	if not _imagens.has(id):
+		var img := Image.new()
+		if not tem(id) or img.load_webp_from_buffer(FileAccess.get_file_as_bytes(_arquivo(id))) != OK: img = null
+		else:
+			img.convert(Image.FORMAT_RGBA8)
+			img.fix_alpha_edges()
+		_imagens[id] = img
+	return _imagens[id]
 
 const LADO_JOGO := 48
 
@@ -70,10 +91,10 @@ static func _ajustar(img: Image, largura: int, altura: int) -> void:
 	if vezes > 1: img.resize(img.get_width() * vezes, img.get_height() * vezes, Image.INTERPOLATE_NEAREST)
 	img.resize(largura, altura, Image.INTERPOLATE_LANCZOS)
 
-static func _ler(mods: String, qual: String, recortada: bool) -> Dictionary:
+static func _ler_rostos(mods: String) -> Dictionary:
 	var out := {}
 	var pasta := mods
-	for parte in [MOD, "retratos", qual]:
+	for parte in [MOD, "retratos", "rosto"]:
 		var d := DirAccess.open(pasta)
 		if d == null or d.is_link(parte) or not d.dir_exists(parte): return out
 		pasta = pasta.path_join(parte)
@@ -87,9 +108,8 @@ static func _ler(mods: String, qual: String, recortada: bool) -> Dictionary:
 		var img := Image.new()
 		if img.load_png_from_buffer(b) != OK: continue
 		if img.get_width() > LADO_MAX or img.get_height() > LADO_MAX: continue
-		if recortada and img.detect_alpha() == Image.ALPHA_NONE or not recortada and img.get_width() != img.get_height(): continue
+		if img.get_width() != img.get_height(): continue
 		img.convert(Image.FORMAT_RGBA8)
-		if recortada: img.fix_alpha_edges()
 		out[i] = img
 	return out
 
@@ -174,15 +194,15 @@ func faixa(id: int, lado: Vector2i, etiqueta := false) -> Texture2D:
 
 ## `pe` = o ponto do chão; `altura` = a altura reservada, em pixels da janela: cada um ocupa a sua estatura.
 func desenhar(ci: CanvasItem, id: int, pe: Vector2, altura: float) -> void:
-	if not _imagens.has(id): return
+	if not tem(id): return
 	var tex := textura(id, roundi(altura * ESTATURA[id]))
 	if tex == null: return
 	preload("res://rebirth/menu.gd").brilho(ci, Rect2(pe - Vector2(altura * 0.26, altura * 0.035), Vector2(altura * 0.52, altura * 0.07)), Color(0, 0.01, 0.04, 0.75))
-	ci.draw_texture(tex, (pe + Vector2(-tex.get_width() * 0.5, altura * 0.015 - tex.get_height())).round())
+	ci.draw_texture(tex, (pe + Vector2(-tex.get_width() * PES[id], altura * 0.015 - tex.get_height())).round())
 
 ## Reduzida uma vez para o tamanho exato: nítida e sem serrilhado, sem depender do filtro da tela.
 func textura(id: int, altura: int) -> Texture2D:
-	if not _imagens.has(id) or altura < 1: return null
+	if altura < 1 or _figura(id) == null: return null
 	var pronta: Array = _texturas.get(id, [])
 	if pronta.size() == 2 and pronta[0] == altura: return pronta[1]
 	var img: Image = _imagens[id].duplicate()
