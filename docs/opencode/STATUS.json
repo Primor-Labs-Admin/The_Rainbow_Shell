@@ -34,6 +34,14 @@
       "result": "automated_checks_passed",
       "human_approval": "pending",
       "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "barra-inimigo-sem-faixa",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
     }
   ],
   "limitations": [

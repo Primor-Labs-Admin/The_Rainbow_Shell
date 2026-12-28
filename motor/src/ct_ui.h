@@ -74,8 +74,8 @@ void CtUiTextMenuCodes(int x, int y, int cells, int size, int color, int align, 
 void CtUiGlyph(int x, int y, int code, int color);
 void CtUiCursor(int x, int y, int kind);
 // An enemy's gauge (CT_UI_G_FOE): HP left, the HP just lost (trail, 0-255 of the bar), its turn filling (0-255) and,
-// when it is the target, its name (NULL = none; the game text table translates it).
-void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int turn, const char* name);
+// when it is the target, its name (NULL = none; the game text table translates it), with the HP in digits if `digits`.
+void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int turn, const char* name, int digits);
 void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind);
 // The host asks for its own art (never on by default; both need CtUiOn()):
 int  CtUiIconesNovos(void);     // TRS_UI_ICONES=1: the menus' picture icons go as icon records (CT_UI_I_*), not pixels

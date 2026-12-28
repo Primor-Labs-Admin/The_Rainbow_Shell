@@ -176,7 +176,7 @@ void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind) {
   r->a = (uint8_t)kind; r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->h = (int16_t)h;
   r->v1 = (uint16_t)(value < 0 ? 0 : value > 65535 ? 65535 : value); r->v2 = (uint16_t)(max < 0 ? 0 : max > 65535 ? 65535 : max);
 }
-void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int turn, const char* name) {
+void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int turn, const char* name, int digits) {
   int n0 = g_nrec;
   CtUiGauge(x, y, w, h, hp, max, CT_UI_G_FOE);
   if (g_nrec == n0) return;
@@ -184,7 +184,10 @@ void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int tu
   r->b = (uint8_t)(trail < 0 ? 0 : trail > 255 ? 255 : trail); r->c = (uint8_t)(turn < 0 ? 0 : turn > 255 ? 255 : turn);
   if (!name || !*name) return;
   const char* pt = CtTextoJogoTroca() ? CtTextoJogoTrocarCat(name, CT_TXT_INIMIGO) : NULL;
-  r->text = pooled(pt && *pt ? pt : name, &r->len);
+  char t[96];
+  if (digits) snprintf(t, sizeof t, "%s  %d/%d", pt && *pt ? pt : name, hp, max);
+  else snprintf(t, sizeof t, "%s", pt && *pt ? pt : name);
+  r->text = pooled(t, &r->len);
 }
 void CtUiArte(int x, int y, int w, int h, int kind, int charId, int flags) {
   if (w <= 0 || h <= 0 || charId < 0 || charId > 7) return;

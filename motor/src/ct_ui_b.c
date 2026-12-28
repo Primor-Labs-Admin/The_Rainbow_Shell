@@ -834,11 +834,13 @@ static void foeBars(const CtUiBattleHud* in) {
     g_foe[k].hp = hp;
     if (g_foe[k].trail <= 0 || in->foeY[k] <= 0 || (hp > 0 && (m[0xA0A8 + x] || m[0xA09B + x]))) continue;
     char name[32] = "";
-    if (hp > 0 && g_foe[k].named) CtBattleEnemyName(m[0xAF0D + k], name, sizeof name);
+    // As the game's own box (C1/19D7-1A47): no name for the ids E1:DE80 marks; the HP too with the item that reads it.
+    if (hp > 0 && g_foe[k].named && romByte(0x21DE80L + m[b]) <= 0) CtBattleEnemyName(m[b], name, sizeof name);
+    const int digits = m[0x9F34] && m[0x9F29 + x];
     int y = in->foeY[k] + FB_DY + (name[0] ? FB_NAME : 0);
     if (y > FB_FOOT) y = FB_FOOT;
     CtUiFoeGauge(in->foeX[k] - FB_W / 2, y, FB_W, FB_H, hp > top ? top : hp, top,
-                 g_foe[k].trail >= top ? 255 : 255 * g_foe[k].trail / top, hp > 0 ? foeTurn(m, x, b) : 0, name);
+                 g_foe[k].trail >= top ? 255 : 255 * g_foe[k].trail / top, hp > 0 ? foeTurn(m, x, b) : 0, name, digits);
   }
 }
 
