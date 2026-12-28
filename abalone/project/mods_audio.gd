@@ -10,13 +10,17 @@ extends RefCounted
 # original da técnica em inglês (Flare, não "Explosão"); em português continua o mapa de sempre.
 # 1.1.5: o sexto e o sétimo são os sons dos inimigos (personagem "inimigo", ação "<grupo>_<a|g|d>"): só golpes fortes e dor
 # (eventos_inimigos.txt) ou também o ataque comum (eventos_inimigos_todos.txt).
+# 28/12: o oitavo e o nono são o modo Misto das duplas e triplas (português e inglês): as linhas de uníssono levam a 6ª coluna
+# "uni" e as de diálogo "dia", e o motor sorteia um dos dois a cada golpe (diálogo em 25%, nunca dois seguidos).
 # 1.1.2: o quinto é o diálogo em inglês das duplas e triplas (Vozes R14.12): um chama e o outro responde, com os nomes
 # originais das técnicas; o jogo em inglês oferece as mesmas duas opções do português (uníssono ou diálogo).
-const MAPAS_VOZ := ["eventos_voz.txt", "eventos_voz_unissono.txt", "eventos_voz_unissono_en.txt", "eventos_voz_en.txt", "eventos_voz_dialogo_en.txt", "eventos_inimigos.txt", "eventos_inimigos_todos.txt"]
+const MAPAS_VOZ := ["eventos_voz.txt", "eventos_voz_unissono.txt", "eventos_voz_unissono_en.txt", "eventos_voz_en.txt", "eventos_voz_dialogo_en.txt", "eventos_inimigos.txt", "eventos_inimigos_todos.txt", "eventos_voz_misto.txt", "eventos_voz_misto_en.txt"]
 const MAPA_DIALOGO_EN := "eventos_voz_dialogo_en.txt"
 const MAPA_SOLO_EN := "eventos_voz_en.txt"
 const MAPA_UNISSONO := "eventos_voz_unissono.txt"
 const MAPA_UNISSONO_EN := "eventos_voz_unissono_en.txt"
+const MAPA_MISTO := "eventos_voz_misto.txt"
+const MAPA_MISTO_EN := "eventos_voz_misto_en.txt"
 
 static func mapa_voz_ok(nome) -> bool:
 	return nome is String and MAPAS_VOZ.has(nome)
@@ -40,9 +44,11 @@ static func parsear(txt: String) -> Dictionary:
 		if l.is_empty() or l.begins_with("#"):
 			continue
 		var p := l.split("\t")
-		if (p.size() != 4 and p.size() != 5) or person.search(p[0]) == null or (ev_inimigo if p[0] == "inimigo" else ev).search(p[1]) == null or delay.search(p[2]) == null or path_re.search(p[3]) == null:
+		if (p.size() < 4 or p.size() > 6) or person.search(p[0]) == null or (ev_inimigo if p[0] == "inimigo" else ev).search(p[1]) == null or delay.search(p[2]) == null or path_re.search(p[3]) == null:
 			return {"ok":false,"linhas":[]}
 		var phase := "abertura" if p.size() == 4 else p[4]
+		if p.size() == 6 and (p[5] not in ["uni","dia"] or phase != "abertura" or not p[1].begins_with("t")):
+			return {"ok":false,"linhas":[]}
 		if phase not in ["abertura","animacao","efeito","dano0","dano1","dano2","dano3"] or (phase != "abertura" and not p[1].begins_with("t")):
 			return {"ok":false,"linhas":[]}
 		var identity := "\t".join(p.slice(0,4)) + "\t" + phase

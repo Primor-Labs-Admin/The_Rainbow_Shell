@@ -22,6 +22,12 @@
       "mapa_voz": "eventos_voz_unissono.txt"
     },
     {
+      "id": "misto",
+      "name": "Misto (uníssono e diálogo, sorteados a cada golpe)",
+      "patches": [],
+      "mapa_voz": "eventos_voz_misto.txt"
+    },
+    {
       "id": "unissono_en",
       "name": "Uníssono em inglês (nomes originais das técnicas)",
       "patches": [],
@@ -32,6 +38,12 @@
       "name": "Diálogo em inglês (um chama e o outro responde)",
       "patches": [],
       "mapa_voz": "eventos_voz_dialogo_en.txt"
+    },
+    {
+      "id": "misto_en",
+      "name": "Misto em inglês (nomes originais das técnicas)",
+      "patches": [],
+      "mapa_voz": "eventos_voz_misto_en.txt"
     }
   ]
 }
