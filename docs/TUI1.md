@@ -104,6 +104,9 @@ Cada registro: 20 bytes + texto UTF-8.
   meio, y = a linha de baixo, v1 = opacidade (0–255), texto = o nome já traduzido.
   D000 + bits = a troca de personagem da luta, só no arranjo Rebirth: w = largura; 3 bits para quem está à esquerda, 3 para a
   direita (7 = ninguém), 40/80 = o da esquerda/direita está pronto, bits 8–9 o lugar de quem escolhe, 10–11 quantos são.
+  Barra (tipo 4) com a = 6: uma linha do que a luta rendeu, só no arranjo Rebirth: x, y, w, h = a linha; v1 = opacidade
+  (0 a 255); v2 = a mensagem do jogo (0 experiência, 1 pontos de técnica, 2 dinheiro, 3 item, 4 nível, 5 a 7 técnica
+  aprendida), que escolhe o ícone; o texto = a frase.
 - Arte de personagem (tipo 6, só com `TRS_UI_RETRATOS=1`): a = 0 retrato (48×48 ou rostinho 16×16) ou 1 figura de
   corpo inteiro; b bit 0 = apagado (fora da equipe); x, y, w, h = a caixa que a arte do jogo ocupava; v1 = personagem
   (0 Crono, 1 Marle, 2 Lucca, 3 Robo, 4 Frog, 5 Ayla, 6 Magus, 7 Epoch). Um Abalone antigo ignora o tipo.

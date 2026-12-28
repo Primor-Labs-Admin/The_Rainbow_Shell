@@ -968,9 +968,50 @@ static void skillNames(const CtUiBattleHud* in) {
   }
 }
 
+// ---- the rewards piled on the right (Rebirth theme; docs/REBIRTH_COMBATE.md) ----
+enum { RW_MAX = 48, RW_ROWS = 7, RW_W = 106, RW_H = 11, RW_STEP = 13, RW_IN = 8, RW_STAY = 90, RW_READ = 10, RW_OUT = 15 };
+static struct { char words[160]; int kind, age; } g_reward[RW_MAX];
+static int g_rewardN, g_rewardLeft, g_rewardY = 40;         // left: frames before it is gone, from the last line on
+int CtUiBattleReward(int kind, const char* words) {
+  if (kind < 0) { g_rewardN = g_rewardLeft = 0; return 0; }
+  if (!CtUiOn() || !CtUiBattleRebirth() || !words || g_rewardN >= RW_MAX) return 0;
+  char one[160]; int n = 0;
+  for (const char* p = words; *p && n < (int)sizeof one - 1; p++) {   // one line, single blanks
+    const char c = *p == '\n' ? ' ' : *p;
+    if (c == ' ' && (!n || one[n - 1] == ' ')) continue;
+    one[n++] = c;
+  }
+  while (n && one[n - 1] == ' ') n--;
+  one[n] = 0;
+  if (!n) return 0;
+  const char* pt = CtTextoJogoTroca() ? CtTextoJogoTrocarCat(one, -1) : NULL;
+  snprintf(g_reward[g_rewardN].words, sizeof g_reward[0].words, "%s", pt && *pt ? pt : one);
+  g_reward[g_rewardN].kind = kind; g_reward[g_rewardN++].age = 0;
+  g_rewardLeft = RW_STAY + RW_READ * (g_rewardN < RW_ROWS ? g_rewardN : RW_ROWS);   // (more lines, more time to read)
+  return 1;
+}
+static void rewards(int spaceW) {
+  if (g_rewardLeft <= 0) { g_rewardN = 0; return; }
+  g_rewardLeft--;
+  const int alpha = g_rewardLeft < RW_OUT ? 255 * g_rewardLeft / RW_OUT : 255;
+  const int first = g_rewardN > RW_ROWS ? g_rewardN - RW_ROWS : 0;   // (the oldest make room)
+  for (int i = first; i < g_rewardN; i++) {
+    const int age = g_reward[i].age < RW_IN ? ++g_reward[i].age : RW_IN;
+    CtUiReward(spaceW - RB_EDGE - RW_W, g_rewardY + (i - first) * RW_STEP, RW_W, RW_H, g_reward[i].kind, alpha * age / RW_IN, g_reward[i].words);
+  }
+}
+void CtUiBattleRewardsField(int spaceW, int talk) {
+  if (!g_rewardN) return;
+  if (talk) { g_rewardN = 0; return; }
+  rewards(spaceW);
+}
+
 void CtUiBattleHudPublish(const CtUiBattleHud* in) {
   if (!CtUiOn() || !in || !in->mem || !in->vram) return;
-  if (CtUiBattleRebirth()) skillNames(in);                    // (the strip may be away while a technique plays)
+  if (CtUiBattleRebirth()) {                                  // (the strip may be away while a technique plays)
+    skillNames(in);
+    if (g_rewardN) { g_rewardY = in->y0 < 100 ? 70 : 40; rewards(in->spaceW); }   // (clear of the party's cards)
+  }
   if (in->bandLines <= 0) return;
   int x0, w; CtUiBattleFrame(in->spaceW, &x0, &w);
   // The iris (battle_hud_band_anim.md): the band opens about the strip's centre; while it is not whole, only the panel

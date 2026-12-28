@@ -14,6 +14,7 @@ const AMARELO := Color("#F4E14A")
 const ROTULO := Color(0.86, 0.88, 0.94, 0.78)
 const FRACO := Color("#F04A46")
 const PERDIDO := Color(0.42, 0.03, 0.05, 0.92)
+const NOME := 5.0                # a letra dos nomes, e a da palavra do botão
 const MARGEM := 8.0
 const BASE := 205.0              # a linha de baixo dos dois lados; há lugares cuja imagem acaba pouco depois dela
 
@@ -99,7 +100,7 @@ func _equipe() -> void:
 		var fraco: bool = m["hp"] <= m["hp_max"] >> 3
 		draw_rect(Rect2(o * _s, CARTAO * _s), AZUL if i == 0 else VIDRO)
 		if i == 0: draw_colored_polygon(PackedVector2Array([o * _s, o * _s + Vector2(u * 1.7, 0), o * _s + Vector2(0, u * 1.7)]), AMARELO)
-		_letra(o + Vector2(3.6, 6.4), 31.0, m["nome"], 5.0, D.SILVER if caido else D.PEARL, false)
+		_letra(o + Vector2(3.6, 6.4), 31.0, m["nome"], NOME, D.SILVER if caido else D.PEARL, false)
 		_letra(o + Vector2(35.6, 6.4), 5.6, "HP", 3.5, ROTULO, false)
 		_letra(o + Vector2(41.0, 6.4), 13.8, str(m["hp"]), 5.7, FRACO if fraco else D.PEARL, true)
 		_letra(o + Vector2(58.6, 6.4), 6.0, "MP", 3.5, ROTULO, false)
@@ -126,10 +127,10 @@ func _letra(p: Vector2, larg: float, txt: String, tam: float, cor: Color, direit
 	draw_string_outline(_fonte, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, t, maxi(roundi(_s.y * 0.7), 1), Color(0, 0, 0, 0.55))
 	draw_string(_fonte, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, t, cor)
 
-## Três pontos, o botão, a palavra e um fio que esmaece, começando num losango.
+## Três pontos, o botão, a palavra e um fio que esmaece, começando num losango. A faixa tem a altura de um cartão.
 func _dica() -> void:
-	var u := _s.y
-	var o := Vector2(MARGEM * _s.x, linha * u)
+	var u := _s.y * CARTAO.y / 13.0
+	var o := Vector2(MARGEM * _s.x, linha * _s.y)
 	var fio := maxf(u * 0.3, 1.0)
 	Combate._faixa(self, Rect2(o - Vector2(0, 13.0 * u), Vector2(74.0, 13.0) * u), [Color(0, 0, 0, 0.42), Color(0, 0, 0, 0.30), Color(0, 0, 0, 0)])
 	D.draw_fade_line(self, o, 74.0 * u, fio, Color(D.PEARL, 0.9))
@@ -147,7 +148,7 @@ func _dica() -> void:
 			draw_circle(c + Vector2(meio, 0), f[0], f[1], true, -1.0, true)
 			draw_rect(Rect2(c - Vector2(0, f[0]), Vector2(meio, f[0] * 2.0)), f[1])
 	draw_string(_fonte, c + Vector2((meio - w) * 0.5, t * 0.36), botao, HORIZONTAL_ALIGNMENT_LEFT, -1, t, D.PEARL)
-	var p := c + Vector2(meio + raio + 3.0 * u, 7.0 * u * _texto * 0.36)
-	var tm := maxi(roundi(7.0 * u * _texto), 1)
+	var tm := maxi(roundi(NOME * _s.y * _texto), 1)
+	var p := c + Vector2(meio + raio + 3.0 * u, tm * 0.36)
 	draw_string_outline(_fonte, p, "Menu", HORIZONTAL_ALIGNMENT_LEFT, -1, tm, maxi(roundi(u * 0.7), 1), Color(0, 0, 0, 0.55))
 	draw_string(_fonte, p, "Menu", HORIZONTAL_ALIGNMENT_LEFT, -1, tm, D.PEARL)

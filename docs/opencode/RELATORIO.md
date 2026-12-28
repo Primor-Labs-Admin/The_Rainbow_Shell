@@ -147,3 +147,35 @@ A pedido do usuário, com imagem de referência: o fundo azul da linha escolhida
 - Gameplay pelo launcher no macOS, em cópia dos dados: comandos e lista de técnicas. Em 4 segundos de cada, 93,5 quadros por segundo com o movimento e 95,5 sem ele.
 - Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Ganhos da luta empilhados à direita, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: experiência, dinheiro, itens, nível e técnica aprendida ficam em linhas empilhadas à direita, com ícone, em vez de passar uma por vez na faixa (`docs/REBIRTH_COMBATE.md`). Só no tema Rebirth.
+
+- Teste sintético em C: classico 6, compacto 63, rebirth 61, inimigos 16, derrotados 6, equipe 8, cursor_classico 16, sem falhas.
+- Luta fixa até a vitória (inimigos com 1 de HP), motor anterior contra o novo, no Original: 100 imagens do motor, nenhuma diferente, e registro da luta idêntico (ritmo das linhas e prêmio). Correção: a mesma comparação foi anunciada também para o Rebirth, mas o tema não estava ligado nela; a que vale está na seção seguinte.
+- Launcher, em cópia isolada: `rebirth/test_combate` 51 (1 nova), `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: uma vitória com experiência, dinheiro e item; as linhas seguem no campo e somem.
+- Sem gameplay: nível, técnica aprendida e pontos de técnica (só o teste sintético), chefes, inglês, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Ganhos da luta mais rápidos e sem botão, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: as linhas entram sozinhas, em sequência, e a pilha some antes. O fim da luta fica mais curto, só no tema Rebirth.
+
+- Teste sintético em C: classico 6, compacto 63, rebirth 63, inimigos 16, derrotados 6, equipe 8, cursor_classico 16, sem falhas.
+- Luta fixa até a vitória, sem apertar nada no fim. No Original, motor anterior contra o novo: 100 imagens iguais e registro idêntico (194 quadros por linha). No Rebirth, com o tema forçado em duas cópias descartáveis do motor: tudo igual até a vitória, depois 12 quadros por linha em vez de 194, com o mesmo prêmio e a mesma posição do sorteio. As 20 imagens diferentes, de 100, são desse trecho encurtado.
+- Limite das comparações anteriores: as lutas fixas "Rebirth" dos lotes de hoje rodaram sem o tema ligado no motor, então só provam o Original.
+- Gameplay pelo launcher no macOS, em cópia dos dados: três linhas em 0,4 segundo; pilha na tela por 2,5 segundos no total.
+- Teste do usuário em 28/12/2026: subir de nível, aprovado.
+- Comparação refeita com o tema ligado (cópia descartável do motor, barra dos inimigos em 2, luta de 2500 quadros contra o motor antigo no Original): registro da luta idêntico. 78 das 80 imagens diferem, sempre da metade de cima; na que foi aberta, só o menu do jogo e os cantos em volta de quem age, que nesse tema o Abalone desenha.
+- Sem gameplay: técnica aprendida e pontos de técnica (só o teste sintético), chefes, inglês, Windows e Linux.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Palavra "Menu" do tamanho dos nomes, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: com o jogador parado, a palavra "Menu" usa a mesma letra dos nomes da equipe (5,0 em vez de 7,0), e a faixa do botão tem a altura de um cartão (`rebirth/campo.gd`).
+
+- Launcher, em cópia isolada: `rebirth/test_campo` 14, `rebirth/test_combate` 51, `rebirth/test_menu` 25 e `rebirth/test_dialogo` 17, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: parado no mapa-múndi. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

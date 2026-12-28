@@ -37,6 +37,12 @@ int CtUiBattleCardsBottom(int spaceW, int* x);
 // enemy, 2 every
 // enemy, with a "?" for the HP of the ones never beaten.
 int CtUiBattleFoeBars(void);
+// The Rebirth theme's pile of rewards, on the right: each line the results show joins it and stays. `kind` = the ROM's
+// message id (0 experience, 1 tech points, 2 gold, 3 an item, 4 level up, 5-7 a technique learned); -1 forgets the pile.
+// 0 = refused (another theme, no words): the window keeps the line.
+int CtUiBattleReward(int kind, const char* words);
+// On the field, after the fight: the pile stays for what is left of its time, then fades; `talk` (a dialogue box is up) ends it.
+void CtUiBattleRewardsField(int spaceW, int talk);
 // The Rebirth theme's technique name over whoever uses it: `mask` = the combatants (bit 0-2 the party, 3-10 the enemies).
 // 0 = refused (another theme, no words, or too long for a label). mask 0 forgets every name (a fight begins).
 int CtUiBattleSkill(int mask, const char* name);
