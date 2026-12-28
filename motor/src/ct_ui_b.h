@@ -20,6 +20,7 @@ typedef struct {
   // keeps off the others.
   int footX[11], footY[11];
   int foeX[8], foeY[8];    // the enemies' feet where the picture draws them, for the HP bars (set only when they are on)
+  int foeHand;             // the target hand: bit k = it points at enemy k now, bit 8 + k = enemy k is the first target
 } CtUiBattleHud;
 
 // The compact battle menu (the producer's choice of 2026-12-13, "Lista ao lado", docs/MENU_BATALHA_COMPACTO.md): the

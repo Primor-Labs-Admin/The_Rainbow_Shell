@@ -60,6 +60,7 @@ const CORES := {
 
 var atual: Dictionary = {}     # registros do quadro mostrado (sequência ≤ quadro)
 var prox: Dictionary = {}      # registros adiantados (sequência > quadro)
+var espera: Array = []          # os adiantados antes de `prox`, do mais velho ao mais novo
 var ligado := true
 var fundo: Control
 var _lido_seq := -1
@@ -206,6 +207,7 @@ func limpar() -> void:
 	var havia := not atual.is_empty() or not prox.is_empty()
 	atual = {}
 	prox = {}
+	espera.clear()
 	_lido_seq = -1
 	_lido_tam = -1
 	_corpo_lido = PackedByteArray()
@@ -269,6 +271,7 @@ func atualizar(sessao: String, seq_quadro: int) -> void:
 		if u.is_empty():
 			atual = {}
 			prox = {}
+			espera.clear()
 			mudou = true
 		elif seq_quadro < 0 or int(u["seq"]) > seq_quadro:
 			# O motor publica o "ui" um quadro (às vezes dois) antes da imagem. Numa tela parada (o menu do Y, um diálogo)
@@ -281,10 +284,23 @@ func atualizar(sessao: String, seq_quadro: int) -> void:
 				adotado["seq"] = seq_quadro
 				mudou = _trocar(adotado) or mudou
 				prox = {}
+				espera.clear()
 			else:
+				# Com algo que muda a cada quadro (a barra de um inimigo saltando), o registro do quadro que vem não pode
+				# dar lugar ao seguinte: fica na fila até a imagem dele chegar.
+				if not prox.is_empty() and int(prox["seq"]) < int(u["seq"]):
+					espera.append(prox)
+					if espera.size() > 4: espera.pop_front()
+				else:
+					espera.clear()
 				prox = u
 		elif atual.is_empty() or int(u["seq"]) >= int(atual["seq"]):
 			mudou = _trocar(u) or mudou
+	while not espera.is_empty() and seq_quadro >= 0 and int(espera[0]["seq"]) <= seq_quadro:
+		var e: Dictionary = espera.pop_front()
+		if (espera.is_empty() or int(espera[0]["seq"]) > seq_quadro) and int(prox.get("seq", seq_quadro + 1)) > seq_quadro \
+				and (atual.is_empty() or int(e["seq"]) >= int(atual["seq"])):
+			mudou = _trocar(e) or mudou
 	if not prox.is_empty() and seq_quadro >= 0 and int(prox["seq"]) <= seq_quadro:
 		if atual.is_empty() or int(prox["seq"]) >= int(atual["seq"]):
 			mudou = _trocar(prox) or mudou
@@ -1318,15 +1334,30 @@ func _seta_rolagem(ci: CanvasItem, o: Vector2, s: Vector2, sobe: bool) -> void:
 	contorno.append(pts[0])
 	ci.draw_polyline(contorno, Color(TEXTO, 0.85), maxf(s.y * 0.18, 1.0), true)
 
-## HP do inimigo, sob os pés: igual em todos os temas, com contorno escuro para se ler sobre qualquer cenário.
+## O inimigo, sob os pés: HP claro, o que acabou de perder em vermelho-escuro (b), a vez dele na linha fina (c) e, quando
+## é o alvo, o nome em cima. Igual em todos os temas.
 func _barra_inimigo(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
-	var rect := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
+	var vida := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
+	var vez := Rect2(vida.position + Vector2(0, vida.size.y + 1.6 * s.y), Vector2(vida.size.x, 1.4 * s.y))
 	var k := clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0)
-	ci.draw_rect(rect.grow(maxf(s.y * 0.6, 1.0)), Color(0.03, 0.02, 0.05, 0.85))
-	ci.draw_rect(rect, Color(0.28, 0.07, 0.10, 0.95))
-	var cheio := Rect2(rect.position, Vector2(maxf(rect.size.x * k, 1.0), rect.size.y))
-	ci.draw_rect(cheio, Color("e8453c"))
-	ci.draw_rect(Rect2(cheio.position, Vector2(cheio.size.x, cheio.size.y * 0.4)), Color("ff9a80"))
+	var fio := maxf(s.x * 0.3, 1.0)
+	for f in [[vida, k, Color("f1fabd"), float(r["b"]) / 255.0], [vez, float(r["c"]) / 255.0, Color("f2b279"), 0.0]]:
+		var t: Rect2 = f[0]
+		ci.draw_rect(t.grow(maxf(s.y * 0.25, 1.0)), Color(0, 0, 0, 0.35))
+		ci.draw_rect(t, Color(0.40, 0.40, 0.38, 0.92))
+		if f[3] > f[1]: ci.draw_rect(Rect2(t.position, Vector2(t.size.x * f[3], t.size.y)), Color("861a08"))
+		if f[1] > 0.0: ci.draw_rect(Rect2(t.position, Vector2(maxf(t.size.x * f[1], 1.0), t.size.y)), f[2])
+		for x in [t.position.x - fio * 2.0, t.end.x + fio]:
+			ci.draw_rect(Rect2(x, t.position.y - fio, fio, t.size.y + fio * 2.0), Color(0.93, 0.93, 0.88, 0.95))
+	var nome := String(r["txt"])
+	if nome.is_empty(): return
+	var fonte := _fonte()
+	var tam := maxi(roundi(6.6 * s.y * escala_texto), 9)
+	var larg := fonte.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var o := Vector2(clampf(vida.get_center().x - larg * 0.5, 2.0 * s.x, maxf(float(atual["w"]) * s.x - larg - 2.0 * s.x, 2.0 * s.x)), vida.position.y - 2.0 * s.y)
+	ci.draw_string_outline(fonte, o, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(s.y * 0.7), 2), Color(0.10, 0.09, 0.08, 0.75))
+	ci.draw_string(fonte, o + Vector2(0.35, 0.45) * s.y, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0.05, 0.05, 0.04, 0.9))
+	ci.draw_string(fonte, o, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("f7f6f0"))
 
 func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if int(r["a"]) == 3:

@@ -24650,6 +24650,11 @@ int main(int argc, char** argv) {
             hud.foeX[k] = (shown ? BT_LIVEX(&g_bOamHost, 3 + k) & 0xFF : bs2[0x1D0F + k]) + g_bUiDx;
             hud.foeY[k] = (shown ? BT_LIVEY(&g_bOamHost, 3 + k) & 0xFF : bs2[0x1D26 + k]) + g_bUiDy;
           }
+          hud.foeHand = 0;
+          for (int d = 0; d < 4; d++) {                // (the hand as shipped: battleTargetCursorRender)
+            const int c = liveHost.handOamShown[d].cmb - 3;
+            if (liveHost.mvInited && (liveHost.handVisShown >> d & 1) && c >= 0 && c < 8) hud.foeHand |= d ? 1 << c : 0x101 << c;
+          }
         }
         CtUiBattleHudPublish(&hud);
       } else

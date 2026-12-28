@@ -800,18 +800,45 @@ int CtUiBattleFoeBars(void) {
   if (v < 0) { const char* e = getenv("TRS_BARRA_INIMIGO"); v = (e && !strcmp(e, "1")) ? 1 : 0; }
   return v;
 }
-enum { FB_W = 24, FB_H = 2, FB_DY = 5, FB_FOOT = 219 };
-// Shown for the enemies the target hand can reach (C1/2045: present, not hidden, not leaving) with HP left.
+enum { FB_W = 34, FB_H = 2, FB_DY = 5, FB_FOOT = 217, FB_NAME = 8 };   // (the name's line, over the bar)
+enum { FB_HOLD = 30, FB_DRAIN = 45, FB_BLINK = 24 };   // frames: the lost HP stays, then drains; a blinking hand's gap
+static struct { int hp, trail, hold, named; } g_foe[8];
+
+// The enemy's turn, 0-255: its ATB timer ($AFAB, FF = held) against the load C1/BD6F gives it ($B158, haste, slow).
+static int foeTurn(const uint8_t* m, int x, int b) {
+  int t = m[0xAFAB + x], top = m[0xB158 + x];
+  if (t == 0xFF) return 0;
+  if ((m[b + 0x20] | m[b + 0x25]) & 0x80) top >>= 1;
+  if (m[b + 0x1E] & 0x20) top <<= 1;
+  if (top < t) top = t;
+  return top > 0 ? 255 * (top - t) / top : 255;
+}
+// Shown for the enemies the target hand can reach (C1/2045: present, not hidden, not leaving); a beaten one keeps its
+// bar while the last blow drains. The enemy under the hand carries its name, which takes a line and moves the bar down.
 static void foeBars(const CtUiBattleHud* in) {
   const uint8_t* m = in->mem;
   for (int k = 0; k < 8; k++) {
     const int x = 3 + k, b = 0x5FAD + k * 0x80;
-    if (!m[0x96F5 + x] || (m[0x9FF7 + x] & 0x80) || m[0xA0A8 + x] || m[0xA09B + x]) continue;
     const int hp = r16(m, b + 3), top = r16(m, b + 5);
-    if (hp <= 0 || top <= 0 || in->foeY[k] <= 0) continue;
-    int y = in->foeY[k] + FB_DY;
+    // The first hand is steady; with several targets the others blink, and their names must not.
+    if (!(in->foeHand >> 8)) g_foe[k].named = 0;            // (no hand on an enemy)
+    if (in->foeHand >> (8 + k) & 1) g_foe[k].named = FB_BLINK + 1;
+    else if (in->foeHand >> k & 1) g_foe[k].named = FB_BLINK;
+    else if (g_foe[k].named > FB_BLINK) g_foe[k].named = 0;
+    else if (g_foe[k].named) g_foe[k].named--;
+    if (!m[0x96F5 + x] || (m[0x9FF7 + x] & 0x80) || top <= 0) { g_foe[k].hp = g_foe[k].trail = 0; continue; }
+    if (hp >= g_foe[k].trail) { g_foe[k].trail = hp; g_foe[k].hold = 0; }
+    else if (hp < g_foe[k].hp) g_foe[k].hold = hp ? FB_HOLD : 0;
+    else if (g_foe[k].hold > 0) g_foe[k].hold--;
+    else { g_foe[k].trail -= top / FB_DRAIN + 1; if (g_foe[k].trail < hp) g_foe[k].trail = hp; }
+    g_foe[k].hp = hp;
+    if (g_foe[k].trail <= 0 || in->foeY[k] <= 0 || (hp > 0 && (m[0xA0A8 + x] || m[0xA09B + x]))) continue;
+    char name[32] = "";
+    if (hp > 0 && g_foe[k].named) CtBattleEnemyName(m[0xAF0D + k], name, sizeof name);
+    int y = in->foeY[k] + FB_DY + (name[0] ? FB_NAME : 0);
     if (y > FB_FOOT) y = FB_FOOT;
-    CtUiGauge(in->foeX[k] - FB_W / 2, y, FB_W, FB_H, hp > top ? top : hp, top, CT_UI_G_FOE);
+    CtUiFoeGauge(in->foeX[k] - FB_W / 2, y, FB_W, FB_H, hp > top ? top : hp, top,
+                 g_foe[k].trail >= top ? 255 : 255 * g_foe[k].trail / top, hp > 0 ? foeTurn(m, x, b) : 0, name);
   }
 }
 

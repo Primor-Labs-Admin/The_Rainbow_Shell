@@ -221,6 +221,15 @@ func run() -> void:
 	grava.call(301)
 	ud.atualizar(dseq, 300)
 	ck(not ud.valido(), "uma só leitura adiantada ainda espera o quadro (controle)")
+	# algo muda em todo quadro (a barra de um inimigo saltando) e o ui vem dois à frente: cada imagem usa o seu
+	var uf = U.new()
+	var fora := 0
+	for i in 12:
+		var bm := b_menu.duplicate(); bm.encode_u32(4, 402 + i); bm.encode_s16(24 + 4, i)      # o primeiro registro anda
+		var fm := FileAccess.open(dseq.path_join("ui"), FileAccess.WRITE); fm.store_buffer(bm); fm.close()
+		uf.atualizar(dseq, 400 + i)
+		if i >= 2 and (int(uf.atual.get("seq", -1)) != 400 + i or int(uf.atual["recs"][0]["x"]) != i - 2): fora += 1
+	ck(fora == 0, "ui que muda sempre, dois à frente: cada quadro mostra o seu (%d fora)" % fora)
 	# o motor publica o mesmo conteúdo a cada quadro com o número novo: não relê nem redesenha (desempenho)
 	var c0: int = ua._conteudo
 	var recs0: Array = ua.atual["recs"]

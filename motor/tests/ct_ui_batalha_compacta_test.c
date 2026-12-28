@@ -16,6 +16,7 @@ uint8_t CtRomByte(const uint8_t* rom, long romLen, long off) { return (off >= 0 
 const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chave; return fallback; }
 int CtTextoJogoAtivo(void) { return 0; }
 int CtTextoJogoTroca(void) { return 1; }
+int CtBattleEnemyName(int id, char* out, int cap) { return snprintf(out, (size_t)cap, "Foe%d", id); }
 static int g_localized;
 const char* CtTextoJogo(int cat, int id) { (void)cat; return g_localized && id == 2 ? "Localized action" : NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
@@ -316,12 +317,29 @@ static void inimigos(void) {
   mem[0x9FFA + 1] = 0x80; mem[0xA0AB + 2] = 1; put16(0x5FB0 + 3 * 0x80, 0); put16(0x5FB0 + 4 * 0x80, 250);   // hidden, leaving, beaten, over the top
   CtUiBattleHud h = hud(0x0CC0, 120, 150);
   for (int k = 0; k < 8; k++) { h.foeX[k] = 40 + 20 * k; h.foeY[k] = 90; }
-  h.foeY[5] = 223;
+  h.foeY[5] = 223; mem[0xAF0D] = 7;
   publish(&h);
   ck(count(4, CT_UI_G_FOE) == 3, "inimigos: barra só em quem está em campo e com vida");
   ck(g_rec[0].type == 4 && g_rec[0].a == CT_UI_G_FOE && g_rec[0].x + g_rec[0].w / 2 == 40 && g_rec[0].y > 90, "inimigos: centrada sob os pés, antes dos painéis");
   ck(g_rec[0].v1 == 100 && g_rec[0].v2 == 100 && g_rec[1].v1 == 100 && g_rec[2].v1 == 50, "inimigos: vida e máximo, sem passar do cheio");
   ck(g_rec[2].y + g_rec[2].h < 224, "inimigos: não sai da tela embaixo");
+  ck(!g_rec[0].len && g_rec[0].b == 255, "inimigos: sem mira, sem nome; nada perdido ainda");
+  h.foeHand = 0x101; publish(&h);
+  ck(g_rec[0].len == 4 && !strncmp(g_pool + g_rec[0].text, "Foe7", 4) && !g_rec[1].len && g_rec[0].y == g_rec[1].y + FB_NAME, "inimigos: o nome só em quem está na mira, numa linha acima da barra");
+  h.foeHand = 0x1010; publish(&h);
+  ck(!g_rec[0].len && g_rec[1].len, "inimigos: a mira muda, o nome muda na hora");
+  h.foeHand = 0x111; publish(&h); h.foeHand = 0x101; mem[0xAF0D + 4] = 9;
+  { int firme = 1; for (int f = 0; f < 12; f++) { publish(&h); if (!g_rec[0].len) firme = 0; } ck(firme, "inimigos: com vários alvos o nome não pisca com a mão"); }
+  h.foeHand = 0; publish(&h);
+  ck(!g_rec[0].len && !g_rec[1].len, "inimigos: sem a mão, os nomes somem");
+  mem[0xB15B] = 80; mem[0xAFAE] = 20; put16(0x5FB0, 40); publish(&h);
+  ck(g_rec[0].v1 == 40 && g_rec[0].b == 255 && g_rec[0].c == 191, "inimigos: o golpe deixa o trecho perdido; a vez em três quartos");
+  for (int f = 0; f < 120; f++) publish(&h);
+  ck(g_rec[0].b == 102, "inimigos: o trecho perdido se esvazia até a vida");
+  put16(0x5FB0, 0); publish(&h);
+  ck(g_rec[0].type == 4 && g_rec[0].v1 == 0 && g_rec[0].b == 102, "inimigos: o último golpe ainda se esvazia");
+  for (int f = 0; f < 60; f++) publish(&h);
+  ck(count(4, CT_UI_G_FOE) == 2, "inimigos: derrotado, a barra sai");
   h.bandLines = 0; publish(&h);
   ck(CtUiCount() == 0, "inimigos: sem a faixa da luta, nada");
 }
