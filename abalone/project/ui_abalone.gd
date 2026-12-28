@@ -19,9 +19,11 @@ const Retratos = preload("res://retratos.gd")
 const Temas = preload("res://temas.gd")
 const Combate = preload("res://rebirth/combate.gd")
 const MenuRebirth = preload("res://rebirth/menu.gd")
+const LuzesRebirth = preload("res://rebirth/luzes.gd")
 const Personagens = preload("res://rebirth/personagens.gd")
 var personagens := Personagens.new()
 var orbitas: Control = preload("res://rebirth/orbitas.gd").new()
+var luzes: Control = LuzesRebirth.new()   # o que se move atrás das letras do menu
 var campo: Control = preload("res://rebirth/campo.gd").new()     # a equipe e o botão do menu, com o jogador parado
 const MADRE_CORES := {0:Madre.PEARL, 1:Madre.SILVER, 2:Madre.GOLD, 3:Madre.JADE, 4:Madre.GOLD, 5:Madre.WARNING, 6:Color("D5A5D9")}
 
@@ -112,6 +114,7 @@ func _init() -> void:
 	add_child(orbitas)
 	add_child(campo)
 	fundo = Camada.new()
+	fundo.add_child(luzes)
 	fundo.name = "InterfaceAbaloneFundo"
 	fundo.dono = self
 	fundo.show_behind_parent = true
@@ -566,6 +569,8 @@ static func _marcar_folga(recs: Array) -> void:
 func _draw() -> void:
 	_desenhar(self, false)
 	orbitas.mostrar(_selos())
+	var no_menu := ligado and menu_rebirth() and _quadro_ok()
+	luzes.mostrar(LuzesRebirth.do_quadro(atual["recs"], Vector2(size.x / float(atual["w"]), size.y / float(atual["h"])), -get_global_position().x) if no_menu else [], efeitos_reduzidos)
 	if ligado and dialogo_rebirth() and _quadro_ok(): campo.mostrar(atual, size, _fonte(), escala_texto)
 	else: campo.esconder()                                    # outra tela ou outro tema: some na hora
 
@@ -1145,12 +1150,13 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var classe := int(r["a"]) if int(r["a"]) > 0 else 8
 	var linhas := txt.split("\n")
 	var cor: Color = cor_texto(int(r["b"]))
-	if menu_rebirth() and int(r["b"]) == 3: cor = MenuRebirth.ROTULO
+	var ciano := menu_rebirth() and int(r["b"]) == 3
+	if ciano: cor = MenuRebirth.ROTULO
 	if _na_placa(r): cor = D.PEARL                 # época no mapa: branca, como o nome do lugar
 	var na_faixa := combate_rebirth() and _sobre_faixa(r)
 	if menu_rebirth() and MenuRebirth.sobre_prata(_paineis(), r):
 		na_faixa = true                            # letra escura e sem sombra nas linhas prateadas
-		cor = Color(MenuRebirth.TINTA, 0.62 if int(r["b"]) == 1 else 1.0)
+		cor = MenuRebirth.QUANTIA if ciano else Color(MenuRebirth.TINTA, 0.62 if int(r["b"]) == 1 else 1.0)
 	elif na_faixa: cor = Color("#0B1420")
 	var arco := false
 	if letra_propria() and int(r["b"]) == 4 and _letra(true) != null: fonte = _letra(true)
@@ -1418,7 +1424,10 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if combate_rebirth() and tipo == 2:
 		Combate.mira(ci, (o / s + Combate.PONTA) * s, s.y * Combate.MIRA)
 		return
-	if menu_rebirth() and tipo <= 1 or combate_rebirth() and tipo == 0:
+	if menu_rebirth() and tipo <= 1:
+		MenuRebirth.ponteiro(ci, o + Vector2(3.4, 4.0) * s, s.y)
+		return
+	if combate_rebirth() and tipo == 0:
 		Combate.marca(ci, o, s)
 		return
 	if combate_rebirth() and tipo == 1 and not _em_painel(r):
@@ -1748,7 +1757,13 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var o := Vector2(r["x"], r["y"]) * s
 	var c: int = int(r["v1"])
 	if menu_rebirth() and c >= 0x60 and c <= 0x76:
-		MenuRebirth.icone(ci, c & 0x0F, o, 9.0 * s.y, c >= 0x70)
+		MenuRebirth.opcao(ci, c & 0x0F, o, 9.0 * s.y, c >= 0x70)
+		return
+	if menu_rebirth() and c >= 0x20 and c <= 0x2F and Icones.conhece(c):   # tipo do item
+		Icones.desenhar(ci, c, Rect2(o, Vector2(8, 8) * s), "rebirth_tinta" if MenuRebirth.sobre_prata(_paineis(), r) else "rebirth")
+		return
+	if menu_rebirth() and c >= 0x5B and c <= 0x5E: # frasco, chave, usar, ordenar
+		MenuRebirth.item(ci, c - 0x5B, o - Vector2.ONE * 0.8 * s.y, 9.6 * s.y, MenuRebirth.sobre_prata(_paineis(), r))
 		return
 	if menu_rebirth() and c >= 0x50 and c <= 0x5A: # atributos, tempo e ouro
 		MenuRebirth.atributo(ci, c - 0x50, o, 8.0 * s.y)

@@ -820,6 +820,7 @@ static const char* const kRbEn[][2] = {
   { "menu.rebirth.max", "MAX" },
   { "menu.rebirth.tempo", "Time" },
   { "menu.rebirth.titulo", "Main menu" },
+  { "menu.rebirth.inventario", "Inventory" },
   { "menu.rebirth.arma", "Weapon" },
   { "menu.rebirth.elmo", "Helmet" },
   { "menu.rebirth.armadura", "Armor" },
@@ -1004,6 +1005,10 @@ static void rbElement(int charId, int x, int y) {
   if (charId >= 0 && charId < 7 && of[charId] >= 0) CtUiMIcon(x, y, RB_ICON_ELEM + of[charId]);
 }
 enum { RB_ICON_STAT = 0x50, RB_ICON_ATK = 0x57, RB_ICON_DEF, RB_ICON_TIME, RB_ICON_GOLD };   // 50-56: the seven stats, in the sheet's order
+enum { RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT };   // a potion, a key; the Items page's two actions
+// Panels only the Rebirth host knows: the beam of light behind the main list's option, the dial behind the title, the
+// black disc an icon sits in, the blue disc of the action taken, a tag pointed at both ends, a name's fading band.
+enum { RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME };
 enum { RB_STRIP = 6 };   // a row's dark strip, fading to the right (known to the Rebirth host only)
 // Under a member: the level's medallion with the name, HP and MP beside it and, on the main page, the EXP below.
 // A square ATB gauge is a medallion (its value the way to the next level); a MESSAGE panel one line high is the name's
@@ -1098,12 +1103,13 @@ static void rbFooter(const CtMenuHost* h, int W, const char* hint) {   // the hi
 static void rebirthMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   const int nar = rbNarrow(W), sw = nar ? 100 : 118, sel = s->selChar >= 0 ? s->selChar : h->mem[0x2980] & 7;
   CtUiMPanel(0, 0, sw + 24, WH, CT_UI_P_DIALOGUE);
-  rbText(12, 8, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.titulo", "Menu principal"));
+  CtUiMPanel(4, 3, 22, 22, RB_DIAL);
+  rbText(13, 8, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.titulo", "Menu principal"));
   for (int i = 0; i < 6; i++) {
     int y = 27 + i * 12;
-    if (i == s->opt) CtUiMPanel(4, y - 2, sw, 11, CT_UI_P_SELECT);
+    if (i == s->opt) CtUiMPanel(0, y - 2, sw, 12, RB_BEAM);
     CtUiMIcon(9, y - 1, (i == s->opt ? RB_ICON_ON : RB_ICON) + i);
-    rbL1(22, y, sw - 22, 8, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(i), 0);
+    rbL1(24, y, sw - 24, 8, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(i), 0);
   }
   if (s->opt <= 1) {                                         // what the option shows before it is opened
     CtUiMPanel(0, 115, 88, 11, CT_UI_P_BANNER);                // (from the edge of the window)
@@ -1137,35 +1143,44 @@ static void rebirthMain(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
   rbParty(h, fb, sw + (nar ? 8 : 18), W - (nar ? 4 : 6), 134, 3, slot, s);
   rbFooter(h, W, rbHint(s->opt));
 }
+// What an item is, for its row's icon: the game's own type glyph for the gear, a key or a potion for the rest.
+static int rbItemIcon(const CtMenuHost* h, int id) {
+  const long rec = 0x0C0B5EL + 11L * id; char cat[24];
+  const int code = h->rom && h->romLen > rec ? CtRomByte(h->rom, 0x400000L, rec) : 0;
+  if (code >= 0x20 && code <= 0x2F && code != 0x2D && code != 0x2E) return code;
+  return CtMenuItemCatName(h->rom, h->romLen, id, cat, sizeof cat) && strstr(cat, "KEY") ? RB_ICON_KEY : RB_ICON_ITEM;
+}
 static void rebirthItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideState* s) {
   const int nar = rbNarrow(W), lw = nar ? 152 : 182, rx = lw + (nar ? 14 : 18), tab = (lw - 6) / 2;
   CtUiMPanel(0, 0, lw + 30, WH, CT_UI_P_DIALOGUE);
-  rbL1(12, 7, 72, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbOption(1), 0);
+  CtUiMPanel(8, 2, 18, 18, RB_MEDAL); CtUiMIcon(13, 7, RB_ICON_ITEM);
+  rbText(30, 5, 104, 12, CT_UI_C_NORMAL, CT_UI_A_LEFT, rbWord("menu.rebirth.inventario", "Invent\xC3\xA1rio"));
   for (int k = 0; k < 2; k++) {                              // the game's two actions
     char a[48]; gameLabel(h, 0x0C, k, k ? "Organize" : "Use/Move", a, sizeof a);
-    int x = 10 + k * tab, on = s->cell == 0x0A + k && !s->target;
-    if (on) { CtUiMPanel(x, 23, tab - 6, 12, CT_UI_P_SELECT); CtUiMCursor(x + 3, 25, CT_UI_K_ARROW); }
-    else CtUiMPanel(x, 23, tab - 6, 12, CT_UI_P_BANNER);
-    rbL1(x + 14, 25, tab - 24, 7, on ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_LEFT, a, 1);
+    int x = 11 + k * tab, on = s->cell == 0x0A + k && !s->target;
+    if (on) CtUiMPanel(x, 24, 12, 12, RB_DISC);
+    CtUiMIcon(x + 2, 26, RB_ICON_USE + k);
+    rbL1(x + 16, 26, tab - 18, 7, on ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_LEFT, a, 1);
   }
   int ids[0xF2], cnts[0xF2]; CtMenuInventory(h->mem, ids, cnts, 0xF2);
-  const int top = 42, rh = 15;
-  CtUiMPanel(8, top - 3, lw - 2, 10 * rh + 5, CT_UI_P_MENU);
+  const int top = 51, rh = 14;
+  CtUiMPanel(8, 37, lw - 2, top + 10 * rh + 2 - 37, CT_UI_P_MENU);
+  CtUiMPanel(14, 39, lw - 20, 10, RB_TAG);
+  rbL1(24, 41, lw - 40, 7, CT_UI_C_HIGHLIGHT, CT_UI_A_CENTER, rbOption(1), 0);
   for (int r = 0; r < 10; r++) {
     int slot = s->scroll + r, y = top + r * rh, on = r == s->cell && !s->target;
     if (slot < 0 || slot >= 0xF2) continue;
     if (on) CtUiMPanel(11, y, lw - 14, rh - 1, CT_UI_P_SELECT);
     else if (ids[slot]) CtUiMPanel(11, y, lw - 14, rh - 1, CT_UI_P_COMMAND);
-    if (on) CtUiMCursor(12, y + 3, CT_UI_K_ARROW);
-    if (slot == s->picked && s->pickBlink) CtUiMCursor(14, y + 3, CT_UI_K_ARROW);
+    if (on) CtUiMCursor(6, y + 2, CT_UI_K_ARROW);
+    if (slot == s->picked && s->pickBlink) CtUiMCursor(10, y + 2, CT_UI_K_ARROW);
     if (!ids[slot]) continue;
-    char nm[32], cat[24], v[12]; long rec = 0x0C0B5EL + 11L * ids[slot];
+    char nm[32], v[12];
     CtMenuItemName(h->rom, h->romLen, ids[slot], nm, sizeof nm);
-    if (h->rom && h->romLen > rec) gameGlyph(h, fb, h->rom[rec], 22, y + 3);
+    CtUiMIcon(17, y + 2, rbItemIcon(h, ids[slot]));
     // dim = not usable from this menu, as the game's own colours say
-    rbL1(33, y + 3, 80, 8, CtMenuItemUsable(ids[slot]) ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_LEFT, nm, 1);
-    if (!nar && CtMenuItemCatName(h->rom, h->romLen, ids[slot], cat, sizeof cat)) rbL1(105, y + 4, 48, 6, CT_UI_C_DIM, CT_UI_A_RIGHT, cat, 1);
-    snprintf(v, sizeof v, "%d", cnts[slot]); rbText(lw - 29, y + 3, 24, 8, CT_UI_C_NORMAL, CT_UI_A_RIGHT, v);
+    rbL1(29, y + 2, 112, 8, CtMenuItemUsable(ids[slot]) ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_LEFT, nm, 1);
+    snprintf(v, sizeof v, "%d", cnts[slot]); rbText(lw - 32, y + 2, 24, 8, CT_UI_C_CYAN, CT_UI_A_RIGHT, v);
   }
   { int h0 = 10 * rh - 1, th = h0 * 10 / 242 < 6 ? 6 : h0 * 10 / 242, ty = top + (h0 - th) * (s->scroll < 0 ? 0 : s->scroll) / 232;
     static const uint8_t trilho[3] = { 0x12, 0x20, 0x34 }, dedo[3] = { 0x8F, 0xE6, 0xF5 };
@@ -1174,11 +1189,13 @@ static void rebirthItem(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
   char desc[64], nm[32];
   if (s->descN > 0 && CtMenuItemDescText(s->descId, desc, sizeof desc)) {
     CtMenuItemName(h->rom, h->romLen, s->descId, nm, sizeof nm);
-    CtUiMPanel(rx, 10, 104, 13, CT_UI_P_BANNER); rbL1(rx + 12, 12, 88, 8, CT_UI_C_HIGHLIGHT, CT_UI_A_LEFT, nm, 1);
+    CtUiMPanel(rx + 10, 9, W - 16 - rx, 14, RB_NAME);
+    CtUiMPanel(rx, 7, 18, 18, RB_MEDAL); CtUiMIcon(rx + 5, 12, rbItemIcon(h, s->descId));
+    rbL1(rx + 22, 11, nar ? 88 : 112, 10, CT_UI_C_NORMAL, CT_UI_A_LEFT, nm, 1);
     rbDesc(rx, W, desc, s->descN);
   }
   rbParty(h, fb, rx - 4, W - 6, nar ? 54 : 142, 2, s->target && s->cell >= 0x0C && s->cell < 0x0F ? s->cell - 0x0C : -1, s);
-  rbFooter(h, W, NULL);
+  rbFooter(h, W, rbHint(1));
 }
 
 // ---- Equip and Tech ----

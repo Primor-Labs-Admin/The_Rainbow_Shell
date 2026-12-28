@@ -247,3 +247,13 @@ A pedido do usuário, só no tema Rebirth: o menu ocupa a janela toda, e a faixa
 - Gameplay pelo launcher no macOS, em cópia dos dados: em janela 2,39:1 o quadro do menu passou de 398 para 534 pontos, nas seis opções e com volta ao menu em todas; em 16:9 continua 398 e no menu 4:3, 298. A mudança de proporção com o menu aberto vale na hora. No Abalone o quadro segue em 398. Uma luta no Rebirth, sem erros de script.
 - Sem teste: Loja, Dar nome e a tela de formação e modo de batalha no jogo; Madrepérola e Time Egg ao vivo; Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Itens e título do menu do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: a página de Itens com título "Inventário" e medalhão, ações com ícone, etiqueta e linhas com ícone do tipo; no menu principal, o mostrador e o traço do título e o feixe da opção escolhida. A linha escolhida ganhou órbitas em movimento em todas as listas. Detalhes em `docs/REBIRTH_MENU.md`.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 34 (8 novas), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 41, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas. `test_ui_abalone` não roda aqui (precisa do Pillow).
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal, Itens (lista, rolagem, ações e alvo no grupo) e Equipar em janela 2,39:1; menu principal e Itens no menu 4:3; pausa e tela inicial. Sem erros de script. Na página de Itens, 95 quadros por segundo com as luzes e 94 sem elas.
+- Sem teste: o ícone de chave num item-chave, Loja no jogo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

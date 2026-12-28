@@ -48,6 +48,24 @@ func _init() -> void:
 	ck(MenuRebirth.selo_do_texto([aro], {"x": 134, "y": 107, "w": 16, "h": 7}).is_empty(), "o PV ao lado, não")
 	var fonte_c := fonte_c_menu()
 	if fonte_c != "": ck(fonte_c.contains("RB_ICON_ELEM = 0x78") and MenuRebirth.ELEMENTOS.size() == 4, "motor e app concordam nos quatro elementos")
+	if fonte_c != "":
+		ck(fonte_c.contains("RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT") and fonte_c.contains("RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME"), "motor e app concordam nas peças da página de Itens")
+	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 12), 10, -30.0) == Rect2(-30, 10, 30, 12), "o feixe da opção escolhida nasce na borda da janela")
+	var Luzes = Ui.LuzesRebirth
+	var pagina := [{"t": 1, "a": 1, "x": 0, "y": 0, "w": 140, "h": 224}, {"t": 1, "a": 12, "x": 8, "y": 2, "w": 18, "h": 18}, {"t": 1, "a": 0, "x": 8, "y": 37, "w": 120, "h": 156},
+		{"t": 1, "a": 2, "x": 11, "y": 51, "w": 110, "h": 13}, {"t": 1, "a": 4, "x": 11, "y": 65, "w": 110, "h": 13}, {"t": 1, "a": 12, "x": 200, "y": 7, "w": 18, "h": 18}]
+	var pecas: Array = Luzes.do_quadro(pagina, Vector2.ONE, -30.0)
+	ck(pecas.map(func(p): return p[0]) == [12, 4], "movem-se só o título e a linha escolhida")
+	ck(pecas[0][3] == Rect2(-30, 0, 150, 37), "as órbitas do título param antes da lista")
+	var luz: Control = ui.luzes
+	ck(luz.get_parent() == ui.fundo, "as luzes ficam atrás das letras")
+	ck(not luz.is_processing(), "sem menu, as luzes ficam paradas")
+	luz.mostrar(pecas, true)
+	ck(not luz.is_processing(), "efeitos reduzidos: desenhadas e paradas")
+	luz.mostrar(pecas)
+	ck(luz.is_processing(), "com menu, movem-se")
+	luz.mostrar([])
+	ck(not luz.is_processing(), "saiu do menu: as luzes param")
 	var orb = ui.orbitas
 	ck(not orb.is_processing(), "sem medalhão, as órbitas ficam paradas")
 	orb.mostrar([[Vector2(50, 50), 20.0, 1.0]])
