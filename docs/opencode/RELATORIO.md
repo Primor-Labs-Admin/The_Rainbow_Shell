@@ -391,3 +391,13 @@ O usuário apontou que a figura perdia qualidade no jogo. Causa: ela era reduzid
 - Gameplay pelo launcher no macOS, em cópia dos dados, em 6674x2794: a figura do Crono passou de 406 para 1493 pixels, o arquivo inteiro. Menu principal, Equipar e Grupo comparados com a versão anterior. O pior quadro ao abrir Grupo levou 64 ms. Ao mudar a janela para 1600x900, a figura foi refeita com 508.
 - Sem teste: os rostos na luta, os rostos da Abalone e do Time Egg, que ainda usam a medida do canvas, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Retratos nítidos em janela grande na Abalone, na Madrepérola e no Time Egg (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário: a correção do lote anterior nos outros temas. Retratos e figuras do mod, e os retratos do jogo sem ele, saem na resolução da tela (`_arte_tex` e `_rosto_tema`, em `ui_abalone.gd`). O recorte em disco e o do pé desfeito passaram a trabalhar nos bytes (`_recorte`).
+
+- Só o launcher mudou. Posição e tamanho são os mesmos.
+- Launcher, em cópia isolada: `test_retratos` 40 (2 novas) e as outras 16 suítes, com os mesmos números, sem falhas. O recorte novo foi comparado com o antigo em seis tamanhos: a transparência difere no máximo 1 em 255.
+- Gameplay pelo launcher no macOS, em cópia dos dados, em 6674x2794: o retrato do mod passou de 238 para 384 pixels na Madrepérola e de 125 para 384 no Time Egg; 384 é o tamanho do arquivo. Sem o mod, Abalone e Time Egg com os retratos do jogo. O pior quadro ao abrir uma página levou 58 ms.
+- Sem teste: `test_ui_abalone` (precisa de sessões gravadas que não estão aqui), loja, Dar nome, telas de salvar, Windows e Linux. Os ícones desses temas ainda usam a medida do canvas. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
