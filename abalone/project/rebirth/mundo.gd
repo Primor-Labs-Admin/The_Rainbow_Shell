@@ -11,6 +11,22 @@ static var _ultima := Vector2.ZERO
 static var _tem := false
 static var _guardado := []            # o último plano, para um material novo (troca de filtro com o jogo em pausa)
 
+static var _sorteio: ImageTexture
+## 256 x 256 números sorteados entre 0 e 1, sempre os mesmos: a matéria das nuvens e do brilho da água.
+static func tabela_ruido() -> ImageTexture:
+	if _sorteio == null:
+		var v := PackedFloat32Array()
+		v.resize(65536)
+		for i in range(65536):
+			var a := fposmod((i & 255) * 0.1031, 1.0)
+			var b := fposmod((i >> 8) * 0.1031, 1.0)
+			var d := a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33)
+			v[i] = fposmod((a + b + 2.0 * d) * (a + d), 1.0)
+		var img := Image.create_from_data(256, 256, false, Image.FORMAT_RF, v.to_byte_array())
+		img.convert(Image.FORMAT_RH)
+		_sorteio = ImageTexture.create_from_image(img)
+	return _sorteio
+
 static func bytes(w: int, h: int) -> int: return w * h * 4 + PARAMETROS
 
 ## Entrega o plano ao material do quadro; um plano vazio ou de versão desconhecida desliga o efeito.
@@ -30,6 +46,7 @@ static func aplicar(m: Material, w: int, h: int, plano: PackedByteArray) -> void
 	var mapa := Vector2(p.decode_u16(8), p.decode_u16(10))
 	var nuvem := Vector2(p.decode_u16(12), p.decode_u16(14))
 	mat.set_shader_parameter("mundo", true)
+	mat.set_shader_parameter("sorteio", tabela_ruido())
 	mat.set_shader_parameter("camada", _textura)
 	mat.set_shader_parameter("meia", p[1] == 1)
 	mat.set_shader_parameter("claridade", float(mini(p[2], 15)) / 15.0)

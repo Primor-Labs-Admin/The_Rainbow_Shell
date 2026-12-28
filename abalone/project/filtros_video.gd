@@ -1,4 +1,5 @@
 extends RefCounted
+const Desempenho = preload("res://desempenho.gd")
 ## Presentation filters over the native 1x picture (TAF2 frame).
 ## Lightweight build: keeps only Original (sharp bilinear), Suavizado (cubic bilinear) and Varredura suave (scanlines),
 ## preserving the 255,0,254 color-key for Octopath UI panels without heavy multi-pass/xBR/NTSC/bloom/dedither sampling.
@@ -13,6 +14,7 @@ uniform bool chave = true;                // cor-chave 255,0,254 transparente
 // Mapa-múndi do Rebirth (rebirth/mundo.gd): R nuvem, G claridade dela, B água, A luz do chão em volta.
 uniform bool mundo = false;
 uniform sampler2D camada : filter_linear, repeat_disable, hint_default_transparent;
+uniform sampler2D sorteio : filter_linear, repeat_enable, hint_default_black;
 uniform bool meia = true;
 uniform float claridade = 1.0;
 uniform float agua = 0.0;
@@ -70,6 +72,7 @@ float feixe(float d, vec3 cor) {
 	float duro = mix(-11.0, -4.8, l) * 0.55;
 	return exp2(duro * d * d);
 }
+#ifdef SEM_PLACA
 float acaso(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);
@@ -81,6 +84,15 @@ float ruido(vec2 p) {
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(acaso(i), acaso(i + vec2(1.0, 0.0)), f.x), mix(acaso(i + vec2(0.0, 1.0)), acaso(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+#else
+// Os valores sorteados vêm prontos numa textura (rebirth/mundo.gd, tabela_ruido) e a placa mistura os quatro vizinhos numa
+// leitura: metade do tempo da placa por quadro. Sem placa é o contrário (o processador imita a leitura), e ficam as contas.
+float ruido(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	return textureLod(sorteio, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r;
+}
+#endif
 float fumo(vec2 p) { return ruido(p) * 0.55 + ruido(p * 2.1 + 5.2) * 0.29 + ruido(p * 4.3 + 11.7) * 0.16; }
 // Quanto de nuvem há no ponto g (em pixels do jogo): a forma é a do jogo, a borda se desfia.
 float nuvem(vec2 g) {
@@ -165,10 +177,12 @@ void fragment() {
 }
 """
 static var _shader: Shader
+static func codigo(sem_placa: bool) -> String:
+	return SHADER.replace("render_mode unshaded;", "render_mode unshaded;\n#define SEM_PLACA") if sem_placa else SHADER
 static func material(estilo: String, logico: Vector2, _sem_pontilhado: bool = false) -> ShaderMaterial:
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER
+		_shader.code = codigo(Desempenho.sem_placa())
 	var m := ShaderMaterial.new()
 	m.shader = _shader
 	m.set_shader_parameter("modo", int(MODOS.get(estilo, 0)))

@@ -45,6 +45,7 @@ never modified and nothing is sent anywhere.
 - **Voices.** Robo re-recorded, new Frog, Crono, Marle and Ayla lines, new boss voices, boss lines in English and a *Mixed* mode for double and triple techniques. Bosses speak less often and after the hero.
 - **English.** One language option for the whole game and English technique names.
 - The Epoch is drawn in HD on the world map, and the HD map figures are lighter to run.
+- **Second build (2026-12-28).** The dialogue of the double and triple techniques says the new technique names (54 lines re-recorded in Portuguese), and the sound keeps a larger cushion, so small delays no longer cut it.
 
 ## Next version — 1.1.0 (candidate, not published)
 
@@ -177,7 +178,7 @@ built from your own copy, and no complete translation is promised.
    sudo pacman -S --needed python cmake ninja base-devel sdl2                  # Arch, CachyOS, Manjaro
    ```
 
-Default controls: arrows move · Z confirm · X cancel · A run · S menu · Enter pause · F11 full screen · F12
+Default controls: arrows move · Z confirm · X cancel · A run · S menu · Enter pause · F3 performance · F11 full screen · F12
 screenshot. Gamepads work out of the box; everything can be remapped in *Configurações*.
 
 Your files: `~/.local/share/the-rainbow-shell/` (saves in `dados/saves/`); start-up log in
@@ -284,6 +285,7 @@ alterada e nada é enviado para a internet.
 - **Vozes.** Robo regravado, falas novas de Frog, Crono, Marle e Ayla, vozes novas de chefes, falas dos chefes em inglês e o modo *Misto* para as técnicas duplas e triplas. Os chefes falam menos e depois do herói.
 - **Inglês.** Uma opção só de idioma para o jogo todo e nomes de técnicas em inglês.
 - A Epoch aparece em HD no mapa-múndi, e os bonecos em HD do mapa ficaram mais leves.
+- **Segunda montagem (28/12/2026).** Os diálogos das técnicas duplas e triplas dizem os nomes novos (54 falas regravadas), e o som guarda mais folga: atrasos pequenos não o cortam mais.
 
 ### Próxima versão — 1.1.0 (candidata, não publicada)
 
@@ -406,7 +408,7 @@ música são as montadas da sua própria cópia, e não há promessa de traduç�
    4 MiB, cabeçalho de 512 bytes é aceito (CRC32 `2D206BF7`). A preparação precisa de Python 3, CMake, Ninja, um
    compilador C e os arquivos de desenvolvimento do SDL2 (comandos na seção em inglês acima).
 
-Controles padrão: setas movem · Z confirma · X cancela · A corre · S menu · Enter pausa · F11 tela cheia · F12 captura.
+Controles padrão: setas movem · Z confirma · X cancela · A corre · S menu · Enter pausa · F3 desempenho · F11 tela cheia · F12 captura.
 Controle (gamepad) funciona direto; tudo pode ser trocado em *Configurações*.
 
 Seus arquivos: `~/.local/share/the-rainbow-shell/` (saves em `dados/saves/`); registro da abertura em

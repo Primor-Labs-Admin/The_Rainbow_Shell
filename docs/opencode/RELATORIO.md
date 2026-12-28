@@ -2,16 +2,6 @@
 
 Estado inicial: aguardando execução local. A auditoria e as referências já foram preparadas no GitHub. Nenhuma implementação do agente nem teste novo foi observado nesta etapa. Registrar cada lote com SHA, comandos e saídas, limitações e critérios pendentes.
 
-## Combate de ação retirado (28/12/2026, branch `work/main-atual`)
-
-A pedido do usuário, a luta voltou ao original. Este commit desfaz `4097c80`, `85bef60` e `10a9a5b`: saem a opção "Combate de ação" do launcher, o combo do Crono no motor, o documento e o teste próprios. O código fica no histórico.
-
-- Código: motor e launcher ficaram iguais a `d773f13`, sem sobra da opção.
-- Compilação: `cmake --build build/motor --target TheRainbowShell`, no macOS.
-- Luta automática: 2500 quadros, com registro e 81 imagens idênticos aos do motor anterior ao combate de ação.
-- Launcher, em cópia isolada: `test_interface_language`, `test_menu_organizado` e `test_menu_octopath`, sem falhas.
-- Próximo lote: a definir pelo usuário. O passo 2 do combate de ação foi cancelado.
-
 ## Barra de vida dos inimigos (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
 
 Opção nova, desligada por padrão: uma barra com a vida que resta embaixo de cada inimigo (`docs/BARRA_INIMIGO.md`).
@@ -368,3 +358,14 @@ A pedido do usuário. No Rebirth, a tela de Jogar passou a usar o feixe, os íco
 - Capturas no macOS: Jogar, jogos salvos, importar e o diálogo, com texto em 100% e 125%, no Rebirth; Jogar e o diálogo na Madrepérola.
 - Sem teste: `test_ui_abalone` (ajustado à confirmação, mas precisa de sessões gravadas que não estão aqui), Time Egg em uso, inglês em uso, controle, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Junção da main `929fcac` (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, para o PR #140. Um conflito, em `atualizar` (`abalone/project/menu.gd`): ficaram a largura das linhas da `main` (792 e 1112) e a do valor na tela de Jogar desta branch.
+
+- Compilação: motor no macOS, sem erros.
+- Teste sintético em C: `ct_te_janela_test` 10 e `ct_ui_menu_novo_test` 18, 1 e 2, sem falhas.
+- Launcher, em cópia isolada: as 17 suítes do lote anterior, com os mesmos números, menos `rebirth/test_mundo`, que na `main` passou a 29, sem falhas.
+- Uso pelo launcher no macOS, em cópia dos dados: Equipar, pausa, Salvar estado, menu do app e Configurações no Rebirth, sem erros de script.
+- Sem teste: o modo sem placa de vídeo e o F3, que vieram da `main`, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: revisão do PR #140.

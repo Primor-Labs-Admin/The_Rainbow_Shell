@@ -14691,7 +14691,7 @@ int main(int argc, char** argv) {
   int audioOn = (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0);
   SDL_AudioDeviceID audioDev = 0;
   int audioHz = 48000, audioSamplesPerFrame = 0;
-  int16_t* audioBuf = NULL, *audioAlt = NULL;
+  int16_t* audioBuf = NULL, *audioAlt = NULL, *somSilencio = NULL; int somFolga = 3; long somVazios = 0;
   CtPlayback* audioMods = NULL;
   CtOrquestra* audioOrq = NULL;   // The Rainbow Shell: instrumentos do chip trocados por gravações (CT_ORQUESTRA, orquestra.h)
   CtAudio* audio = NULL;
@@ -14728,7 +14728,10 @@ int main(int argc, char** argv) {
   if ((audioOn && (!selftest || getenv("CT_AUDIO_FORCE")) && !getenv("CT_NOAUDIO")) || ruleSpc) {
     SDL_AudioSpec want, have;
     memset(&want, 0, sizeof want);
-    want.freq = audioHz; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 2048;
+    want.freq = audioHz; want.format = AUDIO_S16SYS; want.channels = 2;
+    // The Rainbow Shell: 1024 amostras (21 ms) por pedido, com folga na fila (somFolga, abaixo). CT_SOM_FOLGA=0 volta ao antigo.
+    { const char* e = getenv("CT_SOM_FOLGA"); if (e) somFolga = atoi(e); if (somFolga < 0 || somFolga > 5) somFolga = 3; }
+    want.samples = somFolga ? 1024 : 2048;
     if (audioOn && (!selftest || getenv("CT_AUDIO_FORCE")) && !getenv("CT_NOAUDIO"))
       audioDev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
     if (audioDev || ruleSpc) {
@@ -14736,6 +14739,7 @@ int main(int argc, char** argv) {
         audioHz = have.freq;
         audioSamplesPerFrame = audioHz / 60;            // one NTSC frame's worth (snes/dsp.c's 534@32040*32)
         audioBuf = (int16_t*)calloc((size_t)audioSamplesPerFrame * 2, sizeof(int16_t));
+        somSilencio = (int16_t*)calloc((size_t)audioSamplesPerFrame * 2, sizeof(int16_t));
         CtVozOpcao(CtSettingsGet()->vozes);
         CtVozInit(audioHz);                             // The Rainbow Shell: o mapa das vozes (voz.h), na taxa da saída
       }
@@ -15693,6 +15697,12 @@ int main(int argc, char** argv) {
                   int g = st->mute ? 0 : st->volume;
                   for (int i = 0; i < audioSamplesPerFrame * 2; i++) audioBuf[i] = (int16_t)(audioBuf[i] * g / 100);
                 } }
+              // Fila vazia = o aparelho já está tocando silêncio. Sem folga ela fica sempre no limite, e cada atraso de um
+              // quadro vira outro buraco; com folga (silêncio de somFolga quadros, uma vez) os atrasos pequenos somem.
+              if (q == 0) {
+                if (paceQueued) somVazios++;
+                for (int k = 0; k < somFolga; k++) SDL_QueueAudio(audioDev, somSilencio, (Uint32)audioSamplesPerFrame * 4);
+              }
               SDL_QueueAudio(audioDev, audioBuf, (Uint32)audioSamplesPerFrame * 4);
               paceQueued++;
             } else { paceSkipped++;
@@ -15722,9 +15732,9 @@ int main(int argc, char** argv) {
             long frames = frameNo - w0Frame, ticks = paceTicks - w0Ticks, irregular = paceIrregular - w0Irr;
             double drift = (double)frames - expect;
             printf("audiopace: iters=%d frames=%ld ticks=%ld irregular=%ld queued=%ld skipped=%ld maxq=%ld"
-                   " elapsedMs=%.0f expect=%.1f drift=%+.1f presentskips=%ld reanchors=%ld droppedMs=%.0f verdict=%s\n",
+                   " elapsedMs=%.0f expect=%.1f drift=%+.1f presentskips=%ld reanchors=%ld droppedMs=%.0f vazios=%ld verdict=%s\n",
                    frameNo, frames, ticks, irregular, paceQueued, paceSkipped, paceMaxQ, elapsed, expect, drift,
-                   g_hostPresentSkips - w0Skips, g_hostReanchors - w0Re, dropped,
+                   g_hostPresentSkips - w0Skips, g_hostReanchors - w0Re, dropped, somVazios,
                    (drift > -2.0 && drift < 2.0 && ticks == frames && irregular == 0) ? "OK" : "DRIFT");
             fflush(stdout); running = 0;
           } }
@@ -25510,7 +25520,7 @@ int main(int argc, char** argv) {
   free(fb); free(sidx); free(front); free(pmask); free(btWram); free(menuFb);
   fieldFree(&f);
   if (audioDev) { SDL_PauseAudioDevice(audioDev, 1); SDL_CloseAudioDevice(audioDev); }
-  CtAudioFree(audio); CtPlaybackFree(audioMods); CtOrquestraFree(audioOrq); free(audioAlt); free(audioBuf);
+  CtAudioFree(audio); CtPlaybackFree(audioMods); CtOrquestraFree(audioOrq); free(audioAlt); free(audioBuf); free(somSilencio);
   CtOverlayShutdown(); CtPresentDestroy(pr); (void)win; SDL_Quit();
   // The run's effect-program coverage, so a check can grade "no opcode of the battles' programs was missing"
   // (CD/1680 kills a slot on an opcode this port has not derived; the count is cumulative over the process).

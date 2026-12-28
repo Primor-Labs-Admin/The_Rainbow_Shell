@@ -73,6 +73,7 @@ const VOZES_ANTERIORES := [
 	"440fefddd03d96dedc8584a46268ef9cf0d9e6dd3261296f219b00125f794727",
 	"67becd9b1c727d4769f7885aa897fa0228f62f0b37ead373c960fed7e828e00d",
 	"b4f2f7fc15a8c99e9a570098495a515ff9a9b6cbab4bd4c2730824ac34c79263",
+	"18c159e3e29bf4eb62f37cc7d451976b78a572351ab5205a775c6c80678a4557",
 ]
 # 27/12: Inimigos a096c373 = a967685c (1.1.6) plus vozes_en/: the bosses' spoken lines in English, used by the English game.
 # 1.1.6: Inimigos 2a9dbd03 is the 1.1.5 one. An installed older one is replaced like the other bundled packages.
@@ -106,6 +107,7 @@ const IDIOMA_ANTERIORES := [
 	"b487ed3cf07e4c3dd8c233f0377b710d1c5afc866566324e448475d9bb593685",
 	"9153964c96d47969d8f464fc3966634cfa981796a0341c21e56cdfd1bc6d8342",
 	"b99a293b5da1af0cd69e06e0c5c122feb13799d5f22b2486658f283ce81c7ce4",
+	"d26d3fc829dca33377b82bb7be11874087f5873cb7a4cf63f81c7aee61b05815",
 ]
 # 28/12 (later): all Robo lines re-recorded with the Andhy voice, energetic delivery and the doubled-distortion robot effect (solo PT/EN, dialogue PT/EN with recomputed delays, reactions); Vozes b4f2f7fc = a58011fd with those lines ("Sôco" re-recorded with the closed ô).
 # 28/12: Robo tech 29 is now "Reparo Total" (Abalone) / "Reparo" (classic) with a new voice line, and the 8 Portuguese Frog spell shouts were re-recorded with one voice and one delivery: Idioma b99a293b = 9153964c with TECNICA 29; Vozes a58011fd = 8b54fc56 with those voices.
@@ -119,10 +121,11 @@ const IDIOMA_ANTERIORES := [
 # 22/12: Vozes R14.14 = R14.13 (e3900314…, still accepted) with the repeating field effects looped on their real cycle (up to 2 s).
 # 22/12: Vozes R14.13 = R14.12 (979f14d4…, still accepted) with the 203 synthesized sound effects redone softer and at the original's loudness.
 # 1.1.7: Vozes 18c159e3, Inimigos 7f2ec6dd and Idioma d26d3fc8 join the two lines of work of 27-28/12 (new cast and boss voices + English boss lines and clearer English), rebuilt from vozes/.
+# 1.1.7 (28/12, second build): Vozes 9e2329d9 re-records the 54 double/triple tech dialogue lines with the new tech names; Idioma 032b93ce fixes the five triple-tech stones.
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
-	"Idioma.trsmod": "d26d3fc829dca33377b82bb7be11874087f5873cb7a4cf63f81c7aee61b05815",
-	"Vozes.trsmod": "18c159e3e29bf4eb62f37cc7d451976b78a572351ab5205a775c6c80678a4557",
+	"Idioma.trsmod": "032b93ce8903330b9b37b1d6ab28abdf6f8cce76fe28c8e7192a76a50790e176",
+	"Vozes.trsmod": "9e2329d9a91fc26aef98e2ac37a90c7369a0781d19e9cc68595a5ad4985e4bcd",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
@@ -174,6 +177,7 @@ var pkg_idx := 0
 var view: TextureRect
 var embed_loading: Label
 var fast_status: Label
+var desempenho: Label
 var embed_texture: ImageTexture
 var embed_seq: int = -1
 var embed_logico := Vector2.ZERO   # DEV09: pixels do jogo (TAF2)
@@ -290,6 +294,9 @@ func _ready() -> void:
 	fast_status.hide()
 	PainelAbalone.Janela.atras(fast_status,"etiqueta")
 	add_child(fast_status)
+	desempenho=preload("res://desempenho.gd").new()
+	PainelAbalone.Janela.atras(desempenho,"etiqueta")
+	add_child(desempenho)
 	menu = Menu.new(self)
 	add_child(menu)
 	menu.montar()
@@ -3315,6 +3322,7 @@ func _input(event: InputEvent) -> void:
 				# DEV09: o F12 é do Abalone: janelas, letras e filtros são desenhados aqui, o quadro do motor não os tem
 				if event.physical_keycode==KEY_F12: _captura_tela()
 				if event.physical_keycode==KEY_F9 and not live_original: _embed_marker("f9")
+				if event.physical_keycode==KEY_F3: desempenho.alternar()
 			_embed_poll_input()
 			get_viewport().set_input_as_handled()
 			return
@@ -3478,6 +3486,8 @@ func _embed_begin(original: bool=false) -> void:
 	embed_resume_pending=false
 	embed_active=true
 	embed_last_frame_ms=Time.get_ticks_msec()
+	desempenho.comecar()
+	_display_apply()
 	embed_texture=null
 	view.texture=null
 	ui_abalone.limpar()
@@ -3494,6 +3504,8 @@ func _embed_end() -> void:
 	estado_pedido=""
 	estado_pedido_incerto=false
 	fast_status.hide()
+	desempenho.terminar()
+	_display_apply()
 	battle_hud.hide()
 	video_candidate=""
 	start_pause_panel.hide()
@@ -3693,6 +3705,7 @@ func _embed_frame() -> void:
 	embed_loading.hide()
 
 func _embed_tick() -> void:
+	var inicio_us := Time.get_ticks_usec()
 	if embed_exit_pending: return
 	_estado_tick()
 	if embed_exit_pending: return
@@ -3707,6 +3720,7 @@ func _embed_tick() -> void:
 			fast_status.text = InterfaceLanguage.compose("2× · áudio silenciado · F9 para sair" if speed=="2" else "Avanço rápido indisponível nesta fase · F9")
 	if paused:
 		battle_hud.hide()
+		desempenho.hide()
 		if embed_active:
 			embed_active=false
 			embed_pause_pending=false
@@ -3740,6 +3754,7 @@ func _embed_tick() -> void:
 	var hud_file:=FileAccess.open(converter.session_dir.path_join("battle-hud"),FileAccess.READ) if not ui_abalone.valido() else null
 	battle_hud.set_packet(hud_file.get_buffer(104) if hud_file!=null and hud_file.get_length()==104 else PackedByteArray())
 	_embed_poll_input()
+	desempenho.quadro(embed_seq,Time.get_ticks_usec()-inicio_us)
 	if embed_seq<0 and Time.get_ticks_msec()-embed_last_frame_ms>15000:
 		embed_loading.text=InterfaceLanguage.compose("O motor ainda não enviou vídeo. Home: pausar | Fechar: encerrar com segurança.")
 
@@ -4246,7 +4261,7 @@ func _tema_aplicar_paineis() -> void:
 	_start_pause_aplicar_tema()
 	for dialog in [embed_dialog,modal_abalone]:
 		if is_instance_valid(dialog): dialog.aplicar_tema(tema_visual,acess_escala)
-	for panel in [captura_aviso,embed_loading,fast_status]:
+	for panel in [captura_aviso,embed_loading,fast_status,desempenho]:
 		if is_instance_valid(panel): PainelAbalone.aplicar_start(panel,tema_visual,acess_escala)
 
 # Visual theme is a local host preference; separate from mod choices and saves.
@@ -4343,7 +4358,7 @@ func _display_apply() -> void:
 			if target==Window.MODE_WINDOWED and display_window_size!=Vector2i.ZERO:
 				w.size=display_window_size
 				w.position=display_window_position
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_prefs.vsync else DisplayServer.VSYNC_DISABLED,w.get_window_id())
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_prefs.vsync and not desempenho.leve else DisplayServer.VSYNC_DISABLED,w.get_window_id())
 	_display_aperture()
 
 func _display_aperture() -> void:
