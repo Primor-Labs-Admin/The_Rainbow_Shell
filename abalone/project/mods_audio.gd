@@ -24,6 +24,8 @@ const MAPA_MISTO_EN := "eventos_voz_misto_en.txt"
 
 # Boss files without any words (grunts, laughs, silences): they serve both languages. Every other vozes/ file of the
 # Inimigos package is speech in Portuguese; its English recording has the same name in vozes_en/.
+const MAX_EVENTOS := 1024   # o mesmo teto do motor (voz.c VOZ_MAX_ENTRADAS)
+
 static func fala_em_portugues(personagem: String, arquivo: String) -> bool:
 	if personagem != "inimigo" or not arquivo.begins_with("vozes/"):
 		return false
@@ -66,7 +68,7 @@ static func parsear(txt: String) -> Dictionary:
 			return {"ok":false,"linhas":[]}
 		vistos[identity] = true
 		linhas.append(l)
-		if linhas.size() > 512:
+		if linhas.size() > MAX_EVENTOS:
 			return {"ok":false,"linhas":[]}
 	return {"ok":not linhas.is_empty(),"linhas":linhas}
 

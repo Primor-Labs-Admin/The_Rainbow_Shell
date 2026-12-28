@@ -338,8 +338,8 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 	selecao.sort()
 	if selecao.size() > 32:
 		return recusar("Limite de 32 opções por execução")
-	if eventos.size() > 512:
-		return recusar("Limite de 512 eventos de áudio")
+	if eventos.size() > AudioMapa.MAX_EVENTOS:
+		return recusar("Limite de 1024 eventos de áudio")
 	if not selecao.is_empty():
 		var conjunto := "+".join(selecao)
 		if conjunto.length() > 250:

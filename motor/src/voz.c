@@ -13,7 +13,7 @@
 #define DR_MP3_NO_STDIO_WARNINGS
 #include "dr_mp3.h"   // decodificador de MP3 de David Reid (domínio público / MIT-0), um cabeçalho só
 
-#define VOZ_MAX_ENTRADAS 512
+#define VOZ_MAX_ENTRADAS 1024   // o Misto com todos os inimigos soma 561; o lançador usa o mesmo teto (mods_audio.gd MAX_EVENTOS)
 #define VOZ_MAX_TOCANDO  16
 
 static const char* const NOME[7] = { "crono", "marle", "lucca", "robo", "frog", "ayla", "magus" };
@@ -261,7 +261,7 @@ int CtVozEffectiveDigest(uint8_t out[32], unsigned* unresolved, unsigned* playin
   if(unresolved)*unresolved=0;if(playing)*playing=0;
   if(!out||!unresolved||!playing)return 0;memset(out,0,32);
   if(!g_ini||g_mapaErro||g_n<0||g_n>VOZ_MAX_ENTRADAS)return 0;
-  uint8_t manifest[20+VOZ_MAX_ENTRADAS*80]={0};
+  static uint8_t manifest[20+VOZ_MAX_ENTRADAS*80]; memset(manifest,0,sizeof manifest);
   memcpy(manifest,"TRSVOZ01",8);CtTeStatePut32(manifest+8,(uint32_t)g_hz);
   CtTeStatePut32(manifest+12,(uint32_t)CtVozLigado());CtTeStatePut32(manifest+16,(uint32_t)g_n);
   unsigned missing=0,active=0;
@@ -407,7 +407,7 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
   // Dor: sorteio (daqui, nunca o do jogo) sem repetir a última que soou deste grupo; a vez calada pode repetir.
   static int ultFala[64]; static uint32_t sem = 0x5EED1D0Eu;   // ultFala: índice no mapa + 1 (0 = nenhuma ainda)
   if (tipo == 'd' && n > 1) {
-    int cand[VOZ_MAX_ENTRADAS], nc = 0;
+    static int cand[VOZ_MAX_ENTRADAS]; int nc = 0;
     for (int i = 0, v = 0; i < g_n; i++) if (vozCasa(&g_e[i], "inimigo", acao) && g_e[i].fase == 0) { if (i + 1 != ultFala[ri]) cand[nc++] = v; v++; }
     sem ^= (uint32_t)frame * 2654435761u; if (!sem) sem = 0x5EED1D0Eu;
     sem ^= sem << 13; sem ^= sem >> 17; sem ^= sem << 5;
