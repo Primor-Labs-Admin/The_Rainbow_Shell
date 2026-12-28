@@ -8,7 +8,7 @@ with tempfile.TemporaryDirectory() as t:
     mapa = root / "mapa.txt"
     def rode(linhas, ident, tipo, espera, **extra):
         mapa.write_text(linhas, encoding="utf-8")
-        env = dict(os.environ, CT_VOZ_MAPA=str(mapa), CT_VOZ_RAIZ=str(inst), CT_VOZES="1"); env.update(extra)
+        env = dict(os.environ, CT_VOZ_MAPA=str(mapa), CT_VOZ_RAIZ=str(inst), CT_VOZES="1", CT_VOZ_FALA_SEMPRE="1"); env.update(extra)
         subprocess.run([exe, ident, tipo, str(espera)], check=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     bom = "inimigo\tferas_a\t0\tinimigos_sons/tom.wav\ninimigo\tferas_d\t0\tinimigos_sons/tom.wav\n"
     rode(bom, "03", "a", 1)                       # Kilwala (feras): ataque comum toca
@@ -38,9 +38,18 @@ with tempfile.TemporaryDirectory() as t:
         w.setparams((1, 2, 48000, 0, "NONE", ""))
         w.writeframes(b"".join(struct.pack("<h", int(6000 * math.sin(i * 2 * math.pi * 660 / 48000))) for i in range(4800)))
     mapa.write_text("inimigo\tmagus_g\t0\tinimigos_sons/tom.wav\ninimigo\tmagus_g\t0\tinimigos_sons/tom2.wav\n", encoding="utf-8")
-    env = dict(os.environ, CT_VOZ_MAPA=str(mapa), CT_VOZ_RAIZ=str(inst), CT_VOZES="1")
+    env = dict(os.environ, CT_VOZ_MAPA=str(mapa), CT_VOZ_RAIZ=str(inst), CT_VOZES="1", CT_VOZ_FALA_SEMPRE="1")
     saida = subprocess.run([exe, "F9", "g", "0", "4"], check=True, env=env, capture_output=True, text=True).stdout
     picos = [int(l.split()[1]) for l in saida.splitlines() if l.startswith("PICO")]
     assert len(picos) == 4 and picos[0] > 10000 and 4000 < picos[1] < 8000 and picos[2] == picos[0] and picos[3] == picos[1], picos  # uma por vez, alternando
+# 28/12/2026: chefes raros. Sem CT_VOZ_FALA_SEMPRE, quatro dores seguidas (menos de 5 s) soam no máximo uma vez; a derrota (m) sempre soa.
+    mapa.write_text(boss, encoding="utf-8")
+    env = dict(os.environ, CT_VOZ_MAPA=str(mapa), CT_VOZ_RAIZ=str(inst), CT_VOZES="1"); env.pop("CT_VOZ_FALA_SEMPRE", None)
+    saida = subprocess.run([exe, "F9", "d", "0", "4"], check=True, env=env, capture_output=True, text=True).stdout
+    picos = [int(l.split()[1]) for l in saida.splitlines() if l.startswith("PICO")]
+    assert len(picos) == 4 and sum(1 for x in picos if x > 0) <= 1, picos
+    saida = subprocess.run([exe, "F9", "m", "0", "1"], check=True, env=env, capture_output=True, text=True).stdout
+    picos = [int(l.split()[1]) for l in saida.splitlines() if l.startswith("PICO")]
+    assert len(picos) == 1 and picos[0] > 10000, picos   # controle: a derrota não é filtrada
 print("controles de sons de inimigos e chefes: OK")
 print("10 controles de sons de inimigos: OK")

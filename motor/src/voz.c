@@ -379,10 +379,25 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
   int lig = CtVozLigado();
   if (g_log) { fprintf(g_log, "quadro=%d inimigo=%02X grupo=%s acao=%s arquivos=%d %s\n", frame, enemyId, grupo, acao, n, lig ? "toca" : "desligado"); fflush(g_log); }
   if (!lig || n == 0) return;
-  // Dor não cansa: no máximo uma reação a cada 4 s, somando todos os inimigos (ataque que pega vários soa uma vez só).
-  static int ultDor = -100000;
-  if (tipo == 'd') {
-    if (frame >= ultDor && frame - ultDor < 240) { if (g_log) { fprintf(g_log, "  dor calada: muito perto da anterior\n"); fflush(g_log); } return; }
+  // Não cansa (28/12/2026): a fala de um chefe é rara e nunca atropela outra voz. Derrota ('m') sempre toca. As demais passam por
+  // três filtros: (1) no mínimo 5 s desde qualquer fala de chefe e 10 s desde a última dor; (2) sorteio (daqui, nunca o do jogo):
+  // dor 1 em 3, ataque e golpe 1 em 2; (3) se há voz de personagem tocando ou na fila, espera ela acabar (+0,2 s), e se a espera
+  // passar de 3 s a fala é calada (já não faz sentido). "logo depois do ataque": o grito do herói termina, então o chefe reage.
+  static int ultDor = -100000, ultQualquer = -100000; static uint32_t sorteio = 0xC0FFEE11u;
+  int esperaQuadros = 0;
+  static int sempre = -1; if (sempre < 0) { const char* e = getenv("CT_VOZ_FALA_SEMPRE"); sempre = e && *e == '1'; }   // teste/demonstração: sem filtros
+  if (tipo != 'm' && !sempre) {
+    if (frame >= ultQualquer && frame - ultQualquer < 300) { if (g_log) { fprintf(g_log, "  calada: outra fala de chefe há menos de 5 s\n"); fflush(g_log); } return; }
+    if (tipo == 'd' && frame >= ultDor && frame - ultDor < 600) { if (g_log) { fprintf(g_log, "  dor calada: muito perto da anterior\n"); fflush(g_log); } return; }
+    sorteio ^= (uint32_t)frame * 2246822519u; if (!sorteio) sorteio = 0xC0FFEE11u;
+    sorteio ^= sorteio << 13; sorteio ^= sorteio >> 17; sorteio ^= sorteio << 5;
+    unsigned modulo = tipo == 'd' ? 3u : 2u;
+    if ((sorteio >> 8) % modulo != 0) { if (g_log) { fprintf(g_log, "  calada: sorteio\n"); fflush(g_log); } return; }
+  }
+  if (g_ocupado > g_quadro) {
+    esperaQuadros = g_ocupado - g_quadro + 12;
+    if (tipo != 'm' && !sempre && esperaQuadros > 180) { if (g_log) { fprintf(g_log, "  calada: voz de personagem ainda por %d quadros\n", esperaQuadros); fflush(g_log); } return; }
+    if (g_log) { fprintf(g_log, "  espera %d quadros (voz de personagem)\n", esperaQuadros); fflush(g_log); }
   }
   // Mais de uma fala para a mesma ação (chefes): toca uma só por vez (ataque em rodízio, dor em sorteio), para não falarem todas juntas.
   static unsigned rod[64]; static char rodAcao[64][16]; int ri = 0;
@@ -406,11 +421,12 @@ void CtVozInimigo(int frame, int enemyId, int tipo) {
     if (!e->som.pcm && !e->som.falhou) vozCarrega(&e->som, e->arq);
     if (e->som.falhou) continue;
     if (tipo == 'd' && !strstr(e->arq, "Silencio")) { ultDor = frame; ultFala[ri] = i + 1; }   // a vez calada não segura a próxima
-    vozMarca(e->arq, &e->som, e->atraso);
+    if (!strstr(e->arq, "Silencio")) ultQualquer = frame;
+    vozMarca(e->arq, &e->som, e->atraso + esperaQuadros);
     int k = 0;
     for (; k < VOZ_MAX_TOCANDO; k++) if (!g_toc[k].som) break;
     if (k == VOZ_MAX_TOCANDO) break;
-    g_toc[k].som = &e->som; g_toc[k].pos = -(long)e->atraso * g_hz / 60;
+    g_toc[k].som = &e->som; g_toc[k].pos = -(long)(e->atraso + esperaQuadros) * g_hz / 60;
   }
 }
 
