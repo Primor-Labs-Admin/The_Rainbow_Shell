@@ -23,3 +23,16 @@ Opção nova, desligada por padrão: uma barra com a vida que resta embaixo de c
 - Gameplay pelo launcher no macOS, em cópia dos dados, com vida dos inimigos aumentada só no motor de teste: a barra baixa com os golpes e some na derrota, nos temas Rebirth e Abalone, a 60 quadros por segundo.
 - Sem teste: chefes, inimigos voadores ou muito grandes, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Barra dos inimigos no padrão pedido e nome do alvo (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com duas imagens de referência: vida clara, trecho perdido em vermelho-escuro, segunda linha laranja e nome em quem está na mira (`docs/BARRA_INIMIGO.md`).
+
+- Teste sintético: modo `inimigos`, 15 verificações sem falhas; clássico, compacto e `ct_ui_batalha_classica_test.c` sem falhas; `rebirth` com as mesmas 2 falhas antigas.
+- Launcher, em cópia isolada: 64, 86 e 53 verificações, sem falhas.
+- Luta automática de 2500 quadros: desligada e ligada, registro e 81 imagens iguais aos de antes.
+- Correção no launcher: a interface da luta chegava um ou dois quadros antes da imagem e só o último registro era guardado; com algo mudando em todo quadro, o desenho atrasava. Agora há uma fila curta (`espera`, em `ui_abalone.gd`). Medido numa luta: interface no quadro certo de 48% para 95% das vezes, maior atraso de 8 para 2 quadros. Prova sintética da fila com o ui 1, 2 e 3 quadros à frente: 0 fora com o código novo, quase todos fora com o antigo.
+- `test_ui_abalone.gd` ganhou a prova da fila, mas a suíte não rodou aqui: ela depende do Pillow, que não está instalado.
+- Gameplay pelo launcher no macOS, em cópia dos dados e com vida dos inimigos aumentada só no motor de teste: temas Rebirth e Abalone, 60 quadros por segundo.
+- Sem teste: chefes, inimigos voadores ou muito grandes, mira em vários alvos no jogo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

@@ -266,7 +266,7 @@ const EN := {
   "Barra de vida dos inimigos:": "Enemy HP bars:",
   "aparece embaixo de cada inimigo.": "shown under each enemy.",
   "desligada, a luta não mostra a vida deles.": "off, battles do not show their HP.",
-  "Mostra uma barra com a vida que resta embaixo de cada inimigo, em todas as lutas, inclusive chefes. Precisa da interface do Abalone ligada. Vale na próxima partida.": "Shows a bar with the HP left under every enemy, in all battles, bosses included. Needs the Abalone interface on. Applies next game.",
+  "Mostra embaixo de cada inimigo a vida que resta e, na linha fina laranja, quanto falta para ele agir. O que ele acabou de perder fica em vermelho por um instante, e o nome aparece em quem você escolhe como alvo. Vale para todas as lutas, inclusive chefes. Precisa da interface do Abalone ligada. Vale na próxima partida.": "Shows under every enemy the HP left and, in the thin orange line, how close it is to acting. HP just lost stays red for a moment, and the name shows on the one you target. For all battles, bosses included. Needs the Abalone interface on. Applies next game.",
   "Vale na próxima partida.": "Applies next game.",
   "Pacote atualizado:": "Package updated:",
   "Suas escolhas foram mantidas; recursos novos começam desligados.": "Your choices were kept; new features start off.",
