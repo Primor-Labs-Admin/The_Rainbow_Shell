@@ -6,6 +6,7 @@ const AVISO_MS := 12000
 static var _sem := -1
 
 var ligado := false
+var leve := false          # partida desenhada em 720 linhas e ampliada, sem VSync: só quando não há placa
 var _aviso_ate := 0
 var _t0 := 0
 var _telas := 0
@@ -38,6 +39,17 @@ func _init() -> void:
 func comecar() -> void:
 	_zerar(-1)
 	_aviso_ate = Time.get_ticks_msec() + AVISO_MS if sem_placa() else 0
+	_modo_leve(sem_placa())
+
+func terminar() -> void:
+	hide()
+	_modo_leve(false)
+
+## Cada ponto da tela custa tempo de processador: em 1080p a partida caía a 30 quadros por segundo. Os menus não mudam.
+func _modo_leve(sim: bool) -> void:
+	if sim == leve or not is_inside_tree() or DisplayServer.get_name() == "headless": return
+	leve = sim
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT if sim else Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 
 func alternar() -> void:
 	ligado = not ligado

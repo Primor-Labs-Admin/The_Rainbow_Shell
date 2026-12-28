@@ -3453,6 +3453,7 @@ func _embed_begin(original: bool=false) -> void:
 	embed_active=true
 	embed_last_frame_ms=Time.get_ticks_msec()
 	desempenho.comecar()
+	_display_apply()
 	embed_texture=null
 	view.texture=null
 	ui_abalone.limpar()
@@ -3468,7 +3469,8 @@ func _embed_end() -> void:
 	estado_pedido=""
 	estado_pedido_incerto=false
 	fast_status.hide()
-	desempenho.hide()
+	desempenho.terminar()
+	_display_apply()
 	battle_hud.hide()
 	video_candidate=""
 	start_pause_panel.hide()
@@ -4204,7 +4206,7 @@ func _tema_aplicar_paineis() -> void:
 	_start_pause_aplicar_tema()
 	for dialog in [embed_dialog,modal_abalone]:
 		if is_instance_valid(dialog): dialog.aplicar_tema(tema_visual,acess_escala)
-	for panel in [captura_aviso,embed_loading,fast_status]:
+	for panel in [captura_aviso,embed_loading,fast_status,desempenho]:
 		if is_instance_valid(panel): PainelAbalone.aplicar_start(panel,tema_visual,acess_escala)
 
 # Visual theme is a local host preference; separate from mod choices and saves.
@@ -4301,7 +4303,7 @@ func _display_apply() -> void:
 			if target==Window.MODE_WINDOWED and display_window_size!=Vector2i.ZERO:
 				w.size=display_window_size
 				w.position=display_window_position
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_prefs.vsync else DisplayServer.VSYNC_DISABLED,w.get_window_id())
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_prefs.vsync and not desempenho.leve else DisplayServer.VSYNC_DISABLED,w.get_window_id())
 	_display_aperture()
 
 func _display_aperture() -> void:
