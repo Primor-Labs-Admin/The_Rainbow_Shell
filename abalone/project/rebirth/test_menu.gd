@@ -57,6 +57,9 @@ func _init() -> void:
 	var pecas: Array = Luzes.do_quadro(pagina, Vector2.ONE, -30.0)
 	ck(pecas.map(func(p): return p[0]) == [12, 4], "movem-se só o título e a linha escolhida")
 	ck(pecas[0][3] == Rect2(-30, 0, 150, 37), "as órbitas do título param antes da lista")
+	var feixe: Array = Luzes.do_quadro([{"t": 1, "a": 10, "x": 0, "y": 25, "w": 150, "h": 11}, {"t": 5, "a": 0, "v1": 0x71, "x": 9, "y": 26, "w": 8, "h": 8}], Vector2.ONE, -30.0)
+	ck(feixe.size() == 1 and feixe[0][1] == Rect2(-30, 25, 180, 11) and feixe[0][3] == Rect2(9, 26, 9, 9), "o feixe vai da borda da janela e o pulso sai do ícone")
+	ck(is_equal_approx(Luzes.pulso(0.0), 1.0) and Luzes.pulso(1.0) < 0.25 and Luzes.pulso(1.72) < 0.01 and is_equal_approx(Luzes.pulso(Luzes.PULSO), 1.0), "o pulso acende, apaga e recomeça")
 	var luz: Control = ui.luzes
 	ck(luz.get_parent() == ui.fundo, "as luzes ficam atrás das letras")
 	ck(not luz.is_processing(), "sem menu, as luzes ficam paradas")
