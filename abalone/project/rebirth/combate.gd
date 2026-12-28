@@ -84,7 +84,7 @@ static func grupos(recs: Array, largura: float) -> Array:
 			var w := float(r["w"])
 			var y := float(r["y"])
 			var direita := x + w * 0.5 > largura * 0.5
-			var area := Rect2(x - 14.0, y - 1.0, w + 28.0, maxf(70.0, float(r["h"]) + 2.0))
+			var area := Rect2(x - 14.0, y - 1.0, w + 28.0, maxf(70.0, float(r["h"]) + (2.0 if direita else 10.0)))   # a lista leva junto a descrição embaixo dela
 			var ancora := Vector2(x + w if direita else x, y)      # em cima: preso à primeira linha
 			var destino := y
 			if y > 100.0:                                          # embaixo: preso à base
@@ -140,6 +140,11 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float) -> 
 				_losango(ci, c, u * 3.4, Color(0.85, 0.88, 0.92, op))
 				_losango(ci, c, u * 2.2, Color(0.35, 0.38, 0.44, op))
 				_losango(ci, c, u * 1.0, Color(0.95, 0.97, 1.0, op))
+		8:                                           # descrição sob a lista: sombra que esmaece, fio e losango embaixo
+			_faixa(ci, r.grow_individual(u * 4.0, 0, 0, 0), [Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.62 * op), Color(0, 0, 0, 0.50 * op), Color(0, 0, 0, 0)])
+			D.draw_fade_line(ci, Vector2(r.position.x, r.end.y), r.size.x, fio, Color(D.PEARL, 0.85 * op))
+			_losango(ci, Vector2(r.position.x + u, r.end.y), u * 1.5, Color(D.PEARL, op))
+			_losango(ci, Vector2(r.position.x + u, r.end.y), u * 0.8, Color(0.05, 0.06, 0.08, op))
 		3:
 			if r.size.y <= 12.0 * u:                 # dica: letras soltas sobre um fio que esmaece
 				_faixa(ci, r, [Color(0, 0, 0, 0.55 * op), Color(0, 0, 0, 0.35 * op), Color(0, 0, 0, 0)])

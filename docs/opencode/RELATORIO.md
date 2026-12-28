@@ -36,3 +36,15 @@ A pedido do usuário, com a barra dos inimigos ligada a faixa de mensagens não 
 - Gameplay pelo launcher no macOS, tema Rebirth, em cópia dos dados: a faixa não aparece na mira nem no golpe.
 - Sem teste no jogo: o item que lê a vida. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Descrição da técnica sob a lista, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: a descrição fica embaixo do menu de técnicas (`docs/REBIRTH_COMBATE.md`). Vale também para itens e durante a mira.
+
+- Defeito reproduzido: ao mudar o menu de lugar (botão Y do jogo), o jogo fecha a janela da descrição e só a escreve de novo quando a mão anda. O texto agora vem da tabela de descrições, não da janela.
+- Teste sintético: modo `rebirth` com 23 verificações sem falhas (lista em cima e embaixo, texto longo em duas linhas). As 2 falhas antigas eram do teste, que simulava uma lista de técnicas vazia; corrigido. Clássico, compacto, `inimigos` e `ct_ui_batalha_classica_test.c` sem falhas.
+- Launcher, em cópia isolada: 64, 86 e 53 verificações, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 81 imagens iguais aos do motor antigo.
+- Gameplay pelo launcher no macOS, em cópia dos dados, 60 quadros por segundo: técnicas, técnica dupla, itens e mira, com o menu em cima e embaixo.
+- Sem mudança nos outros temas, onde a descrição continua na faixa do jogo. Sem teste: Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

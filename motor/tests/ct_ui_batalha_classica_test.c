@@ -26,6 +26,7 @@ int CtBattleTechListEntry(const uint8_t* m, int seat, int i, int* grey, int* cos
   (void)m; (void)seat; (void)i; *grey = 0; *cost = 0; return 0xFF;
 }
 int CtMenuTechMembers(int techId) { (void)techId; return 0; }
+int CtMenuDescText(int kind, int id, char* out, int cap) { (void)kind; (void)id; (void)cap; out[0] = 0; return 0; }
 
 #include "../src/ct_ui.c"
 #ifdef CT_UI_B_ALT
