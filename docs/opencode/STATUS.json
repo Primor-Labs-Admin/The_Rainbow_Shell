@@ -49,6 +49,14 @@
       "result": "automated_checks_passed",
       "human_approval": "tested_by_user_macos",
       "next": "revisão do pull request"
+    },
+    {
+      "batch": "barra-inimigo-ate-derrotar",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "pending",
+      "next": "ajustes depois do teste do usuário"
     }
   ],
   "limitations": [

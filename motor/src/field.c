@@ -47,6 +47,7 @@
 #include "ct_crono_runtime.h"
 #include "ct_sram_io.h"
 #include "ct_te_r14.h"
+#include "ct_derrotados.h"
 #include "ct_te_mmpx.h"
 #include "ct_voxel_diorama.h"
 #include "ct_te_minimap.h"
@@ -6866,6 +6867,23 @@ static void fieldTeMapOnSave(int slot) {
 #endif
 }
 
+/* The enemies already beaten (ct_derrotados.h): each save keeps its list, whatever the bar's option is now, so turning
+ * the option on later finds it whole. A New Game starts empty; a New Game+ begins by loading a save, and takes its list.
+ * Only under the launcher. A failure never fails or alters the save. */
+static void fieldDerrotados(const uint8_t* sram,int slot,int store) {
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+  if(!getenv("TRS_ABALONE_SESSION"))return;
+  uint8_t id[32],*bits=CtBattleBeaten();int r=-1,n=0;
+  if(!store)memset(bits,0,CT_DERR_BITS);
+  if(CtMenuSaveSlotValid(sram,CT_SRAM_BYTES,slot)&&CtTeMapSlotIdentity(sram,CT_SRAM_BYTES,(unsigned)slot,id))
+    r=store?CtDerrStore(fieldSramBase(),id,bits):CtDerrLoad(fieldSramBase(),id,bits);
+  for(int i=0;i<256;i++)n+=CtBattleFoeBeaten(i);
+  fprintf(stderr,"[derrotados] %s slot=%d ids=%d result=%d\n",store?"store":"load",slot,n,r);
+#else
+  (void)sram;(void)slot;(void)store;
+#endif
+}
+
 /* Never treat the ROM-free placeholder's zero bytes as evidence. */
 typedef struct FieldMpAuditSource {
   const uint8_t* active;
@@ -6894,6 +6912,7 @@ static int fieldCheckpoint(const char* suffix,const uint8_t* wram,int loc,int wo
   if(world){copy[0x0102]=(uint8_t)(wx>>3);copy[0x0103]=(uint8_t)(wy>>3);}
   int ok=CtMenuSaveWrite(battery,sizeof battery,0,copy)>0 && CtMenuSaveSlotValid(battery,sizeof battery,0) &&
     CtSramCheckpointStoreChecked(fieldSramBase(),suffix,battery,sizeof battery,fieldCheckpointValid);
+  if(ok)fieldDerrotados(battery,0,1);
   free(copy);
   return ok;
 #else
@@ -6980,6 +6999,7 @@ static void fieldEstadoPedido(void) {
     r = safe&&CtSramStore(path,g_estadoImg,sizeof g_estadoImg)?'1':'F';
     if(r=='1'&&!CtTeSaveDateStore(path,0,g_estadoImg,sizeof g_estadoImg))
       fprintf(stderr,"[save] pause date not stored; state already saved\n");
+    if(r=='1')fieldDerrotados(g_estadoImg,0,1);
   }
   CtEmbedTake("save-result");
   int sent = CtEmbedWrite("save-result", "save-result.tmp", &r, 1, NULL, 0);
@@ -18196,6 +18216,7 @@ int main(int argc, char** argv) {
                   continue;
                 }
                 int n = CtMenuSaveLoad(ldrSram, CT_SRAM_BYTES, ldrCur, s7);   // E657 JSL $FF:FAA3
+                fieldDerrotados(ldrSram, ldrCur, 0);
                 if (ldrEstado) {                             // the state is no slot: the game's Save cursor goes back
                   ldrCur = g_estadoImg[0x1FE9] < CT_MENU_SAVE_SLOTS ? g_estadoImg[0x1FE9] : 0;   //   to the last one
                   s7[0x0414] = (uint8_t)ldrCur;
@@ -18209,6 +18230,7 @@ int main(int argc, char** argv) {
                                      ldrCur, n, s7[0x0100] | (s7[0x0101] << 8));
               } else {                                       // E65D: the New Game row
                 CtMenuNewGameWipe(s7, ctCharBase, (long)sizeof ctCharBase);   // E65D JSR C2/956E
+                memset(CtBattleBeaten(), 0, 32);             // (the enemies beaten: a new game knows none)
                 fieldTeMapOnNewGame();                       // R14 opt-in; no-op unless CT_TE_MAP_PERSIST=1
                 glb[0x61] = 1;                               // E660 LDA #01 / STA $7F0061
                 // E666 `LDA $30:7FE1 / STA $299E` -- the snapshot half of the playthrough counter (FF/FA6F compares
@@ -19387,6 +19409,7 @@ int main(int argc, char** argv) {
                     !CtTeSavePreview(fieldSramPath(),menuSaveCur,fieldSram(),CT_SRAM_BYTES,menuFb,CAMW,CAMH))
                   fprintf(stderr,"[save] preview not stored; SRAM already saved\n");
 #endif
+                if (ok && !selftest) fieldDerrotados(fieldSram(), menuSaveCur, 1);
                 if (ok) fieldTeMapOnSave(menuSaveCur);       // R14 opt-in; no-op unless CT_TE_MAP_PERSIST=1
                 if (selftest) {
                   // Report what landed, read back out of the image: the slot's FF/FBE7 checksum and its $E41B

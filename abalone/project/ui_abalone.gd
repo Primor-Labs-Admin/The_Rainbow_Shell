@@ -1349,9 +1349,14 @@ func _barra_inimigo(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		if f[1] > 0.0: ci.draw_rect(Rect2(t.position, Vector2(maxf(t.size.x * f[1], 1.0), t.size.y)), f[2])
 		for x in [t.position.x - fio * 2.0, t.end.x + fio]:
 			ci.draw_rect(Rect2(x, t.position.y - fio, fio, t.size.y + fio * 2.0), Color(0.93, 0.93, 0.88, 0.95))
+	var fonte := _fonte()
+	if int(r["v2"]) == 0:                          # nunca derrotado: a vida é um "?"
+		var ti := maxi(roundi(4.4 * s.y * escala_texto), 7)
+		var oi := Vector2(vida.get_center().x - fonte.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, ti).x * 0.5, vida.get_center().y + (fonte.get_ascent(ti) - fonte.get_descent(ti)) * 0.5)
+		ci.draw_string_outline(fonte, oi, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, ti, maxi(roundi(s.y * 0.7), 1), Color(0.10, 0.09, 0.08, 0.9))
+		ci.draw_string(fonte, oi, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, ti, Color("f1fabd"))
 	var nome := String(r["txt"])
 	if nome.is_empty(): return
-	var fonte := _fonte()
 	var tam := maxi(roundi(6.6 * s.y * escala_texto), 9)
 	var larg := fonte.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 	var o := Vector2(clampf(vida.get_center().x - larg * 0.5, 2.0 * s.x, maxf(float(atual["w"]) * s.x - larg - 2.0 * s.x, 2.0 * s.x)), vida.position.y - 2.0 * s.y)

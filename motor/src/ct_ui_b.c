@@ -822,12 +822,12 @@ static void compactPublish(const CtUiBattleHud* in) {
 // ---- the enemies' HP bars (docs/BARRA_INIMIGO.md) ----
 int CtUiBattleFoeBars(void) {
   static int v = -1;
-  if (v < 0) { const char* e = getenv("TRS_BARRA_INIMIGO"); v = (e && !strcmp(e, "1")) ? 1 : 0; }
+  if (v < 0) { const char* e = getenv("TRS_BARRA_INIMIGO"); v = e && !strcmp(e, "1") ? 1 : e && !strcmp(e, "2") ? 2 : 0; }
   return v;
 }
 enum { FB_W = 34, FB_H = 2, FB_DY = 5, FB_FOOT = 217, FB_NAME = 8 };   // (the name's line, over the bar)
 enum { FB_HOLD = 30, FB_DRAIN = 45, FB_BLINK = 24 };   // frames: the lost HP stays, then drains; a blinking hand's gap
-static struct { int hp, trail, hold, named; } g_foe[8];
+static struct { int hp, trail, hold, named, open; } g_foe[8];   // open: its HP is shown, not a "?"
 
 // The enemy's turn, 0-255: its ATB timer ($AFAB, FF = held) against the load C1/BD6F gives it ($B158, haste, slow).
 static int foeTurn(const uint8_t* m, int x, int b) {
@@ -851,19 +851,23 @@ static void foeBars(const CtUiBattleHud* in) {
     else if (in->foeHand >> k & 1) g_foe[k].named = FB_BLINK;
     else if (g_foe[k].named > FB_BLINK) g_foe[k].named = 0;
     else if (g_foe[k].named) g_foe[k].named--;
-    if (!m[0x96F5 + x] || (m[0x9FF7 + x] & 0x80) || top <= 0) { g_foe[k].hp = g_foe[k].trail = 0; continue; }
+    if (!m[0x96F5 + x] || (m[0x9FF7 + x] & 0x80) || top <= 0) { g_foe[k].hp = g_foe[k].trail = g_foe[k].open = 0; continue; }
+    // Decided while it stands: the first one beaten falls with its HP unknown, the others of its kind show theirs. The
+    // item that reads the HP reads it here too.
+    const int digits = m[0x9F34] && m[0x9F29 + x];
+    if (hp > 0) g_foe[k].open = CtUiBattleFoeBars() == 1 || digits || CtBattleFoeBeaten(m[b]);
     if (hp >= g_foe[k].trail) { g_foe[k].trail = hp; g_foe[k].hold = 0; }
     else if (hp < g_foe[k].hp) g_foe[k].hold = hp ? FB_HOLD : 0;
     else if (g_foe[k].hold > 0) g_foe[k].hold--;
     else { g_foe[k].trail -= top / FB_DRAIN + 1; if (g_foe[k].trail < hp) g_foe[k].trail = hp; }
     g_foe[k].hp = hp;
-    if (g_foe[k].trail <= 0 || in->foeY[k] <= 0 || (hp > 0 && (m[0xA0A8 + x] || m[0xA09B + x]))) continue;
+    if ((!g_foe[k].open && hp <= 0) || g_foe[k].trail <= 0 || in->foeY[k] <= 0 || (hp > 0 && (m[0xA0A8 + x] || m[0xA09B + x]))) continue;
     char name[32] = "";
     // As the game's own box (C1/19D7-1A47): no name for the ids E1:DE80 marks; the HP too with the item that reads it.
     if (hp > 0 && g_foe[k].named && romByte(0x21DE80L + m[b]) <= 0) CtBattleEnemyName(m[b], name, sizeof name);
-    const int digits = m[0x9F34] && m[0x9F29 + x];
     int y = in->foeY[k] + FB_DY + (name[0] ? FB_NAME : 0);
     if (y > FB_FOOT) y = FB_FOOT;
+    if (!g_foe[k].open) { CtUiFoeGauge(in->foeX[k] - FB_W / 2, y, FB_W, FB_H, 0, 0, 0, foeTurn(m, x, b), name, 0); continue; }
     CtUiFoeGauge(in->foeX[k] - FB_W / 2, y, FB_W, FB_H, hp > top ? top : hp, top,
                  g_foe[k].trail >= top ? 255 : 255 * g_foe[k].trail / top, hp > 0 ? foeTurn(m, x, b) : 0, name, digits);
   }

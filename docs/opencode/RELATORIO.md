@@ -70,3 +70,15 @@ Os lotes acima, mais a janela integrada no macOS e o inglês dos avisos do launc
 - Aprovação humana: o usuário testou no macOS os lotes da barra e da descrição e pediu o pull request.
 - Sem teste: Windows, Linux, chefes, inimigos voadores ou muito grandes. `test_ui_abalone.gd` não rodou, por falta da biblioteca Pillow.
 - Próximo lote: revisão do pull request.
+
+## Barra dos inimigos com "?" até derrotar (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, a opção da barra passa a ter três valores: Desligado, Sempre e "Com ? até derrotar" (`docs/BARRA_INIMIGO.md`). A lista dos derrotados acompanha cada save e o New Game+.
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo novo `derrotados`, 6 verificações; `ct_derrotados_test.c`, novo, 15 (save copiado, arquivo estragado, arquivo cheio, atalho). Clássico 6, compacto 59, `rebirth` 23, `inimigos` 16 e cursor clássico 16. Sem falhas.
+- Launcher, em cópia isolada: `test_interface_language` 66, `rebirth/test_combate` 42, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros: registro e 80 imagens iguais aos do motor anterior, com a opção desligada e com o valor novo.
+- Gameplay pelo launcher no macOS, em cópia dos dados: inimigo novo com "?", vida à mostra nos outros depois da primeira derrota, salvamento pela pausa e pelo menu do jogo, e save da pausa recarregado com o inimigo já conhecido na luta seguinte.
+- New Game+ não foi jogado: a conclusão vem do código, onde o único caminho de carga de um save é o que lê a lista.
+- Sem teste: Windows, Linux e chefes. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

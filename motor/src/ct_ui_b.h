@@ -31,7 +31,9 @@ int CtUiBattleCompact(void);
 int CtUiBattleRebirth(void);
 // The compact menu's party cards: their left edge (*x) and the line under them, in the picture's space.
 int CtUiBattleCardsBottom(int spaceW, int* x);
-// A bar with the HP left under each enemy on the field (TRS_BARRA_INIMIGO=1; docs/BARRA_INIMIGO.md).
+// A bar with the HP left under each enemy on the field (TRS_BARRA_INIMIGO; docs/BARRA_INIMIGO.md): 0 off, 1 every
+// enemy, 2 every
+// enemy, with a "?" for the HP of the ones never beaten.
 int CtUiBattleFoeBars(void);
 void CtUiBattleHudPublish(const CtUiBattleHud* in);
 
