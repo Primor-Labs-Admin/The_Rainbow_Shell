@@ -26,3 +26,13 @@ A pedido do usuário, com duas imagens de referência: vida clara, trecho perdid
 - Gameplay pelo launcher no macOS, em cópia dos dados e com vida dos inimigos aumentada só no motor de teste: temas Rebirth e Abalone, 60 quadros por segundo.
 - Sem teste: chefes, inimigos voadores ou muito grandes, mira em vários alvos no jogo, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Nome do alvo só na barra (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com a barra dos inimigos ligada a faixa de mensagens não repete o nome do alvo. Os números de vida que ela mostra com o item próprio passam para o lado do nome.
+
+- Teste sintético: modo `inimigos`, 16 verificações sem falhas; os outros modos como antes.
+- Luta automática de 2500 quadros: desligada e ligada, registro e 81 imagens iguais aos de antes.
+- Gameplay pelo launcher no macOS, tema Rebirth, em cópia dos dados: a faixa não aparece na mira nem no golpe.
+- Sem teste no jogo: o item que lê a vida. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

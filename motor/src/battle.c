@@ -4973,7 +4973,7 @@ static uint8_t g_btMsg7F[0x201];
 // (0x8000 | the code the call ended on). The real calls then step a cursor over the units the same way (a quota of
 // glyphs, or up to a control code), so the words shown are the ones the strip has drawn.
 enum { UI_MSG_MAX = 640 };
-static struct { uint16_t u[UI_MSG_MAX]; int n, cur, techDesc, resolved; char localized[600]; } g_uiMsg;
+static struct { uint16_t u[UI_MSG_MAX]; int n, cur, techDesc, target, resolved; char localized[600]; } g_uiMsg;
 static uint8_t g_uiMsgBank[0x10000], g_uiMsg7F[sizeof g_btMsg7F];
 static void uiMsgCapture(const CtBattleHost* h, const uint8_t* rom, long rl) {
   g_uiMsg.n = g_uiMsg.cur = 0;
@@ -4982,6 +4982,9 @@ static void uiMsgCapture(const CtBattleHost* h, const uint8_t* rom, long rl) {
   g_uiMsg.techDesc = h->mem[0x95DB] == 1 && !h->mem[0x9609] &&
     h->mem[0x020D] == 0x09 && h->mem[0x020E] == 0x3A && h->mem[0x020F] == 0xCC &&
     h->mem[0x020C] == h->mem[0x9EE3];
+  // The attack's target box (battleTargetMsgPost): message 0B (name and HP) or 0C (name) of CE:EF11.
+  g_uiMsg.target = h->mem[0x020D] == 0x11 && h->mem[0x020E] == 0xEF && h->mem[0x020F] == 0xCE &&
+    (h->mem[0x020C] == 0x0B || h->mem[0x020C] == 0x0C);
   memcpy(g_uiMsgBank, h->mem, sizeof g_uiMsgBank); memcpy(g_uiMsg7F, g_btMsg7F, sizeof g_uiMsg7F);
   while (g_uiMsg.n < UI_MSG_MAX) {
     g_uiMsgBank[0x0235] = 0xFF; g_uiMsgBank[0x0236] = 0xFF;      // ($35: the glyph C2/5DC4 draws; no code is FFFF)
@@ -5018,6 +5021,7 @@ static int uiMsgDecode(char* out, int cap, int end) {
   out[w] = 0;
   return w;
 }
+int CtBattleUiMsgTarget(void) { return g_uiMsg.target; }
 int CtBattleUiMsgText(char* out, int cap) {
   if (!out || cap < 8) return 0;
   // Translation is keyed by a complete phrase, not the typewriter prefix.

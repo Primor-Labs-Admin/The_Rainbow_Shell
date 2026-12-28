@@ -317,7 +317,7 @@ static void inimigos(void) {
   mem[0x9FFA + 1] = 0x80; mem[0xA0AB + 2] = 1; put16(0x5FB0 + 3 * 0x80, 0); put16(0x5FB0 + 4 * 0x80, 250);   // hidden, leaving, beaten, over the top
   CtUiBattleHud h = hud(0x0CC0, 120, 150);
   for (int k = 0; k < 8; k++) { h.foeX[k] = 40 + 20 * k; h.foeY[k] = 90; }
-  h.foeY[5] = 223; mem[0xAF0D] = 7;
+  h.foeY[5] = 223; mem[0x5FAD] = 7;
   publish(&h);
   ck(count(4, CT_UI_G_FOE) == 3, "inimigos: barra só em quem está em campo e com vida");
   ck(g_rec[0].type == 4 && g_rec[0].a == CT_UI_G_FOE && g_rec[0].x + g_rec[0].w / 2 == 40 && g_rec[0].y > 90, "inimigos: centrada sob os pés, antes dos painéis");
@@ -328,8 +328,10 @@ static void inimigos(void) {
   ck(g_rec[0].len == 4 && !strncmp(g_pool + g_rec[0].text, "Foe7", 4) && !g_rec[1].len && g_rec[0].y == g_rec[1].y + FB_NAME, "inimigos: o nome só em quem está na mira, numa linha acima da barra");
   h.foeHand = 0x1010; publish(&h);
   ck(!g_rec[0].len && g_rec[1].len, "inimigos: a mira muda, o nome muda na hora");
-  h.foeHand = 0x111; publish(&h); h.foeHand = 0x101; mem[0xAF0D + 4] = 9;
+  h.foeHand = 0x111; publish(&h); h.foeHand = 0x101; mem[0x5FAD + 4 * 0x80] = 9;
   { int firme = 1; for (int f = 0; f < 12; f++) { publish(&h); if (!g_rec[0].len) firme = 0; } ck(firme, "inimigos: com vários alvos o nome não pisca com a mão"); }
+  mem[0x9F34] = 1; mem[0x9F29 + 3] = 1; publish(&h);
+  ck(g_rec[0].len == 13 && !strncmp(g_pool + g_rec[0].text, "Foe7  100/100", 13), "inimigos: com o item que lê a vida, os números vão com o nome");
   h.foeHand = 0; publish(&h);
   ck(!g_rec[0].len && !g_rec[1].len, "inimigos: sem a mão, os nomes somem");
   mem[0xB15B] = 80; mem[0xAFAE] = 20; put16(0x5FB0, 40); publish(&h);
