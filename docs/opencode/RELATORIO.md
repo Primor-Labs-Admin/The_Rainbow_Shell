@@ -267,3 +267,13 @@ A pedido do usuário, só no tema Rebirth: a página de Equipar refeita em três
 - Gameplay pelo launcher no macOS, em cópia dos dados: os três passos em 2,39:1, 16:9 e 4:3, e as quatro peças. Sem erros de script. De 84 a 91 quadros por segundo; na tela das peças, 91 com as luzes e 86 sem elas.
 - Sem teste: lista com mais de quatro peças (o jogo salvo não tem), grupo com mais de três personagens, equipar pela Loja, o jogo em inglês, sem os retratos, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Borda transparente da faixa lateral e título alinhado, no menu do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: a faixa azul clareia até a borda, com uma fatia transparente por fora, e o círculo do título fica na coluna dos losangos das opções.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 47 (5 novas), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 41, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal, Equipar, Itens, Técnicas e pausa em 2,39:1. Sem erros de script; 93 e 94 quadros por segundo.
+- Sem teste: a borda nova em 16:9 e 4:3, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

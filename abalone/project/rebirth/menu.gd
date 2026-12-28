@@ -13,6 +13,8 @@ static func fundo(ci: CanvasItem, r: Rect2) -> void:
 		PackedColorArray([Color("#2C4360"), Color("#4A5B6C"), Color("#1A2633"), Color("#0A1830")]))
 	var u := r.size.y / 224.0
 	_mostrador(ci, r.position + Vector2(r.size.x * 0.66, r.size.y * 0.44), u * 92.0, u, Color(0.80, 0.90, 1.0, 0.10))
+	for raio in [150.0, 176.0]:                  # aros largos, que passam por trás da faixa lateral
+		ci.draw_arc(r.position + Vector2(r.size.x * 0.66, r.size.y * 0.44), u * raio, 0, TAU, 160, Color(0.80, 0.90, 1.0, 0.13), maxf(u * 0.4, 1.0), true)
 	_mostrador(ci, r.position + Vector2(u * 6.0, u * 14.0), u * 58.0, u, Color(0.45, 0.75, 1.0, 0.20))
 	Combate._faixa(ci, Rect2(Vector2(r.end.x - r.size.x * 0.10, r.position.y), Vector2(r.size.x * 0.10, r.size.y)), [Color(0.05, 0.25, 0.60, 0.0), Color(0.05, 0.25, 0.60, 0.45)])
 
@@ -24,7 +26,9 @@ static func _mostrador(ci: CanvasItem, c: Vector2, raio: float, u: float, cor: C
 		ci.draw_line(c + v * raio * (0.84 if i % 5 == 0 else 0.89), c + v * raio * 0.94, cor, fio * (2.0 if i % 5 == 0 else 1.0), true)
 
 const FAIXA := Color(0.05, 0.20, 0.55, 0.94)      # onde a faixa lateral começa
-const FAIXA_FIM := Color(0.08, 0.30, 0.68, 0.86)  # e a cor dela junto ao corte
+const FAIXA_MEIO := Color(0.07, 0.27, 0.64, 0.88) # onde ela começa a clarear
+const FAIXA_FIM := Color(0.09, 0.30, 0.68, 0.46)  # junto ao corte, já se vê a cena atrás
+const FATIA := Color(0.10, 0.27, 0.66)            # e a fatia por fora do corte
 const RODAPE := Color(0, 0.01, 0.03, 0.72)       # e o rodapé
 
 ## Janela mais larga que a imagem: a faixa lateral e o rodapé, que nascem na borda da imagem, seguem até a da janela (`x`).
@@ -237,12 +241,28 @@ static func _etiqueta(ci: CanvasItem, r: Rect2, u: float, reta: bool) -> void:
 	for i in range(1, 5): eco.append(pts[i] + Vector2(u * 1.5, 0))
 	ci.draw_polyline(eco, Color(0.72, 0.86, 1.0, 0.60), maxf(u * 0.3, 1.0), true)
 
-## A faixa lateral: azul cheio até um corte inclinado, com losangos em fio por dentro.
+## Onde a faixa lateral acaba na altura `t` (0 a 1): x = a camada cheia, y = a fatia transparente por fora dela.
+static func corte(r: Rect2, u: float, t: float) -> Vector2:
+	var fora := lerpf(9.0, 19.0, t / 0.6) if t < 0.6 else lerpf(19.0, 12.0, (t - 0.6) / 0.4)
+	return Vector2(r.end.x - u * lerpf(21.0, 33.0, t), r.end.x - u * fora)
+
+## A faixa lateral: azul que clareia até um corte inclinado e uma fatia transparente depois dele, com losangos em fio por dentro.
 static func _lateral(ci: CanvasItem, r: Rect2, u: float) -> void:
-	var alto := r.end.x - u * 11.0
-	var baixo := r.end.x - u * 19.0
-	var forma := PackedVector2Array([r.position, Vector2(alto, r.position.y), Vector2(baixo, r.end.y), Vector2(r.position.x, r.end.y)])
-	ci.draw_polygon(forma, PackedColorArray([FAIXA, FAIXA_FIM, FAIXA_FIM, FAIXA]))
+	var c0 := corte(r, u, 0.0)
+	var c1 := corte(r, u, 1.0)
+	var some := Vector2(minf(u * 78.0, r.size.x * 0.5), 0)   # onde começa a clarear
+	var forma := PackedVector2Array([r.position, Vector2(c0.x, r.position.y), Vector2(c1.x, r.end.y), Vector2(r.position.x, r.end.y)])
+	ci.draw_polygon(PackedVector2Array([forma[0], forma[1] - some, forma[2] - some, forma[3]]), PackedColorArray([FAIXA, FAIXA_MEIO, FAIXA_MEIO, FAIXA]))
+	ci.draw_polygon(PackedVector2Array([forma[1] - some, forma[1], forma[2], forma[2] - some]), PackedColorArray([FAIXA_MEIO, FAIXA_FIM, FAIXA_FIM, FAIXA_MEIO]))
+	for i in 2:                                  # a fatia de fora: estreita até o meio e abre de novo embaixo
+		var de: float = [0.0, 0.6][i]
+		var ate: float = [0.6, 1.0][i]
+		var a := corte(r, u, de)
+		var b := corte(r, u, ate)
+		var cor_a := Color(FATIA, [0.50, 0.20][i])
+		var cor_b := Color(FATIA, [0.20, 0.50][i])
+		ci.draw_polygon(PackedVector2Array([Vector2(a.x, r.position.y + r.size.y * de), Vector2(a.y, r.position.y + r.size.y * de), Vector2(b.y, r.position.y + r.size.y * ate), Vector2(b.x, r.position.y + r.size.y * ate)]),
+			PackedColorArray([cor_a, cor_a, cor_b, cor_b]))
 	var fio := maxf(u * 0.3, 1.0)
 	for d in [[Vector2(0.74, 0.17), [22.0, 34.0, 50.0]], [Vector2(0.20, 0.80), [30.0, 46.0, 66.0]]]:
 		var c: Vector2 = r.position + r.size * d[0]
@@ -250,7 +270,6 @@ static func _lateral(ci: CanvasItem, r: Rect2, u: float) -> void:
 			var v: float = raio * u
 			for trecho in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([c + Vector2(0, -v), c + Vector2(v, 0), c + Vector2(0, v), c + Vector2(-v, 0), c + Vector2(0, -v)]), forma):
 				ci.draw_polyline(trecho, Color(0.62, 0.82, 1.0, 0.13), fio, true)
-	ci.draw_line(forma[1], forma[2], Color(0.45, 0.72, 1.0, 0.55), maxf(u * 0.4, 1.0), true)
 
 static func _fio_nome(ci: CanvasItem, r: Rect2, u: float, escolhido: bool) -> void:
 	var fio := maxf(u * 0.3, 1.0)

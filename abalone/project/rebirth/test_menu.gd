@@ -53,6 +53,11 @@ func _init() -> void:
 		ck(fonte_c.contains("passo[4] = { 0, 7, 20, 36 }") and fonte_c.contains("CtUiMPanel(ax, 106, 36, 72, RB_ARC)"), "os discos das peças estão onde o teste do arco os confere")
 	for i in 4: ck(MenuRebirth.arco(Rect2(0, 0, 36, 72), i / 3.0).distance_to(Vector2([0, 7, 20, 36][i], 24 * i)) < 0.6, "o arco passa pelo disco %d" % i)
 	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 12), 10, -30.0) == Rect2(-30, 10, 30, 12), "o feixe da opção escolhida nasce na borda da janela")
+	for t in [0.0, 0.3, 0.6, 1.0]:
+		var c: Vector2 = MenuRebirth.corte(Rect2(0, 0, 194, 224), 1.0, t)
+		ck(c.x < c.y and c.y < 194.0, "a fatia transparente fica por fora do corte, dentro da faixa (%.1f)" % t)
+	ck(MenuRebirth.FAIXA_FIM.a < MenuRebirth.FAIXA_MEIO.a and MenuRebirth.FAIXA_MEIO.a < MenuRebirth.FAIXA.a, "a faixa clareia em direção à borda")
+	if fonte_c != "": ck(fonte_c.contains("CtUiMPanel(4, 5, 19, 18, RB_DIAL)") and fonte_c.contains("CtUiMIcon(9, y - 1, (i == s->opt"), "o círculo do título tem o centro na coluna dos losangos")
 	var Luzes = Ui.LuzesRebirth
 	var pagina := [{"t": 1, "a": 1, "x": 0, "y": 0, "w": 140, "h": 224}, {"t": 1, "a": 12, "x": 8, "y": 2, "w": 18, "h": 18}, {"t": 1, "a": 0, "x": 8, "y": 37, "w": 120, "h": 156},
 		{"t": 1, "a": 2, "x": 11, "y": 51, "w": 110, "h": 13}, {"t": 1, "a": 4, "x": 11, "y": 65, "w": 110, "h": 13}, {"t": 1, "a": 12, "x": 200, "y": 7, "w": 18, "h": 18}]
