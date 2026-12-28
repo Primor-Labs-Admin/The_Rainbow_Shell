@@ -26,6 +26,7 @@ static int battleBuildHitSet(CtBattleHost* h, int group, int primary, int* out, 
 #include "player.h"      // CtJoypadHeldWord: the battle NMI's C2/84D2 (the pad latch CD/0340 reads $F8)
 #include "objslot.h"
 #include "vwf.h"         // C2/0003 / C2/0009: the message window's text (battleMsgVwfBegin / battleMsgVwfRun)
+#include "ct_ui_b.h"     // CtUiBattleRebirth: the list's Left / Right switch (battleListSwitch)
 #include "ct_ui.h"       // DEV09 interface Abalone: the message window's words for the host (uiMsgCapture)
 #include "texto_jogo.h"  // resolve complete technique descriptions before presenting them
 #include "move.h"       // ctVmC1Gate: C1/D005, the drops' AddItem
@@ -6772,6 +6773,29 @@ static void battleAutoAttack(CtBattleHost* h, int cur) {
   s[0x00EE] |= 0x80;                                                  // A on it
   h->autoWait = 0;
 }
+// ---- The Rainbow Shell: Left / Right inside the Tech / Item list changes who chooses (the Rebirth theme only) ----
+// On the cartridge the two are second Up / Down keys there. With the Rebirth arrangement, whose strip over the list shows
+// the neighbours, they do what a player would by hand, one key a pass: Cancel, Left / Right on the command row, and the
+// same list again. With nobody else ready, and in every other theme, the cartridge's rule.
+static void battleListSwitch(CtBattleHost* h, int cur) {
+  uint8_t* s = h->mem;
+  int list = h->itemOpen ? 2 : h->techOpen ? 1 : 0;
+  if (h->listStep) {
+    int step = h->listStep;
+    h->listStep = 0;
+    s[0x00EE] = s[0x00EF] = 0;                                   // (the keys between are ours)
+    if (cur < 0 || list || s[0x9609]) return;                    // the fight took the card meanwhile
+    if (step == 1) { s[0x00EF] = h->listDir > 0 ? 0x01 : 0x02; h->listStep = 2; }
+    else { s[0x95DC + cur] = (uint8_t)h->listKind; s[0x00EE] = 0x80; }
+    return;
+  }
+  uint8_t ef = s[0x00EF];
+  if (cur < 0 || !list || s[0x9609] || s[0x00EE] || !(ef & 0x03) || (ef & 0x0C) || !CtUiOn() || !CtUiBattleRebirth()) return;
+  if (!battleQueued(s, (cur + 1) % 3) && !battleQueued(s, (cur + 2) % 3)) return;
+  h->listDir = ef & 0x01 ? 1 : -1; h->listKind = list; h->listStep = 1;
+  CtUiBattleListHold(list);
+  s[0x00EF] = 0; s[0x00EE] = 0x08;
+}
 static void battleMenuPass(CtBattleHost* h, int masha, const char* pass) {
   uint8_t* s = h->mem;
   int boxed = battleQueueBoxMove(s);                             // C1/10CE / 10ED / 1104 JSR C1/1B67
@@ -6780,6 +6804,7 @@ static void battleMenuPass(CtBattleHost* h, int masha, const char* pass) {
   if (s[0x95D5] != (uint8_t)h->followSeat) { h->followSeat = s[0x95D5]; h->followTouched = h->followKeep; }
   h->followKeep = 0;
   int cur = battleQueueHead(s);
+  battleListSwitch(h, cur);                                      // (the Rebirth theme's; else nothing)
   battleAutoAttack(h, cur);                                      // (the Rainbow Shell's option; off: nothing)
   if (masha && cur >= 0) s[0x00EE] |= 0x80;
   CtBattleOamEntry b[4];                                         // C1/1157-1167: a chooser and no target select -> C1/1115,
@@ -16794,6 +16819,7 @@ void CtBattleBegin(CtBattleHost* h) {
   h->fxTeardownT = 0; h->fxTeardownLong = 0; h->fxTeardownRuns = 0;
   for (int k = 0; k < 16; k++) { h->palK[k] = -1; h->palKind[k] = 0; }   // the live CGRAM page = the base page
   h->iterPh = -1; h->iterHead = 0; h->pendEdges = 0; h->navDir = 0; h->navRepeat = 0;   // no iteration yet; nav state
+  h->listStep = 0;
   h->autoSeat = -1; h->autoManual = 0; h->autoWait = 0;                // the automatic attack's watch (battleAutoAttack)
   h->mashaRelease = 0;                                                 // MASHA alternate press/release toggle
   h->holdBtnPrev = 0; h->menuPassHold = 0; h->pcThinkDelay = 0; h->dispOpenPend = 0;         // the pad latch's CT_HOLDBTN history; no action tail

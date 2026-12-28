@@ -84,7 +84,8 @@ static func grupos(recs: Array, largura: float) -> Array:
 			var w := float(r["w"])
 			var y := float(r["y"])
 			var direita := x + w * 0.5 > largura * 0.5
-			var area := Rect2(x - 14.0, y - 1.0, w + 28.0, maxf(70.0, float(r["h"]) + (2.0 if direita else 20.0)))   # a lista leva junto a descrição embaixo dela, até a segunda linha
+			var troca := 0.0 if direita else 16.0                   # a troca de personagem, em cima da lista, vai junto
+			var area := Rect2(x - 14.0, y - 1.0 - troca, w + 28.0, troca + maxf(70.0, float(r["h"]) + (2.0 if direita else 20.0)))   # a lista leva junto a descrição embaixo dela, até a segunda linha
 			var ancora := Vector2(x + w if direita else x, y)      # em cima: preso à primeira linha
 			var destino := y
 			if y > 60.0:                                           # embaixo: preso à base (a lista de seis linhas começa perto de 90)
@@ -193,6 +194,34 @@ static func barra(ci: CanvasItem, r: Rect2, tipo: int, k: float, u: float) -> vo
 		_:
 			_caixa(ci, r, Color(0.42, 0.05, 0.09, 0.90))
 			if k > 0.0: _faixa(ci, cheio, [Color("#FF6A5C"), Color("#FFC2A8")] if k < 0.25 else [Color("#9CE6A6"), Color("#F6FFF4")])
+
+## Quem está à esquerda e à direita de quem escolhe: o rosto, a tecla da seta e, no meio, um ponto por membro. `codigo`
+## = o do motor (rebirthSwitch, ct_ui_b.c). Quem ainda não pode agir aparece escuro e sem a tecla.
+const FOTO := Vector2(20.0, 13.75)
+static func troca(ci: CanvasItem, pessoas, codigo: int, o: Vector2, largura: float, s: Vector2) -> void:
+	var u := s.y
+	var fio := maxf(u * 0.3, 1.0)
+	for lado in 2:
+		var id := codigo >> (3 * lado) & 7
+		if id == 7: continue
+		var pronto := codigo & (0x40 << lado) != 0
+		var r := Rect2(o + Vector2(0.0 if lado == 0 else (largura - FOTO.x) * s.x, 0), FOTO * s)
+		_caixa(ci, r, Color(0.02, 0.03, 0.05, 0.85))
+		var tex: Texture2D = pessoas.tira(id, roundi(r.size.x))
+		if tex != null: ci.draw_texture_rect(tex, r, false, Color.WHITE if pronto else Color(0.36, 0.38, 0.44))
+		ci.draw_rect(r, Color(0.85, 0.90, 0.96, 0.85 if pronto else 0.35), false, fio, true)
+		if not pronto: continue
+		var d := -1.0 if lado == 0 else 1.0
+		var c := Vector2(r.end.x if lado == 0 else r.position.x, r.get_center().y) - Vector2(d * 5.0 * s.x, 0)
+		var tecla := Rect2(c - Vector2(3.2, 3.2) * u, Vector2(6.4, 6.4) * u)
+		_caixa(ci, tecla, Color(0.05, 0.06, 0.08, 0.92))
+		ci.draw_rect(tecla, Color(D.PEARL, 0.85), false, fio, true)
+		_poli(ci, PackedVector2Array([c + Vector2(d * 1.8, 0) * u, c + Vector2(-d * 1.2, 1.9) * u, c + Vector2(-d * 1.2, -1.9) * u]), D.PEARL)
+	var n := codigo >> 10 & 3
+	for i in n:
+		var p := o + Vector2(largura * 0.5 * s.x + (i - (n - 1) * 0.5) * 4.4 * u, 11.6 * u)
+		if i == codigo >> 8 & 3: ci.draw_circle(p, u * 1.7, D.PEARL, true, -1.0, true)
+		ci.draw_circle(p, u * 1.1, Color("#46BDF5"), true, -1.0, true)
 
 static func marca(ci: CanvasItem, o: Vector2, s: Vector2) -> void:
 	var c := o + Vector2(3.4, 4.0) * s

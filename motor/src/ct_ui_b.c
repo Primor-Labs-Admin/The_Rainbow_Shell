@@ -297,9 +297,13 @@ int CtUiBattleCompact(void) {
 // corner, the list in the bottom-left one, both against the strip's edge of the screen (the top when the strip is there).
 // Same rows, words and hand as the compact menu. Asked anew every call: the theme may change during the fight.
 int CtUiBattleRebirth(void) { return CtUiBattleCompact() && CtTeUiTema() == 'R'; }
+enum { RB_HOLD = 24 };                                       // frames, at most, a switch keeps the list drawn
+static int g_rebHold, g_rebHoldAge;
+void CtUiBattleListHold(int kind) { g_rebHold = kind; g_rebHoldAge = 0; }
 static int g_rebParty;                                       // the Tech / Item list is open: the party gets its panel too
 static int g_reb, g_rebTop;                             // this publish: on, and the first line of both groups
-enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_LIST = 100, RB_Y = 148, RB_HEAD = 11, RB_FACE_UP = 5 };
+enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_LIST = 100, RB_Y = 148, RB_HEAD = 11, RB_FACE_UP = 5,
+       RB_SWITCH_H = 14, RB_SWITCH_TOP = 12 };               // the strip over the list, and how far it pushes the list at the top
 
 enum { CK_W = 80, CK_H = 22, CK_GAP = 2, CK_TOP = 4, CK_EDGE = 4 };   // the party cards
 enum { CL_ROW = 12, CL_GAP = 0, CL_HEAD = 10, CL_PAD = 3, CL_HINT = 10 };   // the list beside the seat (one panel)
@@ -459,11 +463,34 @@ static int rebirthFace(const CtUiBattleHud* in, int seat) {
 static void rebirthFaceAt(int face, int right, int y, int h) {
   if (face >= 0) CtUiIcon(right - RB_FACE_W, y, 0xE000 | h << 4 | face);   // E000 | height << 4 | charId
 }
+// The strip over the list: the other two on the sides Left / Right goes to, the chooser's name between them. On an icon
+// the host draws (D000 | left charId | right charId << 3, 7 = none | 40 / 80 the left / right one is ready | the
+// chooser's place among the party << 8 | how many they are << 10).
+static int g_rebSwitch;                                      // this publish has it
+static int rebirthHasSwitch(const CtUiBattleHud* in, int seat) {
+  if (!g_reb || rebirthFace(in, seat) < 0) return 0;
+  for (int d = 1; d < 3; d++) { int o = (seat + d) % 3; if (in->mem[0x96F5 + o] && rebirthFace(in, o) >= 0) return 1; }
+  return 0;
+}
+static void rebirthSwitch(const CtUiBattleHud* in, int seat, int x, int w, int y) {
+  const uint8_t* m = in->mem;
+  const int left = (seat + 2) % 3, right = (seat + 1) % 3;
+  int code = 0xD000, place = 0, n = 0;
+  code |= m[0x96F5 + left] && rebirthFace(in, left) >= 0 ? rebirthFace(in, left) : 7;
+  code |= (m[0x96F5 + right] && rebirthFace(in, right) >= 0 ? rebirthFace(in, right) : 7) << 3;
+  if (m[0xA6D9 + left] != 0xFF) code |= 0x40;
+  if (m[0xA6D9 + right] != 0xFF) code |= 0x80;
+  for (int s = 0; s < 3; s++) if (m[0x96F5 + s]) { if (s < seat) place++; n++; }
+  char nm[48]; seatName(m, seat, nm, sizeof nm);
+  CtUiTroca(x, y, w, code | place << 8 | n << 10);
+  CtUiText(x + w / 2 - 20, y + 2, 5, CT_S_ROW, CT_UI_C_NORMAL, CT_UI_A_CENTER, nm);
+}
 static int rebirthSubFrame(const CtUiBattleHud* in, int seat, int w, int rows) {
   const int x = RB_EDGE, blk = seatBlock(seat);
   const int y = g_rebTop - (g_rebTop == RB_Y ? (rows - 3) * CL_ROW + 12 : 0);   // at the bottom it grows upwards, over its note
   const int face = rebirthFace(in, seat), up = face >= 0 ? RB_FACE_UP : 0;
   CtUiPanel(x, y - up, w, up + CL_HEAD + rows * CL_ROW + 4, CT_UI_P_BANNER, 255);
+  if (g_rebSwitch) rebirthSwitch(in, seat, x, w, y - up - RB_SWITCH_H - 1);
   rebirthFaceAt(face, x + w, y - up, up + CL_HEAD - 1);
   CtUiText(x + 5, y + 2 - up / 2, 5, CT_S_NAME, CT_UI_C_TITLE, CT_UI_A_LEFT,
            g_rebSub == 1 ? sis("batalha.comando.tecnica", "Tech") : sis("batalha.comando.item", "Item"));
@@ -478,9 +505,12 @@ static int compactFrame(const CtUiBattleHud* in, int seat, int w, int rows, cons
   if (g_reb && g_rebSub) { *ox = RB_EDGE; *side = 2; return rebirthSubFrame(in, seat, w, rows); }
   if (g_reb) {                                               // a light band with the name, a dark box per row, the hint
     char who[48]; seatName(in->mem, seat, who, sizeof who);
+    const int sw = g_rebSwitch && !in->mem[0x9609];          // (not while aiming: Left / Right walks the targets there)
+    if (sw) snprintf(who, sizeof who, "%s", sis("batalha.comandos", CtIdioma() == CT_IDIOMA_PT ? "Comandos" : "Commands"));
     const int rx = RB_EDGE, ry = g_rebTop;
     const int face = rebirthFace(in, seat), up = face >= 0 ? RB_FACE_UP : 0, bh = CL_HEAD - 1 + up;
     CtUiPanel(rx, ry - up, w, bh, CT_UI_P_BANNER, 255);
+    if (sw) rebirthSwitch(in, seat, rx, w, ry - up - RB_SWITCH_H - 1);
     rebirthFaceAt(face, rx + w, ry - up, bh);
     CtUiText(rx + 5, ry + 2 - up / 2, (w - 16 - (face >= 0 ? RB_FACE_W - 10 : 0)) / 8, CT_S_NAME, CT_UI_C_TITLE, CT_UI_A_LEFT, who);
     for (int r = 0; r < rows; r++) CtUiPanel(rx, ry + CL_HEAD + r * CL_ROW, w, CL_ROW - 1, CT_UI_P_MENU, 255);
@@ -818,11 +848,17 @@ static void compactPublish(const CtUiBattleHud* in) {
   // While a target is chosen from a list, the fight stashes the list's level in $A86B (level + 1) and $95DB reads 0.
   // Only the Rebirth arrangement reads the stash; the other themes keep their label ("Attack") as it was.
   const int level = g_reb && target && !m[0x95DB] && m[0xA86B] ? m[0xA86B] - 1 : m[0x95DB];
-  const int sub = !g_reb || target || chooser < 0 || in->footY[chooser] <= 0 ? 0
+  int sub = !g_reb || target || chooser < 0 || in->footY[chooser] <= 0 ? 0
                 : level == 1 && in->src == 0xA6E1 ? 1 : level == 2 && in->src == 0x0E80 ? 2 : 0;
+  if (g_rebHold) {                                           // (a switch inside the list: battleListSwitch, battle.c)
+    if (sub || target || !g_reb || chooser < 0 || in->footY[chooser] <= 0 || ++g_rebHoldAge > RB_HOLD) g_rebHold = 0;
+    else sub = g_rebHold;
+  }
   g_rebParty = sub != 0;
   compactCards(in, chooser, mask, !target && in->src == 0xA6E1 && level == 1);
   if (chooser < 0 || in->footY[chooser] <= 0) return;
+  g_rebSwitch = rebirthHasSwitch(in, chooser);
+  if (g_rebSwitch && g_rebTop != RB_Y) g_rebTop += RB_SWITCH_TOP;   // (kept while aiming, so the list does not jump)
   if (target) { compactTarget(in, chooser, level); return; }
   g_rebSub = sub;
   if (g_rebSub == 1) rebirthTech(in, chooser);

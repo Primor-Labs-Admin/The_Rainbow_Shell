@@ -1543,6 +1543,9 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		var alto := float(c >> 4 & 0xFF)
 		personagens.na_faixa(ci, c & 7, Rect2(o, Vector2(maxf(personagens.FAIXA_LARGURA, alto), alto) * s), c & 8 != 0)
 		return
+	if c >= 0xD000:                                # a troca de personagem sobre a lista (só a luta do Rebirth pede)
+		Combate.troca(ci, personagens, c, o, float(r["w"]), s)
+		return
 	if c >= 0x100:                                 # personagem em imagem (só o menu do Rebirth pede)
 		personagens.desenhar(ci, c & 0x7F, o, float(c >> 8) * s.y)
 		return

@@ -204,6 +204,7 @@ typedef struct CtBattleHost {
   int followSeat, followTouched, followKeep;
   // The Rainbow Shell's automatic attack (TRS_ATAQUE_AUTO=1, battle.c battleAutoAttack; off = the cartridge's rule):
   // the chooser the option is watching, whether the player took the card over (any key), and the idle passes left.
+  int listStep, listDir, listKind;      // the Left / Right switch inside a list (battleListSwitch)
   int autoSeat, autoManual, autoWait;
   int mashaRelease;          // CT_BATTLE_MASHA alternate press/release toggle (tick-based): the target-select
                              // confirm (battle_actionfx.md P5) needs two distinct A edges per attack

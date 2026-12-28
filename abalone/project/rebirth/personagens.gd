@@ -18,7 +18,7 @@ var _rostos := {}        # personagem -> retrato quadrado inteiro, do mod
 var _do_jogo := {}       # o mesmo, do jogo aberto agora: quando existe, o motor pediu estes
 var _sessao := ""
 var _lido := true        # os do jogo já foram procurados nesta sessão
-var _tiras := {}         # personagem -> [largura em pixels, recorte já reduzido]
+var _tiras := {}         # [personagem, largura em pixels] -> recorte já reduzido
 var _faixas := {}        # [personagem, tamanho em pixels, etiqueta] -> recorte que esmaece
 var _texturas := {}      # personagem -> [altura em pixels, textura já reduzida]
 
@@ -110,15 +110,16 @@ func rostos(ci: CanvasItem, codigo: int, o: Vector2, s: Vector2) -> void:
 
 func tira(id: int, largura: int) -> Texture2D:
 	if _rosto(id) == null or largura < 1: return null
-	var pronta: Array = _tiras.get(id, [])
-	if pronta.size() == 2 and pronta[0] == largura: return pronta[1]
+	var chave := [id, largura]
+	if _tiras.has(chave): return _tiras[chave]
+	if _tiras.size() >= 48: _tiras.clear()             # tamanhos de janela que já não servem
 	var img := _rosto(id)
 	var n := img.get_width()
 	var q: Vector3 = ROSTO[id] * n
 	img = img.get_region(Rect2i(roundi(q.x), roundi(q.y), roundi(q.z), roundi(q.z * TIRA.y / TIRA.x)))
 	_ajustar(img, largura, maxi(1, roundi(largura * TIRA.y / TIRA.x)))
-	_tiras[id] = [largura, ImageTexture.create_from_image(img)]
-	return _tiras[id][1]
+	_tiras[chave] = ImageTexture.create_from_image(img)
+	return _tiras[chave]
 
 ## O rosto encostado à direita de uma faixa ou linha: nasce transparente à esquerda e fica inteiro na ponta. Numa
 ## etiqueta de pontas agudas (`etiqueta`) some também à direita.

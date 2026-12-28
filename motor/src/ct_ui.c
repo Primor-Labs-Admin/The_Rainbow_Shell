@@ -207,6 +207,10 @@ void CtUiMapa(const uint8_t mask[4096], unsigned px, unsigned py, int mode, int 
   Rec* r = add(7); if (!r) return;
   r->a = (uint8_t)mode; r->b = (uint8_t)terreno; r->v1 = (uint16_t)px; r->v2 = (uint16_t)py; r->text = pooled(t, &r->len);
 }
+void CtUiTroca(int x, int y, int w, int code) {
+  Rec* r = add(5); if (!r) return;
+  r->x = (int16_t)x; r->y = (int16_t)y; r->w = (int16_t)w; r->v1 = (uint16_t)code;
+}
 void CtUiEquipe(const uint8_t* mem, const char* (*nameOf)(int)) {
   if (!mem || !nameOf) return;
   for (int s = 0; s < 3; s++) {
