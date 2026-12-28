@@ -122,6 +122,14 @@ func _init() -> void:
 	fundo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 
+# A janela pode crescer sem o canvas mudar de medida: as figuras e os rostos são refeitos para os pixels novos.
+func _enter_tree() -> void:
+	if not get_viewport().size_changed.is_connected(_redesenhar): get_viewport().size_changed.connect(_redesenhar)
+
+func _exit_tree() -> void:
+	if get_viewport().size_changed.is_connected(_redesenhar): get_viewport().size_changed.disconnect(_redesenhar)
+
+
 ## Põe as duas camadas sobre o TextureRect do quadro.
 func instalar(quadro: Control) -> void:
 	quadro.add_child(fundo)

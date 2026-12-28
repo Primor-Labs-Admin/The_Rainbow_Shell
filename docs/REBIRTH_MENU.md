@@ -51,6 +51,8 @@ O menu do Rebirth usa figuras de corpo inteiro próprias do tema, em `abalone/pr
 
 São sete imagens geradas por IA, fornecidas pelo usuário (os originais trazem a assinatura C2PA da OpenAI), recortadas rente ao desenho e gravadas em WebP com transparência. Não vêm da ROM.
 
+Figuras e rostos são reduzidos para os pixels da tela, e não para os do canvas, que tem uns 720 de altura e é esticado pela janela (`nitidez`, em `personagens.gd`). A figura nunca passa do tamanho do arquivo, e tudo é refeito quando a janela muda de tamanho.
+
 Cada arquivo tem a altura do próprio desenho; a estatura vem de `ESTATURA` e o ponto do chão, no meio dos pés, de `PES`, em `personagens.gd`. Cada figura é lida no primeiro uso (cerca de 30 ms cada). O app informa ao motor quais tem (`TRS_UI_PERSONAGENS`), o motor deixa de pintar aqueles sprites e pede a figura num registro de ícone: `altura << 8 | 0x80 | personagem`, com os pés no ponto. Quem não tem arquivo fica com o sprite do jogo. O motor só considera que o app tem rostos quando os retratos do mod estão ligados (`TRS_UI_RETRATOS`); senão entrega os do jogo.
 
 ## Onde está
