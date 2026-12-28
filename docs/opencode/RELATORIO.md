@@ -206,3 +206,12 @@ A pedido do usuário: a sobra branca à direita dos cartões passa de 2 para 4 p
 - Teste sintético em C: classico 6, compacto 63, rebirth 63, inimigos 16, derrotados 6 e equipe 8, sem falhas.
 - Gameplay pelo launcher no macOS, em cópia dos dados: na captura da lista de técnicas, as duas bordas medem o mesmo. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Brilho da barra de ação mais forte, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+O usuário não via o brilho. A animação rodava, mas o meio da barra já era ciano quase branco: na captura, o pulso ia só de (169, 247, 255) a (235, 255, 255). Agora a barra cheia tem um azul fechado de base, o meio vai do azul ao branco, e um clarão passa da barra em cima e embaixo, só no meio (`_acao` e `_halo`, em `rebirth/combate.gd`). O motor não mudou.
+
+- Launcher, em cópia isolada: `rebirth/test_combate` 60 (3 novas: a diferença do pulso se vê, as pontas não piscam, o clarão apaga por inteiro), `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: em seis capturas, o meio foi de (33, 156, 221) a (235, 253, 254). 70 quadros por segundo com e sem o movimento, com os testes do launcher rodando ao mesmo tempo.
+- Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

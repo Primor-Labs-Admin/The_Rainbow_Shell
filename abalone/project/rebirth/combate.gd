@@ -182,11 +182,11 @@ static func barra(ci: CanvasItem, r: Rect2, tipo: int, k: float, u: float, tempo
 			var sopro := 0.5 + 0.5 * sin(tempo * 3.2)
 			_caixa(ci, r, Color(0.01, 0.03, 0.06, 0.75))
 			if k >= 1.0:
-				_caixa(ci, r.grow(u * (1.3 + 0.5 * sopro)), Color(CIANO, 0.12 + 0.10 * sopro))
-				_caixa(ci, r.grow(u * 0.6), Color(CIANO, 0.20 + 0.14 * sopro))
-				_faixa(ci, r, _luz([Color("#1F9FD8"), Color("#8DF3FF"), Color("#1F9FD8")], 0.25 + 0.70 * sopro))
+				_caixa(ci, r.grow(u * 0.6), Color(CIANO, 0.22))
+				for f in [2.6, 1.5]: _faixa(ci, r.grow_individual(0, u * f, 0, u * f), _halo(0.50 * sopro))
+				_faixa(ci, r, _acao(sopro))
 			elif k > 0.0:
-				_faixa(ci, cheio, _luz([Color("#1C6FA8"), Color("#27B7C4")], 0.10 + 0.30 * sopro))
+				_faixa(ci, cheio, _luz([Color("#1C6FA8"), Color("#27B7C4")], 0.45 * sopro))
 				_caixa(ci, Rect2(cheio.end.x - u * 0.4, r.position.y, u * 0.4, r.size.y), Color(0.85, 1, 1, 0.95))
 			ci.draw_rect(r, Color(0.78, 0.84, 0.88, 0.85), false, maxf(u * 0.2, 1.0), true)
 		1:
@@ -368,6 +368,14 @@ static func _luz(cores: Array, forca: float) -> Array:
 		var d := (x - 0.5) / 0.19
 		saida.append(cor.lerp(Color(0.94, 1.0, 1.0, cor.a), forca * exp(-d * d)))
 	return saida
+
+## A barra de ação cheia: azul fechado de ponta a ponta, para a luz do meio ter de onde sair. `sopro` vai de 0 a 1.
+static func _acao(sopro: float) -> Array:
+	return _luz([Color("#1580C6"), Color("#1F9BDC"), Color("#1580C6")], sopro)
+
+## O clarão que passa da barra, em cima e embaixo, só no meio.
+static func _halo(forca: float) -> Array:
+	return range(17).map(func(i): return Color(CIANO.lerp(Color.WHITE, 0.4), forca * exp(-pow((i / 16.0 - 0.5) / 0.19, 2.0))))
 
 ## O cartão de quem age: a borda direita respira, por baixo do texto.
 static func _clarao(ci: CanvasItem, r: Rect2, op: float, u: float, tempo: float) -> void:
