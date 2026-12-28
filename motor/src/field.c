@@ -220,6 +220,29 @@ static int hostTrace(void) {
   if (tr < 0) { const char* e = getenv("CT_HOST_TRACE"); tr = (e && *e) ? 1 : 0; }
   return tr;
 }
+// The sound card's clock and the computer's never agree: a queue fed one frame per frame slowly fills or empties, and a
+// dropped or missing 1/60 s is a crack. So the block is stretched or shrunk by at most 0.4 % (not heard as pitch) to
+// hold the queue at a level. Catmull-Rom between samples; `out` takes n + 8 pairs. Returns the pairs written.
+static int somAjusta(const int16_t* in, int n, int16_t* out, double queued, double alvo, int novo) {
+  static double h[3][2], pos, nivel; static int tem;
+  if (novo || !tem) { for (int i = 0; i < 3; i++) h[i][0] = h[i][1] = 0; pos = 0; nivel = alvo; tem = 1; }
+  nivel += (queued - nivel) * .05;                                   // (the device takes 1024 at a time: the level is a mean)
+  double e = (nivel - alvo) / n * .002; e = e > .004 ? .004 : e < -.004 ? -.004 : e;
+  int o = 0;
+  while (pos < n && o < n + 8) {
+    const int i = (int)pos; const double t = pos - i;
+    for (int c = 0; c < 2; c++) {
+      #define P(k) ((k) < 3 ? h[k][c] : (double)in[((k) - 3) * 2 + c])
+      const double a = P(i), b = P(i + 1), d = P(i + 2), f = P(i + 3);
+      #undef P
+      double v = b + .5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - f + t * (3 * (b - d) + f - a)));
+      if (novo && o < 240) v = v * o / 240;                          // (after silence: 5 ms up, no step)
+      out[o * 2 + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : lrint(v)); }
+    o++; pos += 1 + e; }
+  pos -= n;
+  for (int i = 0; i < 3; i++) for (int c = 0; c < 2; c++) h[i][c] = in[(n - 3 + i) * 2 + c];
+  return o;
+}
 static double g_hostWorkT = -1.0;       // (CT_HOST_TRACE=2: where the last pace ended -- a pass's work starts there)
 static void hostPaceDo(void);
 static void hostPace(void) {             // called once per engine frame, after its present
@@ -15674,6 +15697,7 @@ int main(int argc, char** argv) {
             // clear; the dropped block is one 1/60 s at a 100 ms backlog.
             Uint32 q = SDL_GetQueuedAudioSize(audioDev);
             if ((long)q > paceMaxQ) paceMaxQ = (long)q;
+            if (hostTrace() && frameNo % 20 == 0) fprintf(stderr, "host: frame %d audio queue %u B\n", frameNo, (unsigned)q);
             // The frame's samples are taken every tick and only queued under the gate -- the reference's own order
             // (it generates a frame of audio whether or not it hands it over), so the output stream a probe reads
             // (CT_AUDIO_PCM) does not depend on how fast the device drains.
@@ -15681,7 +15705,7 @@ int main(int argc, char** argv) {
               CtAudioSamplesPair(audio,audioBuf,audioAlt,audioSamplesPerFrame);
               memcpy(audioBuf,audioAlt,(size_t)audioSamplesPerFrame*2*sizeof *audioBuf);
             } else CtAudioSamples(audio, audioBuf, audioSamplesPerFrame);
-            if (!g_teFast.active && q <= (Uint32)audioSamplesPerFrame * 4 * 6) {
+            if (!g_teFast.active && q <= (Uint32)audioSamplesPerFrame * 4 * (somFolga ? 12 : 6)) {
               CtVozOpcao(CtSettingsGet()->vozes);                // (a opção pode mudar no F1 durante o jogo)
               CtVozMixGain(audioBuf, audioSamplesPerFrame, CtSettingsGet()->voiceVolume);          // The Rainbow Shell: as vozes dos golpes (só som; desligadas = nada)
               { const CtSettings* st = CtSettingsGet();           // the player's volume (settings.h), on the output only
@@ -15693,9 +15717,14 @@ int main(int argc, char** argv) {
               // quadro vira outro buraco; com folga (silêncio de somFolga quadros, uma vez) os atrasos pequenos somem.
               if (q == 0) {
                 if (paceQueued) somVazios++;
+                if (hostTrace()) fprintf(stderr, "host: frame %d audio queue empty\n", frameNo);
                 for (int k = 0; k < somFolga; k++) SDL_QueueAudio(audioDev, somSilencio, (Uint32)audioSamplesPerFrame * 4);
               }
-              SDL_QueueAudio(audioDev, audioBuf, (Uint32)audioSamplesPerFrame * 4);
+              if (somFolga && audioSamplesPerFrame >= 8 && audioSamplesPerFrame <= 3200) {
+                static int16_t aj[(3200 + 8) * 2];
+                const int k = somAjusta(audioBuf, audioSamplesPerFrame, aj, q / 4.0, audioSamplesPerFrame * (somFolga + .5), q == 0);
+                SDL_QueueAudio(audioDev, aj, (Uint32)k * 4);
+              } else SDL_QueueAudio(audioDev, audioBuf, (Uint32)audioSamplesPerFrame * 4);
               paceQueued++;
             } else { paceSkipped++;
                      if (hostTrace()) fprintf(stderr, "host: frame %d audio block dropped by the level gate (queue %u B)\n", frameNo, (unsigned)q); }
