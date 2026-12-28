@@ -335,6 +335,30 @@ static void rebirth(void) {
     mem[0x95DF] = 1; publish(&h);
     ck(findText("Tech nine whose words need a") && findText("second line"), "rebirth: descrição longa em duas linhas");
     mem[0x95DF] = 0; }
+  // the strip over the list: only with faces, over the commands and the lists, never while aiming
+  mem[0x2980] = 0; mem[0x2981] = 1; mem[0x2982] = 2;
+  for (int s = 0; s < 3; s++) mem[0xA6D9 + s] = s == 2 ? 0xFF : (uint8_t)s;
+  setenv("TRS_UI_PERSONAGENS", "012", 1);
+  for (int top = 0; top < 2; top++) for (int sub = 0; sub < 2; sub++) {
+    if (sub) { mem[0x95DB] = 1; h = hud(0xA6E1, 120, 150); } else { mem[0x95DB] = 0; openWindow(0, 0); h = hud(0x0CC0, 120, 150); }
+    h.y0 = h.bandTop = top ? 8 : 160; publish(&h);
+    const Rec *t = NULL, *list = NULL;
+    for (int i = 0; i < g_nrec; i++) {
+      if (g_rec[i].type == 5 && (g_rec[i].v1 & 0xF000) == 0xD000) t = &g_rec[i];
+      if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_BANNER && g_rec[i].x < 100) list = &g_rec[i];
+    }
+    ck(t && list && t->y >= 0 && t->y + RB_SWITCH_H < list->y + 1 && t->w == list->w, "rebirth: troca em cima da lista, na tela");
+    ck(t && t->v1 == (0xD000 | 2 | 1 << 3 | 0x80 | 0 << 8 | 3 << 10), "rebirth: vizinhos, quem está pronto e o lugar");
+    if (!sub) ck(findText("Commands") != NULL, "rebirth: a faixa diz Comandos, o nome fica na troca");
+  }
+  mem[0x95DB] = 0; openWindow(0, 0); h = hud(0x0CC0, 120, 150);
+  CtUiBattleListHold(1); publish(&h);
+  ck(count(1, CT_UI_P_MEMBERS) == 1 && !findText("Commands"), "rebirth: na troca, a lista continua desenhada");
+  for (int i = 0; i < RB_HOLD; i++) publish(&h);
+  ck(findText("Commands") && !count(1, CT_UI_P_MEMBERS), "rebirth: se a lista não reabre, voltam os comandos");
+  mem[0x95DB] = 0; mem[0x9609] = 1; publish(&h);
+  { int t = 0; for (int i = 0; i < g_nrec; i++) t += g_rec[i].type == 5 && (g_rec[i].v1 & 0xF000) == 0xD000; ck(!t && !findText("Commands"), "rebirth: na mira, sem troca"); }
+  mem[0x9609] = 0; unsetenv("TRS_UI_PERSONAGENS");
   mem[0x95DB] = 0; openWindow(0, 0); h = hud(0x0CC0, 120, 150); publish(&h);
   ck(!count(1, CT_UI_P_MEMBERS) && !findText("Members"), "rebirth: nos comandos, sem o painel da equipe");
   ck(!count(1, CT_UI_P_NOTE), "rebirth: nos comandos, sem descrição de técnica");

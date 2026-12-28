@@ -11,6 +11,9 @@ func ck(ok: bool, nome: String) -> void:
 		falhas += 1
 		print("FAIL: ", nome)
 
+func topo_troca() -> Array:
+	return Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 95, "w": 100, "h": 91}], 256.0)
+
 func _init() -> void:
 	var s := Vector2(4, 4)
 	var recs := [
@@ -35,6 +38,7 @@ func _init() -> void:
 	var cheia: Array = Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 95, "w": 100, "h": 91}], 256.0)
 	ck(is_equal_approx(float(cheia[0]["d"]), Combate.BASE), "a lista de seis linhas embaixo fica presa à base da tela")
 	ck(Combate.transformacao(cheia, {"x": 13, "y": 199}, s).x.y < 0.0, "a segunda linha da descrição inclina com a lista")
+	ck(Combate.transformacao(topo_troca(), {"x": 8, "y": 80}, s).x.y < 0.0, "a troca de personagem inclina com a lista")
 	var membros: Array = Combate.grupos([{"t": 1, "a": 9, "x": 144, "y": 137, "w": 104, "h": 70}, {"t": 1, "a": 0, "x": 136, "y": 188, "w": 104, "h": 19}], 256.0)
 	ck(membros.size() == 1 and is_equal_approx(float(membros[0]["d"]), Combate.BASE) and Combate.transformacao(membros, {"x": 136, "y": 188}, s).x.y > 0.0, "o painel da equipe inclina com os cartões, preso à base")
 	var topo: Array = Combate.grupos([{"t": 1, "a": 5, "x": 8, "y": 5, "w": 100, "h": 91}], 256.0)

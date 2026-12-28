@@ -101,3 +101,15 @@ A pedido do usuário, com imagem de referência: ao abrir técnicas ou itens na 
 - Gameplay pelo launcher no macOS, em cópia dos dados: técnicas com o menu em cima e itens com o menu embaixo.
 - Sem teste: o título em inglês ao vivo, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Troca de personagem sobre a lista, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: rostos dos vizinhos em cima do menu da luta, com as setas, e esquerda/direita trocando de personagem também dentro das listas (`docs/REBIRTH_COMBATE.md`).
+
+- Muda o controle, só neste tema: dentro das listas, esquerda e direita deixam de ser um segundo cima e baixo quando há outro membro pronto.
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo `rebirth` com 41 verificações (13 novas); os outros modos (6, 59, 16, 6 e 8) e o cursor clássico (16) sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 44, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior.
+- Gameplay pelo launcher no macOS, em cópia dos dados: troca nos comandos, nos itens e nas técnicas, com o menu em cima e embaixo. Na troca dentro dos itens, a lista ficou desenhada nos 50 quadros observados.
+- Sem teste: equipe de dois, membro ainda não pronto ao vivo (só sintético), controle físico, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
