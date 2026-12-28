@@ -267,7 +267,9 @@ class Confirmacao extends Control:
 	var foco := 0                          # 0 confirmar, último voltar, no meio os extras
 	var sem_voltar := false                # só um botão de saída (aviso): B/Esc ainda fecham pelo canceled
 	var _extras: Array = []                # [[texto, ação], ...]
-	var _linha: HBoxContainer
+	var _linha: BoxContainer               # em pé no Rebirth
+	var _fio: Control
+	var _dica: HBoxContainer
 	var painel: PanelContainer
 	var botoes: Array[Button] = []
 	var _titulo: Label
@@ -291,6 +293,7 @@ class Confirmacao extends Control:
 	func _aplicar_estilo() -> void:
 		# Callback supplied by the launcher before any popup.
 		if estilo_aplicar.is_valid(): estilo_aplicar.call(self,tema_visual,escala_visual)
+		Janela.vestir_dialogo(self,Janela.ativo(painel))
 
 	var estilo_aplicar: Callable
 
@@ -312,18 +315,20 @@ class Confirmacao extends Control:
 		painel.add_child(col)
 		_titulo = Menu._titulo_arco("", 30, 2)
 		col.add_child(_titulo)
-		col.add_child(Fio.new())
+		_fio = Fio.new()
+		col.add_child(_fio)
 		_corpo = Menu._rotulo("", 19, Menu.AZUL)
 		_corpo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_corpo.custom_minimum_size = Vector2(572, 0)
 		col.add_child(_corpo)
-		_linha = HBoxContainer.new()
+		_linha = BoxContainer.new()
 		_linha.add_theme_constant_override("separation", 12)
 		_linha.alignment = BoxContainer.ALIGNMENT_CENTER
 		for i in 2:
 			_novo_botao()
 		col.add_child(_linha)
-		col.add_child(Estilo.dica([["A · Enter", "confirmar a escolha"], ["← →", "mudar"], ["B · Esc", "voltar"]]))
+		_dica = Estilo.dica([["A · Enter", "confirmar a escolha"], ["← →", "mudar"], ["B · Esc", "voltar"]])
+		col.add_child(_dica)
 		add_child(painel)
 
 	func _novo_botao() -> Button:
@@ -364,7 +369,11 @@ class Confirmacao extends Control:
 		_centralizar()
 
 	func _centralizar() -> void:
+		if Janela.ativo(painel): Janela.vestir_dialogo(self, true)
 		painel.reset_size()
+		if _linha.vertical and size.y > 0.0 and painel.size.y > size.y - 16.0:   # texto longo: os botões em pé não cabem
+			Janela.botoes_lado_a_lado(self)
+			painel.reset_size()
 		painel.position = ((size - painel.size) * 0.5).floor()
 
 	func _notification(what: int) -> void:

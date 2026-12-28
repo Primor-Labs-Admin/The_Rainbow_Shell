@@ -55,9 +55,11 @@ func _init() -> void:
 	var mods := OS.get_cache_dir().path_join("trs-rostos-%d" % OS.get_process_id())
 	var pasta := mods.path_join("retratos_novos/retratos/rosto")
 	DirAccess.make_dir_recursive_absolute(pasta)
-	ck(ui.personagens.carregar(mods) == "" and ui.personagens.tira(0, 32) == null, "sem retratos: sem rostos")
+	ui.personagens.carregar(mods)
+	ck(ui.personagens.tira(0, 32) == null, "sem retratos: sem rostos")
 	Image.create_empty(64, 64, false, Image.FORMAT_RGB8).save_png(pasta.path_join("crono.png"))
 	Image.create_empty(64, 32, false, Image.FORMAT_RGB8).save_png(pasta.path_join("marle.png"))
+	ui.personagens.corpos = "res://nada"
 	ck(ui.personagens.carregar(mods) == "", "rosto não conta como figura de corpo")
 	ck(ui.personagens.tira(0, 32) != null and ui.personagens.tira(0, 32).get_size() == Vector2(32, 22), "rosto recortado na proporção da lista")
 	ck(ui.personagens.tira(1, 32) == null and ui.personagens.tira(7, 32) == null, "retrato que não é quadrado e lugar vazio ficam de fora")
@@ -69,13 +71,25 @@ func _init() -> void:
 		ui.aplicar_tema(tema)
 		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [], "w": 256, "h": 224}
 		ck(ui.combate_rebirth() == (tema == "rebirth"), "desenho próprio só no Rebirth: " + tema)
-	for caso in [["rebirth", 4, false, true], ["rebirth", 4, true, false], ["rebirth", 2, false, false], ["abalone", 4, false, false]]:
+	for caso in [["rebirth", 4, false, true], ["rebirth", 4, true, false], ["rebirth", 2, false, true], ["rebirth", 2, true, false], ["rebirth", 5, false, false], ["abalone", 4, false, false]]:
 		ui.aplicar_tema(caso[0])
 		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [{"t": 1, "a": caso[1], "x": 8, "y": 20, "w": 90, "h": 11, "b": 255}], "w": 256, "h": 224}
 		ui.efeitos_reduzidos = caso[2]
-		ck(ui._anima == caso[3], "a linha escolhida só se move no Rebirth e sem \"Reduzir efeitos\": %s" % str(caso))
+		ck(ui._anima == caso[3], "a linha escolhida e o cartão de quem age só se movem no Rebirth e sem \"Reduzir efeitos\": %s" % str(caso))
 	ui.efeitos_reduzidos = false
 	ui.aplicar_tema("rebirth")
+	for caso in [[2, true], [0, false], [3, false]]:
+		ui.atual = {"tela": Ui.TELA_COMBATE, "recs": [{"t": 4, "a": caso[0], "x": 8, "y": 20, "w": 61, "h": 3, "v1": 9, "v2": 32}], "w": 256, "h": 224}
+		ui._redesenhar()
+		ck(ui._anima == caso[1], "das barras, só a de ação se move: %s" % str(caso))
+	var paradas := [Color.RED, Color.BLUE]
+	var luz := Combate._luz(paradas, 1.0)
+	ck(luz[0].g < 0.01 and luz[-1].g < 0.01 and luz[0].r > 0.99 and luz[-1].b > 0.99 and luz[8].r > 0.9 and luz[8].g > 0.9, "a luz fica no meio da barra e não chega às pontas")
+	var apagada: Color = Combate._acao(0.0)[8]
+	var acesa: Color = Combate._acao(1.0)[8]
+	ck(acesa.get_luminance() - apagada.get_luminance() > 0.35, "o pulso da barra cheia se vê: o meio vai do azul ao branco")
+	ck(absf(Combate._acao(0.0)[0].g - Combate._acao(1.0)[0].g) < 0.01, "as pontas não piscam")
+	ck(Combate._halo(0.5)[8].a > 0.45 and Combate._halo(0.5)[0].a < 0.01 and Combate._halo(0.0)[8].a == 0.0, "o clarão sai só do meio e apaga por inteiro")
 	ui.atual = {"tela": Ui.TELA_CAMPO, "recs": [], "w": 256, "h": 224}
 	ck(not ui.combate_rebirth(), "fora da luta não vale")
 	ui.free()

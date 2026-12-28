@@ -86,8 +86,8 @@ void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int tu
 void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind);
 // The host asks for its own art (never on by default; both need CtUiOn()):
 int  CtUiIconesNovos(void);     // TRS_UI_ICONES=1: the menus' picture icons go as icon records (CT_UI_I_*), not pixels
-// The faces beside a name in the Rebirth interface: the host's own pictures (TRS_UI_PERSONAGENS, a digit per charId) or,
-// without any, the game's portraits, handed to it once in the session file "rostos" (p = the seven, [w][h] + RGB).
+// The faces beside a name in the Rebirth interface: the host's own pictures (the new portraits on, and a digit per charId
+// in TRS_UI_PERSONAGENS) or, without them, the game's portraits, handed to it once in the session file "rostos" (p = the seven, [w][h] + RGB).
 void CtUiRostosPublicar(const uint8_t* const* p);
 int  CtUiRosto(int charId);     // 1 = the host has this one's face
 int  CtUiRetratosNovos(void);   // TRS_UI_RETRATOS=1: portraits and standing figures go as character-art records

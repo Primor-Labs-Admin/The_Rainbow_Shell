@@ -1,11 +1,13 @@
 // ct_ui_falante_test.c -- the speaker mark of a dialogue line (TUI1 record 2, v1 bit 1 / v2). Synthetic strings only.
 // Build: cc -std=gnu11 -O2 -DCT_DATAFREE=1 -I motor/src motor/tests/ct_ui_falante_test.c -lm -o teste && TRS_EMBEDDED=1 TRS_UI_ABALONE=1 ./teste
+//   (and once more as ./teste figuras, with TRS_EMBED_DIR = an empty folder)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "tables/menu_loader.h"
 const char* CtTextoSistema(const char* chave, const char* fallback) { (void)chave; return fallback; }
 int CtTextoJogoAtivo(void) { return 0; }
+int CtTextoJogoTroca(void) { return 0; }
 const char* CtTextoJogo(int cat, int id) { (void)cat; (void)id; return NULL; }
 const char* CtTextoJogoTrocarCat(const char* utf8, int cat) { (void)utf8; (void)cat; return NULL; }
 #include "../src/ct_ui.c"
@@ -15,7 +17,19 @@ const char* CT_TBL_CONST ctLoaderEra[8];
 static int g_n, g_falhas;
 static void ck(int ok, const char* what) { g_n++; if (!ok) { g_falhas++; printf("FALHA %s\n", what); } }
 static int f(const char* s) { return CtUiDFalante(s, (int)strlen(s)); }
-int main(void) {
+// The Rebirth theme's standing figures without the new portraits: the faces are still the game's, handed over as before.
+static int figuras(void) {
+  static uint8_t um[2 + 48 * 48 * 3] = { 48, 48 }; const uint8_t* sete[8] = { um, um, um, um, um, um, um, um };
+  setenv("TRS_UI_PERSONAGENS", "0123456", 1); unsetenv("TRS_UI_RETRATOS");
+  ck(!CtUiRosto(0), "figures alone are not faces");
+  CtUiRostosPublicar(sete);
+  ck(CtUiRosto(0) && CtUiRosto(6) && !CtUiRosto(7), "the game's portraits, with the theme's figures on");
+  printf("FALANTE figuras: %d checks, %d failures\n", g_n, g_falhas);
+  return g_falhas != 0;
+}
+int main(int argc, char** argv) {
+  if (argc > 1 && !strcmp(argv[1], "figuras")) return figuras();
+  setenv("TRS_UI_RETRATOS", "1", 1);
   ck(f("Lucca: Oi!") == 6, "name");
   ck(f("Old Man: Hello") == 8, "two words");
   ck(f("Guarda 1: Alto!") == 9, "digit");

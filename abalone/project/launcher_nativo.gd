@@ -1468,6 +1468,37 @@ func _req_ui(que: String) -> String:
 	converter.ui_abalone = true
 	return InterfaceLanguage.compose(" Interface moderna no jogo ligada junto: %s precisa dela.") % InterfaceLanguage.compose(que)
 
+func _ui_dependentes() -> Array:
+	var nomes: Array = []
+	if native_voxel: nomes.append("Diorama 3D voxel")
+	if converter.crono_falante: nomes.append("Crono falante")
+	if converter.menu_batalha_compacto: nomes.append("Menu de combate compacto")
+	for m in mods:
+		if not _option_for(m,"retratos").is_empty() and Mods.ativo(m,choices): nomes.append("Retratos e figuras novos")
+	return nomes
+
+# Sem a interface moderna nenhum tema aparece dentro da partida: um toque sem querer não pode desligá-la.
+func _ui_desligar_confirmar() -> void:
+	var dialog := _modal_novo()
+	if dialog == null: return
+	dialog.title = InterfaceLanguage.compose("Desligar a interface moderna?")
+	dialog.dialog_text = InterfaceLanguage.compose("O tema %s deixa de aparecer dentro da partida: menus, diálogos e combate voltam às janelas e letras originais do jogo.") % _tema_nome(tema_visual)
+	var nomes := _ui_dependentes()
+	if not nomes.is_empty():
+		dialog.dialog_text += "\n\n" + InterfaceLanguage.compose("Também desliga: %s.") % ", ".join(nomes.map(func(n): return InterfaceLanguage.compose(n)))
+	dialog.ok_button_text = "Desligar"
+	dialog.cancel_button_text = "Manter ligada"
+	dialog.confirmed.connect(func():
+		_modal_fechar(dialog)
+		converter.ui_abalone = false
+		var cascata := _ui_desliga_dependentes()
+		_save_choices()
+		_msg("Preferência atualizada. Vale ao iniciar o jogo." + cascata)
+		if menu != null: menu.atualizar())
+	dialog.canceled.connect(_modal_fechar.bind(dialog))
+	dialog.popup_centered()
+	dialog.escolher(1)                             # abre em Manter ligada
+
 func _ui_desliga_dependentes() -> String:
 	var nomes: Array = []
 	if native_voxel:
@@ -1598,16 +1629,17 @@ func _menu_mudar(id: String, delta: int) -> void:
 		_msg("Menu de combate: " + ("compacto, ao lado de quem age." if converter.menu_batalha_compacto else "clássico, a faixa larga embaixo.") + " Vale na próxima partida." + junto_mb)
 		return
 	if id in ["map_history","adaptive_render","ui_abalone"]:
-		var cascata := ""
 		if id=="ui_abalone":
-			converter.ui_abalone=not converter.ui_abalone
-			if not converter.ui_abalone: cascata=_ui_desliga_dependentes()
+			if converter.ui_abalone:
+				_ui_desligar_confirmar()
+				return
+			converter.ui_abalone=true
 		elif id=="map_history":
 			converter.map_history=not converter.map_history
 		else:
 			converter.adaptive_render=not converter.adaptive_render
 		_save_choices()
-		_msg("Preferência atualizada. Vale ao iniciar o jogo." + cascata)
+		_msg("Preferência atualizada. Vale ao iniciar o jogo.")
 		return
 	if id=="auto_checkpoint" or id=="quick_checkpoint":
 		if id=="auto_checkpoint":
@@ -2170,6 +2202,7 @@ func _estado_escolher(sair: bool) -> void:
 		return
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
+	dialog.painel.set_meta("icone",5)                 # o disquete no losango do Rebirth
 	dialog.title=InterfaceLanguage.compose("Salvar e sair" if sair else "Salvar estado")
 	var rows: PackedStringArray=[]
 	for slot in range(1,4):
@@ -2204,6 +2237,7 @@ func _estado_carregar_escolher() -> void:
 		return
 	var dialog:=_novo_dialogo_tema()
 	embed_dialog=dialog
+	dialog.painel.set_meta("icone",8)
 	dialog.title=InterfaceLanguage.compose("Carregar estado")
 	var rows: PackedStringArray=[]
 	for slot in range(1,4):
@@ -3459,6 +3493,7 @@ func _embed_begin(original: bool=false) -> void:
 	ui_abalone.limpar()
 	_embed_load_bindings()
 	_embed_send(0,true)
+	_janela_publicar_sessao()
 	menu.definir_cena_visivel(false)
 	menu.hide()
 	view.show()
@@ -3833,7 +3868,9 @@ func _start_pause_build() -> void:
 	start_pause_panel.add_child(list)
 	var title := Menu._titulo_arco(tr("Pausa").to_upper(),32,6)
 	list.add_child(title)
-	list.add_child(PainelAbalone.Fio.new())
+	var fio_titulo := PainelAbalone.Fio.new()
+	fio_titulo.set_meta("sem_rebirth",true)
+	list.add_child(fio_titulo)
 	# "Menu do Rainbow Shell" (índice 5, no fim para não mudar os outros): o mesmo que o Home. No Windows a Xbox Game Bar
 	# toma o botão central do controle e o Home nunca chega ao jogo; por aqui qualquer controle abre o menu do Abalone.
 	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell","Carregar estado"]:
@@ -3855,6 +3892,8 @@ func _start_pause_build() -> void:
 	start_pause_buttons[6].pressed.connect(_estado_carregar_escolher)
 	var icones := [7,5,9,10,11,12,8]                  # os do tema Rebirth, na ordem dos botões
 	for i in icones.size(): start_pause_buttons[i].set_meta("icone",icones[i])
+	title.set_meta("medalha",true)
+	title.add_child(PainelAbalone.Janela.Cena.new(start_pause_panel,start_pause_buttons))
 	# Keep existing indices for controller mappings/regressions; display load next to save.
 	list.move_child(start_pause_buttons[6],start_pause_buttons[2].get_index())
 	list.add_child(PainelAbalone.Fio.new())
@@ -3868,6 +3907,7 @@ func _start_pause_build() -> void:
 
 func _start_pause_aplicar_tema() -> void:
 	if start_pause_panel == null or start_pause_veu == null: return
+	start_pause_panel.set_meta("quieto",acess_reduzir)
 	# Written every time: the language may have changed since the panel was built.
 	(start_pause_panel.get_child(0).get_child(0) as Label).text=tr("Pausa") if tema_visual=="rebirth" else tr("Pausa").to_upper()
 	var appearance := "%s:%d" % [tema_visual,acess_escala]
@@ -4192,7 +4232,22 @@ func _tema_publicar_sessao() -> bool:
 	if not Mods.native_root_safe(folder): return false
 	var d:=DirAccess.open(folder)
 	if d==null or d.is_link("ui-theme") or d.dir_exists("ui-theme"): return false
+	_janela_publicar_sessao()
 	return _gravar_atomico(folder,"ui-theme",{"madreperola":"TRST1M","timeegg":"TRST1E","rebirth":"TRST1R"}.get(tema_visual,"TRST1A"))
+
+# O formato da área de apresentação, para o menu do Rebirth ser montado na largura da janela (CtTeUiJanela, no motor).
+# Registro fixo de nove bytes; sem ele, o menu fica na largura da imagem do jogo.
+var _janela_enviada := -1
+func _janela_publicar_sessao() -> void:
+	if not converter.embedded or converter.session_dir.is_empty(): return
+	var area := DisplayPrefs.aperture(size,display_prefs.ratio).size
+	if area.x < 1.0 or area.y < 1.0: return
+	var folder: String = converter.session_dir
+	var valor := clampi(roundi(area.x * 1000.0 / area.y),1000,6000)
+	if valor == _janela_enviada and FileAccess.file_exists(folder.path_join("ui-janela")): return
+	var d := DirAccess.open(folder)
+	if not Mods.native_root_safe(folder) or d == null or d.is_link("ui-janela") or d.dir_exists("ui-janela"): return
+	if _gravar_atomico(folder,"ui-janela","TRSJ1%04d" % valor): _janela_enviada = valor
 
 func _tema_aplicar_global() -> void:
 	converter.tema_visual=tema_visual
@@ -4314,6 +4369,7 @@ func _display_aperture() -> void:
 		node.position=rect.position
 		node.size=rect.size
 	_view_fit()
+	_janela_publicar_sessao()
 
 # DEV09: com o quadro nativo (TAF2) o Abalone encaixa a imagem pela proporção do jogo (pixels lógicos x proporção do
 # pixel) e amplia uma única vez, no shader; sem TAF2 mantém o comportamento antigo (manter proporção da textura).

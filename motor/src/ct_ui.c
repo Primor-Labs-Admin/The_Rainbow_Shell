@@ -46,11 +46,16 @@ static int pedido(const char* nome, int* cache) {
 }
 int CtUiIconesNovos(void) { static int c = -1; return pedido("TRS_UI_ICONES", &c); }
 int CtUiRetratosNovos(void) { static int c = -1; return pedido("TRS_UI_RETRATOS", &c); }
+// The host has faces of its own only with the new portraits on; TRS_UI_PERSONAGENS alone means just the Rebirth theme's
+// standing figures, which need no portraits.
+static const char* rostosDoApp(void) {
+  const char* v = getenv("TRS_UI_PERSONAGENS");
+  return v && *v && CtUiRetratosNovos() ? v : NULL;
+}
 static int g_rostosJogo;                          // "rostos" was written: the host has the game's seven portraits
 void CtUiRostosPublicar(const uint8_t* const* p) {
-  const char* v = getenv("TRS_UI_PERSONAGENS");
   static uint8_t b[4 + 7 * 48 * 48 * 3] = { 'T', 'R', 'F', '1' };
-  if (!CtUiOn() || (v && *v)) return;
+  if (!CtUiOn() || rostosDoApp()) return;
   for (int c = 0; c < 7; c++) {
     if (!p[c] || p[c][0] != 48 || p[c][1] != 48) return;
     memcpy(b + 4 + (size_t)c * 48 * 48 * 3, p[c] + 2, 48 * 48 * 3);
@@ -58,9 +63,9 @@ void CtUiRostosPublicar(const uint8_t* const* p) {
   g_rostosJogo = CtEmbedWrite("rostos", "rostos.tmp", b, sizeof b, NULL, 0);
 }
 int CtUiRosto(int charId) {
-  const char* v = getenv("TRS_UI_PERSONAGENS");
+  const char* v = rostosDoApp();
   if (charId < 0 || charId > 6) return 0;
-  return v && *v ? strchr(v, '0' + charId) != NULL : g_rostosJogo;
+  return v ? strchr(v, '0' + charId) != NULL : g_rostosJogo;
 }
 void CtUiFrameBegin(void) { g_nrec = 0; g_ngl = 0; g_npool = 0; g_screen = CT_UI_FIELD; g_pref = -1; g_brilho = 15; }
 void CtUiSetBrilho(int b) { g_brilho = b < 0 ? 0 : b > 15 ? 15 : b; }

@@ -19,9 +19,11 @@ const Retratos = preload("res://retratos.gd")
 const Temas = preload("res://temas.gd")
 const Combate = preload("res://rebirth/combate.gd")
 const MenuRebirth = preload("res://rebirth/menu.gd")
+const LuzesRebirth = preload("res://rebirth/luzes.gd")
 const Personagens = preload("res://rebirth/personagens.gd")
 var personagens := Personagens.new()
 var orbitas: Control = preload("res://rebirth/orbitas.gd").new()
+var luzes: Control = LuzesRebirth.new()   # o que se move atrás das letras do menu
 var campo: Control = preload("res://rebirth/campo.gd").new()     # a equipe e o botão do menu, com o jogador parado
 const MADRE_CORES := {0:Madre.PEARL, 1:Madre.SILVER, 2:Madre.GOLD, 3:Madre.JADE, 4:Madre.GOLD, 5:Madre.WARNING, 6:Color("D5A5D9")}
 
@@ -112,11 +114,20 @@ func _init() -> void:
 	add_child(orbitas)
 	add_child(campo)
 	fundo = Camada.new()
+	fundo.add_child(luzes)
 	fundo.name = "InterfaceAbaloneFundo"
 	fundo.dono = self
 	fundo.show_behind_parent = true
 	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fundo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+
+
+# A janela pode crescer sem o canvas mudar de medida: as figuras e os rostos são refeitos para os pixels novos.
+func _enter_tree() -> void:
+	if not get_viewport().size_changed.is_connected(_redesenhar): get_viewport().size_changed.connect(_redesenhar)
+
+func _exit_tree() -> void:
+	if get_viewport().size_changed.is_connected(_redesenhar): get_viewport().size_changed.disconnect(_redesenhar)
 
 
 ## Põe as duas camadas sobre o TextureRect do quadro.
@@ -243,12 +254,17 @@ func _process(_dt: float) -> void:
 	if _anima: queue_redraw()
 
 
+## Segundos, para o que se move sozinho; zero = parado.
+func _tempo() -> float:
+	return fmod(Time.get_ticks_msec() / 1000.0, 3600.0) if _anima else 0.0
+
+
 func _redesenhar() -> void:
 	# Brilho da tela do jogo (0-15, como o INIDISP do SNES): as esmaecidas do jogo (fuga, derrota, fim de combate)
 	# escurecem também os painéis e as letras, como a imagem.
 	var k := float(atual.get("brilho", 15)) / 15.0
 	modulate = Color(k, k, k, _entrada)
-	_anima = not efeitos_reduzidos and combate_rebirth() and atual["recs"].any(func(r): return int(r["t"]) == 1 and int(r["a"]) == 4)
+	_anima = not efeitos_reduzidos and combate_rebirth() and atual["recs"].any(func(r): return (int(r["t"]) == 1 and int(r["a"]) in [2, 4]) or (int(r["t"]) == 4 and int(r["a"]) == 2))
 	if fundo != null: fundo.modulate = Color(k, k, k, 1.0)
 	queue_redraw()
 	if fundo != null: fundo.queue_redraw()
@@ -561,6 +577,8 @@ static func _marcar_folga(recs: Array) -> void:
 func _draw() -> void:
 	_desenhar(self, false)
 	orbitas.mostrar(_selos())
+	var no_menu := ligado and menu_rebirth() and _quadro_ok()
+	luzes.mostrar(LuzesRebirth.do_quadro(atual["recs"], Vector2(size.x / float(atual["w"]), size.y / float(atual["h"])), -get_global_position().x) if no_menu else [], efeitos_reduzidos)
 	if ligado and dialogo_rebirth() and _quadro_ok(): campo.mostrar(atual, size, _fonte(), escala_texto)
 	else: campo.esconder()                                    # outra tela ou outro tema: some na hora
 
@@ -746,7 +764,7 @@ func _painel(ci: CanvasItem, r: Dictionary, s: Vector2, sob_quadro: bool) -> voi
 		MenuRebirth.painel(ci, rect, int(r["a"]), u, -get_global_position().x if int(r["x"]) == 0 else INF)
 		return
 	if combate_rebirth():
-		Combate.painel(ci, rect, int(r["a"]), op, u, fmod(Time.get_ticks_msec() / 1000.0, 3600.0) if _anima else 0.0)
+		Combate.painel(ci, rect, int(r["a"]), op, u, _tempo())
 		return
 	if tema_visual == "rebirth" and int(r["a"]) == 5:      # nome do lugar e época
 		JanelaRebirth.placa(ci, rect, u, absf(rect.get_center().x - size.x * 0.5) < 12.0 * s.x, op)
@@ -1140,12 +1158,13 @@ func _texto(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var classe := int(r["a"]) if int(r["a"]) > 0 else 8
 	var linhas := txt.split("\n")
 	var cor: Color = cor_texto(int(r["b"]))
-	if menu_rebirth() and int(r["b"]) == 3: cor = MenuRebirth.ROTULO
+	var ciano := menu_rebirth() and int(r["b"]) == 3
+	if ciano: cor = MenuRebirth.ROTULO
 	if _na_placa(r): cor = D.PEARL                 # época no mapa: branca, como o nome do lugar
 	var na_faixa := combate_rebirth() and _sobre_faixa(r)
 	if menu_rebirth() and MenuRebirth.sobre_prata(_paineis(), r):
 		na_faixa = true                            # letra escura e sem sombra nas linhas prateadas
-		cor = Color(MenuRebirth.TINTA, 0.62 if int(r["b"]) == 1 else 1.0)
+		cor = MenuRebirth.QUANTIA if ciano else Color(MenuRebirth.TINTA, 0.62 if int(r["b"]) == 1 else 1.0)
 	elif na_faixa: cor = Color("#0B1420")
 	var arco := false
 	if letra_propria() and int(r["b"]) == 4 and _letra(true) != null: fonte = _letra(true)
@@ -1413,7 +1432,10 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if combate_rebirth() and tipo == 2:
 		Combate.mira(ci, (o / s + Combate.PONTA) * s, s.y * Combate.MIRA)
 		return
-	if menu_rebirth() and tipo <= 1 or combate_rebirth() and tipo == 0:
+	if menu_rebirth() and tipo <= 1:
+		MenuRebirth.ponteiro(ci, o + Vector2(3.4, 4.0) * s, s.y)
+		return
+	if combate_rebirth() and tipo == 0:
 		Combate.marca(ci, o, s)
 		return
 	if combate_rebirth() and tipo == 1 and not _em_painel(r):
@@ -1562,7 +1584,7 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		MenuRebirth.selo(ci, Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s), s.y, clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
 		return
 	if menu_rebirth() or combate_rebirth():
-		Combate.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0), s.y)
+		Combate.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0), s.y, _tempo())
 		return
 	if y_egg():
 		Egg.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
@@ -1624,7 +1646,7 @@ func definir_retratos(imagens: Dictionary) -> void:
 	_redesenhar()
 
 
-# A imagem `chave` reduzida para a altura da tela (Lanczos, uma vez por tamanho): nítida em qualquer janela.
+# A imagem `chave` reduzida para `alto_px` pixels da tela (Lanczos, uma vez por tamanho): nítida em qualquer janela.
 func _arte_tex(chave: String, alto_px: float) -> Texture2D:
 	var im: Image = retratos.get(chave)
 	if im == null:
@@ -1652,9 +1674,10 @@ func _arte(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var id := int(r["v1"])
 	var caixa := Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s)
 	var apagado := (int(r["b"]) & 1) != 0
+	var nitidez := Personagens.nitidez(ci)
 	if rosto:
-		var pequeno := minf(caixa.size.x, caixa.size.y) <= float(Retratos.ROSTINHO)
-		var tr := _arte_tex(("rostinho:%d" % id) if pequeno else Retratos.chave(true, id), caixa.size.y)
+		var pequeno := minf(caixa.size.x, caixa.size.y) * nitidez <= float(Retratos.ROSTINHO)
+		var tr := _arte_tex(("rostinho:%d" % id) if pequeno else Retratos.chave(true, id), caixa.size.y * nitidez)
 		if tr == null:
 			return
 		artes_desenhadas += 1
@@ -1667,7 +1690,7 @@ func _arte(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var t := Vector2(im.get_size())
 	var k := minf(caixa.size.x / t.x, caixa.size.y / t.y)
 	var tam := t * k
-	var tex := _arte_tex(Retratos.chave(false, id), tam.y)
+	var tex := _arte_tex(Retratos.chave(false, id), tam.y * nitidez)
 	if tex == null:
 		return
 	artes_desenhadas += 1
@@ -1712,26 +1735,45 @@ func _arte_rosto(ci: CanvasItem, tex: Texture2D, caixa: Rect2) -> void:
 			Menu.Desenho.borda_arco(ci, caixa.grow(larg * 0.5), raio + larg * 0.5, larg, 0.0)
 
 
+## O retrato quadrado `im` em disco (`redondo`) ou com o pé desfeito (`pe`). Direto nos bytes, e só onde a transparência
+## muda: numa janela grande ele passa de meio milhão de pixels.
+static func _recorte(im: Image, redondo: bool, pe: bool) -> Image:
+	im.convert(Image.FORMAT_RGBA8)
+	var n := im.get_width()
+	var b := im.get_data()
+	if redondo:
+		var m := n * 0.5
+		for y in n:
+			var dy := y + 0.5 - m
+			var dentro := maxf(m - 0.5, 0.0)
+			var meia := sqrt(maxf(dentro * dentro - dy * dy, 0.0))      # até aqui, a partir do meio, nada muda
+			var livre := maxi(ceili(m - meia), 0)
+			for x in mini(livre + 1, ceili(m)):
+				var a := clampf(m - Vector2(x + 0.5 - m, dy).length() + 0.5, 0.0, 1.0)
+				for c in ([x, n - 1 - x] if x != n - 1 - x else [x]):
+					var i: int = (y * n + c) * 4 + 3
+					b[i] = roundi(b[i] * a)
+	elif pe:
+		for y in range(floori(n * 0.78), n):
+			var a := clampf((1.0 - float(y) / n) / 0.22, 0.0, 1.0)
+			for i in range(y * n * 4 + 3, (y + 1) * n * 4, 4): b[i] = roundi(b[i] * a)
+	return Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, b)
+
+
 ## O retrato pedido pelas páginas do Time Egg (redondo, num mostrador) e da Abalone (inteiro, com o pé desfeito na cena).
 var _rostos_tema := {}
 func _rosto_tema(ci: CanvasItem, id: int, r: Rect2) -> void:
 	var base: Image = personagens._rosto(id)
-	var lado := int(roundf(r.size.y * (0.79 if y_egg() else 1.0)))
+	var nitidez := Personagens.nitidez(ci)
+	var alto := r.size.y * (0.79 if y_egg() else 1.0)
+	var lado := roundi(alto * nitidez)
 	if base == null or lado < 4: return
 	var chave := [tema_visual, id, lado, base.get_instance_id()]
 	if not _rostos_tema.has(chave):
 		if _rostos_tema.size() > 40: _rostos_tema.clear()
 		var im: Image = base.duplicate()
 		personagens._ajustar(im, lado, lado)
-		var m := float(lado) * 0.5
-		for y in lado:
-			var pe := clampf((1.0 - float(y) / lado) / 0.22, 0.0, 1.0) if lado > 120 else 1.0
-			for x in lado:
-				var c := im.get_pixel(x, y)
-				if y_egg(): c.a *= clampf(m - Vector2(x + 0.5 - m, y + 0.5 - m).length() + 0.5, 0.0, 1.0)
-				else: c.a *= pe
-				im.set_pixel(x, y, c)
-		_rostos_tema[chave] = ImageTexture.create_from_image(im)
+		_rostos_tema[chave] = ImageTexture.create_from_image(_recorte(im, y_egg(), alto > 120.0))
 	if y_egg():
 		Egg.mostrador_rosto(ci, _rostos_tema[chave], r)
 		return
@@ -1743,7 +1785,19 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	var o := Vector2(r["x"], r["y"]) * s
 	var c: int = int(r["v1"])
 	if menu_rebirth() and c >= 0x60 and c <= 0x76:
-		MenuRebirth.icone(ci, c & 0x0F, o, 9.0 * s.y, c >= 0x70)
+		MenuRebirth.opcao(ci, c & 0x0F, o, 9.0 * s.y, c >= 0x70)
+		return
+	if menu_rebirth() and c >= 0x20 and c <= 0x2F and Icones.conhece(c):   # tipo do item
+		Icones.desenhar(ci, c, Rect2(o, Vector2(8, 8) * s), "rebirth_tinta" if MenuRebirth.sobre_prata(_paineis(), r) else "rebirth")
+		return
+	if menu_rebirth() and c >= 0x5B and c <= 0x5F: # frasco, chave, usar, ordenar, equipar
+		MenuRebirth.item(ci, c - 0x5B, o - Vector2.ONE * 0.8 * s.y, 9.6 * s.y, MenuRebirth.sobre_prata(_paineis(), r))
+		return
+	if menu_rebirth() and c >= 0x7C and c <= 0x7F: # técnica, ajustes, grupo, salvar
+		MenuRebirth.item(ci, 5 + c - 0x7C, o - Vector2.ONE * 0.8 * s.y, 9.6 * s.y, false)
+		return
+	if menu_rebirth() and c >= 0x50 and c <= 0x5A: # atributos, tempo e ouro
+		MenuRebirth.atributo(ci, c - 0x50, o, 8.0 * s.y)
 		return
 	if menu_rebirth() and c >= 0x78 and c <= 0x7B: # elemento do personagem
 		MenuRebirth.elemento(ci, c - 0x78, o, 10.0 * s.y)
@@ -1753,6 +1807,9 @@ func _icone(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		return
 	if c >= 0xE000:                                # um rosto na ponta direita de uma faixa ou linha (só o Rebirth pede)
 		var alto := float(c >> 4 & 0xFF)
+		if menu_rebirth() and alto >= 128.0:       # rosto redondo: o bit 11 marca, os de baixo dão o lado
+			personagens.redondo(ci, c & 7, Rect2(o, Vector2.ONE * (alto - 128.0) * s.y), c & 8 != 0)
+			return
 		if letra_propria():
 			_rosto_tema(ci, c & 7, Rect2(o, Vector2(alto, alto) * s))
 			return

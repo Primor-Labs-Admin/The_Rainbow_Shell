@@ -321,7 +321,7 @@ static void rebirth(void) {
     for (int i = 0; i < g_nrec; i++) if (g_rec[i].type == 1 && g_rec[i].a == CT_UI_P_MEMBERS) p = &g_rec[i];
     for (int i = 0; p && i < g_nrec; i++) {
       const Rec* r = &g_rec[i];
-      if (r->type == 1 && r->h == RB_H && r->w == RB_W && r > p && r->x == p->x - RB_OUT && r->y >= p->y + RB_HEAD && r->y + r->h <= p->y + p->h) in++;
+      if (r->type == 1 && r->h == RB_H && r->w == RB_W && r > p && r->x == p->x - RB_OUT && p->x + p->w - (r->x + r->w) == RB_RIM && p->x + p->w == 256 - RB_EDGE && r->y >= p->y + RB_HEAD && r->y + r->h <= p->y + p->h) in++;
     }
     ck(p && in == 3 && p->y >= 0 && count(1, CT_UI_P_MEMBERS) == 1, top ? "rebirth: painel da equipe em cima" : "rebirth: painel da equipe embaixo");
   }
@@ -544,6 +544,7 @@ static void ganhos(int rebirthOn) {
 
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
+  setenv("TRS_UI_RETRATOS", "1", 1);   // the faces asked for below are the host's own
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
   if (!strcmp(modo, "compacto")) { ck(CtUiBattleCompact() == 1 && !CtUiBattleFixo(), "TRS_UI_BATALHA=compacto e TRS_UI_THEME=madreperola: o menu compacto ao lado de quem age"); compacto(); tecnicas(0); ganhos(0); }
   else if (!strcmp(modo, "rebirth")) { ck(CtUiBattleRebirth() == 1, "TRS_UI_THEME=rebirth liga o arranjo Rebirth"); rebirth(); tecnicas(1); ganhos(1); }

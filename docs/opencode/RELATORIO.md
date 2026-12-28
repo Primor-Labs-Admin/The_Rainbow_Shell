@@ -179,3 +179,225 @@ A pedido do usuário: com o jogador parado, a palavra "Menu" usa a mesma letra d
 - Launcher, em cópia isolada: `rebirth/test_campo` 14, `rebirth/test_combate` 51, `rebirth/test_menu` 25 e `rebirth/test_dialogo` 17, sem falhas.
 - Gameplay pelo launcher no macOS, em cópia dos dados: parado no mapa-múndi. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Barra de ação brilhando, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagem de referência: uma luz atravessa a barra de ação dos cartões da equipe, e o cartão de quem age ganha um clarão leve (`docs/REBIRTH_COMBATE.md`). Desenho próprio; o motor não mudou.
+
+- Launcher, em cópia isolada: `rebirth/test_combate` 57, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: três barras cheias. 93 quadros por segundo com e sem o movimento; o processamento por quadro foi de 20,6 para 23,3 ms.
+- Sem teste: a barra enchendo não foi capturada; máquina lenta, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Brilho no meio da barra e painel Membros mais estreito, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: o brilho da barra de ação pulsa no meio, em vez de atravessar de ponta a ponta, e o clarão que atravessava o cartão de quem age saiu. No painel Membros, a sobra branca à direita dos cartões cai de 8 para 2 pixels do jogo (`RB_RIM`, em `ct_ui_b.c`).
+
+- Teste sintético em C: classico 6, compacto 63, rebirth 63, inimigos 16, derrotados 6, equipe 8, cursor_classico 16, sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 57, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: barra cheia e enchendo, comandos e lista de técnicas. 97,5 quadros por segundo com o movimento e 93,8 sem ele: a diferença é variação da medida.
+- Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Borda do painel Membros igual à da lista, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: a sobra branca à direita dos cartões passa de 2 para 4 pixels do jogo, a mesma que a lista tem à esquerda (`RB_RIM`, em `ct_ui_b.c`).
+
+- Teste sintético em C: classico 6, compacto 63, rebirth 63, inimigos 16, derrotados 6 e equipe 8, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: na captura da lista de técnicas, as duas bordas medem o mesmo. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Brilho da barra de ação mais forte, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+O usuário não via o brilho. A animação rodava, mas o meio da barra já era ciano quase branco: na captura, o pulso ia só de (169, 247, 255) a (235, 255, 255). Agora a barra cheia tem um azul fechado de base, o meio vai do azul ao branco, e um clarão passa da barra em cima e embaixo, só no meio (`_acao` e `_halo`, em `rebirth/combate.gd`). O motor não mudou.
+
+- Launcher, em cópia isolada: `rebirth/test_combate` 60 (3 novas: a diferença do pulso se vê, as pontas não piscam, o clarão apaga por inteiro), `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: em seis capturas, o meio foi de (33, 156, 221) a (235, 253, 254). 70 quadros por segundo com e sem o movimento, com os testes do launcher rodando ao mesmo tempo.
+- Sem teste: máquina lenta, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Junção da main 1.1.7 (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário. Um conflito, em `_redesenhar` (`abalone/project/ui_abalone.gd`): ficaram o esmaecer da entrada, da 1.1.7, e a condição de animação desta branch.
+
+- Compilação: motor no macOS, sem erros.
+- Teste sintético em C: classico 6, compacto 63 (com `TRS_UI_THEME=madreperola`; sem o tema falha em 29, igual na main), rebirth 63, abalone 60, timeegg 60, inimigos 16, derrotados 6, equipe 8 e `ct_ui_menu_novo_test` 18, 1 e 2, sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_menu` 25, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 40, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: uma luta no tema Rebirth, sem erros de script, com o brilho e a borda do painel Membros no lugar.
+- Sem teste: `test_ui_abalone` (precisa do Pillow, que não está instalado), as interfaces novas da 1.1.7 no jogo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Menu do Rebirth na janela inteira (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, só no tema Rebirth: o menu ocupa a janela toda, e a faixa azul, as etiquetas pretas e os atributos ficaram mais próximos da referência. Detalhes em `docs/REBIRTH_MENU.md`.
+
+- Compilação: motor no macOS, sem erros.
+- Teste sintético em C: `ct_te_janela_test` 10 (novo: só o registro exato é aceito), sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_menu` 26 (com a etiqueta na borda e os códigos de ícone), `test_global_ui_theme` 41 (com `ui-janela` publicado e apagado), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas. `test_ui_abalone` não roda aqui (precisa do Pillow).
+- Gameplay pelo launcher no macOS, em cópia dos dados: em janela 2,39:1 o quadro do menu passou de 398 para 534 pontos, nas seis opções e com volta ao menu em todas; em 16:9 continua 398 e no menu 4:3, 298. A mudança de proporção com o menu aberto vale na hora. No Abalone o quadro segue em 398. Uma luta no Rebirth, sem erros de script.
+- Sem teste: Loja, Dar nome e a tela de formação e modo de batalha no jogo; Madrepérola e Time Egg ao vivo; Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Itens e título do menu do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: a página de Itens com título "Inventário" e medalhão, ações com ícone, etiqueta e linhas com ícone do tipo; no menu principal, o mostrador e o traço do título e o feixe da opção escolhida. A linha escolhida ganhou órbitas em movimento em todas as listas. Detalhes em `docs/REBIRTH_MENU.md`.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 34 (8 novas), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 41, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas. `test_ui_abalone` não roda aqui (precisa do Pillow).
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal, Itens (lista, rolagem, ações e alvo no grupo) e Equipar em janela 2,39:1; menu principal e Itens no menu 4:3; pausa e tela inicial. Sem erros de script. Na página de Itens, 95 quadros por segundo com as luzes e 94 sem elas.
+- Sem teste: o ícone de chave num item-chave, Loja no jogo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Pulso da opção escolhida e dica sem botão, no menu do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: a opção escolhida do menu principal pulsa a cada 2 segundos (`rebirth/luzes.gd`), e a dica do rodapé mostra só a descrição, sem o "A:" (`rbHint`, em `menu_wide.c`). Os textos dos outros temas não mudam.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 36 (2 novas), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 41, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: doze capturas seguidas do pulso, e as seis dicas sem o botão. Sem erros de script.
+- Sem teste: o jogo em inglês, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Página de Equipar do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: a página de Equipar refeita em três passos (personagem, peça, troca), com rostos redondos, feixe de luz com pulso, peças num arco de luz e os atributos fixos embaixo à esquerda. Detalhes em `docs/REBIRTH_MENU.md`.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 42 (6 novas), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 41, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: os três passos em 2,39:1, 16:9 e 4:3, e as quatro peças. Sem erros de script. De 84 a 91 quadros por segundo; na tela das peças, 91 com as luzes e 86 sem elas.
+- Sem teste: lista com mais de quatro peças (o jogo salvo não tem), grupo com mais de três personagens, equipar pela Loja, o jogo em inglês, sem os retratos, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Borda transparente da faixa lateral e título alinhado, no menu do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: a faixa azul clareia até a borda, com uma fatia transparente por fora, e o círculo do título fica na coluna dos losangos das opções.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 47 (5 novas), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 41, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal, Equipar, Itens, Técnicas e pausa em 2,39:1. Sem erros de script; 93 e 94 quadros por segundo.
+- Sem teste: a borda nova em 16:9 e 4:3, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Quadrados do retrato e página de Técnicas do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: ao escolher um personagem em Equipar ou Técnicas, quadrados em fio saem do retrato; a página de Técnicas foi refeita no molde da de Equipar. Detalhes em `docs/REBIRTH_MENU.md`.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 62 (15 novas), `rebirth/test_combate` 60, `rebirth/test_campo` 14, `rebirth/test_dialogo` 17, `rebirth/test_mapa` 25, `rebirth/test_mundo` 23, `rebirth/test_janela` 14, `rebirth/test_inicio` 13, `test_global_ui_theme` 41, `test_interface_language` 66, `test_menu_organizado` 85, `test_menu_octopath` 53, `test_vozes_ingles` 73, `test_personagens_hd` 16, `test_retratos` 38 e `test_dev0513` 48, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: Equipar e Técnicas em 2,39:1 e 4:3, com a escolha do personagem, as abas e a escolha de quem recebe a técnica. Sem erros de script; 85 quadros por segundo.
+- Sem teste: técnica ainda não aprendida, 16:9, o jogo em inglês, sem os retratos, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Troca de aba com a lista de técnicas aberta, no Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: esquerda e direita trocam entre Simples, Duplas e Triplas também dentro da lista (`field.c`). No jogo original, e nos outros temas, isso só vale na escolha do personagem.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: as 16 suítes do lote anterior, com os mesmos números, sem falhas (antes da última linha mudada em `field.c`, que restringe a troca ao Rebirth).
+- Gameplay pelo launcher no macOS, em cópia dos dados: no Rebirth, a volta completa pelas três abas nos dois sentidos, a lista de Duplas rolando e a entrada em Triplas. No Abalone, a aba não muda dentro da lista, como antes.
+- Sem teste: aba vazia, Time Egg, Madrepérola, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Título alinhado ao círculo e medalhões de Ajustes, Grupo e Salvar no Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: a primeira letra de "Menu principal" fica no centro do círculo, e as três páginas que faltavam ganharam o medalhão com o ícone da opção.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: as mesmas 16 suítes do lote anterior, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal, Ajustes, Grupo e Salvar em 2,39:1 e 4:3, sem erros de script.
+- Sem teste: a página Carregar e a troca com a reserva (usam o mesmo título), 16:9, o jogo em inglês, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Troca de personagem com L e R nas páginas do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: L e R trocam o personagem também na lista de Técnicas (`field.c`), e as páginas Equipar e Técnicas mostram os botões e um ponto por personagem sob o nome.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: as mesmas 16 suítes do lote anterior, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: a volta completa nos dois sentidos com três personagens (2,39:1 e 4:3) e com sete (2,39:1), nas duas páginas; a aba é mantida e, ao voltar, a lista marca o personagem certo. No Abalone, R não troca nada em Técnicas, como antes. Sem erros de script.
+- Sem teste: a página de equipar da loja (mesmo desenho), aba vazia, botões remapeados, 16:9, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Etiqueta preta em 4:3 no menu do Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+O usuário apontou que, em 4:3, a etiqueta preta ("Arma", "Atributos") virava uma faixa até a borda da janela. Agora ela fica junto do conteúdo. As letras L e R também ficaram no centro das teclas.
+
+- Compilação: motor no macOS, sem erros.
+- Launcher, em cópia isolada: `rebirth/test_menu` 63 (1 nova; uma verificação que exigia a faixa até a borda foi trocada) e as outras 15 suítes do lote anterior, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal e Equipar em 4:3 e em 2,39:1, sem erros de script.
+- Sem teste: 16:9, a escolha do modo de batalha (usa a mesma etiqueta), Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Pausa, diálogos e menu do app no Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: o que foi feito no menu do jogo (medalhão, órbitas e feixe com pulso) passou para a pausa e para o menu do app, e os diálogos foram refeitos. Detalhes em `docs/REBIRTH_MENU.md`.
+
+- Só o launcher mudou; o motor é o mesmo.
+- Launcher, em cópia isolada: `rebirth/test_janela` 21 (7 novas; duas expectativas de cor trocadas), `rebirth/test_inicio` 15 (2 novas) e as outras 14 suítes do lote anterior, com os mesmos números, sem falhas. `test_estado_pausa` 68, sem falhas.
+- Uso pelo launcher no macOS, em cópia dos dados: pausa real com Start, Salvar estado, Encerrar partida, menu do app e Configurações, na janela larga; e em 4:3 com o texto em 125%. No Abalone, pausa, diálogo e menu aparecem como antes. Sem erros de script.
+- Sem teste: `test_ui_abalone` (precisa de sessões gravadas que não estão aqui), Madrepérola e Time Egg em uso, a tela de Jogar, controle, inglês, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Arte da tela inicial no Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, a tela inicial do app no tema Rebirth ganhou a arte que ele forneceu, no lugar das três figuras: `fundos/menu_rebirth_inicio.jpg`, 1938x811. É imagem gerada: o arquivo original traz a assinatura C2PA da OpenAI. Não vem da ROM nem de material comercial.
+
+- Só o launcher mudou. Configurações, partida pausada e os outros temas ficam como estavam.
+- Launcher, em cópia isolada: `rebirth/test_inicio` 19 (4 novas) e as outras 15 suítes do lote anterior, com os mesmos números, sem falhas.
+- Capturas no macOS em 2,39:1, 16:9 e 4:3, e com a partida pausada. Em 4:3 o corte deixa a Lucca quase toda fora.
+- Sem teste: pacote exportado, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Tela de Jogar no Rebirth e confirmação da interface moderna (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário. No Rebirth, a tela de Jogar passou a usar o feixe, os ícones e a letra clara do menu do jogo. Em todos os temas, desligar a "Interface moderna no jogo" agora pede confirmação: a opção tinha sido desligada sem querer e o tema sumiu de dentro da partida.
+
+- Em todos os temas, o texto à direita na tela de Jogar diminui a letra quando não cabe; antes saía da caixa.
+- Só o launcher mudou.
+- Launcher, em cópia isolada: `rebirth/test_inicio` 25 (6 novas), `test_menu_octopath` 55 (2 novas) e as outras 15 suítes, com os mesmos números, sem falhas (17 no total, com `test_estado_pausa`).
+- Capturas no macOS: Jogar, jogos salvos, importar e o diálogo, com texto em 100% e 125%, no Rebirth; Jogar e o diálogo na Madrepérola.
+- Sem teste: `test_ui_abalone` (ajustado à confirmação, mas precisa de sessões gravadas que não estão aqui), Time Egg em uso, inglês em uso, controle, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Junção da main `929fcac` (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, para o PR #140. Um conflito, em `atualizar` (`abalone/project/menu.gd`): ficaram a largura das linhas da `main` (792 e 1112) e a do valor na tela de Jogar desta branch.
+
+- Compilação: motor no macOS, sem erros.
+- Teste sintético em C: `ct_te_janela_test` 10 e `ct_ui_menu_novo_test` 18, 1 e 2, sem falhas.
+- Launcher, em cópia isolada: as 17 suítes do lote anterior, com os mesmos números, menos `rebirth/test_mundo`, que na `main` passou a 29, sem falhas.
+- Uso pelo launcher no macOS, em cópia dos dados: Equipar, pausa, Salvar estado, menu do app e Configurações no Rebirth, sem erros de script.
+- Sem teste: o modo sem placa de vídeo e o F3, que vieram da `main`, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: revisão do PR #140.
+
+## Figuras próprias do tema Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário, só no tema Rebirth: as sete figuras de corpo inteiro que ele forneceu entram no tema (`rebirth/corpo/`) e valem com o mod "Retratos e figuras novos" ligado ou desligado. São imagens geradas: os originais trazem a assinatura C2PA da OpenAI. Os rostos não mudaram.
+
+- Compilação: motor no macOS, sem erros.
+- Teste sintético em C: `ct_ui_falante_test` 16 e, no modo novo `figuras`, 2 (com as figuras do tema e sem o mod, os rostos do jogo continuam); ele não ligava por falta de um substituto, acrescentado aqui. `ct_ui_batalha_compacta_test`: classico 6, compacto 63, rebirth 63, abalone 60, timeegg 60, inimigos 16, derrotados 6 e equipe 8. `ct_te_janela_test` 10, `ct_ui_menu_novo_test` 18, 1 e 2. Sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_menu` 77 (as verificações da figura do mod deram lugar às do tema) e as outras 16 suítes, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados: menu principal e Equipar com o mod ligado e desligado, em 2,39:1 e em 4:3; Grupo e a troca com a reserva, com Ayla e Frog entrando no grupo. Sem erros de script. Em 4:3, a capa do Frog passa um pouco da borda direita da janela.
+- Numa captura da troca, a janela saiu preta por dois quadros do roteiro; o mesmo roteiro, repetido duas vezes, não mostrou isso. Causa não encontrada.
+- Sem teste: Frog e Magus lado a lado, a Loja, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Figuras e rostos nítidos em janela grande, no Rebirth (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+O usuário apontou que a figura perdia qualidade no jogo. Causa: ela era reduzida para a medida do canvas (406 pixels de altura) e a janela, de 2794, a esticava quase 4 vezes. Agora figuras e rostos saem na resolução da tela.
+
+- Só o launcher mudou.
+- Launcher, em cópia isolada: `rebirth/test_menu` 79 (2 novas) e as outras 16 suítes, com os mesmos números, sem falhas.
+- Gameplay pelo launcher no macOS, em cópia dos dados, em 6674x2794: a figura do Crono passou de 406 para 1493 pixels, o arquivo inteiro. Menu principal, Equipar e Grupo comparados com a versão anterior. O pior quadro ao abrir Grupo levou 64 ms. Ao mudar a janela para 1600x900, a figura foi refeita com 508.
+- Sem teste: os rostos na luta, os rostos da Abalone e do Time Egg, que ainda usam a medida do canvas, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Retratos nítidos em janela grande na Abalone, na Madrepérola e no Time Egg (28/12/2026, branch `feat/rebirth-barra-de-acao`)
+
+A pedido do usuário: a correção do lote anterior nos outros temas. Retratos e figuras do mod, e os retratos do jogo sem ele, saem na resolução da tela (`_arte_tex` e `_rosto_tema`, em `ui_abalone.gd`). O recorte em disco e o do pé desfeito passaram a trabalhar nos bytes (`_recorte`).
+
+- Só o launcher mudou. Posição e tamanho são os mesmos.
+- Launcher, em cópia isolada: `test_retratos` 40 (2 novas) e as outras 16 suítes, com os mesmos números, sem falhas. O recorte novo foi comparado com o antigo em seis tamanhos: a transparência difere no máximo 1 em 255.
+- Gameplay pelo launcher no macOS, em cópia dos dados, em 6674x2794: o retrato do mod passou de 238 para 384 pixels na Madrepérola e de 125 para 384 no Time Egg; 384 é o tamanho do arquivo. Sem o mod, Abalone e Time Egg com os retratos do jogo. O pior quadro ao abrir uma página levou 58 ms.
+- Sem teste: `test_ui_abalone` (precisa de sessões gravadas que não estão aqui), loja, Dar nome, telas de salvar, Windows e Linux. Os ícones desses temas ainda usam a medida do canvas. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

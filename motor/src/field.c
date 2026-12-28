@@ -3229,7 +3229,7 @@ static void fieldNameUiFade(uint8_t* fb, int bri) {
     CtUiSetBrilho(bri);
   }
 }
-static int mwWidth(void) { int w = CtMenuWideWidth(hostWideW()); return w > FIELD_WMAX ? 0 : w; }
+static int mwWidth(void) { int w = CtMenuWideFill(CtMenuWideWidth(hostWideW())); return w > FIELD_WMAX ? 0 : w; }
 static void menuLayoutSelect(void) {
   const char* selected = getenv("CT_MENU_MOD"), *root = getenv("CT_MODS_DIR");
   CtMenuWideSetDir(NULL);
@@ -5347,6 +5347,14 @@ static void menuMemberScrollbar(uint8_t* m, int* sbTask) {
   *sbTask = 1; m[0x0D9A] = 0;                          // 2A193 JSR C2/8B93
   m[0x0D92] = 0x68; m[0x0D93] = 0x12;                  // 2A1A2 LDX #1268 / STX $0D92
   m[0x0D95] = (uint8_t)(12 * m[0x0413]);               // 2A19C $4203 = $0413 -> $4216
+}
+// C2/B3A2 JSR C2/BB50: a tech list opened at its top -- $0D95 = $0F4A x 4, $0DDB 0, 8 a page over $0F49, $4204 = 1500,
+// $0D94 x 4, X/Y E8/32.
+static void menuTechListOpen(uint8_t* s7, int tn) {
+  s7[0x0D95] = 0; s7[0x0DDB] = 0;
+  CtMenuListWindow(s7, 8, tn, 0x1500);
+  s7[0x0D94] = (uint8_t)(s7[0x0D94] * 4);
+  s7[0x0D92] = 0xE8; s7[0x0D93] = 0x32;
 }
 // C2/BA4F's tail -- the Tech member column's scrollbar: C2/EA81 over $85 (3 a page, first cell 0B, $4204 = 09AA),
 // $0D95 = 12 x $041A, X/Y 78/12, $0D94 = 12 x the range.
@@ -18592,10 +18600,7 @@ int main(int argc, char** argv) {
                   menuTechRow = 0; menuTechScroll = 0;      // C2/BC87 STZ $0F48
                   s7[0x0D75] = 2;                           // C2/B39F JSR C2/B9E1: $0D75 = 2 (C2/B9E6)
                   menuTechListRan = 0;
-                  s7[0x0D95] = 0; s7[0x0DDB] = 0;           // C2/B3A2 JSR C2/BB50: $0D95 = $0F4A x 4, $0DDB 0,
-                  CtMenuListWindow(s7, 8, tn, 0x1500);      //   8 a page over $0F49, $4204 = 1500, $0D94 x 4,
-                  s7[0x0D94] = (uint8_t)(s7[0x0D94] * 4);   //   X/Y E8/32
-                  s7[0x0D92] = 0xE8; s7[0x0D93] = 0x32;
+                  menuTechListOpen(s7, tn);
                 }
                 menuStatSub = 1; menuStatChar = s7[0x2980 + menuStatSlot] & 7;
                 if (menuScreen != 1)                         // $71 = the member's index in the list C2/816A packed
@@ -18625,6 +18630,43 @@ int main(int argc, char** argv) {
               { long rl2 = 0; th.rom = CtBattleRom(&rl2); th.romLen = rl2; }
               int tt[64];
               int tn = CtMenuTechList(&th, menuStatChar, menuTechTab, tt, NULL, NULL, NULL, 64);
+              // ... and L / R the member whose list it is, as the Equip page's own do (C2/A00B): the same tab, or the next
+              // one that has techs; a member with none is passed over.
+              int pg = CtTeUiTema() == 'R' && CtMenuWideRebirth(hostWideW())
+                       ? ((s7[0x00F4] & s7[0x2999]) ? 1 : (s7[0x00F4] & s7[0x299A]) ? -1 : 0) : 0;
+              if (pg) {
+                const int cnt = s7[0x0085], was = s7[0x0071]; int x = was, t2[64], tab = menuTechTab, n2 = 0, id = menuStatChar;
+                for (int k = 1; k < cnt && !n2; k++) {
+                  x = (x + pg + cnt) % cnt; id = s7[0x2980 + s7[0x0D68 + x]] & 7;
+                  for (int j = 0; j < 3 && !n2; j++) {
+                    tab = (menuTechTab + j) % 3; n2 = CtMenuTechList(&th, id, tab, t2, NULL, NULL, NULL, 64);
+                  }
+                }
+                if (n2 && x != was) {
+                  s7[0x0071] = (uint8_t)x;
+                  s7[0x041A] = (uint8_t)(x > 2 ? x - 2 : 0); s7[0x0419] = (uint8_t)(x - s7[0x041A]);   // the three-row window
+                  menuStat0412 = s7[0x0419]; menuStatSlot = s7[0x0D68 + x]; menuStatChar = id;
+                  menuTechTab = tab; s7[0x0418] = (uint8_t)tab;
+                  menuTechRow = 0; menuTechScroll = 0;
+                  tn = n2; memcpy(tt, t2, sizeof tt);
+                  menuTechListOpen(s7, tn);
+                  menuSfx(s7, 0x00, "tech-member");
+                } else menuSfxSilent("tech-member-refused");
+              }
+              if (((rHeld && !prevRBtn) || (lHeld && !prevLBtn)) && CtTeUiTema() == 'R' && CtMenuWideRebirth(hostWideW())) {
+                // The Rebirth page shows the three tabs over the open list, so Left/Right change it here as well (the game's
+                // own page takes them only at the member's step). A tab with no techs is passed over.
+                const int step = rHeld && !prevRBtn ? 1 : 2; int t2[64], tab = menuTechTab, n2 = 0;
+                do { tab = (tab + step) % 3; n2 = CtMenuTechList(&th, menuStatChar, tab, t2, NULL, NULL, NULL, 64); }
+                while (!n2 && tab != menuTechTab);
+                if (tab != menuTechTab) {
+                  menuTechTab = tab; s7[0x0418] = (uint8_t)tab;
+                  menuTechRow = 0; menuTechScroll = 0;
+                  tn = n2; memcpy(tt, t2, sizeof tt);
+                  menuTechListOpen(s7, tn);
+                  menuSfx(s7, 0x00, "tech-tab");
+                } else menuSfxSilent("tech-tab-refused");
+              }
               if ((uHeld && !prevUBtn) || (dHeld && !prevDBtn)) {
                 int was = menuTechRow;
                 // C2/BB66-BB70: `STZ $0DDB / LDA #08 / STA $00 / LDY $0F49 / JSR C2/EA81` -- a page of 8 rows, so `$57` =

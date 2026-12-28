@@ -536,10 +536,12 @@ func definir_cena_visivel(ativa: bool) -> void:
 		estudio_logo.visible = not ativa
 	rebirth_emblema()
 
-# Rebirth: as figuras dos personagens, quando existem, ficam no lugar do emblema.
+# Rebirth: a arte da tela inicial, ou, sem ela, as figuras dos personagens, ou o emblema. Com a partida pausada, a cena do jogo.
 func rebirth_emblema() -> void:
 	if tema_visual != "rebirth" or concha == null or casa_hero == null: return
-	var livre := not cena_visivel and not inicio_rebirth.com_elenco()
+	fundo_img.visible = fundo_img.texture != null and not cena_visivel
+	if rodape != null: rodape.visible = false              # o cenário tem o rodapé dele
+	var livre: bool = not cena_visivel and fundo_img.texture == null and not inicio_rebirth.com_elenco()
 	concha.visible = livre
 	casa_hero.visible = livre
 
@@ -686,6 +688,7 @@ func _layout_casa() -> void:
 		var cx: PanelContainer = casa_nos[i]["caixa"]
 		var hb: HBoxContainer = cx.get_child(0)
 		casa_nos[i]["icone"].visible = not ab
+		casa_nos[i]["icone"].self_modulate.a = 0.0 if tema_visual == "rebirth" else 1.0   # lá o cenário os desenha
 		hb.alignment = BoxContainer.ALIGNMENT_BEGIN
 		if ab:
 			cx.position = Vector2(56 + i * 262, 546)
@@ -712,8 +715,7 @@ func _layout_casa() -> void:
 
 func _desenhar_casa(cx: Control, i: int) -> void:
 	if tema_visual == "rebirth":
-		InicioRebirth.linha(cx, casa_cursor == i, false, false, 1.0)
-		return
+		return                                 # o feixe e o ícone são do cenário (rebirth/inicio.gd)
 	if casa_cursor == i:
 		_filete(cx, 4.0)
 		if tema_visual in ["abalone", "timeegg"]: return
@@ -1003,6 +1005,13 @@ func atualizar() -> void:
 	if play_screen:
 		lista_scroll.position=Vector2(54,181)
 		lista_scroll.size.x=550
+		if tema_visual == "rebirth":                       # as opções na coluna do menu, com o ícone à esquerda da letra
+			lista_scroll.position.x = 14
+			lista_scroll.size.x = 600
+	var coluna: bool = play_screen and tema_visual == "rebirth"
+	desc.visible = not coluna
+	category_label.text = tr("Jogar").to_upper() if coluna else "CATEGORIAS"
+	if coluna: category_label.visible = true
 	if not play_screen:
 		_layout_tema()
 	linhas = host._menu_linhas(ABAS[aba]["id"])
@@ -1042,7 +1051,7 @@ func atualizar() -> void:
 		# 8 a menos que a lista: a barra de rolagem cabe dentro dela. Com a largura toda, a barra a empurrava para fora e a
 		# medida errada ficava até o tema trocar.
 		no["caixa"].custom_minimum_size.x=0 if play_screen else (1112 if tema_visual == "timeegg" else 792)
-		no["valor"].custom_minimum_size.x=170 if play_screen else (420 if tema_visual == "timeegg" else 300)
+		no["valor"].custom_minimum_size.x=(210 if coluna else 170) if play_screen else (420 if tema_visual == "timeegg" else 300)
 		no["descricao"].add_theme_font_size_override("font_size", roundi(15 * escala_texto))
 		no["descricao"].add_theme_color_override("font_color", _tema_cor(AZUL))
 		no["valor"].add_theme_color_override("font_color", TURQ if tipo != "info" else TEXTO)
@@ -1053,6 +1062,7 @@ func atualizar() -> void:
 		var st: StyleBoxFlat = no["caixa"].get_theme_stylebox("panel").duplicate()
 		st.content_margin_top = 5 if (compacto or not play_screen) else 11
 		st.content_margin_bottom = 5 if (compacto or not play_screen) else 11
+		if coluna: st.content_margin_left = 46
 		no["caixa"].add_theme_stylebox_override("panel", st)
 		for k in ["nome", "valor"]:
 			no[k].add_theme_font_size_override("font_size", roundi((18 if (compacto or not play_screen) else 21) * escala_texto))
@@ -1105,9 +1115,14 @@ func atualizar() -> void:
 		play_preview.texture=live
 		play_preview.visible=live!=null
 		play_context.position.y=468 if live!=null else 290
-		play_context.size.y=174 if live!=null else 260
+		var altura := 174.0 if live!=null else 260.0
 		play_preview.position.y=288
 		play_preview.size.y=168
+		if coluna and live!=null:                          # o título ocupa uma linha: a imagem sobe e sobra lugar para o texto
+			play_preview.position.y=252
+			play_context.position.y=432
+			altura = 205.0
+		_caber(play_context, altura)
 	if play_screen: pendente.position=Vector2(64,556)
 	pendente.max_lines_visible=2   # DEV08: long statuses were cut on the play screen
 	if play_screen:
@@ -1275,13 +1290,37 @@ func _process(dt: float) -> void:
 	abas_nos[aba]["caixa"].queue_redraw()
 
 
+# Um texto mais alto que o lugar dele fica com a letra menor, em vez de sair da caixa.
+func _caber(l: Label, altura: float) -> void:
+	var f := l.get_theme_font("font")
+	var corpo := roundi(19 * escala_texto)
+	while corpo > 12:
+		var h := f.get_multiline_string_size(tr(l.text), HORIZONTAL_ALIGNMENT_LEFT, 530.0, corpo).y
+		if h + h / f.get_height(corpo) * l.get_theme_constant("line_spacing") <= altura: break
+		corpo -= 1
+	l.add_theme_font_size_override("font_size", corpo)
+	l.size = Vector2(530.0, altura)
+
+# Rebirth, tela de Jogar: o ícone de cada opção (os números são os de rebirth/menu.gd).
+func icone_de_jogar(id: String) -> int:
+	var chave := id.get_slice(":", 0)
+	if chave == "play_back": return 9
+	if chave == "native_slots": return 6
+	if chave in ["load_state", "pause_slot", "native_slot", "srm_commit", "srm_src", "srm_dst"]: return 5
+	if "export" in chave: return 10
+	if chave.begins_with("srm") or chave.begins_with("rsave") or chave == "importar_rom": return 8
+	return 2 if chave.begins_with("new") else 7
+
 # Filete nacarado estático da linha escolhida.
 func _desenhar_linha(cx: Control, i: int) -> void:
 	if tema_visual == "rebirth":
 		if i < linhas.size() and linhas[i].get("tipo", "") == "secao":
 			InicioRebirth.grupo(cx)
 			return
-		InicioRebirth.linha(cx, i == cursor and not foco_abas, true, i < linhas.size() and linhas[i].get("tipo", "") == "info", 0.5)
+		if play_screen:                                    # o feixe da escolhida é do cenário (rebirth/inicio.gd)
+			if i < linhas.size(): InicioRebirth.opcao(cx, icone_de_jogar(linhas[i]["id"]), i == cursor and not foco_abas, linhas[i].get("tipo", "") == "info")
+			return
+		InicioRebirth.linha(cx, i == cursor and not foco_abas, i < linhas.size() and linhas[i].get("tipo", "") == "info", 0.5)
 		return
 	if i == cursor and not foco_abas:
 		_filete(cx, 3.0)
@@ -1292,8 +1331,7 @@ func _desenhar_aba(cx: Control, i: int) -> void:
 	if i != aba:
 		return
 	if tema_visual == "rebirth":
-		InicioRebirth.linha(cx, true, false, false, 1.0 if foco_abas else 0.5)
-		return
+		return                                 # o feixe é do cenário
 	if tema_visual == "timeegg":                  # abas no alto: sublinhado ambar com losango no meio
 		Egg.painel(cx, Rect2(Vector2(2, 0), cx.size - Vector2(4, 2)), 4, 1.0 if foco_abas else 0.5, 720.0 / 224.0)
 		return
@@ -1446,6 +1484,11 @@ func _rebirth_letras(nodes: Array) -> void:
 		if linhas[i].get("tipo", "") == "secao":
 			n["nome"].add_theme_color_override("font_color", InicioRebirth.Menu.ROTULO)
 			continue
+		if play_screen:
+			for k in ["nome", "valor", "descricao"]:
+				n[k].add_theme_color_override("font_color", D.PEARL if i == cursor else Color(InicioRebirth.CORPO, 0.6 if linhas[i].get("tipo", "") == "info" else 1.0))
+				n[k].add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+			continue
 		for k in ["nome", "valor", "descricao"]:
 			var cor: Color = D.PEARL if clara else InicioRebirth.Menu.TINTA
 			n[k].add_theme_color_override("font_color", Color(cor, 0.85 if k == "descricao" else 1.0))
@@ -1517,6 +1560,7 @@ func _carregar_fundo(tema: String) -> void:
 	if concha != null:                                  # com arte de fundo, a concha desenhada e o titulo grande saem de cena
 		concha.visible = tex == null and not cena_visivel
 		casa_hero.visible = tex == null and not cena_visivel
+	rebirth_emblema()
 
 
 func _gradiente_madre_claro() -> Texture2D:

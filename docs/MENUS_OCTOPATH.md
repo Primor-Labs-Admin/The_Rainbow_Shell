@@ -13,6 +13,7 @@ Geral (modo, tema, idioma, outros recursos, restaurar) · Tela (janela, imagem, 
 
 ## Regras entre recursos
 - Diorama 3D voxel, Crono falante e menu de combate compacto precisam da "Interface moderna no jogo": ligar um deles liga a interface junto; desligar a interface desliga os três (a mensagem diz o que foi desligado).
+- Desligar a "Interface moderna no jogo" pede confirmação e diz o que cai junto; o diálogo abre em "Manter ligada". Ligar não pergunta.
 - HD-2D e diorama voxel não ficam juntos (o voxel já trocava filtros incompatíveis; o HD-2D recusa ligar com o voxel ativo).
 
 - Mods de pacote: campos opcionais `requer` e `conflita` no `mod.json` (ver docs/MODS.md); o jogo liga/desliga junto e avisa. Provas: `test_mods_relacoes.gd` (23).
