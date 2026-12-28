@@ -379,6 +379,25 @@ static void derrotados(void) {
   ck(count(4, CT_UI_G_FOE) == 2 && !g_rec[0].v1 && g_rec[0].b, "derrotados: o conhecido, ao cair, esvazia a barra");
 }
 
+// The party standing still outside a fight (record 8): the seated members only, from their sheets.
+static const char* nomeDe(int id) { return id == 1 ? "Mar\x7Fle" : id == 6 ? "Magus" : "Crono"; }
+static void equipe(void) {
+  memset(mem, 0, sizeof mem);
+  mem[0x2980] = 6; mem[0x2981] = 0x80; mem[0x2982] = 1;
+  put16(0x2600 + 6 * 0x50 + 3, 914); put16(0x2600 + 6 * 0x50 + 0x3F, 999); put16(0x2600 + 6 * 0x50 + 7, 31); put16(0x2600 + 6 * 0x50 + 9, 99);
+  put16(0x2600 + 0x50 + 3, 0); put16(0x2600 + 0x50 + 0x3F, 70);
+  CtUiFrameBegin();
+  CtUiEquipe(NULL, nomeDe); CtUiEquipe(mem, NULL);
+  ck(g_nrec == 0, "equipe: no memory or no names, no record");
+  CtUiEquipe(mem, nomeDe);
+  ck(g_nrec == 2 && g_rec[0].type == 8 && g_rec[1].type == 8, "equipe: one record per seated member");
+  ck(g_rec[0].a == 0 && g_rec[0].b == 6 && g_rec[1].a == 2 && g_rec[1].b == 1, "equipe: seat and character");
+  ck(g_rec[0].v1 == 914 && g_rec[0].v2 == 999 && g_rec[0].x == 31 && g_rec[0].y == 99, "equipe: HP and MP, now and at most");
+  ck(g_rec[1].v1 == 0 && g_rec[1].v2 == 70, "equipe: a fallen member still has a record");
+  ck(g_rec[0].len == 5 && !memcmp(g_pool + g_rec[0].text, "Magus", 5), "equipe: the name");
+  ck(g_rec[1].len == 5 && !memcmp(g_pool + g_rec[1].text, "Marle", 5), "equipe: an unknown letter is left out");
+}
+
 int main(int argc, char** argv) {
   const char* modo = argc > 1 ? argv[1] : "";
   ck(CtUiOn(), "TUI1 ligado (TRS_EMBEDDED=1, TRS_UI_ABALONE=1)");
@@ -387,6 +406,7 @@ int main(int argc, char** argv) {
   else if (!strcmp(modo, "classico")) { ck(CtUiBattleCompact() == 0, "sem TRS_UI_BATALHA: menu clássico"); classico(); }
   else if (!strcmp(modo, "inimigos")) inimigos();
   else if (!strcmp(modo, "derrotados")) derrotados();
+  else if (!strcmp(modo, "equipe")) equipe();
   else { fprintf(stderr, "uso: %s classico|compacto|rebirth|inimigos|derrotados\n", argv[0]); return 2; }
   printf("menu_batalha %s: %d ok, %d falhas\n", modo, g_ok, g_falhas);
   return g_falhas ? 1 : 0;

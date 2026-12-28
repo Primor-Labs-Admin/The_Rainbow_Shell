@@ -42,7 +42,7 @@ func _rodar() -> void:
 	ck(Mapa.ler(Ui.ler(pacote(7, 2, 0, 0, txt))["recs"][0]).get("amplo") == true, "ampliado")
 	for ruim in [[1, 1536, 0, txt], [1, 0, 1024, txt], [0, 0, 0, txt], [3, 0, 0, txt], [1, 0, 0, txt.left(383)], [1, 0, 0, "g" + txt.substr(1)]]:
 		ck(Mapa.ler(Ui.ler(pacote(7, ruim[0], ruim[1], ruim[2], ruim[3]))["recs"][0]).is_empty(), "registro inválido não desenha: %s" % [ruim.slice(0, 3)])
-	ck(Ui.ler(pacote(8, 1, 0, 0, "")).get("recs", [0]).is_empty(), "tipo desconhecido continua ignorado")
+	ck(Ui.ler(pacote(9, 1, 0, 0, "")).get("recs", [0]).is_empty(), "tipo desconhecido continua ignorado")
 
 	ck(m["solo"] == 0 and not Mapa._carregar(0), "sem terreno, azul liso")
 	var b7 := pacote(7, 1, 100, 200, txt)

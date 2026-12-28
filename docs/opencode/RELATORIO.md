@@ -82,3 +82,14 @@ A pedido do usuário, a opção da barra passa a ter três valores: Desligado, S
 - New Game+ não foi jogado: a conclusão vem do código, onde o único caminho de carga de um save é o que lê a lista.
 - Sem teste: Windows, Linux e chefes. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Equipe e botão do menu na exploração, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, com imagens de referência (`docs/REBIRTH_EXPLORACAO.md`): parado, aparecem a vida e a magia da equipe e o botão do menu; andando, somem. Os cartões são retos, sem inclinação, também a pedido.
+
+- Teste sintético: `ct_ui_batalha_compacta_test.c`, modo novo `equipe`, 8 verificações; os outros modos (6, 59, 23, 16 e 6) sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_campo` (novo) 14, `rebirth/test_mapa` 25, `rebirth/test_combate` 42, `rebirth/test_dialogo` 17, `test_interface_language` 66, `test_menu_organizado` 86 e `test_menu_octopath` 53, sem falhas.
+- Luta automática de 2500 quadros, com a interface desligada e com o tema Rebirth: registro e 80 imagens iguais aos do motor anterior.
+- Gameplay pelo launcher no macOS, em cópia dos dados: mapa-múndi e floresta, parado e andando, abertura e fechamento do menu, e entrada em luta. A troca do rótulo para o do controle foi vista com um evento simulado, sem controle físico.
+- Sem teste: diálogo e cena ao vivo (a condição é a mesma que impede o menu de abrir), Época em voo, Windows e Linux. Aprovação humana pendente.
+- Próximo lote: ajustes depois do teste do usuário.

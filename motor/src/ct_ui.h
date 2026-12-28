@@ -91,6 +91,9 @@ void CtUiIcon(int x, int y, int icon);          // the game's icon code (20-2F: 
 // The world's minimap for a host that draws it (the Rebirth theme): the areas seen (`mask`: 64 bytes a row, a 32-pixel
 // area each), the player's place in world pixels, mode 1 = small, 2 = the whole map. Discovery only, as the picture's own.
 void CtUiMapa(const uint8_t mask[4096], unsigned px, unsigned py, int mode, int terreno);   // terreno: the serial of the session's "world-map", 0 = none
+// The party while the player stands still in the field or the world, for a host that draws it (the Rebirth theme):
+// one record per seated member, from the character sheets and the party list in `mem` (the 128 KB of work RAM).
+void CtUiEquipe(const uint8_t* mem, const char* (*nameOf)(int));
 // Decode helpers (UTF-8 out, NUL-terminated; return length).
 int  CtUiDecodeMenuCode(int code, char out[8]);  // one menu-font code; 0 = not a letter (icon/control)
 int  CtUiDecodeVwfCode(int code, char out[8]);   // one dialogue-font code (ASCII + F4-FE accents)

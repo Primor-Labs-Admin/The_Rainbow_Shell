@@ -77,7 +77,7 @@ Cada registro: 20 bytes + texto UTF-8.
 
 | byte | campo |
 |---|---|
-| 0 | u8 tipo: 1 painel, 2 texto, 3 cursor, 4 barra, 5 ícone, 6 arte de personagem (1.1.0), 7 minimapa |
+| 0 | u8 tipo: 1 painel, 2 texto, 3 cursor, 4 barra, 5 ícone, 6 arte de personagem (1.1.0), 7 minimapa, 8 membro da equipe |
 | 1, 2, 3 | u8 a, b, c (ver abaixo) |
 | 4, 6, 8, 10 | i16 x, y, w, h (pixels lógicos) |
 | 12, 14 | u16 v1, v2 |
@@ -109,6 +109,9 @@ Cada registro: 20 bytes + texto UTF-8.
   O terreno é o arquivo `world-map` da pasta da sessão: "TWM1", u16 largura (384), u16 altura (256), u8 série, 3 zeros e
   RGB, o mundo inteiro a um quarto do tamanho. O app só o usa quando a série é a do registro; sem ele, as áreas aparecem
   em azul liso. O arquivo tem o mundo todo: quem o desenha é que cobre o que ainda não foi explorado.
+- Membro da equipe (só com o tema Rebirth, tela 0): um por lugar ocupado, enquanto o jogador está parado há meio segundo e o
+  menu poderia abrir; a falta deles é o pedido para sumir. a = lugar (0–2), b = personagem, v1/v2 = HP/máximo, x/y =
+  MP/máximo, texto = nome (`CtUiEquipe`). Um Abalone antigo ignora o tipo.
 
 ## Ferramentas de teste (sem Godot)
 
