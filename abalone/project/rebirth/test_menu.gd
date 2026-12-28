@@ -49,7 +49,9 @@ func _init() -> void:
 	var fonte_c := fonte_c_menu()
 	if fonte_c != "": ck(fonte_c.contains("RB_ICON_ELEM = 0x78") and MenuRebirth.ELEMENTOS.size() == 4, "motor e app concordam nos quatro elementos")
 	if fonte_c != "":
-		ck(fonte_c.contains("RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT") and fonte_c.contains("RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME"), "motor e app concordam nas peças da página de Itens")
+		ck(fonte_c.contains("RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT, RB_ICON_GEAR") and fonte_c.contains("RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC"), "motor e app concordam nas peças das páginas")
+		ck(fonte_c.contains("passo[4] = { 0, 7, 20, 36 }") and fonte_c.contains("CtUiMPanel(ax, 106, 36, 72, RB_ARC)"), "os discos das peças estão onde o teste do arco os confere")
+	for i in 4: ck(MenuRebirth.arco(Rect2(0, 0, 36, 72), i / 3.0).distance_to(Vector2([0, 7, 20, 36][i], 24 * i)) < 0.6, "o arco passa pelo disco %d" % i)
 	ck(MenuRebirth.sobra(Rect2(0, 10, 100, 12), 10, -30.0) == Rect2(-30, 10, 30, 12), "o feixe da opção escolhida nasce na borda da janela")
 	var Luzes = Ui.LuzesRebirth
 	var pagina := [{"t": 1, "a": 1, "x": 0, "y": 0, "w": 140, "h": 224}, {"t": 1, "a": 12, "x": 8, "y": 2, "w": 18, "h": 18}, {"t": 1, "a": 0, "x": 8, "y": 37, "w": 120, "h": 156},
@@ -60,6 +62,11 @@ func _init() -> void:
 	var feixe: Array = Luzes.do_quadro([{"t": 1, "a": 10, "x": 0, "y": 25, "w": 150, "h": 11}, {"t": 5, "a": 0, "v1": 0x71, "x": 9, "y": 26, "w": 8, "h": 8}], Vector2.ONE, -30.0)
 	ck(feixe.size() == 1 and feixe[0][1] == Rect2(-30, 25, 180, 11) and feixe[0][3] == Rect2(9, 26, 9, 9), "o feixe vai da borda da janela e o pulso sai do ícone")
 	ck(is_equal_approx(Luzes.pulso(0.0), 1.0) and Luzes.pulso(1.0) < 0.25 and Luzes.pulso(1.72) < 0.01 and is_equal_approx(Luzes.pulso(Luzes.PULSO), 1.0), "o pulso acende, apaga e recomeça")
+	var disco := {"t": 1, "a": 13, "x": 10, "y": 38, "w": 12, "h": 12}
+	var titulo := {"t": 5, "a": 0, "v1": 0xE800 | 16 << 4 | 8 | 1, "x": 9, "y": 3, "w": 8, "h": 8}
+	feixe = Luzes.do_quadro([titulo, {"t": 1, "a": 10, "x": 0, "y": 38, "w": 150, "h": 12}, disco], Vector2.ONE, 0.0)
+	ck(feixe.size() == 1 and feixe[0][3].get_center() == Vector2(16, 44), "o pulso é do disco sobre o feixe, não do rosto do título")
+	ck(is_equal_approx(feixe[0][3].size.x * MenuRebirth.ARO, 6.0), "o aro do pulso nasce na beira do disco")
 	var luz: Control = ui.luzes
 	ck(luz.get_parent() == ui.fundo, "as luzes ficam atrás das letras")
 	ck(not luz.is_processing(), "sem menu, as luzes ficam paradas")
