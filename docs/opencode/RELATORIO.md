@@ -2,7 +2,7 @@
 
 Estado inicial: aguardando execução local. A auditoria e as referências já foram preparadas no GitHub. Nenhuma implementação do agente nem teste novo foi observado nesta etapa. Registrar cada lote com SHA, comandos e saídas, limitações e critérios pendentes.
 
-## Barra de vida dos inimigos (28/12/2026, branch `work/main-atual`)
+## Barra de vida dos inimigos (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
 
 Opção nova, desligada por padrão: uma barra com a vida que resta embaixo de cada inimigo (`docs/BARRA_INIMIGO.md`).
 
@@ -14,7 +14,7 @@ Opção nova, desligada por padrão: uma barra com a vida que resta embaixo de c
 - Sem teste: chefes, inimigos voadores ou muito grandes, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
 
-## Barra dos inimigos no padrão pedido e nome do alvo (28/12/2026, branch `work/main-atual`)
+## Barra dos inimigos no padrão pedido e nome do alvo (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
 
 A pedido do usuário, com duas imagens de referência: vida clara, trecho perdido em vermelho-escuro, segunda linha laranja e nome em quem está na mira (`docs/BARRA_INIMIGO.md`).
 
@@ -27,7 +27,7 @@ A pedido do usuário, com duas imagens de referência: vida clara, trecho perdid
 - Sem teste: chefes, inimigos voadores ou muito grandes, mira em vários alvos no jogo, Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
 
-## Nome do alvo só na barra (28/12/2026, branch `work/main-atual`)
+## Nome do alvo só na barra (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
 
 A pedido do usuário, com a barra dos inimigos ligada a faixa de mensagens não repete o nome do alvo. Os números de vida que ela mostra com o item próprio passam para o lado do nome.
 
@@ -37,7 +37,7 @@ A pedido do usuário, com a barra dos inimigos ligada a faixa de mensagens não 
 - Sem teste no jogo: o item que lê a vida. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
 
-## Descrição da técnica sob a lista, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+## Descrição da técnica sob a lista, no tema Rebirth (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
 
 A pedido do usuário, com imagem de referência: a descrição fica embaixo do menu de técnicas (`docs/REBIRTH_COMBATE.md`). Vale também para itens e durante a mira.
 
@@ -49,7 +49,7 @@ A pedido do usuário, com imagem de referência: a descrição fica embaixo do m
 - Sem mudança nos outros temas, onde a descrição continua na faixa do jogo. Sem teste: Windows e Linux. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
 
-## Lista de seis linhas de volta ao pé da tela, no tema Rebirth (28/12/2026, branch `work/main-atual`)
+## Lista de seis linhas de volta ao pé da tela, no tema Rebirth (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
 
 O usuário apontou, com imagem, que o menu de técnicas embaixo tinha subido demais. Foi causado pelo lote anterior: a lista passou a começar acima da linha 100, e o launcher usava esse limite para decidir se o menu está em cima ou embaixo, então a encolhia na direção do topo.
 
@@ -57,3 +57,16 @@ O usuário apontou, com imagem, que o menu de técnicas embaixo tinha subido dem
 - `rebirth/test_combate.gd`: 42 verificações sem falhas, com 3 novas para este caso. Launcher, em cópia isolada: 64, 86 e 53 verificações, sem falhas.
 - Gameplay pelo launcher no macOS, em cópia dos dados, a 60 quadros por segundo: técnicas, técnicas duplas, itens e mira, nas duas posições do menu. A descrição em duas linhas foi vista com um texto longo posto só na cópia.
 - Aprovação humana pendente. Próximo lote: ajustes depois do teste do usuário.
+
+## Preparo do pull request (28/12/2026, branch `feat/barra-inimigo-e-descricao`)
+
+Os lotes acima, mais a janela integrada no macOS e o inglês dos avisos do launcher, foram reunidos numa branch nova a partir da `main` em `81230db`. Ficou de fora o combate de ação, que tinha sido testado e desfeito.
+
+- Motor compilado do zero no macOS a partir desta branch.
+- Testes sintéticos da luta: clássico 6, compacto 59, `rebirth` 23, `inimigos` 16 e cursor clássico 16, sem falhas.
+- Launcher, em cópia isolada: `rebirth/test_combate` 42, `test_interface_language` 64, `test_menu_organizado` 86, `test_menu_octopath` 53 e `test_vozes_ingles` 57, sem falhas.
+- Luta automática de 2500 quadros: registro e 80 imagens iguais aos do motor anterior, com a opção desligada e com o tema Rebirth e a barra ligada.
+- Gameplay pelo launcher no macOS, em cópia dos dados, a 60 quadros por segundo.
+- Aprovação humana: o usuário testou no macOS os lotes da barra e da descrição e pediu o pull request.
+- Sem teste: Windows, Linux, chefes, inimigos voadores ou muito grandes. `test_ui_abalone.gd` não rodou, por falta da biblioteca Pillow.
+- Próximo lote: revisão do pull request.

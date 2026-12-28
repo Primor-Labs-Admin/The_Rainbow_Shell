@@ -12,43 +12,43 @@
   "checks": [
     {
       "batch": "barra-inimigo",
-      "branch": "work/main-atual",
+      "branch": "feat/barra-inimigo-e-descricao",
       "agent": "Claude Code",
       "result": "automated_checks_passed",
-      "human_approval": "pending",
-      "next": "ajustes depois do teste do usuário"
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
     },
     {
       "batch": "barra-inimigo-padrao-e-nome",
-      "branch": "work/main-atual",
+      "branch": "feat/barra-inimigo-e-descricao",
       "agent": "Claude Code",
       "result": "automated_checks_passed",
-      "human_approval": "pending",
-      "next": "ajustes depois do teste do usuário"
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
     },
     {
       "batch": "barra-inimigo-sem-faixa",
-      "branch": "work/main-atual",
+      "branch": "feat/barra-inimigo-e-descricao",
       "agent": "Claude Code",
       "result": "automated_checks_passed",
-      "human_approval": "pending",
-      "next": "ajustes depois do teste do usuário"
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
     },
     {
       "batch": "rebirth-descricao-sob-a-lista",
-      "branch": "work/main-atual",
+      "branch": "feat/barra-inimigo-e-descricao",
       "agent": "Claude Code",
       "result": "automated_checks_passed",
-      "human_approval": "pending",
-      "next": "ajustes depois do teste do usuário"
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
     },
     {
       "batch": "rebirth-lista-no-pe-da-tela",
-      "branch": "work/main-atual",
+      "branch": "feat/barra-inimigo-e-descricao",
       "agent": "Claude Code",
       "result": "automated_checks_passed",
-      "human_approval": "pending",
-      "next": "ajustes depois do teste do usuário"
+      "human_approval": "tested_by_user_macos",
+      "next": "revisão do pull request"
     }
   ],
   "limitations": [
