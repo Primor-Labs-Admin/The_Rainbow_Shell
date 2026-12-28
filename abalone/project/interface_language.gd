@@ -959,7 +959,7 @@ const EN := {
   "Regras de cenário exigem widescreen": "Scenery rules require widescreen",
   "Sprites e CTMD ainda incompatíveis: índice pertence à base original": "Sprites and CTMD still incompatible: the index belongs to the original base",
   "Limite de 32 opções por execução": "Limit of 32 options per run",
-  "Limite de 512 eventos de áudio": "Limit of 512 audio events",
+  "Limite de 1024 eventos de áudio": "Limit of 1024 audio events",
   "Nome da montagem composta excede o limite": "Composite assembly name exceeds the limit",
   "Idioma nativo não pode ser combinado com patches de ROM nesta versão.": "Native language cannot be combined with ROM patches in this version.",
   "Atualize o Abalone: falta o preparador de idioma.": "Update Abalone: the language preparer is missing.",
