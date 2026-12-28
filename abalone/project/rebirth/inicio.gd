@@ -34,7 +34,7 @@ func com_elenco() -> bool:
 
 func _process(_dt: float) -> void:
 	if not visible: return
-	var agora := [menu.palco.position, menu.palco.scale, size, menu.na_casa, menu.play_screen, menu.cena_visivel, com_elenco(), menu.casa_cursor, menu.aba, menu.foco_abas, menu.efeitos_reduzidos,
+	var agora := [menu.palco.position, menu.palco.scale, size, menu.na_casa, menu.play_screen, menu.cena_visivel, com_elenco(), menu.fundo_img.texture, menu.casa_cursor, menu.aba, menu.foco_abas, menu.efeitos_reduzidos,
 		menu.casa_nos.map(func(n): return n["caixa"].visible), menu.abas_nos[menu.aba]["caixa"].global_position]
 	if agora == _visto: return
 	_visto = agora
@@ -72,10 +72,14 @@ func _draw() -> void:
 	var o: Vector2 = menu.palco.position
 	var u := k * 720.0 / 224.0                           # um pixel do jogo, a medida dos painéis
 	var em := func(x: float, y: float, w: float, h: float) -> Rect2: return Rect2(o + Vector2(x, y) * k, Vector2(w, h) * k)
-	if not menu.cena_visivel: Menu.fundo(self, Rect2(Vector2.ZERO, size))
+	if not menu.cena_visivel and not menu.fundo_img.visible: Menu.fundo(self, Rect2(Vector2.ZERO, size))
 	var faixa := 480.0 if menu.na_casa else (690.0 if menu.play_screen else 400.0)
 	Menu.painel(self, Rect2(0, 0, o.x + faixa * k, size.y), 1, u)
-	Menu.painel(self, Rect2(0, o.y + 668.0 * k, size.x * 0.8, size.y - o.y - 668.0 * k), 3, u)
+	var arte: bool = menu.fundo_img.visible
+	if arte:                                             # sobre a arte, a descrição e o rodapé pedem um fundo mais escuro
+		draw_rect(em.call(414, 476, 826, 176), Color(0.01, 0.02, 0.07, 0.62))
+		draw_rect(Rect2(0, o.y + 668.0 * k, size.x, size.y - o.y - 668.0 * k), Color(0.01, 0.02, 0.07, 0.66))
+	Menu.painel(self, Rect2(0, o.y + 668.0 * k, size.x * (1.0 if arte else 0.8), size.y - o.y - 668.0 * k), 3, u)
 	Menu._titulo(self, _mostrador(), u, 0.0)             # como o de "Menu principal"
 	if menu.na_casa:
 		Menu.painel(self, em.call(20, 133, 230, 34), 5, u)
@@ -85,7 +89,7 @@ func _draw() -> void:
 			var q := _icone(i)
 			if i == menu.casa_cursor: Menu.opcao(self, ICONES[i], q.position, q.size.x, true)
 			else: Menu.icone(self, ICONES[i], q.position + q.size * 0.06, q.size.x * 0.88, false)
-		if not menu.cena_visivel and com_elenco():
+		if not menu.cena_visivel and not menu.fundo_img.visible and com_elenco():
 			for e in ELENCO: _figuras().desenhar(self, e[0], o + Vector2(e[1], CHAO) * k, ALTURA * k)
 		Menu.painel(self, em.call(414, 476, 826, 176), 3, u)
 	elif menu.play_screen:
