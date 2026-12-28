@@ -1039,7 +1039,9 @@ func atualizar() -> void:
 		no["valor"].text = v
 		no["descricao"].text = l.get("desc", "")
 		no["descricao"].visible = false        # 22/12: a descricao agora aparece so da opcao escolhida, na caixa do pe do painel
-		no["caixa"].custom_minimum_size.x=0 if play_screen else (1120 if tema_visual == "timeegg" else 800)
+		# 8 a menos que a lista: a barra de rolagem cabe dentro dela. Com a largura toda, a barra a empurrava para fora e a
+		# medida errada ficava até o tema trocar.
+		no["caixa"].custom_minimum_size.x=0 if play_screen else (1112 if tema_visual == "timeegg" else 792)
 		no["valor"].custom_minimum_size.x=170 if play_screen else (420 if tema_visual == "timeegg" else 300)
 		no["descricao"].add_theme_font_size_override("font_size", roundi(15 * escala_texto))
 		no["descricao"].add_theme_color_override("font_color", _tema_cor(AZUL))
