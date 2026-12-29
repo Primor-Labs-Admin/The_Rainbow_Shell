@@ -122,6 +122,15 @@ int CtTextoJogoCarregarArquivo(const char* caminho) {
   char* p = d;
   if (n >= 3 && (unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF) p += 3;
   size_t aw = 0; int total = 0, ruins = 0, linha = 0, cabecalho = 0, capSis = 0;
+  // CT_TEXTO_MANTER: categories (ITEM,TECNICA,INIMIGO,LUGAR...) whose names stay as the game wrote them. Their lines are
+  // skipped, so those ids answer NULL and the drawn-text map never pairs them: the PT text keeps everything else.
+  int manter[CT_TXT_N] = { 0 };
+  { const char* m = getenv("CT_TEXTO_MANTER");
+    for (int c = 0; m && *m && c < CT_TXT_SISTEMA; c++) {
+      size_t kl = strlen(kCat[c]);
+      for (const char* q = m; (q = strstr(q, kCat[c])); q += kl)
+        if ((q == m || q[-1] == ',') && (q[kl] == 0 || q[kl] == ',')) { manter[c] = 1; break; }
+    } }
   while (p < d + n) {
     char* fim = memchr(p, '\n', (size_t)(d + n - p));
     char* prox = fim ? fim + 1 : d + n;
@@ -142,6 +151,7 @@ int CtTextoJogoCarregarArquivo(const char* caminho) {
     for (int c = 0; c < CT_TXT_N; c++) if (!strcmp(ln, kCat[c])) cat = c;
     const char* sid = t1 + 1; const char* src = t2 + 1;
     if (cat < 0 || !*src) { ruins++; continue; }
+    if (manter[cat]) continue;                                // kept as the game wrote it (CT_TEXTO_MANTER)
     long id = -1;
     if (cat != CT_TXT_SISTEMA) {
       char* e = NULL;

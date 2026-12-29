@@ -551,6 +551,7 @@ func _load_choices() -> void:
 	converter.ui_abalone = v.get(".ui_abalone",true)!=false   # DEV09: padrão ligado
 	converter.menu_batalha_compacto = v.get(".menu_batalha","compacto") != "classico"   # 13/12/2026: padrão compacto
 	converter.crono_falante = v.get(".crono_falante",false) == true
+	converter.nomes_originais = v.get(".nomes_originais",false) == true
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
 	converter.barra_inimigo = 0 if v.get(".barra_inimigo",false) != true else (2 if v.get(".barra_inimigo_derrotados",false) == true else 1)
@@ -619,6 +620,7 @@ func _save_choices() -> void:
 	saved[".ui_abalone"] = converter.ui_abalone
 	saved[".menu_batalha"] = "compacto" if converter.menu_batalha_compacto else "classico"
 	saved[".crono_falante"] = converter.crono_falante
+	saved[".nomes_originais"] = converter.nomes_originais
 	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".ataque_auto"] = converter.ataque_auto
 	saved[".barra_inimigo"] = converter.barra_inimigo > 0
@@ -1157,6 +1159,8 @@ func _menu_linhas_base(tab: String) -> Array:
 					# 27/12: one language option. It switches the launcher, the in-game screens, the dialogue and the voices together.
 					rows.append(_line("interface_language","Idioma","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Troca tudo de uma vez: menus, telas do jogo, diálogos e vozes. Vale na próxima partida."))
 					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
+					if converter.interface_language!="en":
+						rows.append(_line("nomes_originais","Nomes originais","Ligado" if converter.nomes_originais else "Desligado","escolha","Textos, menus e descrições em português, mas os nomes de itens, técnicas, inimigos e cidades ficam como no jogo original (em inglês). Para quem quer a nostalgia de antigamente. Desligado: tudo em português. Vale na próxima partida."))
 			elif original:
 				rows.append(_line("mode_disabled","Mods e aprimoramentos","Desligado","info","Vozes, tradução, tela ampla, instrumentos, filtros, modo profundidade, voxel e alterações de combate ficam desativados no modo Original. Para ligar, use Geral › Modo de jogo."))
 			if original:
@@ -1615,6 +1619,11 @@ func _menu_mudar(id: String, delta: int) -> void:
 		converter.cursor_segue = not converter.cursor_segue
 		_save_choices()
 		_msg("Cursor na luta: " + ("vai para quem acabou de ficar pronto." if converter.cursor_segue else "fica com o primeiro pronto, como no original.") + " Vale na próxima partida.")
+		return
+	if id=="nomes_originais":
+		converter.nomes_originais = not converter.nomes_originais
+		_save_choices()
+		_msg("Nomes originais: " + ("itens, técnicas, inimigos e cidades com os nomes do jogo original; o resto em português." if converter.nomes_originais else "desligado, os nomes também em português.") + " Vale na próxima partida.")
 		return
 	if id=="crono_falante":
 		converter.crono_falante = not converter.crono_falante

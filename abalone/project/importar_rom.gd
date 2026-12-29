@@ -378,6 +378,7 @@ var personagens := ""     # personagens com figura no tema Rebirth, um algarismo
 var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só registra quando integrado
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
+var nomes_originais := false   # 29/12: com o jogo em português, nomes de itens, técnicas, inimigos e lugares ficam como no original (motor: CT_TEXTO_MANTER)
 var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de ficar pronto (motor: TRS_CURSOR_SEGUE)
 var balanceamento := 0   # 25/12: 0 original, 1 equilibrado, 2 desafiador (motor: TRS_BALANCO); fora do modo clássico (docs/BALANCEAMENTO.md)
 var texto_veloc := 2   # 23/12: letras por quadro nos diálogos (1 = cartucho; motor: TRS_TEXTO_VELOC); só com a interface moderna
@@ -700,6 +701,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		env["CT_TEXTO_ABALONE"] = String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_abalone.txt")
 	# 27/12: nomes de técnicas em inglês (Thunderstorm, Glacier Fall...) nas interfaces novas, com o jogo em inglês e sem a
 	# tabela PT. Modo Original e clássico (sem Abalone) ficam com os nomes da ROM.
+	# 29/12: "Nomes originais": textos e descrições em português, mas itens, técnicas, inimigos e lugares com os nomes do jogo.
+	env["CT_TEXTO_MANTER"]="ITEM,TECNICA,INIMIGO,LUGAR" if nomes_originais and String(env["CT_TEXTO_JOGO"]) != "" else ""
 	env["CT_NOMES_EN"]=""
 	if env["TRS_UI_ABALONE"]=="1" and String(env["CT_TEXTO_JOGO"]) == "" and String(env["CT_IDIOMA"]) == "en" and String(env["CT_MODS_DIR"]) != "" and preload("res://mods_audio.gd").arquivo_seguro(String(env["CT_MODS_DIR"]), "idioma_textos_jogo/textos_en.txt"):
 		env["CT_NOMES_EN"] = String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_en.txt")
