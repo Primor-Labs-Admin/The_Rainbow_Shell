@@ -38,6 +38,10 @@ The Rainbow Shell runs *Chrono Trigger* on Linux and Windows as a native C progr
 then builds the data the game needs **on your computer**, into your user folder (10 to 30 minutes, once). The ROM is
 never modified and nothing is sent anywhere.
 
+## Official repository and continuity
+
+Development and distribution now share this single repository. The old ctport repository is retired; no agent may publish or synchronize anything there. See [continuity policy](docs/CONTINUIDADE_OFICIAL.md). The current published release is [v1.1.7](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.1.7). Older release sections are historical records, not current instructions.
+
 ## Version 1.1.7 — what is new
 
 - **Two redrawn interfaces.** Abalone is now minimal, words over the live scene; Time Egg is a watchmaker's panel. Each has its own menu, battle and launcher layout. Rebirth gained the technique name over the hero, a panel with the party, the character switch over the list and the battle rewards piled on the right, with no button to press.
@@ -47,7 +51,7 @@ never modified and nothing is sent anywhere.
 - The Epoch is drawn in HD on the world map, and the HD map figures are lighter to run.
 - **Second build (2026-12-28).** The dialogue of the double and triple techniques says the new technique names (54 lines re-recorded in Portuguese), and the sound keeps a larger cushion, so small delays no longer cut it.
 
-## Next version — 1.1.0 (candidate, not published)
+## Historical record — 1.1.0 candidate
 
 The producer chose the number 1.1.0 for the next publication (2026-12-18). It is the 1.0.9 handover work R05–R09 on
 the branch `fix/1.0.9-video-regressions-r01`; `main` and the published v1.09 are unchanged until the producer
@@ -72,15 +76,15 @@ Records: [R05](docs/HANDOVER_VOXEL_RASTER_R05.md), [R06](docs/HANDOVER_25D_PERF_
 [R07](docs/HANDOVER_ESTABILIDADE_R07.md), [R08](docs/HANDOVER_MATRIZ_R08.md), [1.1.0](docs/RELEASE_1.1.0.md).
 Physical acceptance H01–H13 on the producer's machines is still pending.
 
-## Current release — 1.0.9
+## Historical release — 1.0.9
 
-**Current source (main, 2026-12-16):** includes the global Madrepérola theme fix (exit confirmations, host panels, live native minimap palette and bilingual messages), validated at functional commit `70ab48f9` by [CI 49769531587](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49769531587). The OpenCode roadmap and test infrastructure were consolidated via [PR #18](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/pull/18); new gameplay features remain pending. The previously published v1.09 binaries are separate from this newer source; do not assume they include these maintenance fixes. The version remains 1.0.9.
+**Historical source (main, 2026-12-16):** includes the global Madrepérola theme fix (exit confirmations, host panels, live native minimap palette and bilingual messages), validated at functional commit `70ab48f9` by [CI 49769531587](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49769531587). The OpenCode roadmap and test infrastructure were consolidated via [PR #18](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/pull/18); new gameplay features remain pending. The previously published v1.09 binaries are separate from this newer source; do not assume they include these maintenance fixes. The version remains 1.0.9.
 
 The 1.0.9 candidate consolidates the current engine and Abalone work with the optional Madrepérola visual theme. Abalone remains the default; Madrepérola is selectable and reversible. The candidate includes the three independent Start pause states with per-slot dates and backups, the nine native save slots, the initial English interface catalog (separate from the game's dialogue language), the complete-phrase battle-technique localization fix, and the linear-time 2.5D background recovery. The R17 local acceptance tools and records are included in the source tree.
 
 Automated evidence: Madrepérola R16 CI 49670066129 (10/10), R17 acceptance CI 49680760931 (2/2), source package CI 49706089323 (3/3), official distribution release CI 49707096807 (4/4), and save-date/launcher regression CI 49708343020 (1/1), plus full post-release package revalidation CI 49708404876 (3/3 validation/build jobs; publication intentionally skipped). These checks do **not** replace physical producer acceptance: gameplay, audiovisual review, real-hardware performance and save/recovery checks H01–H13 remain pending. The package contains no ROM, saves or extracted game data; first-run import is performed locally from the player's own copy.
 
-**Published release:** [The Rainbow Shell 1.0.9 — v1.09](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/tag/v1.09). [Linux x86_64 package](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/download/v1.09/TheRainbowShell-Linux-x86_64.tar.gz) · [Windows x86_64 package](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/download/v1.09/TheRainbowShell-Windows-x86_64.zip) · [SHA256SUMS.txt](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/download/v1.09/SHA256SUMS.txt). The distribution repository is private; downloads require repository access. See [the R17 consolidation and validation record](docs/CONSOLIDACAO_MADREPEROLA_R17.md) and [the 1.0.9 release record](docs/RELEASE_1.0.9.md).
+**Published release:** [The Rainbow Shell 1.0.9 — v1.09](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.09). [Linux x86_64 package](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/download/v1.09/TheRainbowShell-Linux-x86_64.tar.gz) · [Windows x86_64 package](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/download/v1.09/TheRainbowShell-Windows-x86_64.zip) · [SHA256SUMS.txt](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/download/v1.09/SHA256SUMS.txt). Historical publication note; the current official repository is public. See [the R17 consolidation and validation record](docs/CONSOLIDACAO_MADREPEROLA_R17.md) and [the 1.0.9 release record](docs/RELEASE_1.0.9.md).
 
 ## Version 1.0.9 — what is in it
 
@@ -278,6 +282,10 @@ O The Rainbow Shell roda *Chrono Trigger* no Linux e no Windows como programa na
 que o jogo precisa **no seu computador**, na sua pasta de usuário (de 10 a 30 minutos, uma vez só). A ROM nunca é
 alterada e nada é enviado para a internet.
 
+### Repositório oficial e continuidade
+
+Desenvolvimento e distribuição usam este único repositório. O antigo ctport foi descontinuado; nenhum agente deve enviar ou sincronizar qualquer coisa nele. Consulte a [política de continuidade](docs/CONTINUIDADE_OFICIAL.md). Release atual: [v1.1.7](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.1.7). As seções de versões anteriores são registros históricos, não instruções vigentes.
+
 ### Versão 1.1.7 — o que tem de novo
 
 - **Duas interfaces redesenhadas.** A Abalone agora é minimalista, com palavras sobre a cena viva; o Time Egg é um painel de relojoeiro. Cada uma tem menu, luta e launcher próprios. A Rebirth ganhou o nome da técnica sobre o personagem, um painel com o grupo, a troca de personagem sobre a lista e os ganhos da luta empilhados à direita, sem precisar apertar nada.
@@ -287,7 +295,7 @@ alterada e nada é enviado para a internet.
 - A Epoch aparece em HD no mapa-múndi, e os bonecos em HD do mapa ficaram mais leves.
 - **Segunda montagem (28/12/2026).** Os diálogos das técnicas duplas e triplas dizem os nomes novos (54 falas regravadas), e o som guarda mais folga: atrasos pequenos não o cortam mais.
 
-### Próxima versão — 1.1.0 (candidata, não publicada)
+### Registro histórico — candidata 1.1.0
 
 O produtor escolheu o número 1.1.0 para a próxima publicação (18/12/2026). É o trabalho do handover 1.0.9, R05 a
 R09, no ramo `fix/1.0.9-video-regressions-r01`; a `main` e a v1.09 publicada não mudam até a aprovação do produtor. O
@@ -313,15 +321,15 @@ Registros: [R05](docs/HANDOVER_VOXEL_RASTER_R05.md), [R06](docs/HANDOVER_25D_PER
 [R07](docs/HANDOVER_ESTABILIDADE_R07.md), [R08](docs/HANDOVER_MATRIZ_R08.md), [1.1.0](docs/RELEASE_1.1.0.md).
 A homologação física H01 a H13 nas máquinas do produtor continua pendente.
 
-### Release atual — 1.0.9
+### Release histórica — 1.0.9
 
-**Fonte atual (main, 16/12/2026):** inclui a correção global Madrepérola (confirmações de saída, painéis do host, paleta do minimapa nativo em tempo real e mensagens bilíngues), validada no commit funcional `70ab48f9` pela [CI 49769531587](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49769531587). Roadmap e infraestrutura de testes OpenCode consolidadas pela [PR #18](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/pull/18); novos recursos de gameplay permanecem pendentes. Os binários v1.09 publicados anteriormente são distintos desta fonte mais recente; não presumir que contenham as correções de manutenção. Versão mantida em 1.0.9.
+**Fonte histórica (main, 16/12/2026):** inclui a correção global Madrepérola (confirmações de saída, painéis do host, paleta do minimapa nativo em tempo real e mensagens bilíngues), validada no commit funcional `70ab48f9` pela [CI 49769531587](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/actions/runs/49769531587). Roadmap e infraestrutura de testes OpenCode consolidadas pela [PR #18](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/pull/18); novos recursos de gameplay permanecem pendentes. Os binários v1.09 publicados anteriormente são distintos desta fonte mais recente; não presumir que contenham as correções de manutenção. Versão mantida em 1.0.9.
 
 A candidata 1.0.9 consolida o motor e o trabalho recente do Abalone com o tema visual opcional Madrepérola. O Abalone continua como padrão; Madrepérola pode ser selecionada e revertida. A candidata inclui os três estados independentes da pausa Start com datas e backups próprios, os nove slots nativos, o catálogo inicial da interface em inglês (separado do idioma dos diálogos), a correção da tradução das descrições completas das técnicas de batalha e a recuperação 2.5D do fundo em tempo linear. As ferramentas locais de homologação R17 e seus registros permanecem no código-fonte.
 
 Evidências automatizadas: CI Madrepérola R16 49670066129 (10/10), aceitação R17 49680760931 (2/2), pacotes da fonte integrada 49706089323 (3/3), publicação oficial 49707096807 (4/4) e regressão de saves/launcher 49708343020 (1/1), além da revalidação completa pós-publicação 49708404876 (3/3 jobs de teste/compilação; publicação intencionalmente ignorada). Esses testes **não** substituem a homologação física do produtor: gameplay, avaliação audiovisual, desempenho em hardware real e testes de saves/recuperação H01–H13 continuam pendentes. O pacote não contém ROM, saves nem dados extraídos do jogo; a importação inicial ocorre localmente a partir da cópia do próprio jogador.
 
-**Release publicada:** [The Rainbow Shell 1.0.9 — v1.09](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/tag/v1.09). [Pacote Linux x86_64](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/download/v1.09/TheRainbowShell-Linux-x86_64.tar.gz) · [Pacote Windows x86_64](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/download/v1.09/TheRainbowShell-Windows-x86_64.zip) · [SHA256SUMS.txt](https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/download/v1.09/SHA256SUMS.txt). O repositório de distribuição permanece privado; os downloads exigem permissão. Veja o [registro de consolidação R17](docs/CONSOLIDACAO_MADREPEROLA_R17.md) e o [registro da versão 1.0.9](docs/RELEASE_1.0.9.md).
+**Release publicada:** [The Rainbow Shell 1.0.9 — v1.09](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.09). [Pacote Linux x86_64](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/download/v1.09/TheRainbowShell-Linux-x86_64.tar.gz) · [Pacote Windows x86_64](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/download/v1.09/TheRainbowShell-Windows-x86_64.zip) · [SHA256SUMS.txt](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/download/v1.09/SHA256SUMS.txt). Nota histórica de publicação; o repositório oficial atual é público. Veja o [registro de consolidação R17](docs/CONSOLIDACAO_MADREPEROLA_R17.md) e o [registro da versão 1.0.9](docs/RELEASE_1.0.9.md).
 
 ## Versão 1.0.9 — o que tem
 
