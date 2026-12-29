@@ -744,6 +744,24 @@ func run() -> void:
 	h.converter.cursor_segue = cursor_anterior
 	h._save_choices()
 	h.option_group = 0
+	# 29/12: "Nomes originais" abaixo de Crono falante (só com o jogo em português), padrão desligado, gravado em .nomes_originais
+	var no_anterior: bool = h.converter.nomes_originais
+	var idioma_anterior: String = h.converter.interface_language
+	h.converter.interface_language = "pt"
+	ck(h._menu_linhas("geral").any(func(l): return l["id"] == "nomes_originais"), "nomes originais: linha aparece com o jogo em português")
+	h.converter.interface_language = "en"
+	ck(not h._menu_linhas("geral").any(func(l): return l["id"] == "nomes_originais"), "nomes originais: sem linha em inglês")
+	h.converter.interface_language = "pt"
+	h.converter.nomes_originais = false
+	h._menu_mudar("nomes_originais", 1)
+	ck(h.converter.nomes_originais, "nomes originais: ligar")
+	h.converter.nomes_originais = false
+	h._load_choices()
+	ck(h.converter.nomes_originais, "nomes originais: relê preferência")
+	h._menu_mudar("nomes_originais", 1)
+	ck(not h.converter.nomes_originais, "nomes originais: desliga")
+	h.converter.nomes_originais = no_anterior
+	h.converter.interface_language = idioma_anterior
 	# 1.1.4: "Ataque automático" em Combate (grupo 2), padrão desligado, gravado em .ataque_auto
 	var auto_anterior: bool = h.converter.ataque_auto
 	h.option_group = 2

@@ -48,6 +48,8 @@ const EN := {
   "Controle": "Gamepad",
   "Teclado": "Keyboard",
   "Idioma": "Language",
+  "Nomes originais": "Original names",
+  "Textos, menus e descrições em português, mas os nomes de itens, técnicas, inimigos e cidades ficam como no jogo original (em inglês). Para quem quer a nostalgia de antigamente. Desligado: tudo em português. Vale na próxima partida.": "Text, menus and descriptions in Portuguese, but the names of items, techs, enemies and cities stay as in the original game (in English). For players who want the old nostalgia. Off: everything in Portuguese. Applies next session.",
   "Acessibilidade": "Accessibility",
   "Salvamentos": "Saved games",
   "Recursos": "Resources",
