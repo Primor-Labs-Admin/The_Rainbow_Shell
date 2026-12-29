@@ -1,8 +1,8 @@
 # Roadmap experimental — auditoria R01, 16/12/2026
 
-Base integrada: 7c8a87333d83b50b606027b79521e3e784df428d (funcional 70ab48f9, CI 49769531587 4/4, versão 1.0.9). Main e releases congeladas. Repositório histórico ctport 68b60a76fcdf354a622d48ca0a7fb88539a29270. Produto único; TE e R65 são IDs históricos, não edições.
+Base integrada: 7c8a87333d83b50b606027b79521e3e784df428d (funcional 70ab48f9, CI 49769531587 4/4, versão 1.0.9). Main e releases congeladas. Registro histórico de origem 68b60a76fcdf354a622d48ca0a7fb88539a29270; o repositório antigo foi descontinuado em 29/12/2026. Produto único; TE e R65 são IDs históricos, não edições.
 
-Fontes: ctport docs/R65_ARQUITETURA.md, docs/TIME_EGG_RECURSOS.md, docs/TIME_EGG_EXPANSAO.md, docs/time-egg/DEV09-MANIFESTO.md e DEV09-AUDITORIA.md, docs/CRONO.md, docs/time-egg/TE27-FALAS.md e TE27-CAPITULO1.md, narrativa/crono/roteiro.json, docs/PLANO.md. Bíblia antiga claude/ctport-biblia.md referida no PLANO não localizada no HEAD nem na busca Drive; decisões vigentes recuperadas dos documentos acima. Não declarar auditoria exaustiva de branches sem verificação local.
+Fontes locais: `docs/opencode/referencia/` e o acervo histórico do PR #143 no próprio The_Rainbow_Shell (ver `docs/CONTINUIDADE_OFICIAL.md`). Não consultar nem publicar no repositório descontinuado. Este quadro representa auditoria histórica de 16/12, não o estado da versão 1.1.7.
 
 ## Matriz conservadora do estado
 I=integrado com evidência anterior ou código atual; P=parcial/experimental; N=não localizado no runtime consultado, investigar antes de implementar. I não implica homologação integral no hardware do produtor.
