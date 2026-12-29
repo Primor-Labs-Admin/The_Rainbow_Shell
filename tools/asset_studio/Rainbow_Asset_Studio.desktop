@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Rainbow Shell Asset Studio
+Comment=Catálogo e editor local de recursos gráficos
+Exec=sh -c 'exec "$(dirname "$1")/iniciar.sh"' sh %k
+Terminal=false
+Categories=Graphics;
