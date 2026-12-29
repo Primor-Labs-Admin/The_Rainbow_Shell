@@ -242,6 +242,7 @@ static uint8_t dim(uint8_t c, int bright) { return bright >= 15 ? c : bright <= 
 void CtMotSettle(CtMotFrame* m, const uint8_t* pic, const uint8_t* fb, int bright) {
   m->bright = bright;
   for (int i = 0; i < m->w * CT_MOT_H; i++) {
+    if (bright >= 15 && i % m->w == 0 && !memcmp(pic + i * 3, fb + i * 3, (size_t)m->w * 3)) { i += m->w - 1; continue; }   // (a row as composed)
     if (m->own[i] == CT_MOT_FIXED) continue;
     const uint8_t* a = pic + i * 3; const uint8_t* b = fb + i * 3;
     if (dim(a[0], bright) != b[0] || dim(a[1], bright) != b[1] || dim(a[2], bright) != b[2]) { m->own[i] = CT_MOT_FIXED; m->world[i] = 0; }

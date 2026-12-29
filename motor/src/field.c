@@ -220,6 +220,29 @@ static int hostTrace(void) {
   if (tr < 0) { const char* e = getenv("CT_HOST_TRACE"); tr = (e && *e) ? 1 : 0; }
   return tr;
 }
+// The sound card's clock and the computer's never agree: a queue fed one frame per frame slowly fills or empties, and a
+// dropped or missing 1/60 s is a crack. So the block is stretched or shrunk by at most 0.4 % (not heard as pitch) to
+// hold the queue at a level. Catmull-Rom between samples; `out` takes n + 8 pairs. Returns the pairs written.
+static int somAjusta(const int16_t* in, int n, int16_t* out, double queued, double alvo, int novo) {
+  static double h[3][2], pos, nivel; static int tem;
+  if (novo || !tem) { for (int i = 0; i < 3; i++) h[i][0] = h[i][1] = 0; pos = 0; nivel = alvo; tem = 1; }
+  nivel += (queued - nivel) * .05;                                   // (the device takes 1024 at a time: the level is a mean)
+  double e = (nivel - alvo) / n * .002; e = e > .004 ? .004 : e < -.004 ? -.004 : e;
+  int o = 0;
+  while (pos < n && o < n + 8) {
+    const int i = (int)pos; const double t = pos - i;
+    for (int c = 0; c < 2; c++) {
+      #define P(k) ((k) < 3 ? h[k][c] : (double)in[((k) - 3) * 2 + c])
+      const double a = P(i), b = P(i + 1), d = P(i + 2), f = P(i + 3);
+      #undef P
+      double v = b + .5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - f + t * (3 * (b - d) + f - a)));
+      if (novo && o < 240) v = v * o / 240;                          // (after silence: 5 ms up, no step)
+      out[o * 2 + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : lrint(v)); }
+    o++; pos += 1 + e; }
+  pos -= n;
+  for (int i = 0; i < 3; i++) for (int c = 0; c < 2; c++) h[i][c] = in[(n - 3 + i) * 2 + c];
+  return o;
+}
 static double g_hostWorkT = -1.0;       // (CT_HOST_TRACE=2: where the last pace ended -- a pass's work starts there)
 static void hostPaceDo(void);
 static void hostPace(void) {             // called once per engine frame, after its present
@@ -265,6 +288,10 @@ static void hostPaceDo(void) {
     for (;;) {
       double rem = due - hostNowMs();
       if (rem <= 0) break;
+#ifndef _WIN32
+      // (a Linux sleep wakes within a few hundredths of a ms: up to 0.2 ms short of the beat, instead of spinning the last 2)
+      if (timerQ <= 0) { if (rem > .3) { const struct timespec ts = { 0, (long)((rem - .2) * 1e6) }; nanosleep(&ts, NULL); } else SDL_Delay(0); continue; }
+#endif
       Uint32 d = rem > 2.0 ? (Uint32)(rem - 1.0) : 0;
       if (timerQ > 0 && d > 0) d = (d + (Uint32)timerQ - 1) / (Uint32)timerQ * (Uint32)timerQ;
       SDL_Delay(d);
@@ -3372,7 +3399,8 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
   }
   { int k = h >= CAMH ? h / CAMH : 1; if (k < 1) k = 1;
     CtPresentSetLogical(pr, w / k, h / k, CtSettingsGet()->aspect == CT_ASPECT_4_3 && w / k <= hostWideW() ? 1167 : 1000); }   // (wider: the Rebirth menu's own 4:3 picture)
-  CtPresentSetPicSize(pr, w, h); CtPresentUpload(pr, pic);
+  CtPresentSetPicSize(pr, w, h);
+  if (!(pic == g_hostPic && pic && CtPresentUploadOwned(pr, &g_hostPic, &g_hostPicN))) CtPresentUpload(pr, pic);   // (pic stays readable until the next picture)
   g_hostLastUp = pic; g_hostLastUpW = w; g_hostLastUpH = h;
 }
 // The title sequence's own picture (title_intro.h CtTitleIntroRenderEx): when a frame was the $C3 machine's, the host
@@ -6373,6 +6401,17 @@ static inline size_t fieldBaseAt(const Field* f, int x, int y) {
   if ((unsigned)x >= (unsigned)f->W) { x %= f->W; if (x < 0) x += f->W; }
   if ((unsigned)y >= (unsigned)f->H) { y %= f->H; if (y < 0) y += f->H; }
   return (size_t)y * (size_t)f->W + (size_t)x;
+}
+// Where n pixels of row y from column x start when they lie side by side on the canvas, or -1 (the row wraps: fieldBaseAt,
+// a pixel at a time). The composition's passes over the whole screen take a row at once with it.
+static inline long fieldRowAt(const Field* f, int x, int y, int n) {
+  return x >= 0 && n > 0 && x + n <= f->W ? (long)fieldBaseAt(f, x, y) : -1;
+}
+// The first x from x on whose byte is not 0, or n (eight at a time).
+static inline int fieldNextSet(const uint8_t* p, int x, int n) {
+  for (; x + 8 <= n; x += 8) { uint64_t v; memcpy(&v, p + x, 8); if (v) break; }
+  while (x < n && !p[x]) x++;
+  return x;
 }
 // A sala 473 (a Epoch no mar, antes e depois das asas) tem 512 colunas, mas a cena é só a primeira tela: nas colunas 262 a
 // 378 o mapa guarda a peça das asas abertas, de onde o roteiro a copia para a nave. Em tela larga a peça aparecia à
@@ -15682,6 +15721,7 @@ int main(int argc, char** argv) {
             // clear; the dropped block is one 1/60 s at a 100 ms backlog.
             Uint32 q = SDL_GetQueuedAudioSize(audioDev);
             if ((long)q > paceMaxQ) paceMaxQ = (long)q;
+            if (hostTrace() && frameNo % 20 == 0) fprintf(stderr, "host: frame %d audio queue %u B\n", frameNo, (unsigned)q);
             // The frame's samples are taken every tick and only queued under the gate -- the reference's own order
             // (it generates a frame of audio whether or not it hands it over), so the output stream a probe reads
             // (CT_AUDIO_PCM) does not depend on how fast the device drains.
@@ -15689,7 +15729,7 @@ int main(int argc, char** argv) {
               CtAudioSamplesPair(audio,audioBuf,audioAlt,audioSamplesPerFrame);
               memcpy(audioBuf,audioAlt,(size_t)audioSamplesPerFrame*2*sizeof *audioBuf);
             } else CtAudioSamples(audio, audioBuf, audioSamplesPerFrame);
-            if (!g_teFast.active && q <= (Uint32)audioSamplesPerFrame * 4 * 6) {
+            if (!g_teFast.active && q <= (Uint32)audioSamplesPerFrame * 4 * (somFolga ? 12 : 6)) {
               CtVozOpcao(CtSettingsGet()->vozes);                // (a opção pode mudar no F1 durante o jogo)
               CtVozMixGain(audioBuf, audioSamplesPerFrame, CtSettingsGet()->voiceVolume);          // The Rainbow Shell: as vozes dos golpes (só som; desligadas = nada)
               { const CtSettings* st = CtSettingsGet();           // the player's volume (settings.h), on the output only
@@ -15701,9 +15741,14 @@ int main(int argc, char** argv) {
               // quadro vira outro buraco; com folga (silêncio de somFolga quadros, uma vez) os atrasos pequenos somem.
               if (q == 0) {
                 if (paceQueued) somVazios++;
+                if (hostTrace()) fprintf(stderr, "host: frame %d audio queue empty\n", frameNo);
                 for (int k = 0; k < somFolga; k++) SDL_QueueAudio(audioDev, somSilencio, (Uint32)audioSamplesPerFrame * 4);
               }
-              SDL_QueueAudio(audioDev, audioBuf, (Uint32)audioSamplesPerFrame * 4);
+              if (somFolga && audioSamplesPerFrame >= 8 && audioSamplesPerFrame <= 3200) {
+                static int16_t aj[(3200 + 8) * 2];
+                const int k = somAjusta(audioBuf, audioSamplesPerFrame, aj, q / 4.0, audioSamplesPerFrame * (somFolga + .5), q == 0);
+                SDL_QueueAudio(audioDev, aj, (Uint32)k * 4);
+              } else SDL_QueueAudio(audioDev, audioBuf, (Uint32)audioSamplesPerFrame * 4);
               paceQueued++;
             } else { paceSkipped++;
                      if (hostTrace()) fprintf(stderr, "host: frame %d audio block dropped by the level gate (queue %u B)\n", frameNo, (unsigned)q); }
@@ -23304,9 +23349,12 @@ int main(int argc, char** argv) {
       memmove(arenaRow + bRaise, arenaRow, (size_t)(CAMH - bRaise));                                   //  takes its records)
       for (int y = 1; y < bRaise; y++) { memcpy(arenaD + y * 4, arenaD, sizeof arenaD[0] * 4); arenaRow[y] = arenaRow[0]; }
     }
-    for (int y = 0; y < ch; y++)
+    for (int y = 0; y < ch; y++) {
+      const long r = fieldRowAt(&f, camx + arenaD[y * 4], camy + y + arenaD[y * 4 + 1], cw);
+      if (r >= 0) { memcpy(fb + (size_t)y * g_fw * 3, f.base + (size_t)r * 3, (size_t)cw * 3); continue; }
       for (int x = 0; x < cw; x++)
         memcpy(fb + ((size_t)y * g_fw + x) * 3, f.base + fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]) * 3, 3);
+    }
     if (arenaShift && arenaApartOk) {                  // the rows whose two layers moved apart (above): mixed from each
       int any = 0;
       for (int y = 0; y < ch && !any; y++)
@@ -23360,8 +23408,12 @@ int main(int argc, char** argv) {
         memset(g_objSubTop, 0, (size_t)g_fw * CAMH);
         memset(g_objSubDone, 0, (size_t)g_fw * CAMH);
         for (int y = 0; y < ch; y++)
-          for (int x = 0; x < cw; x++) {
-            size_t bi = fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
+          for (int x = 0, r = (int)fieldRowAt(&f, camx + arenaD[y * 4], camy + y + arenaD[y * 4 + 1], cw), lv = battlePhase ? 1 : 3; x < cw; x++) {
+            if (both && r >= 0 && !(x & 31) && x + 32 <= cw) {   // (32 pixels with none of them)
+              const uint8_t *cv = mcov + r + x, *lm = mlvl + r + x; int e = 0;
+              for (int j = 0; j < 32; j++) e |= ((cv[j] & be) != 0) & (lm[j] >= lv);
+              if (!e) { x += 31; continue; } }
+            size_t bi = r >= 0 ? (size_t)r + x : fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
             if (!(mcov[bi] & be)) continue;
             // (OBJ on both screens: the priority-1 pixels -- BG3's, above every OBJ, and BG1's / BG2's, above an OBJ of
             // priority 2 or less. A priority-0 pixel over an OBJ of priority 0 / 1 stays the stencil's, drawSprite --
@@ -23375,9 +23427,15 @@ int main(int argc, char** argv) {
             memcpy(g_objSubRgb + i * 3, mainPre + bi * 3, 3);
           }
       } }
-    for (int y = 0; y < ch; y++)                     // the map, behind everything that follows: each pixel its layer
+    for (int y = 0; y < ch; y++) {                   // the map, behind everything that follows: each pixel its layer
+      const long r = fieldRowAt(&f, camx, camy + y, cw);
+      if (!motCov) { memset(mot->own + (size_t)y * g_fw, CtMotMapOwner(1, 0), (size_t)cw); continue; }
+      if (r >= 0) { const uint8_t* c = motCov + r; uint8_t* o = mot->own + (size_t)y * g_fw;
+        for (int x = 0; x < cw; x++) o[x] = (uint8_t)(c[x] & 2 ? CT_MOT_BG2 : c[x] & 4 ? CT_MOT_BG3 : CT_MOT_BG1);   // (CtMotMapOwner(c, 0))
+        continue; }
       for (int x = 0; x < cw; x++)
-        mot->own[y * g_fw + x] = (uint8_t)CtMotMapOwner(motCov ? motCov[fieldBaseAt(&f, camx + x, camy + y)] : 1, 0);
+        mot->own[y * g_fw + x] = (uint8_t)CtMotMapOwner(motCov[fieldBaseAt(&f, camx + x, camy + y)], 0);
+    }
     // The caption plane (fieldVramSink, fieldBg3PlaneRow): BG3 from the VRAM image while its tilemap is the WRAM the NMI
     // uploaded. Its scroll is the one the bake samples BG3 at (CtSceneLayerOffsets: canvas pixel p shows BG3 pixel p + o3,
     // so HOFS = camx + o3x -- for a detached BG3, which op 0x29 makes it, the step counter $1D8F itself). The field runs mode
@@ -23998,19 +24056,25 @@ int main(int argc, char** argv) {
     //  `$BC89..` / `$BD09..` are (00B0, 0040 + 0..7), a new amount every two to four frames): the skull door at the top of the
     //  hall, priority tiles, moves with the floor on every picture; the port's stood still -- 132-624 px a picture.)
     int fgSkipped = 0;
+    // (what the loop asks of each pixel, once: a byte written through a pointer may be any of them to the compiler)
+    const int fgWin = g_bgWinOn, fgSub = g_objSubBoth, fgCol = fieldColPassOn(), fgW = g_fw;
+    const uint8_t *fgPrio = f.prio, *fgBase = f.base, *fgFront = front; uint8_t *fgOwn = mot->own, *fgOut = fb;
     if (f.prio && !dbg.noFg)
-      for (int y = 0; y < ch; y++)
+      for (int y = 0; y < ch; y++) {
+        const long r = fieldRowAt(&f, camx + arenaD[y * 4], camy + y + arenaD[y * 4 + 1], cw);
         for (int x = 0; x < cw; x++) {
-          size_t bo = fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]);
-          if (!f.prio[bo]) continue;
-          if (front[(size_t)y * g_fw + x]) { fgSkipped++; continue; }  // a prio-3 sprite half is in front here
-          if (bgWinAt(x, y)) continue;                     // inside the iris -> BG1/BG2 windowed off
-          if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;   // the sprite under it is its sub pixel: mixed
-          uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
-          if (showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, f.base + bo * 3, 3);
-          mot->own[(size_t)y * g_fw + x] = (uint8_t)CtMotMapOwner(motCov ? motCov[bo] : 1, 1);   // the map's foreground
-          if (fieldColPassOn()) colObjPal[(size_t)y * g_fw + x] = 0xFF;   // a BG pixel again (the colour math)
-        }
+          if (r >= 0 && !fgPrio[r + x] && (x = fieldNextSet(fgPrio + r, x, cw)) >= cw) break;
+          size_t bo = r >= 0 ? (size_t)r + x : fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]);
+          if (!fgPrio[bo]) continue;
+          const size_t i = (size_t)y * fgW + x;
+          if (fgFront[i]) { fgSkipped++; continue; }       // a prio-3 sprite half is in front here
+          if (fgWin && bgWinAt(x, y)) continue;            // inside the iris -> BG1/BG2 windowed off
+          if (fgSub && g_objSubDone[i]) continue;          // the sprite under it is its sub pixel: mixed
+          uint8_t* d = fgOut + i * 3;
+          if (showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, fgBase + bo * 3, 3);
+          fgOwn[i] = (uint8_t)CtMotMapOwner(motCov ? motCov[bo] : 1, 1);   // the map's foreground
+          if (fgCol) colObjPal[i] = 0xFF;                  // a BG pixel again (the colour math)
+        } }
     // BG3's priority-1 pixels are above EVERY sprite: the field's BGMODE is 09 on every frame (the NMI's C0/EA7D `LDA
     // #09 / STA $2105`, the only BGMODE write in bank C0: mode 1 with BG3's priority bit), so BG3.1 > OBJ3. They are
     // re-drawn from the base over the sprites, the front (priority-3) ones too -- but for a pixel a sprite was mixed
@@ -24023,15 +24087,17 @@ int main(int argc, char** argv) {
     { int lw = 0, lh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
       const uint8_t* lc = (f.sd && !dbg.noFg) ? CtFieldSceneCoverage(f.sd, &lw, &lh) : NULL;
       if (lc && lw == f.W && lh == f.H && CtFieldSceneObjLevels(f.sd, &ml, &sl))
-        for (int y = 0; y < ch; y++)
+        for (int y = 0; y < ch; y++) {
+          const long r = fieldRowAt(&f, camx + arenaD[y * 4], camy + y + arenaD[y * 4 + 1], cw);
           for (int x = 0; x < cw; x++) {
-            size_t bo = fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
+            if (r >= 0) { const uint8_t* q = (const uint8_t*)memchr(ml + r + x, 4, (size_t)(cw - x)); if (!q) break; x = (int)(q - (ml + r)); }
+            size_t bo = r >= 0 ? (size_t)r + x : fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
             if (ml[bo] != 4) continue;
             if (g_objSubOn && g_objSubDone[i]) continue;
             memcpy(fb + i * 3, f.base + bo * 3, 3);
             mot->own[i] = (uint8_t)CtMotMapOwner(motCov ? motCov[bo] : 1, 1);   // the map's foreground
             if (fieldColPassOn()) colObjPal[i] = 0xFF;
-          }
+          } }
     }
     if (bg3Plane)                                      // the caption plane's priority-1 cells: the front layer
       for (int y = 0; y < ch; y++) fieldBg3PlaneRow(fb, y, bg3V + y, bg3H, 1, CtSceneMem7E(f.vm), NULL, 0, 0);
@@ -24072,6 +24138,8 @@ int main(int argc, char** argv) {
                   if (cv & 2) { g_wideCut |= 2; cutR = hi; } }
       g_wideCutL = cutL; g_wideCutR = cutR;
       g_wideBeyond = detL | (detR << 8);
+      static int mirT[CT_DIO_W > CT_MOT_W ? CT_DIO_W : CT_MOT_W];   // (fieldEdgeMirror of each column)
+      const int mirN = !wext && wideW <= (int)(sizeof mirT / sizeof *mirT); if (mirN) for (int x = 0; x < wideW; x++) mirT[x] = fieldEdgeMirror(camx + x, camx, wideW, wm0, wm1);
       for (int y = 0; y < ch; y++)
         for (int x = 0; x < wideW; x++) {
           if (x == wideX) x += CAMW;
@@ -24110,7 +24178,7 @@ int main(int argc, char** argv) {
             mot->own[y * wideW + x] = CT_MOT_FIXED; mot->world[y * wideW + x] = b ? 2 : 0;
           }
           else {
-            const int mu = wext ? ux : fieldEdgeMirror(ux, camx, wideW, wm0, wm1);
+            const int mu = wext ? ux : mirN ? mirT[x] : fieldEdgeMirror(ux, camx, wideW, wm0, wm1);
             if (mu != ux) {                            // (como as margens: anda com a câmera nos quadros intermediários)
               memcpy(d, fb + ((size_t)y * wideW + (mu - camx)) * 3, 3);
               mot->own[y * wideW + x] = CT_MOT_FIXED; mot->world[y * wideW + x] = 1;

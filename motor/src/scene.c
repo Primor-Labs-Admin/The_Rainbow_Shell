@@ -338,6 +338,15 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
             uint8_t* const pm = (prio == 1 && priomask && (bit == BL1 || bit == BL2)) ? priomask + row0 : NULL;
             uint8_t* const pxr = px + row0 * 3; uint8_t* const cvr = cov + row0;
             const uint8_t lv = BG_OBJ_LVL(bit, prio);
+            { uint64_t t8, c8 = ~(uint64_t)0, s8 = 0; memcpy(&t8, trow, 8); if (cc) memcpy(&c8, cc, 8); if (skip) memcpy(&s8, skip, 8);
+              #define ANY0(v) (((v) - 0x0101010101010101ull) & ~(v) & 0x8080808080808080ull)
+              if (!ANY0(t8) && !ANY0(c8) && !s8) {       // (a row of eight solid pixels, all of them wanted: no test left)
+                const uint8_t (*const p8)[3] = (const uint8_t (*)[3])pal + c->base; uint8_t row[24]; const int f = c->fx ? 7 : 0;
+                for (int x = 0; x < 8; x++) { const uint8_t* q = p8[trow[x ^ f]]; row[x * 3] = q[0]; row[x * 3 + 1] = q[1]; row[x * 3 + 2] = q[2]; }
+                memcpy(pxr, row, 24); memset(cvr, bit, 8); if (lvl) memset(lvl, lv, 8); if (pm) memset(pm, 1, 8);
+                continue; }
+              #undef ANY0
+            }
             for (int x = 0; x < 8; x++) {
               uint8_t v = trow[c->fx ? 7 - x : x];
               if (v == 0) continue;
@@ -756,9 +765,9 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
     for (int x = 0; x < W && nColSp < 2; x++)
       if (gClipCol[x] && (x == 0 || !gClipCol[x - 1])) { int e = x; while (e < W && gClipCol[e]) e++; colSp[nColSp][0] = x; colSp[nColSp][1] = e; nColSp++; }
   }
-#define FOR_CLIP(i) for (int sr_ = 0; sr_ < nRowSp; sr_++) for (int y_ = rowSp[sr_][0]; y_ < rowSp[sr_][1]; y_++) \
+#define FOR_CLIP_RUNS(a, b) for (int sr_ = 0; sr_ < nRowSp; sr_++) for (int y_ = rowSp[sr_][0]; y_ < rowSp[sr_][1]; y_++) \
                       for (int sc_ = 0; sc_ < nColSp; sc_++) \
-                        for (int i = y_ * W + colSp[sc_][0], e_ = y_ * W + colSp[sc_][1]; i < e_; i++)
+                        for (int a = y_ * W + colSp[sc_][0], b = y_ * W + colSp[sc_][1], o_ = 1; o_; o_ = 0)
   uint8_t *main_px, *main_cov, *sub_px, *sub_cov, *priomask;
   if (!win) {
     main_px = calloc((size_t)W * H, 3);
@@ -814,9 +823,12 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
       }
   if (sub_t) {
     static const uint8_t BLACK[3] = { 0, 0, 0 };
-    FOR_CLIP(i) {
+    FOR_CLIP_RUNS(a, b) for (int i = a; i < b; i++) {
+      if (!sub_cov[i]) {                                 // (no sub pixel: neither branch below takes it; eight at once)
+        uint64_t z; while (i + 8 < b && (memcpy(&z, sub_cov + i + 1, 8), !z)) i += 8;
+        continue;
+      }
       int o = i * 3, mc = main_cov[i], sc = sub_cov[i];
-      if (!sc) continue;                                 // (no sub pixel: neither branch below takes it)
       const uint8_t* inp = sc ? (sub_px + o) : BLACK;
       if ((mc & blend_en) && sc) {
         for (int k = 0; k < 3; k++) {
@@ -844,12 +856,20 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   // cartridge, loc 1A7 (playthrough leg 130 f2531: TM 13, TS 04, CGWSEL 02, CGADSUB 02, W12SEL 22, TMW 17): inside
   // window 1 BG1 and BG2 are off the main screen and the disc is solid black -- BG3, on the sub screen alone, does not
   // show through a backdrop that is not in the math.
-  FOR_CLIP(i)
-    if (!main_cov[i] && !(sub_t && sub_cov[i] && back_en)) memcpy(main_px + (size_t)i * 3, palc[0], 3);
+  FOR_CLIP_RUNS(a, b) for (int i = a; i < b; i++) {
+    if (main_cov[i]) {                                   // (covered: nearly every pixel; eight at once)
+      uint64_t c; while (i + 8 < b && (memcpy(&c, main_cov + i + 1, 8), !((c - 0x0101010101010101ull) & ~c & 0x8080808080808080ull))) i += 8;
+      continue;
+    }
+    if (!(sub_t && sub_cov[i] && back_en)) memcpy(main_px + (size_t)i * 3, palc[0], 3);
+  }
   uint8_t* mot = NULL;
   if (outCov && (mot = win ? sd->bakeMotCov : malloc((size_t)W * H)))
-    FOR_CLIP(i) mot[i] = main_cov[i] ? main_cov[i] : (sub_t && sub_cov[i] && back_en) ? sub_cov[i] : 0;
-#undef FOR_CLIP
+    FOR_CLIP_RUNS(a, b) {
+      memcpy(mot + a, main_cov + a, (size_t)(b - a));
+      if (sub_t && back_en) for (int i = a; i < b; i++) if (!main_cov[i]) mot[i] = sub_cov[i];
+    }
+#undef FOR_CLIP_RUNS
   if (win) { *outW = W; *outH = H; *outPrio = priomask; *outCov = main_cov; return main_px; }   // (the bake's own buffers)
 
   // crop to the scroll mask (metatiles; sm_full => whole layer 1)
