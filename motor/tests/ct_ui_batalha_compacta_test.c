@@ -487,30 +487,46 @@ static void fixo(int tema) {
   const int egg = tema == 'E';
   for (int W = 256; W <= 398; W += 142) for (int alto = 0; alto < 2; alto++) for (int foot = 0; foot < 2; foot++) {
     int cx, cb = CtUiBattleCardsBottom(W, &cx);
-    ck(cx == W && cb == 0, "fixo: nada reservado no canto de cima");
+    if (egg) ck(cx == W && cb == 0, "fixo: nada reservado no canto de cima");
+    else ck(cx == W - AB_CARD_TOP - AB_CARD_W && cb == AB_CARD_TOP + 3 * (AB_CARD_H + AB_CARD_GAP), "Abalone: o canto de cima à direita é da equipe");
+    const int cardH = egg ? EG_H : AB_CARD_H;
     fight(); openWindow(0, 0);
     CtUiBattleHud h = hud(0x0CC0, foot ? 40 : 200, 150); h.spaceW = W; if (alto) { h.y0 = 8; h.bandTop = 8; }
     publish(&h);
     const Rec* sb = NULL; const Rec* lista = NULL; int fora = 0, cobre = 0, cards = 0;
     for (int i = 0; i < g_nrec; i++) {
       const Rec* r = &g_rec[i];
-      if (r->type == 1 && r->a == CT_UI_P_MENU) lista = r;
+      if (r->type == 1 && r->a == CT_UI_P_MENU && (egg || r->h != cardH)) lista = r;
       if (r->type == 1 && r->a == CT_UI_P_SELECT && (egg || r->x < W / 2)) sb = r;
-      if (r->type == 1 && r->h == (egg ? EG_H : 3 * AB_ROW + 4)) cards++;
+      if (r->type == 1 && r->h == cardH) cards++;
       if (r->x < 0 || r->y < 0 || (r->type != 2 && (r->x + r->w > W || r->y + r->h > 224))) fora++;
     }
     for (int i = 0; lista && i < g_nrec; i++) {
       const Rec* r = &g_rec[i];
-      if (r->type == 1 && r->h == (egg ? EG_H : 3 * AB_ROW + 4) && r != lista && r->x < lista->x + lista->w && lista->x < r->x + r->w && r->y < lista->y + lista->h && lista->y < r->y + r->h) cobre++;
+      if (r->type == 1 && r->h == cardH && r != lista && r->x < lista->x + lista->w && lista->x < r->x + r->w && r->y < lista->y + lista->h && lista->y < r->y + r->h) cobre++;
     }
-    ck(cards == (egg ? 3 : 1) && !fora, "fixo: a equipe inteira na tela");
+    ck(cards == 3 && !fora, "fixo: a equipe inteira na tela");
     ck(lista && sb && !cobre, "fixo: a lista não cobre a equipe");
     if (egg) ck(lista && lista->x == eggLeft(W, 0) && (alto ? lista->y < 60 : lista->y > 100), "Time Egg: a lista sai do cartão de quem age");
-    else ck(lista && lista->x == AB_EDGE && lista->y > 120, "Abalone: comandos embaixo à esquerda, sempre");
+    else ck(lista && lista->x == AB_EDGE && lista->y == AB_Y, "Abalone: comandos embaixo à esquerda, sempre");
     ck(findText("400") && findText("450") && findText("500"), "fixo: HP dos três");
     ck(findText("Golp") && findText("Tecn") && findText("Bols"), "fixo: os três comandos");
     ck(count(3, CT_UI_K_HAND) == 1 && count(3, CT_UI_K_ARROW) == 0, "fixo: uma marca na linha, nenhuma seta");
   }
+  if (!egg) for (int W = 256; W <= 398; W += 142) for (int cur = 0; cur < 8; cur++) {   // the Tech list, over the commands
+    fight(); openWindow(0, 0); CtUiBattleHud h = hud(0xA6E1, 120, 150); h.spaceW = W;
+    mem[0x95DB] = 1; mem[0xA02A] = 8; mem[0x95EB] = 0; mem[0x95DF] = (uint8_t)cur; for (int i = 0; i < 8; i++) mem[0x94D0 + i] = (uint8_t)(1 + i);
+    publish(&h); const Rec* lista = NULL; const Rec* nota = NULL; const Rec* sel = NULL; int fora = 0;
+    for (int i = 0; i < g_nrec; i++) { const Rec* r = &g_rec[i];
+      if (r->type == 1 && r->a == CT_UI_P_MENU && r->x == AB_EDGE + AB_OVER) lista = r;
+      if (r->type == 1 && r->a == CT_UI_P_MESSAGE) nota = r;
+      if (r->type == 1 && r->a == CT_UI_P_SELECT) sel = r;
+      if (r->type == 1 && (r->x < 0 || r->y < 0 || r->x + r->w > W || r->y + r->h > 224)) fora++; }
+    ck(lista && lista->y > AB_Y && !fora, "Abalone: a lista de técnicas abre sobre os comandos, deslocada, inteira na tela");
+    ck((findText("Golp") || findText("Att.")) && !findText("Bols") && !findText("Item"), "Abalone: atrás da lista só o comando que ela não cobre");
+    ck(sel && nota && (nota->y >= sel->y + sel->h || nota->y + nota->h <= sel->y), "Abalone: a descrição fica junto da técnica marcada, sem cobri-la");
+  }
+  fight(); openWindow(0, 0);
   mem[0x96F5 + 1] = 0; mem[0x96F5 + 2] = 0; CtUiBattleHud h = hud(0x0CC0, 120, 150); publish(&h);
   ck(!findText("450") && findText("400"), "fixo: equipe de um só");
   h.bandLines = 0; publish(&h); ck(CtUiCount() == 0, "fixo: menu escondido = nada");
