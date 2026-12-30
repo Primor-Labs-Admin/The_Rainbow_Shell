@@ -3932,8 +3932,13 @@ func _intro_tick() -> bool:
 	var sd: String = converter.session_dir
 	if sd.is_empty() or not FileAccess.file_exists(sd.path_join("intro-video")):
 		return false
+	var marcador := FileAccess.open(sd.path_join("intro-video"), FileAccess.READ)
+	var tipo: String = marcador.get_as_text().strip_edges() if marcador != null else "1"
+	marcador = null
 	DirAccess.remove_absolute(sd.path_join("intro-video"))
-	var stream: VideoStream = load(converter.INTRO_VIDEO) as VideoStream if ResourceLoader.exists(converter.INTRO_VIDEO) else null
+	# "demo": a tela inicial ficou parada e o motor pede o vídeo no lugar da demonstração original; "1": abertura do jogo novo.
+	var arquivo: String = converter.DEMO_VIDEO if tipo == "demo" else converter.INTRO_VIDEO
+	var stream: VideoStream = load(arquivo) as VideoStream if ResourceLoader.exists(arquivo) else null
 	if stream == null:
 		_embed_marker("intro-video-done")
 		return false

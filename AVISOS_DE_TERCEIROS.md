@@ -79,13 +79,13 @@ Data Crystal / TCRF, Chrono Compendium, ChronoRET (MIT), ct_disassembly (CC0), a
 
 The opening videos shipped from this version on are by the **AiGamime** YouTube channel
 ([youtube.com/@AIGamime](https://www.youtube.com/@AIGamime)), used here with the author's permission, and credited to him.
-The player can turn them off (Settings > General > "Vídeos do canal AiGamime"). The file is
-`abalone/project/video/abertura.ogv`.
+The player can turn them off (Settings > General > "Vídeos do canal AiGamime"). The files are
+`abalone/project/video/abertura.ogv` (new game) and `abalone/project/video/demonstracao.ogv` (idle title screen).
 
 Os vídeos de abertura entregues a partir desta versão são do canal **AiGamime** no YouTube
 ([youtube.com/@AIGamime](https://www.youtube.com/@AIGamime)), usados aqui com autorização do autor e com os créditos
-dados a ele. O jogador pode desligá-los (Configurações > Geral > "Vídeos do canal AiGamime"). O arquivo é
-`abalone/project/video/abertura.ogv`.
+dados a ele. O jogador pode desligá-los (Configurações > Geral > "Vídeos do canal AiGamime"). Os arquivos são
+`abalone/project/video/abertura.ogv` (jogo novo) e `abalone/project/video/demonstracao.ogv` (tela de título parada).
 
 ## Production · Produção
 
