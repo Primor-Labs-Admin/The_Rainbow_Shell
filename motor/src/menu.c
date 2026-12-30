@@ -935,6 +935,8 @@ int CtMenuItemIconCode(int id) {
 int CtMenuItemName(const uint8_t* rom, long romLen, int id, char* out, int cap) {
   if (out && cap > 0) out[0] = 0;
   if (id < 0 || id > 255) return 0;
+  const char* pt = CtTextoJogo(CT_TXT_ITEM, id);        // tradução do jogador/mod por id (NULL quando "Nomes originais"
+  if (pt && *pt) { snprintf(out, (size_t)cap, "%s", pt); return (int)strlen(out); }   //   mantém o nome do jogo)
   return mMapName(rom, romLen, ROM_ITEM_NAMES + (size_t)id * ROM_ITEM_STRIDE, out, cap);
 }
 
@@ -955,6 +957,8 @@ static int mCatName(const uint8_t* rom, long romLen, int id, char* out, int cap)
 int CtMenuTechName(const uint8_t* rom, long romLen, int techId, char* out, int cap) {
   if (out && cap > 0) out[0] = 0;
   if (techId < 0 || techId > 0xFF) return 0;
+  const char* pt = CtTextoJogo(CT_TXT_TECNICA, techId);  // tradução do jogador/mod por id (como CtUiBattlePartySkill)
+  if (pt && *pt) { snprintf(out, (size_t)cap, "%s", pt); return (int)strlen(out); }
   return mMapName(rom, romLen, ROM_TECH_NAMES + (size_t)techId * ROM_ITEM_STRIDE, out, cap);
 }
 

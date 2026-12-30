@@ -419,7 +419,15 @@
       "agent": "Claude Code",
       "result": "motor compila; --desctest prova PT por-id (BD/95 traduzidos, 96/98 caem no ingles); regressao 'descriptions-from-rom' intacta sem CT_TEXTO_JOGO",
       "human_approval": "pending",
-      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+      "next": "nomes de item/tecnica tambem por-id"
+    },
+    {
+      "batch": "nomes-item-tecnica-traduzidos-no-menu",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "motor compila; CtMenuItemName/CtMenuTechName usam CtTextoJogo por-id; loader aceita ITEM/TECNICA/DESC (4/0); regressao desctest intacta; depende do mod idioma_textos_jogo ativar CT_TEXTO_JOGO",
+      "human_approval": "pending",
+      "next": "F5 do produtor com o mod de traducao; se ainda ingles, investigar ativacao do mod no host"
     }
   ],
   "limitations": [
