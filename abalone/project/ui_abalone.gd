@@ -1099,7 +1099,7 @@ func _numero_rebirth(ci: CanvasItem, r: Dictionary, s: Vector2) -> bool:
 	if int(r["b"]) == 5:                           # rótulo de crítico (cor WARN): só o Rebirth estiliza
 		Combate.critico(ci, _fonte(), centro, txt, maxi(roundi(base * 0.46), 7))
 		return true
-	# b==6 (número do dano crítico) cai no desenho de dano normal: branco com sombra; o efeito fica só na palavra "Crítico"
+	# o número do dano crítico é igual ao normal (branco com sombra); o efeito fica só na palavra "Crítico" (rótulo b==5)
 	var tam := roundi(base) if txt.is_valid_int() else maxi(roundi(base * 0.6), 8)   # "Errou" menor que os números
 	Combate.numero(ci, _fonte(), centro, txt, tam, int(r["b"]) == 3)
 	return true
@@ -1648,6 +1648,30 @@ func _barra_inimigo(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	ci.draw_string(fonte, o + Vector2(0.35, 0.45) * s.y, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0.05, 0.05, 0.04, 0.9))
 	ci.draw_string(fonte, o, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("f7f6f0"))
 
+## Rastro do dano no HP da batalha Rebirth, animado no host (antes era no motor): guarda a fração de pouco atrás por assento
+## (chave = y do card), segura um tempo e depois drena até o HP atual. Devolve a fração "fantasma" (>= k) p/ a barra desenhar.
+const RASTRO_SEGURA := 0.35       # s que o rastro fica parado antes de drenar
+const RASTRO_DRENA := 1.6         # fração por segundo que o rastro desce
+var _rastro_hp := {}              # y do assento -> {g (fantasma), k (último), t (ms), segura}
+func _rastro_dano(r: Dictionary, k: float) -> float:
+	var chave := int(r["y"])
+	var agora := Time.get_ticks_msec()
+	var e: Dictionary = _rastro_hp.get(chave, {"g": k, "k": k, "t": agora, "segura": 0.0})
+	var dt := clampf((agora - float(e["t"])) / 1000.0, 0.0, 0.1)
+	e["t"] = agora
+	if k >= float(e["g"]):
+		e["g"] = k
+		e["segura"] = 0.0
+	elif k < float(e["k"]):                       # levou dano neste quadro: segura antes de drenar
+		e["segura"] = RASTRO_SEGURA
+	elif float(e["segura"]) > 0.0:
+		e["segura"] = maxf(float(e["segura"]) - dt, 0.0)
+	else:
+		e["g"] = maxf(k, float(e["g"]) - RASTRO_DRENA * dt)
+	e["k"] = k
+	_rastro_hp[chave] = e
+	return float(e["g"])
+
 func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if int(r["a"]) == 3:
 		_barra_inimigo(ci, r, s)
@@ -1665,7 +1689,9 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		MenuRebirth.selo(ci, Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s), s.y, clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
 		return
 	if menu_rebirth() or combate_rebirth():
-		Combate.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0), s.y, _tempo(), float(r["b"]) / 255.0, combate_rebirth())
+		var kk := clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0)
+		var fant := _rastro_dano(r, kk) if combate_rebirth() and int(r["a"]) == 0 else -1.0   # rastro só no HP da batalha Rebirth
+		Combate.barra(ci, rect, int(r["a"]), kk, s.y, _tempo(), fant, combate_rebirth())
 		return
 	if y_egg():
 		Egg.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))

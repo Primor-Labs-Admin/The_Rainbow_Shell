@@ -11540,7 +11540,7 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
     const uint16_t* dpal = (p->romKind == 1 || p->romKind == 2) ? ctBattleFxHealPal : ctBattleFxDigitPal;
     g_bObjPalCur = (p->romKind == 1 || p->romKind == 2) ? 4 : 0;   // attr 0x39 / 0x31 (the sprites' colour math)
     if (g_bUiCap && g_bCellMode != 1) {                   // (DEV09: the host draws it, in the restore's colour or not)
-      CtUiBattlePopup(p->centerX + g_bUiDx, y + g_bUiDy, (p->romKind == 1 || p->romKind == 2) ? 2 : (p->crit ? 3 : 0), p->value);
+      CtUiBattlePopup(p->centerX + g_bUiDx, y + g_bUiDy, (p->romKind == 1 || p->romKind == 2) ? 2 : 0, p->value);
       if (p->crit) CtUiBattleCritico(p->centerX + g_bUiDx, y + g_bUiDy);   // rótulo "Crítico" acima do número (só o host Rebirth desenha)
     }
     g_bUiNoDraw = g_bUiCap;

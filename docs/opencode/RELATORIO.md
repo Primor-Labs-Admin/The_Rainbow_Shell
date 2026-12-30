@@ -497,3 +497,14 @@ A pedido do produtor (FF7R usa algo parecido com Optima): dar ao Rebirth uma fon
 - Compila (GDScript); motor não muda.
 - Validação ao vivo: produtor aprovou em jogo.
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Limpeza: rastro de dano sai do motor para o host Rebirth (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor (não sujar o motor com coisas do Rebirth): mover para o `rebirth/` o que era específico do tema.
+
+- Rastro de dano do HP removido do motor (`g_partyHp`, `PB_HOLD/PB_DRAIN`, `CtUiHpGauge` def+decl). Passou a ser do host: `ui_abalone.gd::_rastro_dano` guarda a fração de pouco atrás por assento (chave = y do card), segura e drena, e `combate.gd` desenha a banda. O motor volta a emitir o HP por `CtUiGauge` simples.
+- Marcador de número crítico (kind 3 / cor LOW) removido: era código morto desde que o número crítico voltou ao estilo de dano normal; ninguém lia `r["b"] == 6`.
+- Provado por grep que o removido era só do Rebirth ou morto: `CtUiHpGauge` sem chamadores; os outros layouts (`fixedCards`, `compactCards`) sempre usaram `CtUiGauge`; nenhum leitor de `b==6`. Original, Abalone, Madrepérola e Time Egg: intocados.
+- Permanece no motor por ser estado/i18n genérico (não "Rebirth"): o flag de crítico (`actCrit`) e a palavra "Crítico/Critical" (como o "Miss", via `sis`), já que o host não tem i18n em jogo; o layout por-tema `rebirthCards` (pré-existente).
+- Validação: motor e GDScript compilam; `rebirth/test_combate` 60 checks, 5 falhas pré-existentes (retrato), sem regressão. Produtor aprovou a separação e o commit. É refactor sem mudança visual pretendida; a confirmação ao vivo (levar dano para ver a barra vermelha animar) ainda depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
