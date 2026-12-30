@@ -39,6 +39,12 @@ func _rodar() -> void:
 	ck(Campo.linha_livre(parado["recs"], 398.0) == Campo.BASE, "sem nome de lugar, o botão fica embaixo")
 	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 6, 192, 0, 0)]))["recs"], 398.0) == 186.0, "com nome de lugar, sobe")
 	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 300, 192, 0, 0)]))["recs"], 398.0) == Campo.BASE, "painel à direita não empurra")
+	var cb := Campo.new()                        # a base acompanha a altura do quadro: 224 no campo, 240 no worldmap
+	cb._altura = 224.0
+	ck(cb._base() == Campo.BASE, "quadro de 224: base em 205")
+	cb._altura = 240.0
+	ck(cb._base() == 221.0 and Campo.linha_livre(parado["recs"], 398.0, cb._base()) == 221.0, "worldmap de 240: base segue a borda de baixo, não sobe")
+	cb.free()
 
 	root.size = Vector2i(1280, 720)          # a janela do modo headless é minúscula e os fios viravam polígonos nulos
 	var ui := Ui.new()

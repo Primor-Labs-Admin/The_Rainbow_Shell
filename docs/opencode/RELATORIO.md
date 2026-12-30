@@ -518,3 +518,13 @@ O produtor pediu para tirar o retângulo azul da aba escolhida da loja e manter 
 - Só afeta as abas da loja (Comprar / Vender / Equipar o grupo). Nenhum outro tema é tocado.
 - Validação: `menu.gd` compila (`--check-only` limpo), motor builda. Confirmação visual ao vivo (loja) depende do F5 do produtor.
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Exploração: HUD não sobe mais no worldmap (30/12/2026, branch `work/main-atual`)
+
+O produtor notou que a barra de HP e o botão Menu ficavam mais para cima no worldmap do que no mapa normal.
+
+- Causa: a HUD de campo (`rebirth/campo.gd`) ancorava a base num y fixo de 205 px de jogo. O worldmap tem 240 linhas (o motor manda `logH=240`, em `present.c`/`world.c`), o campo normal tem 224. Com a imagem preenchendo a tela, 205 é uma fração menor de 240 do que de 224, então a HUD subia ~16 px no worldmap.
+- Correção: a base passa a acompanhar a altura do quadro — `_base() = altura - RECUO` (RECUO = 19 = 224 - 205). No campo (224) continua 205; no worldmap (240) vira 221, mantendo a mesma distância da borda de baixo nos dois. Só o host muda; o motor não.
+- `linha_livre` ganhou um parâmetro `base_y` com padrão `BASE`, para o teste seguir valendo e o caso real passar a base dinâmica.
+- Validação: `campo.gd` compila; `rebirth/test_campo` 16 verificações, 0 falhas (2 novas cobrindo a base em 224 e em 240). Confirmação ao vivo (comparar worldmap e campo) depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

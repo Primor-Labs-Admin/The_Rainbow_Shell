@@ -16,7 +16,9 @@ const FRACO := Color("#F04A46")
 const PERDIDO := Color(0.42, 0.03, 0.05, 0.92)
 const NOME := 5.0                # a letra dos nomes, e a da palavra do botão
 const MARGEM := 8.0
-const BASE := 205.0              # a linha de baixo dos dois lados; há lugares cuja imagem acaba pouco depois dela
+const BASE := 205.0              # o padrão num quadro de 224: a linha de baixo dos dois lados
+const RECUO := 19.0              # 224 - 205: distância da base até a borda de baixo. O mundo tem 240 linhas (não 224), então a
+                                 # base acompanha a altura do quadro -- senão a HUD fica mais pra cima no worldmap
 
 var equipe: Array = []           # {nome, hp, hp_max, mp, mp_max}, na ordem do jogo
 var botao := ""
@@ -25,6 +27,7 @@ var linha := BASE                # onde fica o fio do botão: sobe se houver um 
 var _linha_alvo := BASE
 var _s := Vector2.ONE
 var _largura := 256.0
+var _altura := 224.0             # a altura do quadro atual (224 no campo, 240 no worldmap): de onde sai a base da HUD
 var _fonte: Font
 var _texto := 1.0
 
@@ -43,11 +46,15 @@ static func ler(recs: Array) -> Array:
 	return out
 
 ## Onde vai o fio do botão: em cima do nome de lugar que estiver no canto de baixo, à esquerda.
-static func linha_livre(recs: Array, largura: float) -> float:
-	var y := BASE
+static func linha_livre(recs: Array, largura: float, base_y := BASE) -> float:
+	var y := base_y
 	for r in recs:
 		if int(r["t"]) == 1 and int(r["a"]) != 1 and float(r["x"]) < largura * 0.4 and float(r["y"]) > 150.0: y = minf(y, float(r["y"]) - 6.0)
 	return y
+
+## A linha de base dos dois lados: uma distância fixa da borda de baixo do quadro, para não subir quando o mundo tem 240 linhas.
+func _base() -> float:
+	return _altura - RECUO
 
 func mostrar(quadro: Dictionary, tamanho: Vector2, fonte: Font, texto: float) -> void:
 	var recs: Array = quadro.get("recs", [])
@@ -55,9 +62,11 @@ func mostrar(quadro: Dictionary, tamanho: Vector2, fonte: Font, texto: float) ->
 	var s := tamanho / Vector2(float(quadro["w"]), float(quadro["h"]))
 	visivel = not nova.is_empty()
 	if visivel:
-		_linha_alvo = linha_livre(recs, float(quadro["w"]))
+		var alt := float(quadro["h"])
+		if nova != equipe or s != _s or fonte != _fonte or texto != _texto or _largura != float(quadro["w"]) or _altura != alt: queue_redraw()
+		_altura = alt
+		_linha_alvo = linha_livre(recs, float(quadro["w"]), _base())
 		if modulate.a <= 0.0: linha = _linha_alvo
-		if nova != equipe or s != _s or fonte != _fonte or texto != _texto or _largura != float(quadro["w"]): queue_redraw()
 		equipe = nova
 		_s = s
 		_fonte = fonte
@@ -95,7 +104,7 @@ func _equipe() -> void:
 	var fim := maxf(u * 0.3, 1.0)
 	for i in equipe.size():
 		var m: Dictionary = equipe[i]
-		var o := Vector2(x, BASE - CARTAO.y - (equipe.size() - 1 - i) * (CARTAO.y + VAO))
+		var o := Vector2(x, _base() - CARTAO.y - (equipe.size() - 1 - i) * (CARTAO.y + VAO))
 		var caido: bool = m["hp"] == 0
 		var fraco: bool = m["hp"] <= m["hp_max"] >> 3
 		draw_rect(Rect2(o * _s, CARTAO * _s), AZUL if i == 0 else VIDRO)
