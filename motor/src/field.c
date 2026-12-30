@@ -22812,7 +22812,7 @@ int main(int argc, char** argv) {
           }
         } else {
           if (introVideo && fieldIntroVideo(audioDev)) running = 0;   // the host's opening video, then the bedroom (below)
-          if (newGame && lc >= 0x1F0) { ngIntroDone = 1; lc = 2; lx = 8; ly = 8; lf = 1; }  // new-game shortcut: scene 0's op-0xE0
+          if (newGame && lc >= 0x1F0) { ngIntroDone = 1; if (introVideo) { lc = 271; lx = 31; ly = 31; lf = 1; } else { lc = 2; lx = 8; ly = 8; lf = 1; } }  // new-game shortcut: scene 0's op-0xE0
                                                           // (consumes the same one-shot; the skip replaces the pan)
                                                           // stages loc 496 (the 1000 A.D. overworld intro pan);
                                                           // skip that C2 cinematic (498->271 router) and drop the
