@@ -4,7 +4,7 @@ Em um jogo novo, depois de dar o nome ao Crono, o The Rainbow Shell toca o víde
 no lugar da abertura original (o sobrevoo do mapa de 1000 d.C., a página "Crono! Bom dia" e a chegada ao quarto).
 Terminado o vídeo, o jogo continua no quarto do Crono, pronto para andar.
 
-- **Vídeo:** 36 s, 1280x720, 24 qps, Theora + Vorbis, 10 MB (o original em H.264 1080p tem 55 MB). O Godot toca Theora
+- **Vídeo:** versão 4 do Alysson (nascer do sol no mar, feira com o sino, floresta, casa no penhasco, Crono dormindo), com música própria de abertura criada no ElevenLabs no lugar do áudio original (flow `trs_musica_abertura_1_folk-orquestral-84bpm`, folk orquestral calmo, instrumental, fade de 1 s no começo e 2,5 s no fim). 36 s, 1280x720, 24 qps, Theora + Vorbis, 10 MB (o original em H.264 1080p tem 60 MB). O Godot toca Theora
   sem biblioteca extra. Para refazer a partir de um MP4:
   `ffmpeg -i origem.mp4 -vf scale=1280:720 -c:v libtheora -b:v 2200k -g 48 -c:a libvorbis -q:a 2 abertura.ogv`
 - **Pular:** qualquer tecla, botão do controle ou clique. F11 (tela cheia) continua valendo.
