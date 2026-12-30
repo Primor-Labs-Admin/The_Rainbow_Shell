@@ -487,3 +487,13 @@ A pedido do produtor (referência FF7R): mostrar "Crítico/Critical" sobre o nú
 - Compila (motor + GDScript); `rebirth/test_combate` 60 checks, 5 falhas pré-existentes (retrato), sem regressão.
 - Validação ao vivo: produtor aprovou em print (crítico 550 com "Crítico" branco e sombra).
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Rebirth: fonte própria tipo Optima (Marcellus) (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor (FF7R usa algo parecido com Optima): dar ao Rebirth uma fonte própria, como os outros temas já têm.
+
+- `_fonte()` passa a carregar Marcellus (`res://abalone_ui/Marcellus-Regular.ttf`) quando o tema é Rebirth, com algarismos alinhados e de largura igual (lnum/tnum) e fallback na fonte padrão. Vale em menu, diálogo, mapa e HUD de batalha.
+- Marcellus é OFL e já estava no repositório (tema Abalone); nada de fonte comercial. As .ttf da Optima enviadas (comercial, Linotype) não foram usadas nem copiadas.
+- Compila (GDScript); motor não muda.
+- Validação ao vivo: produtor aprovou em jogo.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

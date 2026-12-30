@@ -1007,8 +1007,28 @@ func _letra(titulo: bool) -> Font:
 func letra_propria() -> bool:
 	return y_egg() or y_laca()
 
+## Teste: fonte do Rebirth tipo Optima (Marcellus, OFL, já no repo). Algarismos alinhados e de largura igual.
+const FONTE_REBIRTH := "res://abalone_ui/Marcellus-Regular.ttf"
+var _fonte_rebirth: Font
+func _letra_rebirth() -> Font:
+	if _fonte_rebirth == null:
+		var f := FontFile.new()
+		f.data = FileAccess.get_file_as_bytes(FONTE_REBIRTH)
+		if f.data.is_empty(): return null
+		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		f.fallbacks = [get_theme_default_font()]
+		var v := FontVariation.new()
+		v.base_font = f
+		var ts := TextServerManager.get_primary_interface()
+		v.opentype_features = {ts.name_to_tag("lnum"): 1, ts.name_to_tag("tnum"): 1}
+		_fonte_rebirth = v
+	return _fonte_rebirth
+
 func _fonte() -> Font:
 	if letra_propria() and _letra(false) != null: return _letra(false)
+	if tema_visual == "rebirth":
+		var fr := _letra_rebirth()
+		if fr != null: return fr
 	var f := get_theme_default_font()
 	return f if f != null else ThemeDB.fallback_font
 

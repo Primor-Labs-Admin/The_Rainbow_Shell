@@ -361,6 +361,14 @@
       "result": "automated_checks_passed",
       "human_approval": "aprovado_em_print_critico_branco_sombra",
       "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "rebirth-fonte-marcellus-optima-like",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "aprovado_em_jogo",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
     }
   ],
   "limitations": [
