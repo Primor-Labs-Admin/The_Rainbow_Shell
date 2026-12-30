@@ -318,21 +318,36 @@ func _ready() -> void:
 	_srm_prepare()
 	_release_updates_setup()
 
+var _update_prompted_version := ""
+var _update_veu: ColorRect
+var _update_modal: PanelContainer
+var _update_lbl_ver: Label
+var _update_lbl_notes: Label
+var _update_bar: ProgressBar
+var _update_lbl_prog: Label
+var _update_btn_ok: Button
+var _update_btn_cancel: Button
+var _update_tick_ms := 0
+
 func _release_updates_setup() -> void:
 	release_updates=ReleaseUpdates.new()
 	add_child(release_updates)
 	release_updates.installed=ReleaseUpdates.read_installed_version(ProjectSettings.globalize_path("res://").path_join("../../VERSAO.txt").simplify_path())
 	release_updates.changed.connect(_release_updates_changed)
+	release_updates.download_changed.connect(_update_modal_refresh)
 	if not release_updates.installed.is_empty(): release_updates.call_deferred("check")
 
 func _release_updates_changed() -> void:
 	if menu!=null and menu.visible and not _busy(): menu.atualizar()
+	if _update_available() and not _game_running() and DisplayServer.get_name()!="headless" and _update_prompted_version!=release_updates.latest:
+		_update_prompted_version=release_updates.latest
+		call_deferred("_update_modal_open")
 
 func _update_available() -> bool:
 	return release_updates!=null and not release_updates.download_url.is_empty() and not _busy()
 
 func _update_description() -> String:
-	return tr("Nova versão %s disponível. Abra o download oficial no navegador; o jogo continua disponível offline.") % release_updates.latest if _update_available() else ""
+	return tr("Nova versão %s disponível. Veja as novidades e confirme para baixar; o jogo continua disponível offline.") % release_updates.latest if _update_available() else ""
 
 func _update_status() -> String:
 	if release_updates==null: return tr("Não verificado")
@@ -341,6 +356,160 @@ func _update_status() -> String:
 	if release_updates.state=="current": return tr("Atualizado")
 	if release_updates.state=="unavailable": return tr("Consulta indisponível — jogo offline liberado")
 	return tr("Não verificado")
+
+func _update_fmt_mb(bytes: int) -> String:
+	return "%.1f MB" % (float(bytes) / 1048576.0)
+
+func _update_modal_build() -> void:
+	if _update_modal!=null: return
+	_update_veu=ColorRect.new()
+	_update_veu.color=Color(0.03,0.05,0.08,0.72)
+	_update_veu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_update_veu.mouse_filter=Control.MOUSE_FILTER_STOP
+	_update_veu.z_index=89
+	add_child(_update_veu)
+	_update_modal=PanelContainer.new()
+	_update_modal.name="UpdateModal"
+	_update_modal.custom_minimum_size=Vector2(660,0)
+	_update_modal.add_theme_stylebox_override("panel",PainelAbalone.estilo_painel())
+	_update_modal.z_index=90
+	var box:=VBoxContainer.new()
+	box.add_theme_constant_override("separation",12)
+	var tit:=Label.new()
+	tit.text=tr("Nova atualização disponível")
+	tit.add_theme_font_size_override("font_size",22)
+	box.add_child(tit)
+	_update_lbl_ver=Label.new()
+	_update_lbl_ver.add_theme_font_size_override("font_size",15)
+	_update_lbl_ver.modulate=Color(0.89,0.78,0.55,1.0)
+	box.add_child(_update_lbl_ver)
+	var sub:=Label.new()
+	sub.text=tr("O que há de novo nesta versão:")
+	sub.add_theme_font_size_override("font_size",15)
+	box.add_child(sub)
+	var sc:=ScrollContainer.new()
+	sc.custom_minimum_size=Vector2(610,230)
+	sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	_update_lbl_notes=Label.new()
+	_update_lbl_notes.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_update_lbl_notes.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_update_lbl_notes.add_theme_font_size_override("font_size",14)
+	sc.add_child(_update_lbl_notes)
+	box.add_child(sc)
+	_update_bar=ProgressBar.new()
+	_update_bar.min_value=0.0
+	_update_bar.max_value=100.0
+	_update_bar.custom_minimum_size=Vector2(0,22)
+	_update_bar.hide()
+	box.add_child(_update_bar)
+	_update_lbl_prog=Label.new()
+	_update_lbl_prog.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_update_lbl_prog.add_theme_font_size_override("font_size",13)
+	_update_lbl_prog.hide()
+	box.add_child(_update_lbl_prog)
+	var btns:=HBoxContainer.new()
+	btns.alignment=BoxContainer.ALIGNMENT_END
+	btns.add_theme_constant_override("separation",12)
+	_update_btn_cancel=Button.new()
+	_update_btn_cancel.text=tr("Agora não")
+	_update_btn_cancel.pressed.connect(_update_modal_secondary)
+	btns.add_child(_update_btn_cancel)
+	_update_btn_ok=Button.new()
+	_update_btn_ok.text=tr("Baixar atualização")
+	_update_btn_ok.pressed.connect(_update_modal_primary)
+	btns.add_child(_update_btn_ok)
+	box.add_child(btns)
+	_update_modal.add_child(box)
+	add_child(_update_modal)
+	_update_modal.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
+	_update_modal.hide()
+	_update_veu.hide()
+
+func _update_modal_open() -> void:
+	if not _update_available(): return
+	_update_modal_build()
+	_update_modal_refresh()
+	_update_veu.show()
+	_update_modal.show()
+	_update_modal.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE)
+	_update_btn_ok.grab_focus()
+
+func _update_modal_close() -> void:
+	if _update_modal!=null: _update_modal.hide()
+	if _update_veu!=null: _update_veu.hide()
+
+func _update_modal_primary() -> void:
+	if release_updates==null: return
+	if release_updates.download_state=="done":
+		OS.shell_open(release_updates.downloaded_path.get_base_dir())
+		return
+	if release_updates.download_state=="downloading": return
+	release_updates.start_download()
+
+func _update_modal_secondary() -> void:
+	if release_updates!=null and release_updates.download_state=="downloading":
+		release_updates.cancel_download()
+		return
+	_update_modal_close()
+
+func _update_modal_refresh() -> void:
+	if _update_modal==null or release_updates==null: return
+	var sz := "  •  " + _update_fmt_mb(release_updates.asset_size) if release_updates.asset_size>0 else ""
+	var rname := " — " + release_updates.release_name if not release_updates.release_name.is_empty() and release_updates.release_name!=("v"+release_updates.latest) else ""
+	_update_lbl_ver.text="v%s  →  v%s%s%s" % [release_updates.installed, release_updates.latest, rname, sz]
+	_update_lbl_notes.text=release_updates.notes if not release_updates.notes.is_empty() else tr("Sem notas detalhadas nesta release. Você pode baixar o pacote oficial abaixo.")
+	match release_updates.download_state:
+		"downloading":
+			_update_bar.show()
+			_update_lbl_prog.show()
+			_update_btn_ok.disabled=true
+			_update_btn_ok.text=tr("Baixando…")
+			_update_btn_cancel.text=tr("Cancelar")
+			_update_modal_tick(true)
+		"done":
+			_update_bar.value=100.0
+			_update_bar.show()
+			_update_lbl_prog.text=tr("Download concluído! Salvo em:\n%s") % release_updates.downloaded_path
+			_update_lbl_prog.show()
+			_update_btn_ok.disabled=false
+			_update_btn_ok.text=tr("Abrir pasta")
+			_update_btn_cancel.text=tr("Fechar")
+			_msg("Atualização v%s baixada em %s" % [release_updates.latest, release_updates.downloaded_path])
+		"error":
+			_update_bar.hide()
+			_update_lbl_prog.text=release_updates.download_error
+			_update_lbl_prog.show()
+			_update_btn_ok.disabled=false
+			_update_btn_ok.text=tr("Tentar novamente")
+			_update_btn_cancel.text=tr("Fechar")
+		"cancelled":
+			_update_bar.hide()
+			_update_lbl_prog.text=tr("Download cancelado.")
+			_update_lbl_prog.show()
+			_update_btn_ok.disabled=false
+			_update_btn_ok.text=tr("Baixar atualização")
+			_update_btn_cancel.text=tr("Agora não")
+		_:
+			_update_bar.hide()
+			_update_lbl_prog.hide()
+			_update_btn_ok.disabled=false
+			_update_btn_ok.text=tr("Baixar atualização")
+			_update_btn_cancel.text=tr("Agora não")
+
+func _update_modal_tick(force: bool = false) -> void:
+	if release_updates==null or release_updates.download_state!="downloading" or _update_modal==null or not _update_modal.visible:
+		return
+	var agora := Time.get_ticks_msec()
+	if not force and agora-_update_tick_ms<100: return
+	_update_tick_ms=agora
+	var prog := release_updates.download_progress()
+	var got := prog[0]
+	var tot := prog[1]
+	if tot>0:
+		_update_bar.value=clampf(100.0*float(got)/float(tot),0.0,100.0)
+		_update_lbl_prog.text=tr("Baixando… %s / %s (%.0f%%)") % [_update_fmt_mb(got), _update_fmt_mb(tot), _update_bar.value]
+	else:
+		_update_lbl_prog.text=tr("Baixando… %s") % _update_fmt_mb(got)
 
 # R14-PLAY: initialize only a fresh inbox with the four verified bundled files.
 # Never change an existing installation, custom selection or game data.
@@ -548,7 +717,8 @@ func _load_choices() -> void:
 	converter.adaptive_render = false
 	converter.mmpx = false
 	dedither_on = false
-	filtro_abalone = ""
+	var f_salvo := str(v.get(".filtro_abalone",""))
+	filtro_abalone = f_salvo if f_salvo in FILTROS_ABALONE else ""
 	converter.interface_language = "en" if v.get(".interface_language","pt") == "en" else "pt"
 	converter.ui_abalone = v.get(".ui_abalone",true)!=false   # DEV09: padrão ligado
 	converter.menu_batalha_compacto = v.get(".menu_batalha","compacto") != "classico"   # 13/12/2026: padrão compacto
@@ -1301,10 +1471,13 @@ func _video_choice() -> String:
 func _video_state() -> Array:
 	var id := _video_choice()
 	if id.is_empty(): id = native_effect
+	var crop := id in ["v1_001","v1_101"]
+	if filtro_abalone in FILTROS_ABALONE:
+		return [filtro_abalone,1,false,crop]
 	if id == "scanlines":
 		return ["scanlines",1,false,false]
 	if id in ["v1_000","v1_001","v1_100","v1_101"]:
-		return ["suave" if id[3]=="1" else "nitido",1,false,id[5]=="1"]
+		return ["suave" if id[3]=="1" else "nitido",1,false,crop]
 	return ["nitido",1,false,false]
 
 func _append_video_rows(rows: Array) -> void:
@@ -1325,7 +1498,7 @@ func _video_change(id: String, delta: int) -> void:
 			if special: return
 			v[3] = not v[3]
 	converter.mmpx = false
-	filtro_abalone = ""
+	filtro_abalone = String(v[0]) if v[0] in FILTROS_ABALONE else ""
 	var next: String = "scanlines" if v[0] == "scanlines" else "v1_%d0%d" % [int(v[0]=="suave"),int(v[3])]
 	if next == "v1_000": next = "original"
 	if _video_choice().is_empty():
@@ -2539,11 +2712,11 @@ func _menu_ativar(id: String) -> void:
 		_msg("Conclua a operação ou feche o jogo.")
 		return
 	if id=="update_check":
+		_update_prompted_version=""
 		if release_updates!=null: release_updates.check()
 		return
 	if id=="update_download":
-		if _update_available() and OS.shell_open(release_updates.download_url)!=OK:
-			_msg(tr("Não foi possível abrir o navegador."))
+		if _update_available(): _update_modal_open()
 		return
 	if id=="play_back":
 		_play_back(); _msg("Seleção cancelada."); return
@@ -3123,9 +3296,18 @@ var video_candidate := ""
 var live_filter := "nitido"
 var live_mmpx := false
 var live_original := false
-const VIDEO_STYLES := ["nitido","suave","scanlines"]
-const VIDEO_LABELS := {"nitido":"Original — pixels nítidos","suave":"Suavizado","scanlines":"Varredura suave"}
-const FILTROS_ABALONE := []
+const VIDEO_STYLES := ["nitido","suave","scanlines","crt_leve","lcd_grade","cores_quentes","cinematografico","nitidez_extra"]
+const VIDEO_LABELS := {
+	"nitido":"Original — pixels nítidos",
+	"suave":"Suavizado",
+	"scanlines":"Varredura suave",
+	"crt_leve":"CRT leve",
+	"lcd_grade":"LCD / Portátil",
+	"cores_quentes":"Cores quentes (CRT)",
+	"cinematografico":"Cinematográfico",
+	"nitidez_extra":"Nitidez reforçada",
+}
+const FILTROS_ABALONE := ["crt_leve","lcd_grade","cores_quentes","cinematografico","nitidez_extra"]
 const VIDEO_FIXOS := ["scanlines"]
 var filtro_abalone := ""
 var dedither_on := false          # 22/12: funde o pontilhado de 1 pixel do SNES (shader, vale com qualquer estilo)
@@ -3304,6 +3486,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	_dica_do_menu(event)
+	if _update_modal!=null and _update_modal.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
+			_update_modal_secondary()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_B:
+			_update_modal_secondary()
+			get_viewport().set_input_as_handled()
+		return
 	if embed_dialog!=null:
 		# Use the player's configured A/B buttons first (then Enter/Esc and the pad's A/B), never the OS defaults.
 		if embed_dialog.entrada(event,self):
@@ -3368,6 +3558,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(_delta: float) -> void:
 	_sync_menu_music()
+	_update_modal_tick()
 	if intro_player != null and not _game_running():
 		_intro_limpar()
 	if converter.embedded and _game_running():

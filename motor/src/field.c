@@ -18896,7 +18896,7 @@ int main(int argc, char** argv) {
               // C2/A71E's loop: C2/A7B7 once a frame, 24 steps, C2/A321's build on the 24th; then C2/9C5B's yield, and the
               // frame after runs C2/9C5E-9C67 -- the second blip and the list (C2/8953, C2/A569, FC1B). No input is read.
               if (++menuEqSlide == 24) s7[0x0D9A]--;                            // C2/A321's build: 2A36F DEC $0D9A
-              if (menuEqSlide == 25) menuSfx(s7, 0x00, "equip-panel-open");     // C2/9C5E JSR C2/EAC2
+              if (menuEqSlide == 25 && !(g_uiAbalone || CtUiOn())) menuSfx(s7, 0x00, "equip-panel-open");     // C2/9C5E JSR C2/EAC2
             } else if (menuStatSub == 1 && menuScreen == 1 && menuEqExit >= 0) {
               // C2/A85C: the B frame's yield, its build frame, its setup, then 24 steps (C2/A970); the 24th ends in C2/A2CD
               // (the member select rebuilt, $54 := $0412) and C2/9C39 reads input again from the frame after. None here.
@@ -18986,7 +18986,7 @@ int main(int argc, char** argv) {
                                                                // $0D13 / LDA #04 / STA $54 / PLP / JMP C2/EAC2` -- the list
                                                                // is live and blips (the cartridge's second `18 00` of every
                                                                // list opened, seven frames after C2/9C90's)
-                                                               menuSfx(s7, 0x00, "equip-list-drawn"); }
+                                                               if (!(g_uiAbalone || CtUiOn())) menuSfx(s7, 0x00, "equip-list-drawn"); }
             } else if (menuEqListFall > 0) {                 // C2/A64D's yield, then C2/A697's loop: no input read
               menuEqListFall -= 4;
               menuEqSlideDp(s7, 0, 0);                       // C2/A518's pass: $22 / $24 += $26
@@ -19025,7 +19025,7 @@ int main(int argc, char** argv) {
                     s7[0x0D95] = (uint8_t)(s7[0x0D95] * 4);                  // 29F14 JSR C2/8BA6
                     menuEqCell = menuEqScroll + cell - 4; eqPaged = 1;
                     menuSfx(s7, 0x00, "equip-cand-page");                   // 29F26 JSR C2/EAC2
-                    menuSfx(s7, 0x00, "equip-cand");                        // 29CBD: $81 (FF) != $54
+                    if (!(g_uiAbalone || CtUiOn())) menuSfx(s7, 0x00, "equip-cand");                        // 29CBD: $81 (FF) != $54
                   } else if (cell != wasCell) {
                     menuEqCell = menuEqScroll + cell - 4;
                     menuSfx(s7, 0x00, "equip-cand");                        // 29CBD: the clamp moved $54
@@ -19068,7 +19068,7 @@ int main(int argc, char** argv) {
                 menuEqShowCount = menuEqCount;                           //  descent)
                 CtMenuEquipApply(s7, glb, menuStatChar, menuEquipSlot, menuEqCand[menuEqCell]);
                 menuSfx(s7, 0xB5, "equip-commit");
-                menuSfx(s7, 0x00, "equip-commit-blip");      // C2/9CE4 JSR C2/EAC2: behind the $B5's throttle -- staged in
+                if (!(g_uiAbalone || CtUiOn())) menuSfx(s7, 0x00, "equip-commit-blip");      // C2/9CE4 JSR C2/EAC2: behind the $B5's throttle -- staged in
                                                              //   $1E00 / $1E01, never posted (C2/EB0E)
                 menuEqCount = CtMenuEquipCandidates(s7, menuEquipSlot, menuStatChar, menuEqCand, menuEqCnt);
                 if (menuEqCell >= menuEqCount) menuEqCell = menuEqCount ? menuEqCount - 1 : 0;
