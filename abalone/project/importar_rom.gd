@@ -570,6 +570,10 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			if retratos_imagens.is_empty():
 				erro_jogo = "Retratos novos inválidos ou removidos."
 				return false
+	# 1.1.0: sem o mod, o tema Rebirth traz os retratos e figuras embutidos (rebirth/rosto, rebirth/corpo). Opcional:
+	# faltando qualquer arquivo, carregar_tema devolve {} e vale a arte do jogo, como sempre.
+	if retratos_imagens.is_empty() and embedded and ui_abalone and not classic and tema_visual == "rebirth":
+		retratos_imagens = preload("res://retratos.gd").carregar_tema()
 	if env["CT_MENU_MOD"] != "":
 		if not preload("res://mods.gd").menus_instalados(String(env["CT_MODS_DIR"]),String(env["CT_MENU_MOD"])):
 			erro_jogo = "Layout de menu inválido ou alterado."

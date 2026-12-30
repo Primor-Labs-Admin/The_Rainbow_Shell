@@ -944,6 +944,9 @@ static void rbText(int x, int y, int w, int size, int col, int align, const char
   if (w >= 8) CtUiMText(align == CT_UI_A_RIGHT ? x + w - w / 8 * 8 : x, y, w / 8, size, col, align, u);
 }
 static void rbL1(int x, int y, int w, int size, int col, int align, const char* s, int game) {   // a game / layout string
+  // Uma tradução do jogador (CtTextoJogo) chega em UTF-8, com bytes 0xC0+; o texto do ROM nunca os tem (mMapName só
+  // emite ASCII e os códigos CT 0x80-0x9F). Então um nome traduzido vai pelo caminho UTF-8 (game=0), não o do ROM.
+  if (game) for (const unsigned char* q = (const unsigned char*)s; *q; q++) if (*q >= 0xC0) { game = 0; break; }
   uint8_t t[160]; char u[400]; int n = toLatin1(s, game, t, (int)sizeof t); uiUtf8(t, n, u, (int)sizeof u);
   rbText(x, y, w, size, col, align, u);
 }
@@ -1016,7 +1019,7 @@ enum { RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT, RB_ICON_GEAR
 // Panels only the Rebirth host knows: the beam of light behind the main list's option, the dial behind the title, the
 // black disc an icon sits in, the blue disc of the action taken, a tag pointed at both ends, a name's fading band; a
 // black disc with a thin ring, the arc of light through the discs of the pieces worn, a blue row.
-enum { RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW, RB_KEY, RB_DOT, RB_DOT_ON };
+enum { RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW, RB_KEY, RB_DOT, RB_DOT_ON, RB_TAB_ON };   // RB_TAB_ON: aba selecionada (host desenha a etiqueta hexagonal em azul)
 enum { RB_STRIP = 6 };   // a row's dark strip, fading to the right (known to the Rebirth host only)
 // Under a member: the level's medallion with the name, HP and MP beside it and, on the main page, the EXP below.
 // A square ATB gauge is a medallion (its value the way to the next level); a MESSAGE panel one line high is the name's
@@ -1040,13 +1043,16 @@ static void rbCard(const CtMenuHost* h, const CtMenuPanel* p, int l, int w, int 
   rbText(l + (ring - 16) / 2, hp + ring / 2 - (ring >= 30 ? 8 : 7), 16, ring >= 30 ? 5 : 4, CT_UI_C_NORMAL, CT_UI_A_CENTER, t);
   snprintf(t, sizeof t, "%d", p->lv);
   rbText(l + (ring - 16) / 2, hp + ring / 2 - 2, 16, ring >= 30 ? 10 : 8, CT_UI_C_NORMAL, CT_UI_A_CENTER, t);
+  // The HP/MP strip hugs its numbers (the main page's look), so a wide card (Equip, Techniques) does not stretch the bar
+  // across the whole width and over the figure. The name and the EXP run below still use the full width.
+  const int off = w >= 76 ? 11 : w >= 60 ? 7 : 6, bw = tw < off + 43 ? tw : off + 43;
   for (int m = 0; m < 2; m++) {
-    int v = m ? p->mp : p->hp, vm = m ? p->mpMax : p->hpMax, ry = hp + m * row, cx = tx + (w >= 76 ? 11 : w >= 60 ? 7 : 6);
-    CtUiMPanel(tx - 1, ry, tw, row - 2, RB_STRIP);
+    int v = m ? p->mp : p->hp, vm = m ? p->mpMax : p->hpMax, ry = hp + m * row, cx = tx + off;
+    CtUiMPanel(tx - 1, ry, bw, row - 2, RB_STRIP);
     rbText(tx + (w >= 60 ? 2 : 0), ry + 1, 8, sz - 1, CT_UI_C_CYAN, CT_UI_A_LEFT, m ? rbWord("menu.grupo.mp", L.pm) : rbWord("menu.grupo.hp", L.pv));
     snprintf(t, sizeof t, "%d", v); rbText(cx, ry + 1, 16, sz, CT_UI_C_NORMAL, CT_UI_A_RIGHT, t);
     snprintf(t, sizeof t, "/%d", vm); rbText(cx + 17, ry + 1, 16, sz, CT_UI_C_DIM, CT_UI_A_LEFT, t);
-    CtUiMGauge(tx - 1, ry + row - 2, tw, 1, v < 0 ? 0 : v, vm < 0 ? 0 : vm, m ? CT_UI_G_MP : CT_UI_G_HP);
+    CtUiMGauge(tx - 1, ry + row - 2, bw, 1, v < 0 ? 0 : v, vm < 0 ? 0 : vm, m ? CT_UI_G_MP : CT_UI_G_HP);
   }
   if (!full) return;
   // One run of text in three colours: a digit is about two thirds of the size wide, so each part starts where the last ends.
@@ -1341,7 +1347,7 @@ static void rebirthEquip(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWi
     const int x = lw + (nar ? 16 : 34), y = !has ? 28 : nar ? 53 : 43;
     CtUiMPanel(x + 10, 9, W - 16 - x, 14, RB_NAME);
     CtUiMPanel(x, 7, 18, 18, RB_MEDAL);
-    rbWorn(h, id, s->slot, x + 9, 16, x + 22, nar ? 88 : 112, nar ? 8 : 10, CT_UI_C_NORMAL);
+    rbWorn(h, id, s->slot, x + 9, 15, x + 22, nar ? 88 : 112, nar ? 8 : 10, CT_UI_C_NORMAL);
     if (has) rbDesc(x, W, desc, -1);
     if (cand > 0) {
       CtUiMPanel(x, y, nar ? W - 6 - x : 176, 12, RB_STRIP);
@@ -1708,7 +1714,7 @@ static void rebirthShop(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
     const int x = i == 1 ? 9 + tab : 9, y = i == 2 ? 37 : 23, w = i == 2 ? lw - 4 : tab - 4, on = i == sell;
     static const char* const key[3] = { "menu.rebirth.comprar", "menu.rebirth.vender", "menu.rebirth.equipar_grupo" };
     static const char* const nome[3] = { "Comprar", "Vender", "Equipar o grupo" };
-    CtUiMPanel(x, y, w, 12, on ? CT_UI_P_SELECT : CT_UI_P_BANNER);
+    CtUiMPanel(x, y, w, 12, on ? RB_TAB_ON : CT_UI_P_BANNER);   // selecionada: a mesma etiqueta hexagonal, em azul (sem o retângulo)
     if (on && !open) CtUiMCursor(x + 3, y + 2, CT_UI_K_ARROW);
     rbText(x + 14, y + 2, w - 28, 7, on ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_CENTER, rbWord(key[i], nome[i]));
   }
@@ -1922,6 +1928,7 @@ int CtMenuWideRender(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideSt
   if (!rb && !L.ready) return 0;
   if (rb) {
     rbLabels();
+    CtUiMArte(0, 0, 1, 1, CT_UI_ARTE_FUNDO, s->screen, 0);   // dica da cena de fundo para o host (nao desenha nada)
     static void (*const page[11])(const CtMenuHost*, uint8_t*, int, const CtMenuWideState*) = { rebirthMain, rebirthEquip, rebirthItem, rebirthTech,
                                                                                                               rebirthConfig, rebirthForm, rebirthSaves, rebirthSaves, rebirthShop, rebirthModo, rebirthNome };
     (CtTeUiTema() == 'R' ? page : CtTeUiTema() == 'A' ? abPages : tmPages)[s->screen](h, fb, W, s); return 1;

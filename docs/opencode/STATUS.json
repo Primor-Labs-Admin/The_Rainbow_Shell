@@ -305,6 +305,145 @@
       "result": "automated_checks_passed",
       "human_approval": "pending",
       "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-retratos-do-tema",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "tela_grupo_confirmada_pelo_usuario_macos",
+      "next": "figura do personagem na tela de equipamento (#18/#19)"
+    },
+    {
+      "batch": "rebirth-cartao-hp-mp-como-menu-principal",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "confirmado_pelo_usuario_macos",
+      "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-titulo-centrado-no-banner",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "confirmado_pelo_usuario_macos",
+      "next": "figura do personagem na tela de equipamento (#18/#19)"
+    },
+    {
+      "batch": "rebirth-fundo-observatorio-no-menu",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "menu_16_9_confirmado_pelo_usuario_macos",
+      "next": "a definir"
+    },
+    {
+      "batch": "rebirth-cenario-por-tela-e-transicao",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "menu_principal_confirmado; equipar_tecnicas_transicao_pendente",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "hud-batalha-rebirth-profundidade-rastro-poeira",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "aprovado_em_print_barras_rastro_pontinhos_menu_intacto",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "hud-batalha-rebirth-critico-e-sombra-dos-numeros",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "aprovado_em_print_critico_branco_sombra",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "rebirth-fonte-marcellus-optima-like",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "aprovado_em_jogo",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "limpeza-rastro-dano-motor-para-host",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "aprovou_separacao_e_commit; rastro_ao_vivo_pendente_de_F5",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "loja-aba-selecionada-hexagonal",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed; visual_ao_vivo_pendente_de_F5",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "hud-campo-base-segue-altura-quadro",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "test_campo 16/0 (2 novas); visual_ao_vivo_pendente_de_F5",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "worldmap-placard-ano-acima-do-menu",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "test_campo 18/0 (2 novas); visual_ao_vivo_pendente_de_F5",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "worldmap-botao-menu-abaixo-do-placard",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "test_campo 18/0; worldmap confirmado 224 (fix de altura era no-op); visual_ao_vivo_pendente_de_F5",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "worldmap-revertido-ao-original",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "test_campo 14/0; campo.gd e test_campo.gd restaurados ao commit 6418f9e",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "descricoes-equip-tecnica-traduzidas",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "motor compila; --desctest prova PT por-id (BD/95 traduzidos, 96/98 caem no ingles); regressao 'descriptions-from-rom' intacta sem CT_TEXTO_JOGO",
+      "human_approval": "pending",
+      "next": "nomes de item/tecnica tambem por-id"
+    },
+    {
+      "batch": "nomes-item-tecnica-traduzidos-no-menu",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "motor compila; CtMenuItemName/CtMenuTechName usam CtTextoJogo por-id; loader aceita ITEM/TECNICA/DESC (4/0); regressao desctest intacta; depende do mod idioma_textos_jogo ativar CT_TEXTO_JOGO",
+      "human_approval": "descricao_PT_confirmada_em_jogo_macos; nome saiu com mojibake de acento",
+      "next": "corrigir acento no nome (rbL1 UTF-8)"
+    },
+    {
+      "batch": "acentos-nomes-rebirth-rbL1-utf8",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "rbL1 roteia string com byte 0xC0+ para game=0 (decode UTF-8); prova isolada 'Tonico'/'Tonic'/'Forca +2' OK; build/motor (datafree) e motor/build recompilados",
+      "human_approval": "pending",
+      "next": "cenario de fundo da tela de Ajustes no Rebirth"
+    },
+    {
+      "batch": "rebirth-cenario-tela-ajustes",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "ui_abalone._cena_fundo mapeia screen 4 -> 'ajustes'; fundos menu_rebirth_ajustes[_ultrawide].jpg (1920x1080 e 2580x1088) + .import; ui_abalone.gd compila; test_menu 84/5 (5 falhas pre-existentes de figuras)",
+      "human_approval": "pending",
+      "next": "F5 do produtor: cenario na tela de Ajustes"
     }
   ],
   "limitations": [

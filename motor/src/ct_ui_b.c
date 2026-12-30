@@ -355,14 +355,14 @@ static void rebirthCards(const CtUiBattleHud* in, int chooser, int readyMask, in
     char nm[48], t[32]; seatName(m, s, nm, sizeof nm);
     CtUiPanel(x, y, RB_W, RB_H, active ? CT_UI_P_COMMAND : CT_UI_P_MENU, 255);
     CtUiText(x + 5, y + 3, 4, CT_S_ROW, hp == 0 ? CT_UI_C_DIM : CT_UI_C_NORMAL, CT_UI_A_LEFT, nm);
-    CtUiText(x + 38, y + 5, 1, CT_S_SMALL, CT_UI_C_DIM, CT_UI_A_LEFT, sis("batalha.hp", "HP"));
-    snprintf(t, sizeof t, "%d", hp);
-    CtUiText(x + 42, y + 2, 3, CT_UI_S_MENU, low ? CT_UI_C_WARN : CT_UI_C_NORMAL, CT_UI_A_RIGHT, t);
+    CtUiText(x + 34, y + 5, 1, CT_S_SMALL, CT_UI_C_DIM, CT_UI_A_LEFT, sis("batalha.hp", "HP"));
+    snprintf(t, sizeof t, "%d", hp);                                     // junto do rótulo, campo de 3 dígitos (máx 999)
+    CtUiText(x + 46, y + 2, 3, CT_UI_S_MENU, low ? CT_UI_C_WARN : CT_UI_C_NORMAL, CT_UI_A_LEFT, t);
     CtUiText(x + 73, y + 5, 1, CT_S_SMALL, CT_UI_C_DIM, CT_UI_A_LEFT, sis("batalha.mp", "MP"));
     snprintf(t, sizeof t, "%d", mp);
-    CtUiText(x + 83, y + 2, 2, CT_S_HP, CT_UI_C_NORMAL, CT_UI_A_RIGHT, t);
-    CtUiGauge(x + 5, y + 11, 61, 1, hp, hpMax, CT_UI_G_HP);
-    CtUiGauge(x + 73, y + 11, 26, 1, mp, mpMax, CT_UI_G_MP);
+    CtUiText(x + 85, y + 2, 2, CT_S_HP, CT_UI_C_NORMAL, CT_UI_A_LEFT, t);
+    CtUiGauge(x + 5, y + 11, 61, 2, hp, hpMax, CT_UI_G_HP);               // 2: barra mais grossa (o rastro do dano é do host, tema Rebirth)
+    CtUiGauge(x + 73, y + 11, 26, 2, mp, mpMax, CT_UI_G_MP);
     if (lay) CtUiGauge(x + 5, y + 14, 61, 3, fill, 32, CT_UI_G_ATB);   // layouts 1 / 2 show the gauge (C1/0492)
     int cost = techCost ? rowNumber(v, 2 + 2 * s, 29, 2) : -1;          // the Tech list's MP window (C1/0DDC)
     if (cost >= 0) {
@@ -1205,4 +1205,11 @@ void CtUiBattlePopup(int centerX, int y, int kind, int value) {
   if (kind == 1) snprintf(t, sizeof t, "%s", sis("batalha.popup.errou", "Miss"));
   else snprintf(t, sizeof t, "%d", value < 0 ? -value : value);
   CtUiText(centerX - 24, y - 2, 6, CT_UI_S_DIALOGUE, kind == 2 ? CT_UI_C_CYAN : CT_UI_C_NORMAL, CT_UI_A_CENTER, t);
+}
+// O rótulo "Crítico/Critical" acima do número de dano crítico: cor WARN marca o registro; só o host Rebirth o estiliza
+// (os temas claros o descartam), por isso é exclusivo do Rebirth.
+void CtUiBattleCritico(int centerX, int y) {
+  if (!CtUiOn()) return;
+  CtUiText(centerX - 24, y - 11, 6, CT_UI_S_DIALOGUE, CT_UI_C_WARN, CT_UI_A_CENTER,
+           sis("batalha.critico", CtIdioma() == CT_IDIOMA_PT ? "Cr\xC3\xADtico" : "Critical"));
 }

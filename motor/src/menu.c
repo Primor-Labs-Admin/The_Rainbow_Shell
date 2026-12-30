@@ -44,11 +44,21 @@ static const char* mDesc(int kind,int id) {
   return s ? s : (kind ? ctTechDesc[id] : ctItemDesc[id]);
 }
 
+// A descrição traduzida (UTF-8) pela tabela do jogador/mod, por id, ou NULL quando não há tradução -- aí o chamador
+// cai no texto do ROM (inglês). Espelha o caminho por-id dos nomes (CtTextoJogo(CT_TXT_ITEM/TECNICA, ...)): o mapa
+// inglês->PT só traz descrições num build CT_DATAFREE, mas as respostas por-id valem em qualquer build.
+static const char* mDescPt(int kind, int id) {
+  const char* pt = CtTextoJogo(kind ? CT_TXT_DESC_TECNICA : CT_TXT_DESC_ITEM, id);
+  return (pt && *pt) ? pt : NULL;
+}
+
 int CtMenuDescText(int kind, int id, char* out, int cap) {
   int w = 0;
   if (!out || cap < 8) return 0;
   out[0] = 0;
   if (id < 0 || id >= (kind ? 121 : 242)) return 0;
+  const char* pt = mDescPt(kind, id);                 // tradução do jogador/mod (UTF-8 pronto, sem decode VWF)
+  if (pt) { snprintf(out, (size_t)cap, "%s", pt); return (int)strlen(out); }
   const char* s = mDesc(kind, id);
   for (int k = 0; s && k < 36 && s[k] && w < cap - 8; k++) {
     char u[8]; int n = CtUiDecodeVwfCode((unsigned char)s[k], u);
@@ -925,6 +935,8 @@ int CtMenuItemIconCode(int id) {
 int CtMenuItemName(const uint8_t* rom, long romLen, int id, char* out, int cap) {
   if (out && cap > 0) out[0] = 0;
   if (id < 0 || id > 255) return 0;
+  const char* pt = CtTextoJogo(CT_TXT_ITEM, id);        // tradução do jogador/mod por id (NULL quando "Nomes originais"
+  if (pt && *pt) { snprintf(out, (size_t)cap, "%s", pt); return (int)strlen(out); }   //   mantém o nome do jogo)
   return mMapName(rom, romLen, ROM_ITEM_NAMES + (size_t)id * ROM_ITEM_STRIDE, out, cap);
 }
 
@@ -945,6 +957,8 @@ static int mCatName(const uint8_t* rom, long romLen, int id, char* out, int cap)
 int CtMenuTechName(const uint8_t* rom, long romLen, int techId, char* out, int cap) {
   if (out && cap > 0) out[0] = 0;
   if (techId < 0 || techId > 0xFF) return 0;
+  const char* pt = CtTextoJogo(CT_TXT_TECNICA, techId);  // tradução do jogador/mod por id (como CtUiBattlePartySkill)
+  if (pt && *pt) { snprintf(out, (size_t)cap, "%s", pt); return (int)strlen(out); }
   return mMapName(rom, romLen, ROM_TECH_NAMES + (size_t)techId * ROM_ITEM_STRIDE, out, cap);
 }
 
@@ -1020,6 +1034,8 @@ static int mInventoryRaw(const uint8_t* mem, int* ids, int* cnts, int cap) {
 static int mItemDesc(int id, char* out, int cap) {
   if (out && cap) out[0] = 0;
   if (!out || cap <= 0 || id < 0 || id >= (int)(sizeof ctItemDesc / sizeof ctItemDesc[0])) return 0;
+  const char* pt = mDescPt(0, id);
+  if (pt) { snprintf(out, (size_t)cap, "%s", pt); return 1; }
   if (!mDesc(0, id)[0]) return 0;
   snprintf(out, (size_t)cap, "%s", mDesc(0, id));
   return 1;
@@ -1760,6 +1776,8 @@ int CtMenuDescTable(int* nonEmptyOut) {
 int CtMenuEquipDesc(int id, char* out, int cap) {
   if (out && cap > 0) out[0] = 0;
   if (!out || cap <= 0 || id < 0 || id >= (int)(sizeof ctItemDesc / sizeof ctItemDesc[0])) return 0;
+  const char* pt = mDescPt(0, id);
+  if (pt) { snprintf(out, (size_t)cap, "%s", pt); return (int)strlen(out); }
   if (!mDesc(0, id)[0]) return 0;
   snprintf(out, (size_t)cap, "%s", mDesc(0, id));
   return (int)strlen(out);

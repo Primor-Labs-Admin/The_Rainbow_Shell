@@ -78,6 +78,10 @@ var _conteudo := 0             # muda a cada conteúdo novo lido; registros com 
 var tema_arte := "abalone"       # id do tema para a arte de fundo (o Rebirth desenha o dele)
 var _arte_fundo_id := ""
 var _arte_fundo_tex: Texture2D
+const FUNDO_FADE := 0.28         # segundos do crossfade do cenário ao trocar de tela (menu -> equipamentos)
+var _cena_fundo_atual := ""      # cenário de fundo mostrado agora
+var _cena_fundo_ant := ""        # o anterior, que esmaece durante a troca
+var _fundo_fade := 1.0           # 1 = sem transição; 0..1 enquanto o novo cenário entra
 var _grad: GradientTexture2D
 var _grad_madre: Texture2D
 var _fonte_madre: Font
@@ -250,8 +254,23 @@ func tela() -> int:
 	return int(atual.get("tela", -1))
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_passo_fundo(dt)
 	if _anima: queue_redraw()
+
+
+## Avança o crossfade do cenário de fundo. Ao mudar de tela (ex.: menu -> equipamentos) o novo cenário entra em FUNDO_FADE segundos.
+func _passo_fundo(dt: float) -> void:
+	if not (ligado and menu_rebirth() and _quadro_ok() and int(atual.get("tela", -1)) == TELA_MENU):
+		return                                   # fora do menu Rebirth: guarda o estado, sem animar
+	var c := _cena_fundo()
+	if c != _cena_fundo_atual:
+		_cena_fundo_ant = _cena_fundo_atual
+		_cena_fundo_atual = c
+		_fundo_fade = 0.0
+	if _fundo_fade < 1.0:
+		_fundo_fade = minf(1.0, _fundo_fade + dt / FUNDO_FADE)
+		if fundo != null: fundo.queue_redraw()
 
 
 ## Segundos, para o que se move sozinho; zero = parado.
@@ -618,7 +637,15 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 	icones_novos = 0
 	_resolver_colisoes(s)
 	for r in atual["recs"]:          # a arte dos personagens primeiro: as letras e os cursores ficam por cima
-		if int(r["t"]) == 6: _arte(ci, r, s)
+		if int(r["t"]) == 6 and int(r["a"]) != 2: _arte(ci, r, s)   # a==2 (FUNDO) é só dica de cena, não desenha
+	# A figura do Rebirth é um ícone (t==5, 0x100<=v1<0xD000). Nas telas de detalhe (uma figura só: equipamentos,
+	# técnicas, status) ela é desenhada logo após os painéis de fundo: fica SOBRE o painel de status, mas SOB as
+	# letras, barras e a lista de equipamentos (que precisam ficar legíveis). Com várias figuras (visão da equipe)
+	# continua na ordem normal do motor.
+	var figuras: Array = atual["recs"].filter(func(r): return int(r["t"]) == 5 and int(r["v1"]) >= 0x100 and int(r["v1"]) < 0xD000)
+	var figura_cedo := menu_cheio and figuras.size() == 1
+	if figura_cedo:
+		for r in figuras: _icone(ci, r, s)
 	var inclinados: Array = Combate.grupos(atual["recs"], float(atual["w"])) if combate_rebirth() else []
 	for r in atual["recs"]:
 		if not inclinados.is_empty(): ci.draw_set_transform_matrix(Combate.transformacao(inclinados, r, s))
@@ -628,7 +655,8 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 			2: _texto(ci, r, s)
 			3: _cursor(ci, r, s)
 			4: _barra(ci, r, s)
-			5: _icone(ci, r, s)
+			5:
+				if not (figura_cedo and int(r["v1"]) >= 0x100 and int(r["v1"]) < 0xD000): _icone(ci, r, s)
 			7: if tema_visual == "rebirth": MapaRebirth.desenhar(ci, r, float(atual["w"]), s, _fonte())
 	if not inclinados.is_empty(): ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
@@ -686,10 +714,36 @@ func _letras_a_direita() -> bool:
 	var h := float(atual.get("h", 224))
 	return atual.get("recs", []).any(func(r): return int(r["t"]) == 2 and float(r["x"]) > w * 0.58 and float(r["y"]) > h * 0.16 and float(r["y"]) < h * 0.76)
 
+## Qual cenário de fundo usar, pela tela que o motor avisa (arte t==6, a==CT_UI_ARTE_FUNDO=2, v1=screen).
+## 1 = Equipar, 3 = Técnicas, 4 = Ajustes. As outras telas ficam no cenário padrão (""). Sem o aviso (motor antigo), também padrão.
+func _cena_fundo() -> String:
+	for r in atual["recs"]:
+		if int(r["t"]) == 6 and int(r["a"]) == 2:
+			match int(r["v1"]):
+				1: return "equip"
+				3: return "tecnicas"
+				4: return "ajustes"
+	return ""
+
+## Para onde o zoom da transição puxa: Técnicas vai à direita; Equipar e o padrão, à esquerda.
+func _pivo_cena(cena: String) -> Vector2:
+	return Vector2(1.0, 0.5) if cena == "tecnicas" else Vector2(0.0, 0.5)
+
+func _suave(t: float) -> float:                  # smoothstep: entra e sai macio
+	t = clampf(t, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
 func _fundo_menu(ci: CanvasItem) -> void:
 	if _fundo_cena(ci, Rect2(-get_global_position(), get_viewport_rect().size)): return
 	if menu_rebirth():
-		MenuRebirth.fundo(ci, Rect2(-get_global_position(), get_viewport_rect().size))
+		var rect := Rect2(-get_global_position(), get_viewport_rect().size)
+		if _fundo_fade < 1.0 and _cena_fundo_ant != _cena_fundo_atual:      # crossfade + zoom em direção ao canto esquerdo
+			var t := _suave(_fundo_fade)
+			var pivo := _pivo_cena(_cena_fundo_atual)                 # para onde o zoom puxa (esquerda/direita, pela cena)
+			MenuRebirth.fundo(ci, rect, true, _cena_fundo_ant, 1.0, lerpf(1.0, 1.06, t), pivo)
+			MenuRebirth.fundo(ci, rect, true, _cena_fundo_atual, t, lerpf(1.10, 1.0, t), pivo)
+		else:
+			MenuRebirth.fundo(ci, rect, true, _cena_fundo_atual)
 		return
 	if _fundo_arte(ci, Rect2(-get_global_position(), get_viewport_rect().size)):
 		return
@@ -954,8 +1008,28 @@ func _letra(titulo: bool) -> Font:
 func letra_propria() -> bool:
 	return y_egg() or y_laca()
 
+## Teste: fonte do Rebirth tipo Optima (Marcellus, OFL, já no repo). Algarismos alinhados e de largura igual.
+const FONTE_REBIRTH := "res://abalone_ui/Marcellus-Regular.ttf"
+var _fonte_rebirth: Font
+func _letra_rebirth() -> Font:
+	if _fonte_rebirth == null:
+		var f := FontFile.new()
+		f.data = FileAccess.get_file_as_bytes(FONTE_REBIRTH)
+		if f.data.is_empty(): return null
+		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		f.fallbacks = [get_theme_default_font()]
+		var v := FontVariation.new()
+		v.base_font = f
+		var ts := TextServerManager.get_primary_interface()
+		v.opentype_features = {ts.name_to_tag("lnum"): 1, ts.name_to_tag("tnum"): 1}
+		_fonte_rebirth = v
+	return _fonte_rebirth
+
 func _fonte() -> Font:
 	if letra_propria() and _letra(false) != null: return _letra(false)
+	if tema_visual == "rebirth":
+		var fr := _letra_rebirth()
+		if fr != null: return fr
 	var f := get_theme_default_font()
 	return f if f != null else ThemeDB.fallback_font
 
@@ -1021,7 +1095,14 @@ func combate_rebirth() -> bool:
 func _numero_rebirth(ci: CanvasItem, r: Dictionary, s: Vector2) -> bool:
 	if int(r["a"]) != 12 or int(r["c"]) != 2: return false
 	var centro := Vector2(float(r["x"]) + float(r["w"]) * 0.5, float(r["y"]) + 6.0) * s
-	Combate.numero(ci, _fonte(), centro, String(r["txt"]), roundi(tamanho_fonte(12, s.y) * escala_texto), int(r["b"]) == 3)
+	var txt := String(r["txt"])
+	var base := tamanho_fonte(12, s.y) * escala_texto
+	if int(r["b"]) == 5:                           # rótulo de crítico (cor WARN): só o Rebirth estiliza
+		Combate.critico(ci, _fonte(), centro, txt, maxi(roundi(base * 0.46), 7))
+		return true
+	# o número do dano crítico é igual ao normal (branco com sombra); o efeito fica só na palavra "Crítico" (rótulo b==5)
+	var tam := roundi(base) if txt.is_valid_int() else maxi(roundi(base * 0.6), 8)   # "Errou" menor que os números
+	Combate.numero(ci, _fonte(), centro, txt, tam, int(r["b"]) == 3)
 	return true
 
 # 24/12: número sobre um combatente (dano, cura, erro) em qualquer interface: letra clara com borda escura grossa, nunca
@@ -1031,6 +1112,7 @@ const NUM_CURA := Color("a8ffc4")
 const NUM_ERRO := Color("d6e6f5")
 func _numero_claro(ci: CanvasItem, r: Dictionary, s: Vector2) -> bool:
 	if tela() != TELA_COMBATE or int(r["a"]) != 12 or int(r["c"]) != 2: return false
+	if int(r["b"]) == 5: return true               # rótulo "Crítico" é exclusivo do Rebirth: os temas claros o descartam
 	if _simulando: return false
 	var txt := String(r["txt"])
 	var cura := int(r["b"]) == 3
@@ -1567,6 +1649,30 @@ func _barra_inimigo(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	ci.draw_string(fonte, o + Vector2(0.35, 0.45) * s.y, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0.05, 0.05, 0.04, 0.9))
 	ci.draw_string(fonte, o, nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("f7f6f0"))
 
+## Rastro do dano no HP da batalha Rebirth, animado no host (antes era no motor): guarda a fração de pouco atrás por assento
+## (chave = y do card), segura um tempo e depois drena até o HP atual. Devolve a fração "fantasma" (>= k) p/ a barra desenhar.
+const RASTRO_SEGURA := 0.35       # s que o rastro fica parado antes de drenar
+const RASTRO_DRENA := 1.6         # fração por segundo que o rastro desce
+var _rastro_hp := {}              # y do assento -> {g (fantasma), k (último), t (ms), segura}
+func _rastro_dano(r: Dictionary, k: float) -> float:
+	var chave := int(r["y"])
+	var agora := Time.get_ticks_msec()
+	var e: Dictionary = _rastro_hp.get(chave, {"g": k, "k": k, "t": agora, "segura": 0.0})
+	var dt := clampf((agora - float(e["t"])) / 1000.0, 0.0, 0.1)
+	e["t"] = agora
+	if k >= float(e["g"]):
+		e["g"] = k
+		e["segura"] = 0.0
+	elif k < float(e["k"]):                       # levou dano neste quadro: segura antes de drenar
+		e["segura"] = RASTRO_SEGURA
+	elif float(e["segura"]) > 0.0:
+		e["segura"] = maxf(float(e["segura"]) - dt, 0.0)
+	else:
+		e["g"] = maxf(k, float(e["g"]) - RASTRO_DRENA * dt)
+	e["k"] = k
+	_rastro_hp[chave] = e
+	return float(e["g"])
+
 func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 	if int(r["a"]) == 3:
 		_barra_inimigo(ci, r, s)
@@ -1584,7 +1690,9 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		MenuRebirth.selo(ci, Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s), s.y, clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
 		return
 	if menu_rebirth() or combate_rebirth():
-		Combate.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0), s.y, _tempo())
+		var kk := clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0)
+		var fant := _rastro_dano(r, kk) if combate_rebirth() and int(r["a"]) == 0 else -1.0   # rastro só no HP da batalha Rebirth
+		Combate.barra(ci, rect, int(r["a"]), kk, s.y, _tempo(), fant, combate_rebirth())
 		return
 	if y_egg():
 		Egg.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))

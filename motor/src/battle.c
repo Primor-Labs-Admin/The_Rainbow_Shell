@@ -9385,6 +9385,7 @@ static void battleSpawnPopup(CtBattleHost* h, int tgt, int value, int kind, int 
     CtVozInimigo(h->frames, h->mem[battleBlock(tgt) + 0], 'd');
   if (tgt < 3 && romKind == 3 && value > 0) CtVozGolpe(tgt, value);   // um herói levou dano: a dor dele (voz.c)
   h->popups[slot].romKind = romKind;                           // $AD9E: 1 HP-restore / 2 MP-restore / 3 damage / 5 miss
+  h->popups[slot].crit = (romKind == 3 && value > 0 && h->actCrit) ? 1 : 0;   // dano crítico desta ação (battle_crit.md)
   h->popups[slot].centerX = cx; h->popups[slot].restY = ry; h->popups[slot].age = 0;
   battlePopupRise(h, &h->popups[slot], slot);                  // after C1/5BA1's $A0DC store (battleSpawnActionPopups)
 }
