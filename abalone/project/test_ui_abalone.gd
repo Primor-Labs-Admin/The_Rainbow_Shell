@@ -791,6 +791,15 @@ func run() -> void:
 		h._intro_fim()
 		ck(h.intro_player == null and FileAccess.file_exists(iv_sessao.path_join("intro-video-done")), "vídeos AiGamime: ao terminar ou pular, responde intro-video-done")
 		DirAccess.remove_absolute(iv_sessao.path_join("intro-video-done"))
+		# 30/12: marcador "demo" (tela de título parada): toca res://video/demonstracao.ogv
+		ck(ResourceLoader.exists(h.converter.DEMO_VIDEO), "vídeos AiGamime: o recurso res://video/demonstracao.ogv existe")
+		var fm := FileAccess.open(iv_sessao.path_join("intro-video"), FileAccess.WRITE)
+		fm.store_string("demo")
+		fm.close()
+		ck(h._intro_tick() and h.intro_player != null and h.intro_player.stream != null, "vídeos AiGamime: o marcador demo inicia o vídeo da demonstração")
+		ck(h.intro_player != null and h.intro_player.stream.resource_path == h.converter.DEMO_VIDEO, "vídeos AiGamime: o marcador demo usa demonstracao.ogv")
+		h._intro_fim()
+		DirAccess.remove_absolute(iv_sessao.path_join("intro-video-done"))
 		if iv_sessao != iv_sessao_antes:
 			DirAccess.remove_absolute(iv_sessao)
 			h.converter.session_dir = iv_sessao_antes
