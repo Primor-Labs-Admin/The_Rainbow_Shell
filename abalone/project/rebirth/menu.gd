@@ -93,6 +93,9 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) 
 				return
 			var et := etiqueta_da_borda(r, u, borda)
 			_etiqueta(ci, et, u, borda < INF and et.position.x <= r.position.x)
+		22:                                      # aba selecionada (loja): a MESMA etiqueta hexagonal, em azul — sem o retângulo
+			var ets := etiqueta_da_borda(r, u, borda)
+			_etiqueta_sel(ci, ets, u, borda < INF and ets.position.x <= r.position.x)
 		11: _titulo(ci, r, u, borda if borda < INF else r.position.x - 4.0 * u)
 		12: medalha(ci, r, u)
 		13:                                      # a ação escolhida
@@ -274,6 +277,24 @@ static func _etiqueta(ci: CanvasItem, r: Rect2, u: float, reta: bool) -> void:
 	var eco := PackedVector2Array()
 	for i in range(1, 5): eco.append(pts[i] + Vector2(u * 1.5, 0))
 	ci.draw_polyline(eco, Color(0.72, 0.86, 1.0, 0.60), maxf(u * 0.3, 1.0), true)
+
+## Como _etiqueta, mas azul: a aba escolhida da loja mantém o mesmo hexágono, só muda a cor (não vira retângulo).
+static func _etiqueta_sel(ci: CanvasItem, r: Rect2, u: float, reta: bool) -> void:
+	var p := r.size.y * 0.5
+	var c := 0.0 if reta else r.size.y * 0.28
+	var pts := PackedVector2Array([r.position + Vector2(c, 0), Vector2(r.end.x - p, r.position.y), Vector2(r.end.x - p * 0.25, r.position.y + p * 0.62),
+		Vector2(r.end.x - p * 0.25, r.end.y - p * 0.62), Vector2(r.end.x - p, r.end.y), Vector2(r.position.x + c, r.end.y)])
+	if not reta: pts.append_array([Vector2(r.position.x, r.end.y - c), Vector2(r.position.x, r.position.y + c)])
+	brilho(ci, r.grow(r.size.y * 0.35), Color(0.20, 0.50, 1.0, 0.70))     # o mesmo halo azul do botão escolhido
+	var alto := Color("#1B2A8C")                                          # degradê vertical, como o kind 4
+	var baixo := Color("#2B5BDD")
+	var cores := PackedColorArray()
+	for v in pts: cores.append(alto.lerp(baixo, clampf((v.y - r.position.y) / maxf(r.size.y, 1.0), 0.0, 1.0)))
+	ci.draw_polygon(pts, cores)
+	ci.draw_line(Vector2(r.position.x + c, r.end.y), Vector2(r.end.x - p, r.end.y), Color(0.70, 0.86, 1.0, 0.55), maxf(u * 0.3, 1.0), true)
+	var eco := PackedVector2Array()
+	for i in range(1, 5): eco.append(pts[i] + Vector2(u * 1.5, 0))
+	ci.draw_polyline(eco, Color(0.85, 0.93, 1.0, 0.85), maxf(u * 0.35, 1.0), true)
 
 ## Onde a faixa lateral acaba na altura `t` (0 a 1): x = a camada cheia, y = a fatia transparente por fora dela.
 static func corte(r: Rect2, u: float, t: float) -> Vector2:

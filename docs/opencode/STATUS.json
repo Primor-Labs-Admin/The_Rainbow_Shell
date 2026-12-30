@@ -377,6 +377,13 @@
       "result": "automated_checks_passed",
       "human_approval": "aprovou_separacao_e_commit; rastro_ao_vivo_pendente_de_F5",
       "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "loja-aba-selecionada-hexagonal",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed; visual_ao_vivo_pendente_de_F5",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
     }
   ],
   "limitations": [

@@ -1016,7 +1016,7 @@ enum { RB_ICON_ITEM = 0x5B, RB_ICON_KEY, RB_ICON_USE, RB_ICON_SORT, RB_ICON_GEAR
 // Panels only the Rebirth host knows: the beam of light behind the main list's option, the dial behind the title, the
 // black disc an icon sits in, the blue disc of the action taken, a tag pointed at both ends, a name's fading band; a
 // black disc with a thin ring, the arc of light through the discs of the pieces worn, a blue row.
-enum { RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW, RB_KEY, RB_DOT, RB_DOT_ON };
+enum { RB_BEAM = 10, RB_DIAL, RB_MEDAL, RB_DISC, RB_TAG, RB_NAME, RB_DISC_OFF, RB_ARC, RB_ROW, RB_KEY, RB_DOT, RB_DOT_ON, RB_TAB_ON };   // RB_TAB_ON: aba selecionada (host desenha a etiqueta hexagonal em azul)
 enum { RB_STRIP = 6 };   // a row's dark strip, fading to the right (known to the Rebirth host only)
 // Under a member: the level's medallion with the name, HP and MP beside it and, on the main page, the EXP below.
 // A square ATB gauge is a medallion (its value the way to the next level); a MESSAGE panel one line high is the name's
@@ -1711,7 +1711,7 @@ static void rebirthShop(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWid
     const int x = i == 1 ? 9 + tab : 9, y = i == 2 ? 37 : 23, w = i == 2 ? lw - 4 : tab - 4, on = i == sell;
     static const char* const key[3] = { "menu.rebirth.comprar", "menu.rebirth.vender", "menu.rebirth.equipar_grupo" };
     static const char* const nome[3] = { "Comprar", "Vender", "Equipar o grupo" };
-    CtUiMPanel(x, y, w, 12, on ? CT_UI_P_SELECT : CT_UI_P_BANNER);
+    CtUiMPanel(x, y, w, 12, on ? RB_TAB_ON : CT_UI_P_BANNER);   // selecionada: a mesma etiqueta hexagonal, em azul (sem o retângulo)
     if (on && !open) CtUiMCursor(x + 3, y + 2, CT_UI_K_ARROW);
     rbText(x + 14, y + 2, w - 28, 7, on ? CT_UI_C_NORMAL : CT_UI_C_DIM, CT_UI_A_CENTER, rbWord(key[i], nome[i]));
   }

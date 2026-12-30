@@ -508,3 +508,13 @@ A pedido do produtor (não sujar o motor com coisas do Rebirth): mover para o `r
 - Permanece no motor por ser estado/i18n genérico (não "Rebirth"): o flag de crítico (`actCrit`) e a palavra "Crítico/Critical" (como o "Miss", via `sis`), já que o host não tem i18n em jogo; o layout por-tema `rebirthCards` (pré-existente).
 - Validação: motor e GDScript compilam; `rebirth/test_combate` 60 checks, 5 falhas pré-existentes (retrato), sem regressão. Produtor aprovou a separação e o commit. É refactor sem mudança visual pretendida; a confirmação ao vivo (levar dano para ver a barra vermelha animar) ainda depende do F5 do produtor.
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Loja: aba selecionada no formato hexagonal, sem o retângulo (30/12/2026, branch `work/main-atual`)
+
+O produtor pediu para tirar o retângulo azul da aba escolhida da loja e manter o efeito azul no mesmo formato do botão preto.
+
+- Motor (`menu_wide.c`): novo kind Rebirth `RB_TAB_ON = 22` ("aba selecionada"), ao lado dos kinds Rebirth já existentes (RB_BEAM..RB_DOT_ON). Em `rebirthShop` a aba ligada passa a emitir `RB_TAB_ON` em vez de `CT_UI_P_SELECT`; o motor só diz "esta aba está selecionada", o host decide a aparência.
+- Host (`rebirth/menu.gd`): kind 22 desenha a mesma etiqueta hexagonal da aba (função `_etiqueta_sel`), agora preenchida em azul com degradê vertical, halo e borda clara, em vez do retângulo. O `CT_UI_P_SELECT` genérico (linhas da lista, etc.) não muda.
+- Só afeta as abas da loja (Comprar / Vender / Equipar o grupo). Nenhum outro tema é tocado.
+- Validação: `menu.gd` compila (`--check-only` limpo), motor builda. Confirmação visual ao vivo (loja) depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
