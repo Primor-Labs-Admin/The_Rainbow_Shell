@@ -78,6 +78,10 @@ var _conteudo := 0             # muda a cada conteúdo novo lido; registros com 
 var tema_arte := "abalone"       # id do tema para a arte de fundo (o Rebirth desenha o dele)
 var _arte_fundo_id := ""
 var _arte_fundo_tex: Texture2D
+const FUNDO_FADE := 0.28         # segundos do crossfade do cenário ao trocar de tela (menu -> equipamentos)
+var _cena_fundo_atual := ""      # cenário de fundo mostrado agora
+var _cena_fundo_ant := ""        # o anterior, que esmaece durante a troca
+var _fundo_fade := 1.0           # 1 = sem transição; 0..1 enquanto o novo cenário entra
 var _grad: GradientTexture2D
 var _grad_madre: Texture2D
 var _fonte_madre: Font
@@ -250,8 +254,23 @@ func tela() -> int:
 	return int(atual.get("tela", -1))
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_passo_fundo(dt)
 	if _anima: queue_redraw()
+
+
+## Avança o crossfade do cenário de fundo. Ao mudar de tela (ex.: menu -> equipamentos) o novo cenário entra em FUNDO_FADE segundos.
+func _passo_fundo(dt: float) -> void:
+	if not (ligado and menu_rebirth() and _quadro_ok() and int(atual.get("tela", -1)) == TELA_MENU):
+		return                                   # fora do menu Rebirth: guarda o estado, sem animar
+	var c := _cena_fundo()
+	if c != _cena_fundo_atual:
+		_cena_fundo_ant = _cena_fundo_atual
+		_cena_fundo_atual = c
+		_fundo_fade = 0.0
+	if _fundo_fade < 1.0:
+		_fundo_fade = minf(1.0, _fundo_fade + dt / FUNDO_FADE)
+		if fundo != null: fundo.queue_redraw()
 
 
 ## Segundos, para o que se move sozinho; zero = parado.
@@ -618,7 +637,7 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 	icones_novos = 0
 	_resolver_colisoes(s)
 	for r in atual["recs"]:          # a arte dos personagens primeiro: as letras e os cursores ficam por cima
-		if int(r["t"]) == 6: _arte(ci, r, s)
+		if int(r["t"]) == 6 and int(r["a"]) != 2: _arte(ci, r, s)   # a==2 (FUNDO) é só dica de cena, não desenha
 	# A figura do Rebirth é um ícone (t==5, 0x100<=v1<0xD000). Nas telas de detalhe (uma figura só: equipamentos,
 	# técnicas, status) ela é desenhada logo após os painéis de fundo: fica SOBRE o painel de status, mas SOB as
 	# letras, barras e a lista de equipamentos (que precisam ficar legíveis). Com várias figuras (visão da equipe)
@@ -695,10 +714,35 @@ func _letras_a_direita() -> bool:
 	var h := float(atual.get("h", 224))
 	return atual.get("recs", []).any(func(r): return int(r["t"]) == 2 and float(r["x"]) > w * 0.58 and float(r["y"]) > h * 0.16 and float(r["y"]) < h * 0.76)
 
+## Qual cenário de fundo usar, pela tela que o motor avisa (arte t==6, a==CT_UI_ARTE_FUNDO=2, v1=screen).
+## 1 = Equipar, 3 = Técnicas. As outras telas ficam no cenário padrão (""). Sem o aviso (motor antigo), também padrão.
+func _cena_fundo() -> String:
+	for r in atual["recs"]:
+		if int(r["t"]) == 6 and int(r["a"]) == 2:
+			match int(r["v1"]):
+				1: return "equip"
+				3: return "tecnicas"
+	return ""
+
+## Para onde o zoom da transição puxa: Técnicas vai à direita; Equipar e o padrão, à esquerda.
+func _pivo_cena(cena: String) -> Vector2:
+	return Vector2(1.0, 0.5) if cena == "tecnicas" else Vector2(0.0, 0.5)
+
+func _suave(t: float) -> float:                  # smoothstep: entra e sai macio
+	t = clampf(t, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
 func _fundo_menu(ci: CanvasItem) -> void:
 	if _fundo_cena(ci, Rect2(-get_global_position(), get_viewport_rect().size)): return
 	if menu_rebirth():
-		MenuRebirth.fundo(ci, Rect2(-get_global_position(), get_viewport_rect().size), true)
+		var rect := Rect2(-get_global_position(), get_viewport_rect().size)
+		if _fundo_fade < 1.0 and _cena_fundo_ant != _cena_fundo_atual:      # crossfade + zoom em direção ao canto esquerdo
+			var t := _suave(_fundo_fade)
+			var pivo := _pivo_cena(_cena_fundo_atual)                 # para onde o zoom puxa (esquerda/direita, pela cena)
+			MenuRebirth.fundo(ci, rect, true, _cena_fundo_ant, 1.0, lerpf(1.0, 1.06, t), pivo)
+			MenuRebirth.fundo(ci, rect, true, _cena_fundo_atual, t, lerpf(1.10, 1.0, t), pivo)
+		else:
+			MenuRebirth.fundo(ci, rect, true, _cena_fundo_atual)
 		return
 	if _fundo_arte(ci, Rect2(-get_global_position(), get_viewport_rect().size)):
 		return

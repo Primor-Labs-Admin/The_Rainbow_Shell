@@ -15,10 +15,14 @@ const WARNING := Color("#FF9A9A")
 static var _fundo: Texture2D
 static var _fundos_menu := {}                 # nome do arquivo -> Texture2D (ou null, se não existe), em cache
 
-## Arte de fundo do menu do jogo. Janela ultrawide usa fundos/menu_rebirth_ultrawide.*, senão fundos/menu_rebirth.*
-## (user:// troca a do pacote). Sem o arquivo, null: fica o fundo desenhado. Ultrawide sem arte cai na 16:9.
-static func menu_fundo_texture(ultrawide: bool = false) -> Texture2D:
-	for nome in (["menu_rebirth_ultrawide", "menu_rebirth"] if ultrawide else ["menu_rebirth"]):
+## Arte de fundo do menu do jogo. `cena` escolhe o cenário (""=padrão, "equip"=Equipar): fundos/menu_rebirth[_cena][_ultrawide].*
+## (user:// troca a do pacote). Procura, em ordem: cena+ultrawide, cena 16:9, padrão+ultrawide, padrão 16:9. Sem arquivo, null.
+static func menu_fundo_texture(ultrawide: bool = false, cena: String = "") -> Texture2D:
+	var base := "menu_rebirth" + ("_" + cena if cena != "" else "")
+	var nomes := ([base + "_ultrawide"] if ultrawide else []) + [base]
+	if cena != "":
+		nomes += (["menu_rebirth_ultrawide"] if ultrawide else []) + ["menu_rebirth"]
+	for nome in nomes:
 		if not _fundos_menu.has(nome):
 			_fundos_menu[nome] = _carregar_fundo_menu(nome)
 		if _fundos_menu[nome] != null:

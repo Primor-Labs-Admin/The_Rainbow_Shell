@@ -1925,6 +1925,7 @@ int CtMenuWideRender(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWideSt
   if (!rb && !L.ready) return 0;
   if (rb) {
     rbLabels();
+    CtUiMArte(0, 0, 1, 1, CT_UI_ARTE_FUNDO, s->screen, 0);   // dica da cena de fundo para o host (nao desenha nada)
     static void (*const page[11])(const CtMenuHost*, uint8_t*, int, const CtMenuWideState*) = { rebirthMain, rebirthEquip, rebirthItem, rebirthTech,
                                                                                                               rebirthConfig, rebirthForm, rebirthSaves, rebirthSaves, rebirthShop, rebirthModo, rebirthNome };
     (CtTeUiTema() == 'R' ? page : CtTeUiTema() == 'A' ? abPages : tmPages)[s->screen](h, fb, W, s); return 1;

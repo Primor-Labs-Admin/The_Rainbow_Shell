@@ -450,3 +450,16 @@ A pedido do produtor: pôr uma arte de fundo (observatório, piso com círculos)
 - Compila limpo (design.gd, menu.gd, ui_abalone.gd); `rebirth/test_menu` 84 checks, 5 falhas (as mesmas pré-existentes dos "pés na borda", sem regressão).
 - Gameplay no macOS (janela 16:9): a arte aparece atrás do grupo no Menu principal, pés no piso, menu e números HP/MP legíveis (print enviado ao produtor). A seleção ultrawide não foi testada ao vivo (sem janela 21:9); a 16:9 está confirmada.
 - Próximo lote: a definir.
+
+## Menu Rebirth: cenário por tela + transição com fade e zoom (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor: cada tela do menu Rebirth com seu cenário, e uma transição ao trocar de tela.
+
+- Motor avisa a tela ao host: novo `CT_UI_ARTE_FUNDO` (ct_ui.h); `CtMenuWideRender` emite `CtUiMArte(…, CT_UI_ARTE_FUNDO, s->screen, 0)` na entrada do menu Rebirth (menu_wide.c). Não desenha arte — é só a dica da cena.
+- Host (`ui_abalone.gd`): `_cena_fundo()` lê a dica (t==6, a==2, v1=screen) e mapeia 1→"equip", 3→"tecnicas", resto→padrão; o registro-dica não é desenhado como arte. `design.gd::menu_fundo_texture(ultrawide, cena)` carrega `fundos/menu_rebirth[_cena][_ultrawide].{jpg,png}`, com cache e fallback (cena→padrão, ultrawide→16:9).
+- Transição (crossfade + zoom), em `_process`/`_fundo_menu`: ao mudar de tela, o cenário antigo esmaece (escala 1.0→1.06) e o novo entra (zoom 1.10→1.0), ambos ancorados no lado da cena — Equipar/padrão à esquerda, Técnicas à direita (`_pivo_cena`). Curva suave (smoothstep), 0,28s. Fora do menu não anima.
+- Assets: `menu_rebirth_equip.jpg`/`_ultrawide` e `menu_rebirth_tecnicas.jpg`/`_ultrawide` (16:9 1920×1080, ultrawide ~2580×1080), das artes do produtor.
+- Compila limpo (design.gd, menu.gd, ui_abalone.gd); motor builda; `rebirth/test_menu` 84 checks, 5 falhas (as mesmas pré-existentes dos "pés na borda", sem regressão).
+- Validação ao vivo: o menu principal com o observatório foi confirmado em print; Equipar, Técnicas e a transição NÃO foram validados ao vivo (daqui não dá pra navegar no jogo: a tecla cai no terminal/editor com 2 processos Godot). Pendente o teste do produtor.
+- Observado (bug separado, não desta leva): trocar o grupo no menu Grupo não troca os sprites no overworld — os dados em 0x2980 mudam, mas o gráfico dos personagens não recarrega (só a tela de troca de ponto-de-save recarrega). Fica como próxima tarefa.
+- Próximo lote: investigar o reload de sprite do Grupo (field.c), com proposta e teste do produtor.

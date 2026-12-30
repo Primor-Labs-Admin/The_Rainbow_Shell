@@ -38,7 +38,7 @@ enum { CT_UI_I_FITA = 0x30, CT_UI_I_FITA_SEL = 0x38, CT_UI_I_AJUSTE = 0x40, CT_U
        CT_UI_I_GRUPO = 0x4E, CT_UI_I_GRUPO_SEL = 0x4F };
 // Character art (record type 6): the face (the 48x48 portrait, the 16x16 head of the save screens) or the whole
 // figure (the menus' standing sprite). Flag bit 0 = dimmed (a member that cannot be picked).
-enum { CT_UI_ARTE_ROSTO = 0, CT_UI_ARTE_CORPO = 1 };
+enum { CT_UI_ARTE_ROSTO = 0, CT_UI_ARTE_CORPO = 1, CT_UI_ARTE_FUNDO = 2 };  // FUNDO: dica da cena de fundo (v1 = screen), nao desenha arte
 
 #define CT_UI_KEY_R 255
 #define CT_UI_KEY_G 0

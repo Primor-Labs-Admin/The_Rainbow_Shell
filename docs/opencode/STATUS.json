@@ -337,6 +337,14 @@
       "result": "automated_checks_passed",
       "human_approval": "menu_16_9_confirmado_pelo_usuario_macos",
       "next": "a definir"
+    },
+    {
+      "batch": "rebirth-cenario-por-tela-e-transicao",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "menu_principal_confirmado; equipar_tecnicas_transicao_pendente",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
     }
   ],
   "limitations": [

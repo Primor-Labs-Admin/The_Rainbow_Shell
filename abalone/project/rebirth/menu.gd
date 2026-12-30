@@ -8,10 +8,10 @@ const ROTULO := Color("#5CC4F2")         # PV, PM e EXP no cartão
 const QUANTIA := Color("#2A52D6")        # a quantidade nas linhas prateadas
 const BASE := Color("#22344E")           # fundo opaco de uma janela aberta sobre outra
 
-static func fundo(ci: CanvasItem, r: Rect2, com_arte: bool = false) -> void:
-	var arte: Texture2D = D.menu_fundo_texture(r.size.x > r.size.y * 2.1) if com_arte else null
+static func fundo(ci: CanvasItem, r: Rect2, com_arte: bool = false, cena: String = "", alpha: float = 1.0, escala: float = 1.0, pivo: Vector2 = Vector2(0.5, 0.5)) -> void:
+	var arte: Texture2D = D.menu_fundo_texture(r.size.x > r.size.y * 2.1, cena) if com_arte else null
 	if arte != null:                                 # arte de fundo do menu (fundos/menu_rebirth.*): o cenário atrás do grupo
-		_cobrir(ci, r, arte)
+		_cobrir(ci, r, arte, alpha, escala, pivo)
 		return
 	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 		PackedColorArray([Color("#2C4360"), Color("#4A5B6C"), Color("#1A2633"), Color("#0A1830")]))
@@ -23,12 +23,16 @@ static func fundo(ci: CanvasItem, r: Rect2, com_arte: bool = false) -> void:
 	Combate._faixa(ci, Rect2(Vector2(r.end.x - r.size.x * 0.10, r.position.y), Vector2(r.size.x * 0.10, r.size.y)), [Color(0.05, 0.25, 0.60, 0.0), Color(0.05, 0.25, 0.60, 0.45)])
 
 ## Desenha a textura cobrindo o retângulo (como STRETCH_KEEP_ASPECT_COVERED), centrada.
-static func _cobrir(ci: CanvasItem, r: Rect2, tex: Texture2D) -> void:
+static func _cobrir(ci: CanvasItem, r: Rect2, tex: Texture2D, alpha: float = 1.0, escala: float = 1.0, pivo: Vector2 = Vector2(0.5, 0.5)) -> void:
+	if alpha <= 0.0: return
 	var ts := tex.get_size()
 	if ts.x <= 0.0 or ts.y <= 0.0: return
 	var s := maxf(r.size.x / ts.x, r.size.y / ts.y)
 	var dst := Rect2(r.position + (r.size - ts * s) * 0.5, ts * s)
-	ci.draw_texture_rect(tex, dst, false)
+	if escala != 1.0:                                # amplia em torno do pivô (ex.: canto esquerdo) para o zoom da transição
+		var p := r.position + r.size * pivo
+		dst = Rect2(p + (dst.position - p) * escala, dst.size * escala)
+	ci.draw_texture_rect(tex, dst, false, Color(1, 1, 1, clampf(alpha, 0.0, 1.0)))
 
 static func _mostrador(ci: CanvasItem, c: Vector2, raio: float, u: float, cor: Color) -> void:
 	var fio := maxf(u * 0.3, 1.0)
