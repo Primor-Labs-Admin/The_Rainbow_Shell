@@ -583,3 +583,12 @@ Com o motor rebuildado, o produtor viu a descrição "Restaura 50 HP" em portugu
 - Correção (`motor/src/menu_wide.c`, `rbL1`): se a string tem algum byte 0xC0+ (lead de UTF-8), ela vai pelo caminho `game=0`, que decodifica UTF-8. O texto do ROM nunca tem bytes 0xC0+ (o `mMapName` só emite ASCII e os códigos CT 0x80-0x9F), então nomes em inglês seguem idênticos; só os nomes traduzidos trocam de caminho.
 - Validação: prova isolada com as mesmas `toLatin1`/`uiUtf8`/`rbL1`: "Tônico" (UTF-8) sai "Tônico" (bytes 54 C3 B4 6E 69 63 6F, sem mojibake), "Tonic" (ASCII do ROM) sai inalterado e "Força +2" preserva o acento. Binário do jogo (`build/motor`, CT_DATAFREE) e o de dev (`motor/build`) recompilados. Confirmação ao vivo depende do F5 do produtor.
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Cenário da tela de Ajustes no Rebirth (30/12/2026, branch `work/main-atual`)
+
+O produtor pediu, como já havia sido feito para Equipamento e Técnicas, um cenário de fundo próprio para a tela de Ajustes no tema Rebirth, com a arte que ele forneceu (o emblema do relógio sobre azul claro, versões 16:9 e ultrawide).
+
+- Como funciona: o motor emite a dica da cena (`CtUiMArte(..., CT_UI_ARTE_FUNDO, s->screen, 0)` em `menu_wide.c`), e o host (`ui_abalone.gd::_cena_fundo`) traduz o número da tela em um nome de cenário, carregado por `rebirth/design.gd::menu_fundo_texture` de `fundos/menu_rebirth_<cena>[_ultrawide].jpg`. A tela de Ajustes é a `screen 4` (tabela `page[]` do `menu_wide.c`: índice 4 = `rebirthConfig`).
+- Mudança (host, sem motor): `_cena_fundo` passa a mapear `4 -> "ajustes"`. Dois fundos novos, convertidos da arte do produtor (webp) para JPG nas mesmas dimensões dos outros cenários: `fundos/menu_rebirth_ajustes.jpg` (1920x1080) e `fundos/menu_rebirth_ajustes_ultrawide.jpg` (2580x1088), com os `.import` gerados pelo Godot. O zoom da transição fica no padrão (à esquerda), como Equipar.
+- Validação: `ui_abalone.gd` compila (`--check-only`, exit 0); `rebirth/test_menu` 84 verificações, 5 falhas — as mesmas 5 pré-existentes de "pés na borda de baixo" (figuras do corpo), nenhuma nova. Confirmação ao vivo depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

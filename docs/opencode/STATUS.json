@@ -435,7 +435,15 @@
       "agent": "Claude Code",
       "result": "rbL1 roteia string com byte 0xC0+ para game=0 (decode UTF-8); prova isolada 'Tonico'/'Tonic'/'Forca +2' OK; build/motor (datafree) e motor/build recompilados",
       "human_approval": "pending",
-      "next": "F5 do produtor: nomes e descricoes acentuados em PT no Rebirth"
+      "next": "cenario de fundo da tela de Ajustes no Rebirth"
+    },
+    {
+      "batch": "rebirth-cenario-tela-ajustes",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "ui_abalone._cena_fundo mapeia screen 4 -> 'ajustes'; fundos menu_rebirth_ajustes[_ultrawide].jpg (1920x1080 e 2580x1088) + .import; ui_abalone.gd compila; test_menu 84/5 (5 falhas pre-existentes de figuras)",
+      "human_approval": "pending",
+      "next": "F5 do produtor: cenario na tela de Ajustes"
     }
   ],
   "limitations": [

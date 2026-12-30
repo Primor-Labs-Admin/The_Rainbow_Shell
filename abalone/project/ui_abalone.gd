@@ -715,13 +715,14 @@ func _letras_a_direita() -> bool:
 	return atual.get("recs", []).any(func(r): return int(r["t"]) == 2 and float(r["x"]) > w * 0.58 and float(r["y"]) > h * 0.16 and float(r["y"]) < h * 0.76)
 
 ## Qual cenário de fundo usar, pela tela que o motor avisa (arte t==6, a==CT_UI_ARTE_FUNDO=2, v1=screen).
-## 1 = Equipar, 3 = Técnicas. As outras telas ficam no cenário padrão (""). Sem o aviso (motor antigo), também padrão.
+## 1 = Equipar, 3 = Técnicas, 4 = Ajustes. As outras telas ficam no cenário padrão (""). Sem o aviso (motor antigo), também padrão.
 func _cena_fundo() -> String:
 	for r in atual["recs"]:
 		if int(r["t"]) == 6 and int(r["a"]) == 2:
 			match int(r["v1"]):
 				1: return "equip"
 				3: return "tecnicas"
+				4: return "ajustes"
 	return ""
 
 ## Para onde o zoom da transição puxa: Técnicas vai à direita; Equipar e o padrão, à esquerda.
