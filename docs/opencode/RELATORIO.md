@@ -427,3 +427,15 @@ Causa, no motor: `rbCard` (`motor/src/menu_wide.c`) desenhava a tira e o gauge d
 - Gameplay pelo launcher no macOS, tema Rebirth, save local: o detalhe de Equipar e a troca de arma mostram HP/MP como pills curtos, terminando antes da figura (print enviado ao usuário). Técnicas usa o mesmo `rbCard` limitado. Confirmado pelo usuário.
 - Observação: nomes/descrições de itens saíram em inglês no teste porque o motor de teste usa os dados da ROM base, sem o mod de texto PT-BR; não é mudança desta branch.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Cabeçalho de item/equipamento/técnica: título centrado no banner (30/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: o nome no cabeçalho (medalhão + banner escuro, ex. "Bolt Sword") nas telas de item, equipamento e técnica não ficava centrado verticalmente no banner.
+
+Causa e medição: o banner `RB_NAME` tem 14 px de altura (y=9..23, centro 16) e o nome era desenhado em y=12 (equipamento, via `rbWorn`) ou y=11 (item/técnica). Medindo o pixel de uma captura do jogo (brilho por linha, banner vs texto), o centro visual do texto cai em `y + 4,87` em unidades do motor; portanto o valor que centra é y ≈ 11,13. Em y=12 o texto ficava ~0,9 abaixo do centro (baixo). Correção: o nome passa a y=11 nos três cabeçalhos (`motor/src/menu_wide.c`, `rbL1` de item/técnica e o `cy` do `rbWorn` do equipamento), com o banner mantido em 14 px. Centro do texto ≈ 15,87, praticamente no meio.
+
+- Um arquivo: `motor/src/menu_wide.c`. Motor recompilado no macOS (`TheRainbowShell`), sem erros.
+- Tentativas intermediárias (descer o texto, encurtar o banner para 13) pioraram e foram descartadas; a decisão veio da medição de pixel, não de palpite.
+- Gameplay pelo launcher no macOS, tema Rebirth: cabeçalho de equipamento ("Bolt Sword") com o título centrado. Confirmado pelo usuário ("ficou perfeito").
+- Sem teste: os cabeçalhos de item e técnica (mesma mudança, mesmo valor) e os outros temas; aprovação humana só do equipamento.
+- Próximo lote: figura do personagem na tela de equipamento (#18/#19).

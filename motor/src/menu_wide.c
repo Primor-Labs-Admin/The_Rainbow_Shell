@@ -1344,7 +1344,7 @@ static void rebirthEquip(const CtMenuHost* h, uint8_t* fb, int W, const CtMenuWi
     const int x = lw + (nar ? 16 : 34), y = !has ? 28 : nar ? 53 : 43;
     CtUiMPanel(x + 10, 9, W - 16 - x, 14, RB_NAME);
     CtUiMPanel(x, 7, 18, 18, RB_MEDAL);
-    rbWorn(h, id, s->slot, x + 9, 16, x + 22, nar ? 88 : 112, nar ? 8 : 10, CT_UI_C_NORMAL);
+    rbWorn(h, id, s->slot, x + 9, 15, x + 22, nar ? 88 : 112, nar ? 8 : 10, CT_UI_C_NORMAL);
     if (has) rbDesc(x, W, desc, -1);
     if (cand > 0) {
       CtUiMPanel(x, y, nar ? W - 6 - x : 176, 12, RB_STRIP);
