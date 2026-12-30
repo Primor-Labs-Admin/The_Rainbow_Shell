@@ -12762,13 +12762,14 @@ static void fieldSessionClear(void){char p[4096];if(fieldSessionPath("paused",p)
 // Returns 1 when the host asked to quit.
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
 static int fieldIntroVideoPending(void){char p[4096];struct stat st;return fieldSessionPath("intro-video",p)&&!lstat(p,&st);}
-static int fieldIntroVideo(SDL_AudioDeviceID dev){
+// `kind` is the marker's content ("1": the new game's opening, "demo": the title's idle video); the host picks the file by it.
+static int fieldHostVideo(SDL_AudioDeviceID dev,const char* kind){
   if(!CtEmbedEnabled())return 0;
   int wasPlaying=dev&&SDL_GetAudioDeviceStatus(dev)==SDL_AUDIO_PLAYING;
   if(dev)SDL_PauseAudioDevice(dev,1);
   CtEmbedTake("intro-video-done");
   int quit=0;
-  if(CtEmbedWrite("intro-video","intro-video.tmp","1",1,NULL,0)){
+  if(CtEmbedWrite("intro-video","intro-video.tmp",kind,strlen(kind),NULL,0)){
     Uint32 t0=SDL_GetTicks();
     while(CtEmbedAlive()){
       if(CtEmbedTake("quit")){quit=1;break;}
@@ -12784,7 +12785,9 @@ static int fieldIntroVideo(SDL_AudioDeviceID dev){
   if(dev&&wasPlaying){SDL_ClearQueuedAudio(dev);if(!quit)SDL_PauseAudioDevice(dev,0);}
   return quit;
 }
+static int fieldIntroVideo(SDL_AudioDeviceID dev){return fieldHostVideo(dev,"1");}
 #else
+static int fieldHostVideo(SDL_AudioDeviceID dev,const char* kind){(void)dev;(void)kind;return 0;}
 static int fieldIntroVideo(SDL_AudioDeviceID dev){(void)dev;return 0;}
 #endif
 // Home pauses simulation/audio and returns to Abalone in its existing window.
@@ -13241,6 +13244,7 @@ int main(int argc, char** argv) {
   int chooseSel = 0, doSelect = 0, atX = -1, atY = -1, showPrio = 0, worldTest = 0; char walkDir = 0;
   int reenterDest = -1;                                // --reentertest N: drive a real door transition into
                                                        // scene N (pins the scroll-camera re-seed on scene entry)
+  int titleVideoReset = 0;   // The Rainbow Shell: the title's idle video ended; the next frame cold-resets back to the title
   int newGame = 0, sceneSet = 0, bootNatural = 0; const char* loadWramPath = NULL; const char* loadStatePath = NULL;
   int battleTest = 0, menuTest = 0; const char* btWramPath = "saves/battle_re/gato_t0.raw.wram";
   for (int i = 1; i < argc; i++) {
@@ -15434,6 +15438,7 @@ int main(int argc, char** argv) {
     // C0/000E, the cold init, reached from a running game this frame (the demo battle's CF/E702, the defeat's C0/02CA):
     // requested where the ROM jumps, performed once below the battle block.
     int coldResetReq = 0; const char* coldResetWhy = "";
+    if (titleVideoReset) { titleVideoReset = 0; coldResetReq = 1; coldResetWhy = "the title's idle video ended"; }
     int talkPressed = 0, upPressed = 0, downPressed = 0, leftPressed = 0, rightPressed = 0;
     int owEnterReq = 0;                              // C2/3577 -> C2/35E5 this frame: the lead's input frame read A held
     int nmType = 0, nmDel = 0, nmOk = 0;             // name-entry edges: type char / backspace / confirm
@@ -25461,9 +25466,20 @@ int main(int argc, char** argv) {
       // skipped by $0384 bit 5, and C0:0000 -> C0/0B86 -> C0/1B73's JSL). The deferral above (the load's posts before
       // the frame's slice) takes it. A teardown that runs $3177 posts its five resets first, in this frame, and the
       // load's follow them by STAGE_TEARDOWN_SPC_LEAD.
+      // The Rainbow Shell: the title left WITHOUT Start ($7F0060 = 0, the idle timeout or L+R) would reboot into the
+      // original attract demo. With the host's video (TRS_DEMO_VIDEO=1) the host plays it instead, and the game then
+      // cold-resets back to the title (the same reset the demo battle takes on a button).
+      int demoVideo = seqId == 2 && !w[0x10000 + 0x60] && !selftest && CtEmbedEnabled() &&
+                      getenv("TRS_DEMO_VIDEO") && getenv("TRS_DEMO_VIDEO")[0] == '1';
+      if (demoVideo) {
+        seqOpen = 0;
+        printf("sequence: the title timed out -> the host's demo video instead of the attract, then back to the title\n");
+        if (fieldHostVideo(audioDev, "demo")) running = 0; else titleVideoReset = 1;
+      } else {
       g_stageRebootLoad = (seqId & 0x20) ? 1 : 2;
       seqOpen = 0;
       FIELD_REBOOT_PEND(w);                                          // 7E:303B JML $C0:0000, $0100 unchanged
+      }
     }
     // The native stage's end, in its own frame: the NMI that ended (the race's page A `FF` after the finish; `FF 2B`'s fade
     // $7E:34E3; entries 3 / 4 / 6's) set $7E:0000 = 1, and the main loop at $7E:3026 (free under the rule's CPU) leaves

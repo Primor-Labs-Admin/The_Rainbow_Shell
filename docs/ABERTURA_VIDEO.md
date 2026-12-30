@@ -20,3 +20,20 @@ Terminado o vídeo, o jogo continua no quarto do Crono, pronto para andar.
 - **Limite conhecido:** a página de texto que o jogo mostra entre o sobrevoo e o quarto também é pulada (é o atalho que
   o motor já tinha, tratado como "estado pós-cinemática"). Não foi possível testar o motor aqui (sem a ROM do jogo):
   a prova do ponto de entrada no quarto precisa ser feita em jogo.
+
+## Demonstração da tela de título parada (30/12)
+
+Na tela de título original, se o jogador não aperta nada, o jogo cai na demonstração (attract: sobrevoo, lutas, corrida).
+No The Rainbow Shell essa demonstração é trocada pelo vídeo `abalone/project/video/demonstracao.ogv` (vídeo "Abertura"
+do canal [AIGamime](https://www.youtube.com/@AIGamime), usado com a autorização dele; 2:03, 640x360, Theora + Vorbis,
+15 MB; refazer: `ffmpeg -i Abertura.mp4 -c:v libtheora -b:v 900k -g 48 -c:a libvorbis -q:a 3 demonstracao.ogv`).
+
+- **Como funciona:** quando a sequência do título termina SEM Start (`$7F0060 = 0`: tempo esgotado ou L+R), o motor, em vez
+  de reiniciar para a demonstração, publica o marcador `intro-video` com o conteúdo `demo`, espera `intro-video-done`
+  (mesmo mecanismo do vídeo de abertura, `fieldHostVideo` em `motor/src/field.c`) e então faz o reset a frio de volta ao
+  título. O launcher escolhe o arquivo pelo conteúdo do marcador (`_intro_tick`).
+- **Liga:** `TRS_DEMO_VIDEO=1` (launcher, mesma condição da abertura em vídeo; vai passar a obedecer à opção
+  "Vídeos do canal AIGamime"). Qualquer tecla pula o vídeo; volta ao título.
+- **Não provado em jogo:** o motor compila, mas não há ROM nem janela aqui. A prova é: deixar o título parado, ver o vídeo,
+  ouvir o som voltar e ver o título de novo.
+- **Créditos:** AIGamime (AVISOS_DE_TERCEIROS.md, README).

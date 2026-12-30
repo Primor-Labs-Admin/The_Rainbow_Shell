@@ -56,6 +56,15 @@ Letras distribuídas com a interface, todas na licença SIL Open Font License 1.
 | Marcellus, by Astigmatic; Rosario, by The Rosario Project Authors | `abalone/project/abalone_ui/` | Abalone |
 | Alegreya SC, by The Alegreya Project Authors; Alegreya Sans, by The Alegreya Sans Project Authors | `abalone/project/timeegg/` | Time Egg |
 
+## Videos · Vídeos
+
+| What · O quê | Where · Onde | Used for · Para quê |
+|---|---|---|
+| Video "Abertura" by [AIGamime](https://www.youtube.com/@AIGamime), used with his permission | `abalone/project/video/demonstracao.ogv` | Plays on the title screen when the player leaves it idle, in place of the original game's demo | 
+| Vídeo "Abertura" de [AIGamime](https://www.youtube.com/@AIGamime), usado com a autorização dele | `abalone/project/video/demonstracao.ogv` | Toca na tela de título quando o jogador a deixa parada, no lugar da demonstração do jogo original |
+
+All credit for videos from this channel goes to AIGamime. · Todo o crédito dos vídeos deste canal é de AIGamime.
+
 ## Ideas and published methods · Ideias e métodos publicados
 
 Written from scratch in this project; no code copied. · Escritos do zero neste projeto; nenhum código copiado.
