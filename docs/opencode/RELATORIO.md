@@ -439,3 +439,14 @@ Causa e medição: o banner `RB_NAME` tem 14 px de altura (y=9..23, centro 16) e
 - Gameplay pelo launcher no macOS, tema Rebirth: cabeçalho de equipamento ("Bolt Sword") com o título centrado. Confirmado pelo usuário ("ficou perfeito").
 - Sem teste: os cabeçalhos de item e técnica (mesma mudança, mesmo valor) e os outros temas; aprovação humana só do equipamento.
 - Próximo lote: figura do personagem na tela de equipamento (#18/#19).
+
+## Menu Rebirth: cenário do observatório atrás do grupo (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor: pôr uma arte de fundo (observatório, piso com círculos) atrás do grupo no Menu principal do Rebirth, no lugar do fundo desenhado (mostradores de relógio), simulando que os personagens estão de pé no cenário.
+
+- O fundo do menu do jogo vem de `ui_abalone.gd::_fundo_menu` → `MenuRebirth.fundo` (rebirth/menu.gd). Agora `fundo(ci, r, com_arte)` desenha a arte cobrindo o retângulo (cover-fit, centrada) quando há arquivo; sem arquivo, mantém o fundo desenhado. Só o menu do jogo passa `com_arte=true`; título e janelas de app (pausa/diálogos) seguem o fundo desenhado.
+- `rebirth/design.gd::menu_fundo_texture(ultrawide)` carrega `fundos/menu_rebirth.{jpg,png}` ou, em janela ultrawide, `fundos/menu_rebirth_ultrawide.{jpg,png}` (user:// troca a do pacote), com cache; ultrawide sem arte cai na 16:9. A escolha é por proporção: `r.size.x > r.size.y * 2.1`.
+- Assets: `fundos/menu_rebirth.jpg` (1920×1080, 16:9) e `fundos/menu_rebirth_ultrawide.jpg` (2580×1080, 21:9), gerados das artes do produtor. Arte própria/gerada pelo produtor, não de outro jogo.
+- Compila limpo (design.gd, menu.gd, ui_abalone.gd); `rebirth/test_menu` 84 checks, 5 falhas (as mesmas pré-existentes dos "pés na borda", sem regressão).
+- Gameplay no macOS (janela 16:9): a arte aparece atrás do grupo no Menu principal, pés no piso, menu e números HP/MP legíveis (print enviado ao produtor). A seleção ultrawide não foi testada ao vivo (sem janela 21:9); a 16:9 está confirmada.
+- Próximo lote: a definir.

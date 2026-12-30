@@ -329,6 +329,14 @@
       "result": "automated_checks_passed",
       "human_approval": "confirmado_pelo_usuario_macos",
       "next": "figura do personagem na tela de equipamento (#18/#19)"
+    },
+    {
+      "batch": "rebirth-fundo-observatorio-no-menu",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "menu_16_9_confirmado_pelo_usuario_macos",
+      "next": "a definir"
     }
   ],
   "limitations": [

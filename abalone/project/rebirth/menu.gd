@@ -8,7 +8,11 @@ const ROTULO := Color("#5CC4F2")         # PV, PM e EXP no cartão
 const QUANTIA := Color("#2A52D6")        # a quantidade nas linhas prateadas
 const BASE := Color("#22344E")           # fundo opaco de uma janela aberta sobre outra
 
-static func fundo(ci: CanvasItem, r: Rect2) -> void:
+static func fundo(ci: CanvasItem, r: Rect2, com_arte: bool = false) -> void:
+	var arte: Texture2D = D.menu_fundo_texture(r.size.x > r.size.y * 2.1) if com_arte else null
+	if arte != null:                                 # arte de fundo do menu (fundos/menu_rebirth.*): o cenário atrás do grupo
+		_cobrir(ci, r, arte)
+		return
 	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 		PackedColorArray([Color("#2C4360"), Color("#4A5B6C"), Color("#1A2633"), Color("#0A1830")]))
 	var u := r.size.y / 224.0
@@ -17,6 +21,14 @@ static func fundo(ci: CanvasItem, r: Rect2) -> void:
 		ci.draw_arc(r.position + Vector2(r.size.x * 0.66, r.size.y * 0.44), u * raio, 0, TAU, 160, Color(0.80, 0.90, 1.0, 0.13), maxf(u * 0.4, 1.0), true)
 	_mostrador(ci, r.position + Vector2(u * 6.0, u * 14.0), u * 58.0, u, Color(0.45, 0.75, 1.0, 0.20))
 	Combate._faixa(ci, Rect2(Vector2(r.end.x - r.size.x * 0.10, r.position.y), Vector2(r.size.x * 0.10, r.size.y)), [Color(0.05, 0.25, 0.60, 0.0), Color(0.05, 0.25, 0.60, 0.45)])
+
+## Desenha a textura cobrindo o retângulo (como STRETCH_KEEP_ASPECT_COVERED), centrada.
+static func _cobrir(ci: CanvasItem, r: Rect2, tex: Texture2D) -> void:
+	var ts := tex.get_size()
+	if ts.x <= 0.0 or ts.y <= 0.0: return
+	var s := maxf(r.size.x / ts.x, r.size.y / ts.y)
+	var dst := Rect2(r.position + (r.size - ts * s) * 0.5, ts * s)
+	ci.draw_texture_rect(tex, dst, false)
 
 static func _mostrador(ci: CanvasItem, c: Vector2, raio: float, u: float, cor: Color) -> void:
 	var fio := maxf(u * 0.3, 1.0)

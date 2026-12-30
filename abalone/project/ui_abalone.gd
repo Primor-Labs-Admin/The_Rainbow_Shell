@@ -698,7 +698,7 @@ func _letras_a_direita() -> bool:
 func _fundo_menu(ci: CanvasItem) -> void:
 	if _fundo_cena(ci, Rect2(-get_global_position(), get_viewport_rect().size)): return
 	if menu_rebirth():
-		MenuRebirth.fundo(ci, Rect2(-get_global_position(), get_viewport_rect().size))
+		MenuRebirth.fundo(ci, Rect2(-get_global_position(), get_viewport_rect().size), true)
 		return
 	if _fundo_arte(ci, Rect2(-get_global_position(), get_viewport_rect().size)):
 		return
