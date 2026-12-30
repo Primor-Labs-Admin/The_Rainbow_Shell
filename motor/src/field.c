@@ -11539,8 +11539,10 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
     // OAM attr 0x39 = OBJ palette 4 = the green ramp D1/4D88; damage and MISS keep attr 0x31 = pal 0.
     const uint16_t* dpal = (p->romKind == 1 || p->romKind == 2) ? ctBattleFxHealPal : ctBattleFxDigitPal;
     g_bObjPalCur = (p->romKind == 1 || p->romKind == 2) ? 4 : 0;   // attr 0x39 / 0x31 (the sprites' colour math)
-    if (g_bUiCap && g_bCellMode != 1)                     // (DEV09: the host draws it, in the restore's colour or not)
-      CtUiBattlePopup(p->centerX + g_bUiDx, y + g_bUiDy, (p->romKind == 1 || p->romKind == 2) ? 2 : 0, p->value);
+    if (g_bUiCap && g_bCellMode != 1) {                   // (DEV09: the host draws it, in the restore's colour or not)
+      CtUiBattlePopup(p->centerX + g_bUiDx, y + g_bUiDy, (p->romKind == 1 || p->romKind == 2) ? 2 : (p->crit ? 3 : 0), p->value);
+      if (p->crit) CtUiBattleCritico(p->centerX + g_bUiDx, y + g_bUiDy);   // rótulo "Crítico" acima do número (só o host Rebirth desenha)
+    }
     g_bUiNoDraw = g_bUiCap;
     for (int k = 0; k < nd; k++)
       battleFxBlitTile(fb, ctBattleFxDigitTile[(int)digits[k]], leftX + k * CT_FX_DIGIT_W, y, dpal);

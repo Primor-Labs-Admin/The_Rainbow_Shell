@@ -476,3 +476,14 @@ A pedido do produtor (referência FF7R, em vetor próprio): enriquecer os cartõ
 - Compila (motor + GDScript); `rebirth/test_combate` 60 checks, 5 falhas e `rebirth/test_menu` 84 checks, 5 falhas — as mesmas pré-existentes (retrato / pés na borda), confirmadas por stash, sem regressão.
 - Validação ao vivo: produtor aprovou em print (barras, rastro, pontinhos e menu intacto).
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## HUD de batalha Rebirth: rótulo de acerto crítico e números com sombra (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor (referência FF7R): mostrar "Crítico/Critical" sobre o número quando o dano é crítico, e os números de dano em branco com sombra.
+
+- Motor marca o acerto crítico no popup de dano (`CtFxPopup.crit`, de `h->actCrit` — crítico de físico de PC, battle_crit.md) em `battleSpawnPopup`. Quando crítico, `field.c` emite o número com um marcador (`CtUiBattlePopup` kind 3, cor LOW) e um rótulo "Crítico/Critical" acima (`CtUiBattleCritico`, cor WARN), com a palavra traduzida pelo motor (PT/EN).
+- Só no tema Rebirth: o host Rebirth (`_numero_rebirth` + `combate.gd::critico`) desenha o rótulo; os temas claros (`_numero_claro`) descartam o registro WARN. O Original usa os números-sprite da ROM, intacto.
+- Números de dano e "Errou" em branco com sombra preta (antes vermelho/cinza); "Errou" menor que os números. O rótulo "Crítico" usa a mesma sombra e tamanho reduzido; o número crítico é igual ao dano normal (branco+sombra).
+- Compila (motor + GDScript); `rebirth/test_combate` 60 checks, 5 falhas pré-existentes (retrato), sem regressão.
+- Validação ao vivo: produtor aprovou em print (crítico 550 com "Crítico" branco e sombra).
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

@@ -58,6 +58,7 @@ void CtUiBattleMessage(int top, int lines, int spaceW, int alpha, const char* te
 // A damage / restore number (or a miss) over a combatant: its centre x and top line in the picture's space.
 // kind: 0 damage, 1 miss, 2 restore (HP or MP).
 void CtUiBattlePopup(int centerX, int y, int kind, int value);
+void CtUiBattleCritico(int centerX, int y);   // rótulo "Crítico" acima do número crítico (só o host Rebirth desenha)
 
 // The panels' horizontal frame in the space (shared by the HUD and the message window).
 void CtUiBattleFrame(int spaceW, int* x0, int* w);

@@ -1145,5 +1145,13 @@ void CtUiBattlePopup(int centerX, int y, int kind, int value) {
   char t[16];
   if (kind == 1) snprintf(t, sizeof t, "%s", sis("batalha.popup.errou", "Miss"));
   else snprintf(t, sizeof t, "%d", value < 0 ? -value : value);
-  CtUiText(centerX - 24, y - 2, 6, CT_UI_S_DIALOGUE, kind == 2 ? CT_UI_C_CYAN : CT_UI_C_NORMAL, CT_UI_A_CENTER, t);
+  int cor = kind == 2 ? CT_UI_C_CYAN : kind == 3 ? CT_UI_C_LOW : CT_UI_C_NORMAL;   // 3: número de dano crítico (cor fria no Rebirth)
+  CtUiText(centerX - 24, y - 2, 6, CT_UI_S_DIALOGUE, cor, CT_UI_A_CENTER, t);
+}
+// O rótulo "Crítico/Critical" acima do número de dano crítico: cor WARN marca o registro; só o host Rebirth o estiliza
+// (os temas claros o descartam), por isso é exclusivo do Rebirth.
+void CtUiBattleCritico(int centerX, int y) {
+  if (!CtUiOn()) return;
+  CtUiText(centerX - 24, y - 11, 6, CT_UI_S_DIALOGUE, CT_UI_C_WARN, CT_UI_A_CENTER,
+           sis("batalha.critico", CtIdioma() == CT_IDIOMA_PT ? "Cr\xC3\xADtico" : "Critical"));
 }

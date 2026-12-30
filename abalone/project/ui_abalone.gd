@@ -1074,7 +1074,14 @@ func combate_rebirth() -> bool:
 func _numero_rebirth(ci: CanvasItem, r: Dictionary, s: Vector2) -> bool:
 	if int(r["a"]) != 12 or int(r["c"]) != 2: return false
 	var centro := Vector2(float(r["x"]) + float(r["w"]) * 0.5, float(r["y"]) + 6.0) * s
-	Combate.numero(ci, _fonte(), centro, String(r["txt"]), roundi(tamanho_fonte(12, s.y) * escala_texto), int(r["b"]) == 3)
+	var txt := String(r["txt"])
+	var base := tamanho_fonte(12, s.y) * escala_texto
+	if int(r["b"]) == 5:                           # rótulo de crítico (cor WARN): só o Rebirth estiliza
+		Combate.critico(ci, _fonte(), centro, txt, maxi(roundi(base * 0.46), 7))
+		return true
+	# b==6 (número do dano crítico) cai no desenho de dano normal: branco com sombra; o efeito fica só na palavra "Crítico"
+	var tam := roundi(base) if txt.is_valid_int() else maxi(roundi(base * 0.6), 8)   # "Errou" menor que os números
+	Combate.numero(ci, _fonte(), centro, txt, tam, int(r["b"]) == 3)
 	return true
 
 # 24/12: número sobre um combatente (dano, cura, erro) em qualquer interface: letra clara com borda escura grossa, nunca
@@ -1084,6 +1091,7 @@ const NUM_CURA := Color("a8ffc4")
 const NUM_ERRO := Color("d6e6f5")
 func _numero_claro(ci: CanvasItem, r: Dictionary, s: Vector2) -> bool:
 	if tela() != TELA_COMBATE or int(r["a"]) != 12 or int(r["c"]) != 2: return false
+	if int(r["b"]) == 5: return true               # rótulo "Crítico" é exclusivo do Rebirth: os temas claros o descartam
 	if _simulando: return false
 	var txt := String(r["txt"])
 	var cura := int(r["b"]) == 3

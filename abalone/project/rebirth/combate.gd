@@ -278,14 +278,22 @@ static func mira(ci: CanvasItem, c: Vector2, u: float) -> void:
 			ci.draw_polyline(PackedVector2Array([Vector2(x + lado * u * 1.8, c.y - u * 2.0), Vector2(x, c.y), Vector2(x + lado * u * 1.8, c.y + u * 2.0)]),
 				Color("#46BDF5") if i == 0 else D.PEARL, u * 0.9, true)
 
-## Número sobre o combatente: branco com brilho vermelho (dano), verde (cura) ou cinza-azulado (errou).
+## Número/palavra sobre o combatente: branco com sombra preta (dano e "Errou") ou verde (cura). O crítico usa `critico`.
 static func numero(ci: CanvasItem, fonte: Font, centro: Vector2, txt: String, tam: int, cura: bool) -> void:
-	var brilho := Color("#22C46E") if cura else (Color("#E0202E") if txt.is_valid_int() else Color("#51708C"))
+	var brilho := Color("#22C46E") if cura else Color(0, 0, 0)
 	var larg := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 	var p := Vector2(centro.x - larg * 0.5, centro.y + tam * 0.36)
-	for f in [[0.50, 0.16], [0.32, 0.30], [0.16, 0.85]]:
+	for f in [[0.62, 0.20], [0.40, 0.36], [0.18, 0.92]]:
 		ci.draw_string_outline(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(tam * f[0]), 2), Color(brilho, f[1]))
-	ci.draw_string(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#F2FFF6") if cura else Color("#FFF1F0"))
+	ci.draw_string(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#F2FFF6") if cura else Color("#FFFFFF"))
+
+## Rótulo "Crítico/Critical" acima do número crítico (só Rebirth): branco com a mesma sombra preta dos números, menor.
+static func critico(ci: CanvasItem, fonte: Font, centro: Vector2, txt: String, tam: int) -> void:
+	var larg := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var p := Vector2(centro.x - larg * 0.5, centro.y + tam * 0.36)
+	for f in [[0.62, 0.20], [0.40, 0.36], [0.18, 0.92]]:   # a mesma sombra preta dos números
+		ci.draw_string_outline(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(roundi(tam * f[0]), 2), Color(0, 0, 0, f[1]))
+	ci.draw_string(fonte, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#FFFFFF"))
 
 ## Nome da técnica sobre quem a usa: letra clara numa luz que some para os lados, azul na equipe e vermelha nos inimigos.
 ## `base` = o meio da linha de baixo; `largura` = a da tela, para o nome não sair dela.
