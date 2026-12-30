@@ -84,6 +84,7 @@ void CtUiSkillName(int x, int y, int foe, int alpha, const char* name);
 void CtUiReward(int x, int y, int w, int h, int kind, int alpha, const char* words);   // a row of the pile of rewards
 void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int turn, const char* name, int digits);
 void CtUiGauge(int x, int y, int w, int h, int value, int max, int kind);
+void CtUiHpGauge(int x, int y, int w, int h, int hp, int max, int trail);   // uma barra de HP da equipe com o rastro do dano recente (r->b), como CtUiFoeGauge
 // The host asks for its own art (never on by default; both need CtUiOn()):
 int  CtUiIconesNovos(void);     // TRS_UI_ICONES=1: the menus' picture icons go as icon records (CT_UI_I_*), not pixels
 // The faces beside a name in the Rebirth interface: the host's own pictures (the new portraits on, and a digit per charId

@@ -194,6 +194,12 @@ void CtUiFoeGauge(int x, int y, int w, int h, int hp, int max, int trail, int tu
   else snprintf(t, sizeof t, "%s", pt && *pt ? pt : name);
   r->text = pooled(t, &r->len);
 }
+void CtUiHpGauge(int x, int y, int w, int h, int hp, int max, int trail) {   // a party HP bar whose r->b carries the recent-loss trail, drawn by the host like the foe bar's
+  int n0 = g_nrec;
+  CtUiGauge(x, y, w, h, hp, max, CT_UI_G_HP);
+  if (g_nrec == n0) return;
+  g_rec[n0].b = (uint8_t)(trail < 0 ? 0 : trail > 255 ? 255 : trail);
+}
 void CtUiSkillName(int x, int y, int foe, int alpha, const char* name) {
   int n0 = g_nrec;
   if (!name || !*name) return;

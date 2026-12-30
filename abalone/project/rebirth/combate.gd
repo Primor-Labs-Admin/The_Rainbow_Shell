@@ -134,7 +134,9 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float, tem
 			_faixa(ci, r.grow_individual(u * 3.0, u * 0.6, 0, u * 0.6), [Color(CIANO, 0.0), Color(CIANO, 0.22 * op), Color(AZUL_B, 0.0)])
 			_faixa(ci, r, [Color(AZUL_A, 0.95 * op), Color(AZUL_B, 0.92 * op), Color(AZUL_C, 0.90 * op)])
 			if kind == 4: _correnteza(ci, r, op, u, tempo)
-			else: _clarao(ci, r, op, u, tempo)
+			else:
+				_pontos(ci, r, op, u, tempo)
+				_clarao(ci, r, op, u, tempo)
 			ci.draw_rect(r, Color(0.72, 0.87, 1.0, 0.85 * op), false, fio, true)
 			if kind == 2:
 				var c := Vector2(r.position.x, r.get_center().y)
@@ -175,7 +177,9 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, op: float, u: float, tem
 			_faixa(ci, r, [Color(0.01, 0.015, 0.03, 0.84 * op), Color(0.01, 0.015, 0.03, 0.78 * op), Color(0.01, 0.015, 0.03, 0.66 * op)])
 			ci.draw_line(Vector2(r.position.x, r.end.y), r.end, Color(1, 1, 1, 0.14 * op), fio, true)
 
-static func barra(ci: CanvasItem, r: Rect2, tipo: int, k: float, u: float, tempo := 0.0) -> void:
+## `fantasma` = a fração de HP de pouco atrás (o rastro do dano, que esvazia até `k`); < 0 desliga. Só o HP usa.
+## `rico` = o tratamento de vidro (só a luta pede); o menu mantém a barra lisa de antes.
+static func barra(ci: CanvasItem, r: Rect2, tipo: int, k: float, u: float, tempo := 0.0, fantasma := -1.0, rico := false) -> void:
 	var cheio := Rect2(r.position, Vector2(r.size.x * k, r.size.y))
 	match tipo:
 		2:                                           # ATB: moldura fina; cheia, acende. O brilho pulsa no meio
@@ -189,12 +193,34 @@ static func barra(ci: CanvasItem, r: Rect2, tipo: int, k: float, u: float, tempo
 				_faixa(ci, cheio, _luz([Color("#1C6FA8"), Color("#27B7C4")], 0.45 * sopro))
 				_caixa(ci, Rect2(cheio.end.x - u * 0.4, r.position.y, u * 0.4, r.size.y), Color(0.85, 1, 1, 0.95))
 			ci.draw_rect(r, Color(0.78, 0.84, 0.88, 0.85), false, maxf(u * 0.2, 1.0), true)
-		1:
-			_caixa(ci, r, Color(0.16, 0.10, 0.22, 0.85))
-			if k > 0.0: _faixa(ci, cheio, [Color("#C79BE6"), Color("#F3DEFA")])
-		_:
-			_caixa(ci, r, Color(0.42, 0.05, 0.09, 0.90))
-			if k > 0.0: _faixa(ci, cheio, [Color("#FF6A5C"), Color("#FFC2A8")] if k < 0.25 else [Color("#9CE6A6"), Color("#F6FFF4")])
+		1:                                           # MP
+			if rico:
+				_vidro(ci, r, k, -1.0, Color(0.16, 0.10, 0.22), [Color("#B98AE0"), Color("#F0D9FB")], u)
+			else:
+				_caixa(ci, r, Color(0.16, 0.10, 0.22, 0.85))
+				if k > 0.0: _faixa(ci, cheio, [Color("#C79BE6"), Color("#F3DEFA")])
+		_:                                           # HP
+			if rico:
+				var enche := ([Color("#FF6A5C"), Color("#FFC2A8")] if k < 0.25 else [Color("#7FD98C"), Color("#EAFBE8")])
+				_vidro(ci, r, k, fantasma, Color(0.30, 0.04, 0.07), enche, u)
+			else:
+				_caixa(ci, r, Color(0.42, 0.05, 0.09, 0.90))
+				if k > 0.0: _faixa(ci, cheio, [Color("#FF6A5C"), Color("#FFC2A8")] if k < 0.25 else [Color("#9CE6A6"), Color("#F6FFF4")])
+
+## Barra com profundidade (FF7R, vetor próprio): sombra solta, trilho, rastro do dano, enchimento, brilho de vidro e contorno.
+static func _vidro(ci: CanvasItem, r: Rect2, k: float, fantasma: float, trilho: Color, enche: Array, u: float) -> void:
+	var fio := maxf(u * 0.25, 1.0)
+	_caixa(ci, Rect2(r.position + Vector2(0, fio), r.size), Color(0, 0, 0, 0.33))                         # sombra embaixo
+	_faixa(ci, r, [Color(trilho, 0.92), Color(trilho.lightened(0.12), 0.92)])                             # trilho vazio
+	if fantasma > k:                                                                                      # rastro do dano recente
+		var rt := Rect2(Vector2(r.position.x + r.size.x * k, r.position.y), Vector2(r.size.x * (fantasma - k), r.size.y))
+		_faixa(ci, rt, [Color("#D8431F"), Color("#9A2412")])
+	if k > 0.0:
+		var ch := Rect2(r.position, Vector2(maxf(r.size.x * k, fio), r.size.y))
+		_faixa(ci, ch, enche)
+		_coluna(ci, Rect2(ch.position, Vector2(ch.size.x, ch.size.y * 0.5)), [Color(1, 1, 1, 0.26), Color(1, 1, 1, 0.03)])                              # brilho de vidro em cima
+		_coluna(ci, Rect2(ch.position + Vector2(0, ch.size.y * 0.62), Vector2(ch.size.x, ch.size.y * 0.38)), [Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.24)])   # sombra interna embaixo
+	ci.draw_rect(r, Color(0.74, 0.80, 0.88, 0.55), false, fio, true)                                      # contorno
 
 ## Quem está à esquerda e à direita de quem escolhe: o rosto, a tecla da seta e, no meio, um ponto por membro. `codigo`
 ## = o do motor (rebirthSwitch, ct_ui_b.c). Quem ainda não pode agir aparece escuro e sem a tecla.
@@ -378,6 +404,24 @@ static func _halo(forca: float) -> Array:
 	return range(17).map(func(i): return Color(CIANO.lerp(Color.WHITE, 0.4), forca * exp(-pow((i / 16.0 - 0.5) / 0.19, 2.0))))
 
 ## O cartão de quem age: a borda direita respira, por baixo do texto.
+## Poeira de estrelas no fundo azul do card ativo (FF7R; sem a linha): pontinhos miúdos que derivam devagar para a direita,
+## sobem/descem de leve e cintilam. [fx inicial, fy, raio, fase, velocidade].
+const POEIRA := [[0.10, 0.30, 0.55, 0.0, 0.016], [0.25, 0.62, 0.42, 1.7, 0.010], [0.40, 0.22, 0.68, 3.0, 0.013],
+	[0.55, 0.50, 0.48, 4.4, 0.020], [0.68, 0.30, 0.60, 2.2, 0.009], [0.82, 0.58, 0.40, 5.1, 0.015],
+	[0.33, 0.44, 0.38, 0.9, 0.012], [0.90, 0.40, 0.55, 2.8, 0.011], [0.15, 0.52, 0.46, 3.9, 0.018],
+	[0.62, 0.72, 0.42, 1.2, 0.014], [0.48, 0.34, 0.5, 5.6, 0.017]]
+static func _pontos(ci: CanvasItem, r: Rect2, op: float, u: float, tempo: float) -> void:
+	for p in POEIRA:
+		var fx: float = fposmod(p[0] + tempo * p[4], 1.0)
+		var fy: float = p[1] + 0.035 * sin(tempo * 0.7 + p[3])
+		var c: Vector2 = r.position + Vector2(r.size.x * fx, r.size.y * fy)
+		var borda: float = clampf(minf(fx, 1.0 - fx) / 0.07, 0.0, 1.0)             # some ao entrar/sair pelas pontas
+		var cintila: float = 0.55 + 0.45 * sin(tempo * 1.3 + p[3])
+		var a: float = (0.12 + 0.22 * cintila) * op * borda
+		var raio: float = u * p[2]
+		ci.draw_circle(c, raio * 2.4, Color(0.75, 0.88, 1.0, a * 0.26), true, -1.0, true)   # halo
+		ci.draw_circle(c, raio, Color(0.97, 0.99, 1.0, a), true, -1.0, true)                # miolo
+
 static func _clarao(ci: CanvasItem, r: Rect2, op: float, u: float, tempo: float) -> void:
 	var sopro := 0.5 + 0.5 * sin(tempo * 1.7)
 	_faixa(ci, Rect2(r.position.x + r.size.x * 0.72, r.position.y, r.size.x * 0.28, r.size.y), [Color(0.62, 0.86, 1.0, 0.0), Color(0.62, 0.86, 1.0, (0.10 + 0.24 * sopro) * op)])

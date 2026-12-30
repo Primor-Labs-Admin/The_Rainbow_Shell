@@ -463,3 +463,16 @@ A pedido do produtor: cada tela do menu Rebirth com seu cenário, e uma transiç
 - Validação ao vivo: o menu principal com o observatório foi confirmado em print; Equipar, Técnicas e a transição NÃO foram validados ao vivo (daqui não dá pra navegar no jogo: a tecla cai no terminal/editor com 2 processos Godot). Pendente o teste do produtor.
 - Observado (bug separado, não desta leva): trocar o grupo no menu Grupo não troca os sprites no overworld — os dados em 0x2980 mudam, mas o gráfico dos personagens não recarrega (só a tela de troca de ponto-de-save recarrega). Fica como próxima tarefa.
 - Próximo lote: investigar o reload de sprite do Grupo (field.c), com proposta e teste do produtor.
+
+## HUD de batalha Rebirth: barras com profundidade, rastro de dano e poeira de estrelas (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor (referência FF7R, em vetor próprio): enriquecer os cartões da equipe na batalha, que estavam simples.
+
+- Barras de HP/MP com profundidade (`combate.gd::_vidro`): sombra solta, trilho em degradê, enchimento, brilho de vidro no topo, sombra interna embaixo e contorno. Mais grossas (altura 1→2 no motor). Só na batalha (`rico`); o menu mantém a barra lisa de antes (menu usa `MenuRebirth.painel`, renderizador à parte).
+- Rastro de dano no HP: barra vermelha que fica onde o HP estava e esvazia até o novo valor. Reusa a drenagem já existente do rastro de inimigo (`g_foe`, FB_HOLD/FB_DRAIN), espelhada para a equipe (`g_partyHp`, PB_HOLD=30, PB_DRAIN=45). O motor emite o HP por `CtUiHpGauge` (novo), que grava o rastro em `r->b`; o host desenha a banda.
+- Números de HP/MP junto do rótulo (à esquerda), campo de 3 dígitos no HP (máx 999) e 2 no MP.
+- Poeira de estrelas no fundo azul do cartão ativo (`combate.gd::_pontos`): pontinhos miúdos que derivam devagar para a direita, sobem/descem de leve e cintilam, somem nas pontas. Só na batalha. Sem a linha de varredura.
+- Sem ATB segmentado (decisão do produtor).
+- Compila (motor + GDScript); `rebirth/test_combate` 60 checks, 5 falhas e `rebirth/test_menu` 84 checks, 5 falhas — as mesmas pré-existentes (retrato / pés na borda), confirmadas por stash, sem regressão.
+- Validação ao vivo: produtor aprovou em print (barras, rastro, pontinhos e menu intacto).
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

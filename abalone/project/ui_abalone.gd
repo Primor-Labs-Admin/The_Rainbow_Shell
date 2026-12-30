@@ -1637,7 +1637,7 @@ func _barra(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 		MenuRebirth.selo(ci, Rect2(Vector2(r["x"], r["y"]) * s, Vector2(r["w"], r["h"]) * s), s.y, clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))
 		return
 	if menu_rebirth() or combate_rebirth():
-		Combate.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0), s.y, _tempo())
+		Combate.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0), s.y, _tempo(), float(r["b"]) / 255.0, combate_rebirth())
 		return
 	if y_egg():
 		Egg.barra(ci, rect, int(r["a"]), clampf(float(r["v1"]) / maxf(float(r["v2"]), 1.0), 0.0, 1.0))

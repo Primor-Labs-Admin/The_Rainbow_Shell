@@ -308,6 +308,8 @@ enum { EG_H = 32, EG_GAP = 6, EG_EDGE = 4, AB_ROW = 14, AB_EDGE = 10, AB_LIST = 
 static int eggWidth(int spaceW) { const int w = (spaceW - 12 - 2 * EG_GAP) / 3; return w > 112 ? 112 : w; }
 static int eggLeft(int spaceW, int s) { const int w = eggWidth(spaceW); return (spaceW - 3 * w - 2 * EG_GAP) / 2 + s * (w + EG_GAP); }
 static int g_reb, g_rebTop;                             // this publish: on, and the first line of both groups
+enum { PB_HOLD = 30, PB_DRAIN = 45 };                   // the party HP trail: frames it holds, then the drain rate (as the foe bar's FB_*)
+static struct { int hp, trail, hold; } g_partyHp[3];    // per seat: last HP, the trail's HP (drains toward hp), the hold countdown
 enum { RB_W = 104, RB_H = 19, RB_GAP = 1, RB_EDGE = 8, RB_OUT = 8, RB_RIM = 4, RB_LIST = 100, RB_Y = 148, RB_HEAD = 11, RB_FACE_UP = 5,
        RB_SWITCH_H = 14, RB_SWITCH_TOP = 12 };               // the strip over the list, and how far it pushes the list at the top
 
@@ -345,14 +347,20 @@ static void rebirthCards(const CtUiBattleHud* in, int chooser, int readyMask, in
     char nm[48], t[32]; seatName(m, s, nm, sizeof nm);
     CtUiPanel(x, y, RB_W, RB_H, active ? CT_UI_P_COMMAND : CT_UI_P_MENU, 255);
     CtUiText(x + 5, y + 3, 4, CT_S_ROW, hp == 0 ? CT_UI_C_DIM : CT_UI_C_NORMAL, CT_UI_A_LEFT, nm);
-    CtUiText(x + 38, y + 5, 1, CT_S_SMALL, CT_UI_C_DIM, CT_UI_A_LEFT, sis("batalha.hp", "HP"));
-    snprintf(t, sizeof t, "%d", hp);
-    CtUiText(x + 42, y + 2, 3, CT_UI_S_MENU, low ? CT_UI_C_WARN : CT_UI_C_NORMAL, CT_UI_A_RIGHT, t);
+    CtUiText(x + 34, y + 5, 1, CT_S_SMALL, CT_UI_C_DIM, CT_UI_A_LEFT, sis("batalha.hp", "HP"));
+    snprintf(t, sizeof t, "%d", hp);                                     // junto do rótulo, campo de 3 dígitos (máx 999)
+    CtUiText(x + 46, y + 2, 3, CT_UI_S_MENU, low ? CT_UI_C_WARN : CT_UI_C_NORMAL, CT_UI_A_LEFT, t);
     CtUiText(x + 73, y + 5, 1, CT_S_SMALL, CT_UI_C_DIM, CT_UI_A_LEFT, sis("batalha.mp", "MP"));
     snprintf(t, sizeof t, "%d", mp);
-    CtUiText(x + 83, y + 2, 2, CT_S_HP, CT_UI_C_NORMAL, CT_UI_A_RIGHT, t);
-    CtUiGauge(x + 5, y + 11, 61, 1, hp, hpMax, CT_UI_G_HP);
-    CtUiGauge(x + 73, y + 11, 26, 1, mp, mpMax, CT_UI_G_MP);
+    CtUiText(x + 85, y + 2, 2, CT_S_HP, CT_UI_C_NORMAL, CT_UI_A_LEFT, t);
+    if (hp >= g_partyHp[s].trail) { g_partyHp[s].trail = hp; g_partyHp[s].hold = 0; }   // o rastro do dano, como o do inimigo (g_foe)
+    else if (hp < g_partyHp[s].hp) g_partyHp[s].hold = hp ? PB_HOLD : 0;
+    else if (g_partyHp[s].hold > 0) g_partyHp[s].hold--;
+    else { g_partyHp[s].trail -= hpMax / PB_DRAIN + 1; if (g_partyHp[s].trail < hp) g_partyHp[s].trail = hp; }
+    g_partyHp[s].hp = hp;
+    int tb = (hpMax > 0 && g_partyHp[s].trail > hp) ? (g_partyHp[s].trail >= hpMax ? 255 : 255 * g_partyHp[s].trail / hpMax) : 0;
+    CtUiHpGauge(x + 5, y + 11, 61, 2, hp, hpMax, tb);                     // 2: barra mais grossa, com rastro
+    CtUiGauge(x + 73, y + 11, 26, 2, mp, mpMax, CT_UI_G_MP);
     if (lay) CtUiGauge(x + 5, y + 14, 61, 3, fill, 32, CT_UI_G_ATB);   // layouts 1 / 2 show the gauge (C1/0492)
     int cost = techCost ? rowNumber(v, 2 + 2 * s, 29, 2) : -1;          // the Tech list's MP window (C1/0DDC)
     if (cost >= 0) {
