@@ -555,3 +555,12 @@ O produtor pediu para desfazer as alterações do worldmap e deixar como estava.
 
 - Validação: `rebirth/test_campo` 14 verificações, 0 falhas (volta ao conjunto original).
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Descrições de equipamento e técnica em português (30/12/2026, branch `work/main-atual`)
+
+O produtor relatou que, com a tradução selecionada via mod, os nomes de itens e técnicas aparecem em português, mas as descrições de equipamentos e técnicas continuam em inglês.
+
+- Causa: a tradução é por tabela do jogador (TRSTXT/1, `CtTextoJogo`), carregada pelo mod em `CT_TEXTO_JOGO`. Os NOMES já consultavam essa tabela por id (`CtTextoJogo(CT_TXT_ITEM/TECNICA, id)`, em `ct_ui_b.c` e `field.c`). As DESCRIÇÕES, porém, só passavam por `mDesc` em `menu.c`, que lê o texto do ROM (inglês) via `CtRomViewMenuDesc`/`ctItemDesc`/`ctTechDesc` e nunca consultava a tabela do jogador. O mapa inglês→PT que cobriria as descrições só é montado em build `CT_DATAFREE` (macro `TJ_TABELAS`), que não é o build normal — mas as respostas por id da tabela valem em qualquer build.
+- Correção (`motor/src/menu.c`): novo helper `mDescPt(kind, id)` devolve a descrição traduzida (UTF-8) por id (`CT_TXT_DESC_ITEM`/`CT_TXT_DESC_TECNICA`), ou NULL se o mod não traduziu aquele id. Os três getters que alimentam os temas (`CtMenuDescText` para técnica, `mItemDesc` para a loja/itens e `CtMenuEquipDesc` para equipamento) passam a consultar `mDescPt` primeiro e só caem no texto do ROM quando não há tradução. A escrita é cópia direta do UTF-8, sem o decode VWF byte a byte (que corromperia acentos).
+- Validação: `python3 motor/tools/build.py TheRainbowShell` compila (menu.c recompilado, binário atualizado). `build/TheRainbowShell.exe --assets ct_assets.dat --desctest` sem `CT_TEXTO_JOGO` mantém o inglês do ROM (regressão `menu-item-descriptions-from-rom` intacta: "Restores 50 HP", "Speed +1"). Com um TRSTXT sintético (`DESC_ITEM 0xBD` e `0x95`), os ids traduzidos saem em português ("Cura o veneno do grupo", "Força +2…" com acentos UTF-8 preservados) e os ids não traduzidos (0x96/0x98) seguem no inglês do ROM — fallback correto, sem regressão. Não foi usado dado real de mod; o fixture é sintético e fica fora do Git. Confirmação ao vivo depende do F5 do produtor com o mod de tradução ativo.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

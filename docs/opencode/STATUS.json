@@ -412,6 +412,14 @@
       "agent": "Claude Code",
       "result": "test_campo 14/0; campo.gd e test_campo.gd restaurados ao commit 6418f9e",
       "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "descricoes-equip-tecnica-traduzidas",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "motor compila; --desctest prova PT por-id (BD/95 traduzidos, 96/98 caem no ingles); regressao 'descriptions-from-rom' intacta sem CT_TEXTO_JOGO",
+      "human_approval": "pending",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
     }
   ],
   "limitations": [
