@@ -1356,7 +1356,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				else:
 					rows.append(_line("widescreen","Tela ampla (16:9)","Ligado" if _wide_complete() else ("Parcial" if _wide_on() else "Desligado"),"escolha","Perfil externo de campo amplo. Vale na próxima partida."))
 				rows.append(_line("secao","Mapa-múndi","","secao"))
-				rows.append(_line("mapa_hd","Personagens em HD no mapa","Ligado" if converter.mapa_hd else "Desligado","escolha","Os sete personagens e a Epoch redesenhados em alta definição no mapa-múndi. Cidades e batalhas continuam com os originais. No tema Rebirth, as nuvens e a água do mapa voltam a ser as do jogo. Vale na próxima partida."))
+				rows.append(_line("mapa_hd","Sprites HD - Mapa","Ligado" if converter.mapa_hd else "Desligado","escolha","Os sete personagens do grupo e a Epoch redesenhados em alta definição no mapa-múndi, com caminhada e poses de espera. Só o mapa muda: cidades e batalhas continuam com os originais. No tema Rebirth, as nuvens e a água do mapa voltam a ser as do jogo. Vale na próxima partida."))
 			if option_group==6:
 				rows.append(_line("secao","Janelas do jogo","","secao"))
 				rows.append(_line("ui_abalone","Interface moderna no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do tema escolhido, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
@@ -1782,7 +1782,7 @@ func _menu_mudar(id: String, delta: int) -> void:
 	if id=="mapa_hd":
 		converter.mapa_hd = not converter.mapa_hd
 		_save_choices()
-		_msg("Personagens em HD no mapa: " + ("os sete e a Epoch redesenhados no mapa-múndi." if converter.mapa_hd else "desligado, os bonecos originais.") + " Vale na próxima partida.")
+		_msg("Sprites HD - Mapa: " + ("os sete e a Epoch redesenhados no mapa-múndi." if converter.mapa_hd else "desligado, os bonecos originais.") + " Vale na próxima partida.")
 		return
 	if id=="barra_inimigo":
 		converter.barra_inimigo = posmod(converter.barra_inimigo + delta,3)

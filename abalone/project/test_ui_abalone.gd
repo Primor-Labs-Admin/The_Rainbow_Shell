@@ -812,7 +812,7 @@ func run() -> void:
 	h._menu_mudar("ataque_auto", 1)
 	ck(not h.converter.ataque_auto, "ataque automático: desliga")
 	h.converter.ataque_auto = auto_anterior
-	# 26/12: "Personagens em HD no mapa" em Efeitos visuais (grupo 5), padrão desligado, gravado em .mapa_hd
+	# 26/12: "Sprites HD - Mapa" (antes "Personagens em HD no mapa") em Efeitos visuais (grupo 5), padrão desligado, gravado em .mapa_hd
 	var mapa_anterior: bool = h.converter.mapa_hd
 	h.converter.mapa_hd = false
 	h._save_choices()
@@ -820,7 +820,7 @@ func run() -> void:
 	var mapa_linha := {}
 	for l in h._menu_linhas("visual"):
 		if l["id"] == "mapa_hd": mapa_linha = l
-	ck(not mapa_linha.is_empty() and mapa_linha["tipo"] == "escolha" and mapa_linha["valor"] == "Desligado", "mapa em HD: linha em Efeitos visuais")
+	ck(not mapa_linha.is_empty() and mapa_linha["tipo"] == "escolha" and mapa_linha["valor"] == "Desligado" and mapa_linha["nome"] == "Sprites HD - Mapa", "mapa em HD: linha em Efeitos visuais")
 	h._menu_mudar("mapa_hd", 1)
 	var mapa_salvo = JSON.parse_string(FileAccess.get_file_as_string(h._choice_path()))
 	ck(h.converter.mapa_hd and mapa_salvo is Dictionary and mapa_salvo.get(".mapa_hd", false) == true, "mapa em HD: ligar grava .mapa_hd=true")

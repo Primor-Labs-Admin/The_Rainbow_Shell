@@ -604,7 +604,8 @@ static void owArtLatch(World* w) {
     if (cls == 0x3404 || cls == 0x3AE2) {
       const int slot = cls == 0x3404 ? 0 : B[0x24]; if (slot > 2) continue;
       const int hero = w->wram[0x2980 + slot]; if (!CtSprMundoHas(hero)) continue;
-      art = CtSprMundoStep(P->key, hero, B[0x28] & 3, B[0x28] >> 7, tick);
+      art = CtSprMundoStep(P->key, hero, B[0x28] & 3, B[0x28] >> 7,
+                           B[OWOBJ_ANIMBK] == 0xC3 ? B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8) : 0, tick);
     } else {
       if (B[OWOBJ_ANIMBK] != 0xC3) continue;
       art = CtSprMundoFrame(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)); if (!art.rgba) continue;
