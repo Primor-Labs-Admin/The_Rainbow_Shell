@@ -574,3 +574,12 @@ Correção do diagnóstico anterior: as capturas do produtor (menu de técnicas 
 - Dependência: a tabela só carrega se o mod de tradução (idioma_textos_jogo) estiver ativo — é ele que define `CT_TEXTO_JOGO` (`mods_nativo.gd`). Com o mod ativo, o motor carrega a tabela e o por id responde.
 - Validação: `python3 motor/tools/build.py TheRainbowShell` compila. `--desctest` sem `CT_TEXTO_JOGO` mantém o inglês do ROM (regressão intacta) e com a tabela devolve o português. Um TRSTXT sintético com linhas `ITEM`, `TECNICA`, `DESC_ITEM` e `DESC_TECNICA` carrega as quatro categorias ("4 textos do jogo carregados, 0 recusadas") — o mesmo `g_txt`/`CtTextoJogo` que `CtMenuItemName`/`CtMenuTechName` agora consultam. Não foi usado dado real de mod; fixture sintético fora do Git. Confirmação ao vivo depende do F5 do produtor com o mod de tradução ligado; se ainda sair em inglês, o mod não está ativando `CT_TEXTO_JOGO` e o próximo passo é o host (ativação do mod), não o motor.
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Acentos nos nomes traduzidos do menu Rebirth (30/12/2026, branch `work/main-atual`)
+
+Com o motor rebuildado, o produtor viu a descrição "Restaura 50 HP" em português (a tradução por id funcionou), mas o nome do item saiu como "TÃ´nico" — mojibake de "Tônico". O `ô` (UTF-8 0xC3 0xB4) foi desenhado byte a byte.
+
+- Causa: os nomes do menu wide são emitidos por `rbL1`, que chama `toLatin1(s, game=1)`. O modo `game=1` trata a string como texto do ROM (códigos CT), não UTF-8: os bytes 0xC0+ do UTF-8 eram copiados crus e depois reexpandidos por `uiUtf8`, virando dois glifos (Ã + ´). As descrições não sofrem porque passam por `CtUiDescLine`, que anda por caractere UTF-8 inteiro.
+- Correção (`motor/src/menu_wide.c`, `rbL1`): se a string tem algum byte 0xC0+ (lead de UTF-8), ela vai pelo caminho `game=0`, que decodifica UTF-8. O texto do ROM nunca tem bytes 0xC0+ (o `mMapName` só emite ASCII e os códigos CT 0x80-0x9F), então nomes em inglês seguem idênticos; só os nomes traduzidos trocam de caminho.
+- Validação: prova isolada com as mesmas `toLatin1`/`uiUtf8`/`rbL1`: "Tônico" (UTF-8) sai "Tônico" (bytes 54 C3 B4 6E 69 63 6F, sem mojibake), "Tonic" (ASCII do ROM) sai inalterado e "Força +2" preserva o acento. Binário do jogo (`build/motor`, CT_DATAFREE) e o de dev (`motor/build`) recompilados. Confirmação ao vivo depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

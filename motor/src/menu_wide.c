@@ -944,6 +944,9 @@ static void rbText(int x, int y, int w, int size, int col, int align, const char
   if (w >= 8) CtUiMText(align == CT_UI_A_RIGHT ? x + w - w / 8 * 8 : x, y, w / 8, size, col, align, u);
 }
 static void rbL1(int x, int y, int w, int size, int col, int align, const char* s, int game) {   // a game / layout string
+  // Uma tradução do jogador (CtTextoJogo) chega em UTF-8, com bytes 0xC0+; o texto do ROM nunca os tem (mMapName só
+  // emite ASCII e os códigos CT 0x80-0x9F). Então um nome traduzido vai pelo caminho UTF-8 (game=0), não o do ROM.
+  if (game) for (const unsigned char* q = (const unsigned char*)s; *q; q++) if (*q >= 0xC0) { game = 0; break; }
   uint8_t t[160]; char u[400]; int n = toLatin1(s, game, t, (int)sizeof t); uiUtf8(t, n, u, (int)sizeof u);
   rbText(x, y, w, size, col, align, u);
 }

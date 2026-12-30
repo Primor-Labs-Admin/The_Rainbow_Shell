@@ -426,8 +426,16 @@
       "branch": "work/main-atual",
       "agent": "Claude Code",
       "result": "motor compila; CtMenuItemName/CtMenuTechName usam CtTextoJogo por-id; loader aceita ITEM/TECNICA/DESC (4/0); regressao desctest intacta; depende do mod idioma_textos_jogo ativar CT_TEXTO_JOGO",
+      "human_approval": "descricao_PT_confirmada_em_jogo_macos; nome saiu com mojibake de acento",
+      "next": "corrigir acento no nome (rbL1 UTF-8)"
+    },
+    {
+      "batch": "acentos-nomes-rebirth-rbL1-utf8",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "rbL1 roteia string com byte 0xC0+ para game=0 (decode UTF-8); prova isolada 'Tonico'/'Tonic'/'Forca +2' OK; build/motor (datafree) e motor/build recompilados",
       "human_approval": "pending",
-      "next": "F5 do produtor com o mod de traducao; se ainda ingles, investigar ativacao do mod no host"
+      "next": "F5 do produtor: nomes e descricoes acentuados em PT no Rebirth"
     }
   ],
   "limitations": [
