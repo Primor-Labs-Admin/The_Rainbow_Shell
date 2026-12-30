@@ -724,7 +724,7 @@ func _load_choices() -> void:
 	converter.menu_batalha_compacto = v.get(".menu_batalha","compacto") != "classico"   # 13/12/2026: padrão compacto
 	converter.crono_falante = v.get(".crono_falante",false) == true
 	converter.nomes_originais = v.get(".nomes_originais",false) == true
-	converter.intro_video = v.get(".intro_video",true) != false   # 30/12: padrão ligado
+	converter.videos_aigamime = v.get(".videos_aigamime",v.get(".intro_video",true)) != false   # 30/12: padrão ligado (lê a chave antiga da introdução)
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
 	converter.barra_inimigo = 0 if v.get(".barra_inimigo",false) != true else (2 if v.get(".barra_inimigo_derrotados",false) == true else 1)
@@ -794,7 +794,7 @@ func _save_choices() -> void:
 	saved[".menu_batalha"] = "compacto" if converter.menu_batalha_compacto else "classico"
 	saved[".crono_falante"] = converter.crono_falante
 	saved[".nomes_originais"] = converter.nomes_originais
-	saved[".intro_video"] = converter.intro_video
+	saved[".videos_aigamime"] = converter.videos_aigamime
 	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".ataque_auto"] = converter.ataque_auto
 	saved[".barra_inimigo"] = converter.barra_inimigo > 0
@@ -1279,6 +1279,7 @@ func _menu_linhas_base(tab: String) -> Array:
 			rows.append(_line("info","The Rainbow Shell",release_updates.installed if release_updates!=null and not release_updates.installed.is_empty() else "DEV09","info","Produção e direção criativa: Capivara Elétrica. Canal: @CapivaraEletricaLab. Projeto independente; Chrono Trigger pertence aos seus titulares."))
 			rows.append(_line("update_check","Verificar atualizações",_update_status(),"acao","Consulta opcional ao GitHub oficial. Nenhuma conexão é necessária para jogar."))
 			if _update_available(): rows.append(_line("update_download","Baixar atualização",release_updates.latest,"acao",_update_description()))
+			rows.append(_line("info","Vídeos","Canal AiGamime","info","Os vídeos de abertura do jogo (a partir desta versão) são do canal AiGamime no YouTube (youtube.com/@AIGamime), usados com autorização do autor. Os créditos dos próximos vídeos também são dele."))
 			rows.append(_line("info","Licenças","","info","Consulte os arquivos de licença e créditos fornecidos no pacote. Nenhuma ROM é distribuída com o motor."))
 		"estados":
 			var save_path := Converter.pasta_save(data).path_join("ct_sram.srm")
@@ -1334,7 +1335,7 @@ func _menu_linhas_base(tab: String) -> Array:
 					rows.append(_line("interface_language","Idioma","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Troca tudo de uma vez: menus, telas do jogo, diálogos e vozes. Vale na próxima partida."))
 					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
 					if ResourceLoader.exists(converter.INTRO_VIDEO):
-						rows.append(_line("intro_video","Introdução em vídeo","Ligado" if converter.intro_video else "Desligado","escolha","Ao começar um jogo novo, depois de dar o nome ao Crono, toca o vídeo de abertura do The Rainbow Shell no lugar do sobrevoo do mapa e da chegada ao quarto. Aperte qualquer tecla para pular. Desligado: a abertura original do jogo. Vale na próxima partida."))
+						rows.append(_line("videos_aigamime","Vídeos do canal AiGamime","Ligado" if converter.videos_aigamime else "Desligado","escolha","Liga os vídeos feitos pelo canal AiGamime (youtube.com/@AIGamime, com autorização). Hoje: a abertura do jogo novo, depois de dar o nome ao Crono, no lugar do sobrevoo do mapa e da chegada ao quarto. Aperte qualquer tecla para pular. Desligado: as aberturas originais do jogo. Vale na próxima partida."))
 					if converter.interface_language!="en":
 						rows.append(_line("nomes_originais","Nomes originais","Ligado" if converter.nomes_originais else "Desligado","escolha","Textos, menus e descrições em português, mas os nomes de itens, técnicas, inimigos e cidades ficam como no jogo original (em inglês). Para quem quer a nostalgia de antigamente. Desligado: tudo em português. Vale na próxima partida."))
 			elif original:
@@ -1799,10 +1800,10 @@ func _menu_mudar(id: String, delta: int) -> void:
 		_save_choices()
 		_msg("Cursor na luta: " + ("vai para quem acabou de ficar pronto." if converter.cursor_segue else "fica com o primeiro pronto, como no original.") + " Vale na próxima partida.")
 		return
-	if id=="intro_video":
-		converter.intro_video = not converter.intro_video
+	if id=="videos_aigamime":
+		converter.videos_aigamime = not converter.videos_aigamime
 		_save_choices()
-		_msg("Introdução em vídeo: " + ("toca o vídeo de abertura no jogo novo; qualquer tecla pula." if converter.intro_video else "desligada, vale a abertura original do jogo.") + " Vale na próxima partida.")
+		_msg("Vídeos do canal AiGamime: " + ("toca os vídeos do canal (abertura do jogo novo); qualquer tecla pula." if converter.videos_aigamime else "desligados, valem as aberturas originais do jogo.") + " Vale na próxima partida.")
 		return
 	if id=="nomes_originais":
 		converter.nomes_originais = not converter.nomes_originais
