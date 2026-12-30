@@ -12754,6 +12754,38 @@ static int fieldSessionPaused(void){char p[4096];if(!fieldSessionPath("paused",p
 static int fieldSessionResume(void){char p[4096];uint8_t b;if(!fieldSessionPath("resume",p)||CtSramRead(p,&b,1)!=1||b!='1')return 0;return unlink(p)==0;}
 static void fieldSessionClear(void){char p[4096];if(fieldSessionPath("paused",p))unlink(p);if(fieldSessionPath("resume",p))unlink(p);}
 #endif
+// The Rainbow Shell: the opening video of a new game (replaces the 1000 A.D. overworld pan, the "Crono! Good morning"
+// page and the walk to the bedroom). Embedded host only: the engine publishes the marker `intro-video`, the launcher
+// takes it, plays the video over the window and answers `intro-video-done`. The simulation and the audio wait meanwhile,
+// as in the pause. A host that does not take the marker within 5 s is not going to play it: carry on without.
+// Returns 1 when the host asked to quit.
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+static int fieldIntroVideoPending(void){char p[4096];struct stat st;return fieldSessionPath("intro-video",p)&&!lstat(p,&st);}
+static int fieldIntroVideo(SDL_AudioDeviceID dev){
+  if(!CtEmbedEnabled())return 0;
+  int wasPlaying=dev&&SDL_GetAudioDeviceStatus(dev)==SDL_AUDIO_PLAYING;
+  if(dev)SDL_PauseAudioDevice(dev,1);
+  CtEmbedTake("intro-video-done");
+  int quit=0;
+  if(CtEmbedWrite("intro-video","intro-video.tmp","1",1,NULL,0)){
+    Uint32 t0=SDL_GetTicks();
+    while(CtEmbedAlive()){
+      if(CtEmbedTake("quit")){quit=1;break;}
+      CtEmbedReadInput(&g_embedInput,1);
+      if(CtEmbedTake("intro-video-done"))break;
+      if(SDL_GetTicks()-t0>5000&&fieldIntroVideoPending()){CtEmbedTake("intro-video");break;}
+      SDL_Delay(8);
+    }
+    if(!CtEmbedAlive())quit=1;
+    CtEmbedTake("intro-video");CtEmbedTake("intro-video-done");
+  }
+  CtTouchPadReset();g_hostT0=-1.0;g_hostFrames=0;
+  if(dev&&wasPlaying){SDL_ClearQueuedAudio(dev);if(!quit)SDL_PauseAudioDevice(dev,0);}
+  return quit;
+}
+#else
+static int fieldIntroVideo(SDL_AudioDeviceID dev){(void)dev;return 0;}
+#endif
 // Home pauses simulation/audio and returns to Abalone in its existing window.
 // Non-embedded legacy hosts retain the former minimize/restore path.
 static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
@@ -22752,7 +22784,11 @@ int main(int argc, char** argv) {
         if (getenv("CT_EXITDBG")) { const uint8_t* cw = CtWramSys(fieldWram());   // the words C0/0C9A left (after the tick)
           fprintf(stderr, "exitcommit: f%d $0100=%02X%02X $0105=%02X%02X $0107=%02X $0108=%02X $0109=%02X\n", frameNo,
                   cw[0x101], cw[0x100], cw[0x106], cw[0x105], cw[0x107], cw[0x108], cw[0x109]); }
-        if (lc >= 0x1F0 && !(newGame && dbg.ngSkip && !ngIntroDone)) {   // op-0xE0 to loc >= 0x1F0 is an overworld
+        // TRS_INTRO_VIDEO=1 (the launcher, with its video): the new game's opening is the host's video, so the pan is
+        // skipped exactly as CT_NGSKIP does it and the video plays before the bedroom.
+        int introVideo = newGame && !ngIntroDone && lc >= 0x1F0 && !selftest && CtEmbedEnabled() &&
+                         getenv("TRS_INTRO_VIDEO") && getenv("TRS_INTRO_VIDEO")[0] == '1';
+        if (lc >= 0x1F0 && !(newGame && (dbg.ngSkip || introVideo) && !ngIntroDone)) {   // op-0xE0 to loc >= 0x1F0 is an overworld
           int destWorld = lc - 0x1F0;                              // entry (world = loc - 0x1F0, so 496 = world 0),
           // Always reload, as the ROM's C2 loader runs on every overworld entry: worldInit unpacks the world into
           // the host $7E/$7F, including the tilemap at $7E:5800..6FFF, and the battle module runs on that same image
@@ -22775,6 +22811,7 @@ int main(int argc, char** argv) {
             fade = 1;
           }
         } else {
+          if (introVideo && fieldIntroVideo(audioDev)) running = 0;   // the host's opening video, then the bedroom (below)
           if (newGame && lc >= 0x1F0) { ngIntroDone = 1; lc = 2; lx = 8; ly = 8; lf = 1; }  // new-game shortcut: scene 0's op-0xE0
                                                           // (consumes the same one-shot; the skip replaces the pan)
                                                           // stages loc 496 (the 1000 A.D. overworld intro pan);
