@@ -414,3 +414,16 @@ Mudanças: `retratos.gd` ganhou `carregar_tema()` (lê os WebP embutidos — ros
 - Gameplay pelo launcher no macOS, em cópia dos dados, tema Rebirth sem o mod: a tela de Grupo mostra os retratos novos (Lucca de cabelo roxo, etc.), batendo com as figuras de corpo. Confirmado pelo usuário.
 - Sem teste: faces de batalha (lista de técnica, faixa do nome, disco), os outros temas, Windows e Linux. O recorte do rosto (`ROSTO`/`OLHOS`) foi afinado para o enquadramento antigo; com os retratos novos pode pedir ajuste. Aprovação humana: tela de Grupo confirmada pelo usuário; o resto pendente.
 - Próximo lote: figura do personagem na tela de equipamento (ajuste #18/#19).
+
+## Cartão do personagem: HP/MP como o Menu Principal (30/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: nas telas de detalhe (Equipar, Técnicas, Status) a barra de HP/MP do cartão esticava pela largura toda e passava por cima da figura; o mesmo personagem ficava diferente da visão geral do Menu Principal, onde o cartão é estreito e a barra curta.
+
+Causa, no motor: `rbCard` (`motor/src/menu_wide.c`) desenhava a tira e o gauge de HP/MP com a largura inteira do cartão (`tw`). Num cartão largo (detalhe, `w` grande) a barra ficava comprida; num estreito (visão geral) ficava curta. Correção: a tira/gauge de HP/MP agora é limitada a caber os números (`off + 43`), como no Menu Principal; o nome e a linha de EXP seguem usando a largura cheia. Só encurta quando passaria do limite, então os cartões estreitos da visão geral não mudam.
+
+- Um arquivo: `motor/src/menu_wide.c`. Motor recompilado no macOS (`TheRainbowShell`), sem erros.
+- Antes tentou-se cortar a barra no GDScript (`ui_abalone.gd`/`rebirth/personagens.gd`); ficou irregular e foi revertido — esses arquivos voltaram ao commit anterior (sem diff).
+- Teste em Godot (headless): `rebirth/test_menu` 84 checks, 5 falhas (as mesmas pré-existentes dos "pés na borda de baixo"); `ui_abalone.gd` e `rebirth/personagens.gd` compilam.
+- Gameplay pelo launcher no macOS, tema Rebirth, save local: o detalhe de Equipar e a troca de arma mostram HP/MP como pills curtos, terminando antes da figura (print enviado ao usuário). Técnicas usa o mesmo `rbCard` limitado. Confirmado pelo usuário.
+- Observação: nomes/descrições de itens saíram em inglês no teste porque o motor de teste usa os dados da ROM base, sem o mod de texto PT-BR; não é mudança desta branch.
+- Próximo lote: ajustes depois do teste do usuário.

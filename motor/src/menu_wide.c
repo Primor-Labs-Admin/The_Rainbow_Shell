@@ -1040,13 +1040,16 @@ static void rbCard(const CtMenuHost* h, const CtMenuPanel* p, int l, int w, int 
   rbText(l + (ring - 16) / 2, hp + ring / 2 - (ring >= 30 ? 8 : 7), 16, ring >= 30 ? 5 : 4, CT_UI_C_NORMAL, CT_UI_A_CENTER, t);
   snprintf(t, sizeof t, "%d", p->lv);
   rbText(l + (ring - 16) / 2, hp + ring / 2 - 2, 16, ring >= 30 ? 10 : 8, CT_UI_C_NORMAL, CT_UI_A_CENTER, t);
+  // The HP/MP strip hugs its numbers (the main page's look), so a wide card (Equip, Techniques) does not stretch the bar
+  // across the whole width and over the figure. The name and the EXP run below still use the full width.
+  const int off = w >= 76 ? 11 : w >= 60 ? 7 : 6, bw = tw < off + 43 ? tw : off + 43;
   for (int m = 0; m < 2; m++) {
-    int v = m ? p->mp : p->hp, vm = m ? p->mpMax : p->hpMax, ry = hp + m * row, cx = tx + (w >= 76 ? 11 : w >= 60 ? 7 : 6);
-    CtUiMPanel(tx - 1, ry, tw, row - 2, RB_STRIP);
+    int v = m ? p->mp : p->hp, vm = m ? p->mpMax : p->hpMax, ry = hp + m * row, cx = tx + off;
+    CtUiMPanel(tx - 1, ry, bw, row - 2, RB_STRIP);
     rbText(tx + (w >= 60 ? 2 : 0), ry + 1, 8, sz - 1, CT_UI_C_CYAN, CT_UI_A_LEFT, m ? rbWord("menu.grupo.mp", L.pm) : rbWord("menu.grupo.hp", L.pv));
     snprintf(t, sizeof t, "%d", v); rbText(cx, ry + 1, 16, sz, CT_UI_C_NORMAL, CT_UI_A_RIGHT, t);
     snprintf(t, sizeof t, "/%d", vm); rbText(cx + 17, ry + 1, 16, sz, CT_UI_C_DIM, CT_UI_A_LEFT, t);
-    CtUiMGauge(tx - 1, ry + row - 2, tw, 1, v < 0 ? 0 : v, vm < 0 ? 0 : vm, m ? CT_UI_G_MP : CT_UI_G_HP);
+    CtUiMGauge(tx - 1, ry + row - 2, bw, 1, v < 0 ? 0 : v, vm < 0 ? 0 : vm, m ? CT_UI_G_MP : CT_UI_G_HP);
   }
   if (!full) return;
   // One run of text in three colours: a digit is about two thirds of the size wide, so each part starts where the last ends.
