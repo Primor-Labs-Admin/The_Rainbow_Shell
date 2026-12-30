@@ -56,15 +56,6 @@ Letras distribuídas com a interface, todas na licença SIL Open Font License 1.
 | Marcellus, by Astigmatic; Rosario, by The Rosario Project Authors | `abalone/project/abalone_ui/` | Abalone |
 | Alegreya SC, by The Alegreya Project Authors; Alegreya Sans, by The Alegreya Sans Project Authors | `abalone/project/timeegg/` | Time Egg |
 
-## Videos · Vídeos
-
-| What · O quê | Where · Onde | Used for · Para quê |
-|---|---|---|
-| Video "Abertura" by [AIGamime](https://www.youtube.com/@AIGamime), used with his permission | `abalone/project/video/demonstracao.ogv` | Plays on the title screen when the player leaves it idle, in place of the original game's demo | 
-| Vídeo "Abertura" de [AIGamime](https://www.youtube.com/@AIGamime), usado com a autorização dele | `abalone/project/video/demonstracao.ogv` | Toca na tela de título quando o jogador a deixa parada, no lugar da demonstração do jogo original |
-
-All credit for videos from this channel goes to AIGamime. · Todo o crédito dos vídeos deste canal é de AIGamime.
-
 ## Ideas and published methods · Ideias e métodos publicados
 
 Written from scratch in this project; no code copied. · Escritos do zero neste projeto; nenhum código copiado.
@@ -83,6 +74,18 @@ Written from scratch in this project; no code copied. · Escritos do zero neste 
 Consulted for names and data layouts, checked against the ROM before use; no text or code copied unless stated in
 [`motor/CREDITS.md`](motor/CREDITS.md): CTViewer (MIT), Temporal Flux notes, ctrando (MIT), Eternal Nightmare,
 Data Crystal / TCRF, Chrono Compendium, ChronoRET (MIT), ct_disassembly (CC0), and the method of snesrev/zelda3.
+
+## Videos · Vídeos
+
+The opening videos shipped from this version on are by the **AiGamime** YouTube channel
+([youtube.com/@AIGamime](https://www.youtube.com/@AIGamime)), used here with the author's permission, and credited to him.
+The player can turn them off (Settings > General > "Vídeos do canal AiGamime"). The files are
+`abalone/project/video/abertura.ogv` (new game) and `abalone/project/video/demonstracao.ogv` (idle title screen).
+
+Os vídeos de abertura entregues a partir desta versão são do canal **AiGamime** no YouTube
+([youtube.com/@AIGamime](https://www.youtube.com/@AIGamime)), usados aqui com autorização do autor e com os créditos
+dados a ele. O jogador pode desligá-los (Configurações > Geral > "Vídeos do canal AiGamime"). Os arquivos são
+`abalone/project/video/abertura.ogv` (jogo novo) e `abalone/project/video/demonstracao.ogv` (tela de título parada).
 
 ## Production · Produção
 

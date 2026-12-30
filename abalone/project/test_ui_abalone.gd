@@ -762,19 +762,19 @@ func run() -> void:
 	ck(not h.converter.nomes_originais, "nomes originais: desliga")
 	h.converter.nomes_originais = no_anterior
 	h.converter.interface_language = idioma_anterior
-	# 30/12: "Introdução em vídeo" em Geral, padrão ligado, gravado em .intro_video; o vídeo toca ao receber o marcador do motor
-	var iv_anterior: bool = h.converter.intro_video
-	ck(ResourceLoader.exists(h.converter.INTRO_VIDEO), "introdução em vídeo: o recurso res://video/abertura.ogv existe")
-	ck(h._menu_linhas("geral").any(func(l): return l["id"] == "intro_video"), "introdução em vídeo: linha aparece em Geral")
-	h.converter.intro_video = true
-	h._menu_mudar("intro_video", 1)
-	ck(not h.converter.intro_video, "introdução em vídeo: desliga")
-	h.converter.intro_video = true
+	# 30/12: "Vídeos do canal AiGamime" em Geral, padrão ligado, gravado em .videos_aigamime; o vídeo toca ao receber o marcador do motor
+	var iv_anterior: bool = h.converter.videos_aigamime
+	ck(ResourceLoader.exists(h.converter.INTRO_VIDEO), "vídeos AiGamime: o recurso res://video/abertura.ogv existe")
+	ck(h._menu_linhas("geral").any(func(l): return l["id"] == "videos_aigamime"), "vídeos AiGamime: linha aparece em Geral")
+	h.converter.videos_aigamime = true
+	h._menu_mudar("videos_aigamime", 1)
+	ck(not h.converter.videos_aigamime, "vídeos AiGamime: desliga")
+	h.converter.videos_aigamime = true
 	h._load_choices()
-	ck(not h.converter.intro_video, "introdução em vídeo: relê preferência")
-	h._menu_mudar("intro_video", 1)
-	ck(h.converter.intro_video, "introdução em vídeo: religa")
-	h.converter.intro_video = iv_anterior
+	ck(not h.converter.videos_aigamime, "vídeos AiGamime: relê preferência")
+	h._menu_mudar("videos_aigamime", 1)
+	ck(h.converter.videos_aigamime, "vídeos AiGamime: religa")
+	h.converter.videos_aigamime = iv_anterior
 	h._save_choices()
 	var iv_sessao_antes: String = h.converter.session_dir
 	var iv_sessao: String = iv_sessao_antes
@@ -783,13 +783,13 @@ func run() -> void:
 		DirAccess.make_dir_recursive_absolute(iv_sessao)
 		h.converter.session_dir = iv_sessao
 	if true:
-		ck(not h._intro_tick(), "introdução em vídeo: sem marcador, nada toca")
+		ck(not h._intro_tick(), "vídeos AiGamime: sem marcador, nada toca")
 		h._embed_marker("intro-video")
-		ck(h._intro_tick() and h.intro_player != null, "introdução em vídeo: o marcador do motor inicia o vídeo")
-		ck(not FileAccess.file_exists(iv_sessao.path_join("intro-video")), "introdução em vídeo: o marcador é consumido")
-		ck(h.intro_player != null and h.intro_player.stream != null, "introdução em vídeo: fluxo Theora carregado")
+		ck(h._intro_tick() and h.intro_player != null, "vídeos AiGamime: o marcador do motor inicia o vídeo")
+		ck(not FileAccess.file_exists(iv_sessao.path_join("intro-video")), "vídeos AiGamime: o marcador é consumido")
+		ck(h.intro_player != null and h.intro_player.stream != null, "vídeos AiGamime: fluxo Theora carregado")
 		h._intro_fim()
-		ck(h.intro_player == null and FileAccess.file_exists(iv_sessao.path_join("intro-video-done")), "introdução em vídeo: ao terminar ou pular, responde intro-video-done")
+		ck(h.intro_player == null and FileAccess.file_exists(iv_sessao.path_join("intro-video-done")), "vídeos AiGamime: ao terminar ou pular, responde intro-video-done")
 		DirAccess.remove_absolute(iv_sessao.path_join("intro-video-done"))
 		if iv_sessao != iv_sessao_antes:
 			DirAccess.remove_absolute(iv_sessao)
