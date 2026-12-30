@@ -762,6 +762,38 @@ func run() -> void:
 	ck(not h.converter.nomes_originais, "nomes originais: desliga")
 	h.converter.nomes_originais = no_anterior
 	h.converter.interface_language = idioma_anterior
+	# 30/12: "Introdução em vídeo" em Geral, padrão ligado, gravado em .intro_video; o vídeo toca ao receber o marcador do motor
+	var iv_anterior: bool = h.converter.intro_video
+	ck(ResourceLoader.exists(h.converter.INTRO_VIDEO), "introdução em vídeo: o recurso res://video/abertura.ogv existe")
+	ck(h._menu_linhas("geral").any(func(l): return l["id"] == "intro_video"), "introdução em vídeo: linha aparece em Geral")
+	h.converter.intro_video = true
+	h._menu_mudar("intro_video", 1)
+	ck(not h.converter.intro_video, "introdução em vídeo: desliga")
+	h.converter.intro_video = true
+	h._load_choices()
+	ck(not h.converter.intro_video, "introdução em vídeo: relê preferência")
+	h._menu_mudar("intro_video", 1)
+	ck(h.converter.intro_video, "introdução em vídeo: religa")
+	h.converter.intro_video = iv_anterior
+	h._save_choices()
+	var iv_sessao_antes: String = h.converter.session_dir
+	var iv_sessao: String = iv_sessao_antes
+	if iv_sessao.is_empty():
+		iv_sessao = OS.get_temp_dir().path_join("trs-intro-" + str(Time.get_ticks_usec()))
+		DirAccess.make_dir_recursive_absolute(iv_sessao)
+		h.converter.session_dir = iv_sessao
+	if true:
+		ck(not h._intro_tick(), "introdução em vídeo: sem marcador, nada toca")
+		h._embed_marker("intro-video")
+		ck(h._intro_tick() and h.intro_player != null, "introdução em vídeo: o marcador do motor inicia o vídeo")
+		ck(not FileAccess.file_exists(iv_sessao.path_join("intro-video")), "introdução em vídeo: o marcador é consumido")
+		ck(h.intro_player != null and h.intro_player.stream != null, "introdução em vídeo: fluxo Theora carregado")
+		h._intro_fim()
+		ck(h.intro_player == null and FileAccess.file_exists(iv_sessao.path_join("intro-video-done")), "introdução em vídeo: ao terminar ou pular, responde intro-video-done")
+		DirAccess.remove_absolute(iv_sessao.path_join("intro-video-done"))
+		if iv_sessao != iv_sessao_antes:
+			DirAccess.remove_absolute(iv_sessao)
+			h.converter.session_dir = iv_sessao_antes
 	# 1.1.4: "Ataque automático" em Combate (grupo 2), padrão desligado, gravado em .ataque_auto
 	var auto_anterior: bool = h.converter.ataque_auto
 	h.option_group = 2

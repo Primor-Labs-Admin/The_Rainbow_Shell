@@ -177,6 +177,8 @@ var pkg_idx := 0
 var view: TextureRect
 var embed_loading: Label
 var fast_status: Label
+var intro_fundo: ColorRect   # 30/12: vídeo de abertura do jogo novo (marcador intro-video do motor)
+var intro_player: VideoStreamPlayer
 var desempenho: Label
 var embed_texture: ImageTexture
 var embed_seq: int = -1
@@ -552,6 +554,7 @@ func _load_choices() -> void:
 	converter.menu_batalha_compacto = v.get(".menu_batalha","compacto") != "classico"   # 13/12/2026: padrão compacto
 	converter.crono_falante = v.get(".crono_falante",false) == true
 	converter.nomes_originais = v.get(".nomes_originais",false) == true
+	converter.intro_video = v.get(".intro_video",true) != false   # 30/12: padrão ligado
 	converter.cursor_segue = v.get(".cursor_segue",true) != false   # 1.0.7: padrão ligado
 	converter.ataque_auto = v.get(".ataque_auto",false) == true
 	converter.barra_inimigo = 0 if v.get(".barra_inimigo",false) != true else (2 if v.get(".barra_inimigo_derrotados",false) == true else 1)
@@ -621,6 +624,7 @@ func _save_choices() -> void:
 	saved[".menu_batalha"] = "compacto" if converter.menu_batalha_compacto else "classico"
 	saved[".crono_falante"] = converter.crono_falante
 	saved[".nomes_originais"] = converter.nomes_originais
+	saved[".intro_video"] = converter.intro_video
 	saved[".cursor_segue"] = converter.cursor_segue
 	saved[".ataque_auto"] = converter.ataque_auto
 	saved[".barra_inimigo"] = converter.barra_inimigo > 0
@@ -1159,6 +1163,8 @@ func _menu_linhas_base(tab: String) -> Array:
 					# 27/12: one language option. It switches the launcher, the in-game screens, the dialogue and the voices together.
 					rows.append(_line("interface_language","Idioma","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Troca tudo de uma vez: menus, telas do jogo, diálogos e vozes. Vale na próxima partida."))
 					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
+					if ResourceLoader.exists(converter.INTRO_VIDEO):
+						rows.append(_line("intro_video","Introdução em vídeo","Ligado" if converter.intro_video else "Desligado","escolha","Ao começar um jogo novo, depois de dar o nome ao Crono, toca o vídeo de abertura do The Rainbow Shell no lugar do sobrevoo do mapa e da chegada ao quarto. Aperte qualquer tecla para pular. Desligado: a abertura original do jogo. Vale na próxima partida."))
 					if converter.interface_language!="en":
 						rows.append(_line("nomes_originais","Nomes originais","Ligado" if converter.nomes_originais else "Desligado","escolha","Textos, menus e descrições em português, mas os nomes de itens, técnicas, inimigos e cidades ficam como no jogo original (em inglês). Para quem quer a nostalgia de antigamente. Desligado: tudo em português. Vale na próxima partida."))
 			elif original:
@@ -1619,6 +1625,11 @@ func _menu_mudar(id: String, delta: int) -> void:
 		converter.cursor_segue = not converter.cursor_segue
 		_save_choices()
 		_msg("Cursor na luta: " + ("vai para quem acabou de ficar pronto." if converter.cursor_segue else "fica com o primeiro pronto, como no original.") + " Vale na próxima partida.")
+		return
+	if id=="intro_video":
+		converter.intro_video = not converter.intro_video
+		_save_choices()
+		_msg("Introdução em vídeo: " + ("toca o vídeo de abertura no jogo novo; qualquer tecla pula." if converter.intro_video else "desligada, vale a abertura original do jogo.") + " Vale na próxima partida.")
 		return
 	if id=="nomes_originais":
 		converter.nomes_originais = not converter.nomes_originais
@@ -3287,6 +3298,11 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	_display_cursor(event)
+	if intro_player != null and not (event is InputEventKey and event.physical_keycode == KEY_F11):
+		if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.pressed) or (event is InputEventMouseButton and event.pressed):
+			_intro_fim()
+		get_viewport().set_input_as_handled()
+		return
 	_dica_do_menu(event)
 	if embed_dialog!=null:
 		# Use the player's configured A/B buttons first (then Enter/Esc and the pad's A/B), never the OS defaults.
@@ -3352,6 +3368,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(_delta: float) -> void:
 	_sync_menu_music()
+	if intro_player != null and not _game_running():
+		_intro_limpar()
 	if converter.embedded and _game_running():
 		_embed_tick()
 	var paused: bool = _game_running() and converter.sessao_pausada()
@@ -3713,9 +3731,63 @@ func _embed_frame() -> void:
 	embed_last_frame_ms=Time.get_ticks_msec()
 	embed_loading.hide()
 
+# 30/12: o motor, no jogo novo, publica "intro-video" e espera "intro-video-done" (field.c fieldIntroVideo). Aqui o vídeo
+# res://video/abertura.ogv toca por cima da janela, com a proporção própria; qualquer tecla, botão ou clique pula.
+func _intro_tick() -> bool:
+	if intro_player != null:
+		_intro_ajustar()
+		return true
+	var sd: String = converter.session_dir
+	if sd.is_empty() or not FileAccess.file_exists(sd.path_join("intro-video")):
+		return false
+	DirAccess.remove_absolute(sd.path_join("intro-video"))
+	var stream: VideoStream = load(converter.INTRO_VIDEO) as VideoStream if ResourceLoader.exists(converter.INTRO_VIDEO) else null
+	if stream == null:
+		_embed_marker("intro-video-done")
+		return false
+	intro_fundo = ColorRect.new()
+	intro_fundo.color = Color.BLACK
+	intro_fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_fundo.z_index = 100
+	intro_fundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	intro_player = VideoStreamPlayer.new()
+	intro_player.stream = stream
+	intro_player.expand = true
+	intro_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_fundo.add_child(intro_player)
+	add_child(intro_fundo)
+	_intro_ajustar()
+	intro_player.finished.connect(_intro_fim)
+	intro_player.play()
+	return true
+
+func _intro_ajustar() -> void:
+	if intro_player == null: return
+	var tela: Vector2 = get_viewport_rect().size
+	var altura: float = minf(tela.y, tela.x * 9.0 / 16.0)
+	var largura: float = altura * 16.0 / 9.0
+	intro_player.position = Vector2((tela.x - largura) * 0.5, (tela.y - altura) * 0.5)
+	intro_player.size = Vector2(largura, altura)
+
+func _intro_limpar() -> void:
+	if intro_player != null:
+		intro_player.stop()
+	if intro_fundo != null:
+		intro_fundo.queue_free()
+	intro_player = null
+	intro_fundo = null
+
+func _intro_fim() -> void:
+	if intro_player == null: return
+	_intro_limpar()
+	embed_neutral = true
+	_embed_send(0)
+	_embed_marker("intro-video-done")
+
 func _embed_tick() -> void:
 	var inicio_us := Time.get_ticks_usec()
 	if embed_exit_pending: return
+	if _intro_tick(): return
 	_estado_tick()
 	if embed_exit_pending: return
 	var paused := converter.sessao_pausada()
