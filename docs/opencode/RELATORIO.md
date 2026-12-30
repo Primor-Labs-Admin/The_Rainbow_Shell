@@ -548,3 +548,10 @@ Causa real: o placard do ano é um `CT_UI_P_BANNER` no canto de baixo à esquerd
 - Nota honesta: o commit `2730456` (base segue a altura) fica como código defensivo, sem efeito hoje; a afirmação daquele relatório de que corrigia a HUD "subindo" no worldmap não se confirmou — a altura é 224 nos dois. O que estava alto era só o botão Menu (subido pelo `linha_livre`), agora resolvido.
 - Validação: `campo.gd` compila; `rebirth/test_campo` 18 verificações, 0 falhas (cobrem: botão na base sem painel; painel no canto desce o botão para 219; painel bem acima não mexe; painel à direita não mexe; painel até o fundo sobe o botão). Confirmação ao vivo depende do F5 do produtor.
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Worldmap: revertido para o estado original, a pedido do produtor (30/12/2026, branch `work/main-atual`)
+
+O produtor pediu para desfazer as alterações do worldmap e deixar como estava. `rebirth/campo.gd` e `rebirth/test_campo.gd` foram restaurados ao estado anterior (commit `6418f9e`), desfazendo os três ajustes (`2730456` base segue altura, `b6b2b7e` limiar do placard, `967541c` botão abaixo do placard). O botão Menu volta a subir para cima do placard do ano, como era antes.
+
+- Validação: `rebirth/test_campo` 14 verificações, 0 falhas (volta ao conjunto original).
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
