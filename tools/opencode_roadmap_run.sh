@@ -4,7 +4,21 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 branch=test/roadmap-opencode
 [[ "$(git branch --show-current)" == "$branch" ]] || { echo "Branch incorreta; use $branch."; exit 2; }
-[[ "$(git remote get-url origin)" =~ Primor-Labs-Admin/The_Rainbow_Shell(\.git)?$ ]] || { echo "Remote incorreto."; exit 2; }
+# Check effective fetch AND every push URL (pushurl/insteadOf can redirect).
+# Never pass a retired remote, alternate host, multi-target push or secret-bearing URL.
+official_url() {
+    case "$1" in
+        https://github.com/Primor-Labs-Admin/The_Rainbow_Shell|https://github.com/Primor-Labs-Admin/The_Rainbow_Shell.git|git@github.com:Primor-Labs-Admin/The_Rainbow_Shell|git@github.com:Primor-Labs-Admin/The_Rainbow_Shell.git|ssh://git@github.com/Primor-Labs-Admin/The_Rainbow_Shell|ssh://git@github.com/Primor-Labs-Admin/The_Rainbow_Shell.git) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+verify_remote() {
+    local fetch push
+    fetch="$(git remote get-url --all origin)" || return 1
+    push="$(git remote get-url --push --all origin)" || return 1
+    official_url "$fetch" && official_url "$push"
+}
+verify_remote || { echo "Remote de leitura/envio não é o repositório oficial único. Publicação bloqueada."; exit 2; }
 [[ -z "$(git status --porcelain)" ]] || { echo "Há alterações locais. Preserve/revise antes de iniciar."; exit 2; }
 command -v opencode >/dev/null || { echo "OpenCode não encontrado."; exit 2; }
 command -v ollama >/dev/null || { echo "Ollama não encontrado."; exit 2; }
@@ -49,5 +63,6 @@ print("Filtro de caminhos e tamanhos aprovado. Revise conteúdo/licenças antes 
 PY
 git log --oneline "$base..HEAD"
 # Publish only the authorized test branch, never force or merge.
+verify_remote || { echo "Remote alterado durante o lote; publicação bloqueada."; exit 3; }
 git push origin HEAD:refs/heads/test/roadmap-opencode
 echo "Lote experimental publicado; main e releases preservadas."

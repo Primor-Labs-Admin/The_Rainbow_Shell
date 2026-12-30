@@ -1,0 +1,76 @@
+diff --git a/tools/trsmod.py b/tools/trsmod.py
+--- a/tools/trsmod.py
++++ b/tools/trsmod.py
+@@ -21,7 +21,9 @@
+ import zipfile
+ 
+ FORMATO = "trsmod/1"
+-EXT_OK = {"json", "png", "mp3", "ogg", "wav", "txt", "md"}
++EXT_OK = {"json", "png", "mp3", "ogg", "wav", "txt", "md", "ctme", "ctix", "rgba", "ogv"}
++VIDEO_RE = re.compile(r"[A-Za-z0-9_-]{1,64}\.ogv", re.ASCII)
++HD_RGBA_RE = re.compile(r"[A-Za-z0-9_-]{1,64}\.rgba", re.ASCII)
+ EXT_PROIBIDA = {"sfc", "smc", "srm", "state", "ctmd", "dat"}
+ MAX_ARQS = 2000
+ MAX_BYTES = 256 * 1024 * 1024
+@@ -214,7 +216,7 @@ def conferir(caminho, rom=None):
+         if modo not in (0, stat.S_IFREG) or i.flag_bits & 1:
+             erros.append("arquivo especial ou criptografado: " + n)
+             continue
+-        if n.startswith("/") or "\\" in n or ".." in n.split("/") or ":" in n:
++        if n.startswith("/") or "\\" in n or any(p in ("", ".", "..") for p in n.split("/")) or ":" in n:
+             erros.append("caminho perigoso: " + n)
+             continue
+         ext = n.rsplit(".", 1)[-1].lower() if "." in n.split("/")[-1] else ""
+@@ -224,6 +226,17 @@ def conferir(caminho, rom=None):
+         if ext not in EXT_OK:
+             erros.append("extensão não aceita: " + n)
+             continue
++        partes = n.split("/")
++        if ext == "ctme" and (len(partes) != 2 or partes[-1] != "mapa.ctme"):
++            erros.append("arquivo CTME fora do perfil: " + n)
++            continue
++        if ext in ("ctix", "rgba") and (len(partes) != 3 or partes[1] != "hd" or
++                (partes[-1] != "index.ctix" and not HD_RGBA_RE.fullmatch(partes[-1]))):
++            erros.append("recurso HD fora do perfil: " + n)
++            continue
++        if ext == "ogv" and (len(partes) != 2 or not VIDEO_RE.fullmatch(partes[-1]) or not 0 < i.file_size <= MAX_BYTES):
++            erros.append("cinemática fora do perfil: " + n)
++            continue
+         if n == "pacote.json":
+             continue
+         if "/" not in n:
+@@ -255,7 +268,15 @@ def conferir(caminho, rom=None):
+         if not ID_RE.match(m["id"]) or m["id"] != pasta:
+             erros.append("%s: o id do mod (%s) tem que ser igual ao nome da pasta e só ter a-z 0-9 _" % (pasta, m["id"]))
+             continue
++        videos = set()
+         for o in m["options"]:
++            if "cinematicas" in o:
++                cin = o["cinematicas"]
++                f = cin.get("abertura") if isinstance(cin, dict) and set(cin) == {"abertura"} else None
++                if not isinstance(f, str) or not VIDEO_RE.fullmatch(f) or pasta + "/" + f not in arqs or o["id"] == "desligado":
++                    erros.append("%s: abertura inválida ou ausente na opção %s" % (pasta, o["id"]))
++                else:
++                    videos.add(pasta + "/" + f)
+             for k, v in (o.get("voz") or {}).items():
+                 for f in (v if isinstance(v, list) else [v] if isinstance(v, str) else []):
+                     if pasta + "/" + f not in arqs:
+@@ -277,6 +298,9 @@ def conferir(caminho, rom=None):
+                         erros.append("%s: os bytes da ROM em %s não são os esperados (ROM diferente?)" % (pasta, p["addr"]))
+                     elif nb == velho and "copiar" not in p:
+                         erros.append("%s: a troca em %s repete os bytes da ROM (cópia de trecho do jogo)" % (pasta, p["addr"]))
++        for f in arqs:
++            if f.lower().endswith(".ogv") and f not in videos:
++                erros.append("cinemática não declarada: " + f)
+         mods[pasta] = m
+     z.close()
+     return erros, {"mods": sorted(mods), "arquivos": len(infos), "bytes": sum(i.file_size for i in infos)}
+@@ -312,6 +336,8 @@ def empacotar(pastas, saida, nome, versao, rom=None):
+                     if a.startswith(".") or a.startswith("_") or a in FORA_DO_PACOTE:
+                         continue
+                     full = os.path.join(raiz, a)
++                    if a.lower().endswith(".ogv") and os.path.islink(full):
++                        raise ValueError("cinemática não pode ser link simbólico: " + full)
+                     rel = mid + "/" + os.path.relpath(full, p).replace(os.sep, "/")
+                     zi = zipfile.ZipInfo(rel, date_time=(2026, 1, 1, 0, 0, 0))   # data fixa: o mesmo pacote dá o mesmo ZIP
+                     zi.compress_type = zipfile.ZIP_DEFLATED

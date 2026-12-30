@@ -1,13 +1,22 @@
 extends RefCounted
 const Desempenho = preload("res://desempenho.gd")
 ## Presentation filters over the native 1x picture (TAF2 frame).
-## Lightweight build: keeps only Original (sharp bilinear), Suavizado (cubic bilinear) and Varredura suave (scanlines),
-## preserving the 255,0,254 color-key for Octopath UI panels without heavy multi-pass/xBR/NTSC/bloom/dedither sampling.
-const MODOS := {"nitido": 0, "suave": 1, "scanlines": 2}
+## Lightweight GPU-only presentation filters over the native 1x picture (TAF2 frame).
+## Zero engine CPU impact: all modes run in a single cheap fragment pass preserving the 255,0,254 color-key.
+const MODOS := {
+	"nitido": 0,
+	"suave": 1,
+	"scanlines": 2,
+	"crt_leve": 3,
+	"lcd_grade": 4,
+	"cores_quentes": 5,
+	"cinematografico": 6,
+	"nitidez_extra": 7,
+}
 const SHADER := """
 shader_type canvas_item;
 render_mode unshaded;
-uniform int modo = 0;                     // 0 nítido, 1 suave, 2 varredura suave
+uniform int modo = 0;                     // 0 nítido, 1 suave, 2 varredura suave, 3 CRT leve, 4 LCD grade, 5 cores quentes, 6 cinematográfico, 7 nitidez extra
 uniform vec2 jogo = vec2(256.0, 224.0);   // pixels do próprio jogo (tamanho lógico)
 uniform bool chave = true;                // cor-chave 255,0,254 transparente
 
@@ -124,48 +133,106 @@ vec3 mapa_mundi(vec3 c, vec2 g, float t) {
 	}
 	return clamp(c, vec3(0.0), vec3(1.0));
 }
+vec2 coord_nitida(vec2 uv, vec2 tam) {
+	vec2 t = uv * tam;
+	vec2 escala = max(vec2(1.0), 1.0 / max(fwidth(t), vec2(1e-5)));
+	vec2 f = fract(t) - 0.5;
+	vec2 m = 0.5 - 0.5 / escala;
+	vec2 g = (f - clamp(f, -m, m)) * escala;
+	return floor(t) + 0.5 + g;
+}
 void fragment() {
 	vec4 r;
+	vec2 tam = vec2(textureSize(TEXTURE, 0));
 	if (modo == 0) {
-		vec2 tam = vec2(textureSize(TEXTURE, 0));
-		vec2 t = UV * tam;
-		vec2 escala = max(vec2(1.0), 1.0 / max(fwidth(t), vec2(1e-5)));
-		vec2 f = fract(t) - 0.5;
-		vec2 m = 0.5 - 0.5 / escala;
-		vec2 g = (f - clamp(f, -m, m)) * escala;
-		r = bilinear(TEXTURE, floor(t) + 0.5 + g);
+		r = bilinear(TEXTURE, coord_nitida(UV, tam));
 	} else if (modo == 1) {
-		vec2 tam = vec2(textureSize(TEXTURE, 0));
 		vec2 u = UV * tam - 0.5;
 		vec2 i = floor(u);
 		vec2 w = u - i;
 		w = w * w * (3.0 - 2.0 * w);
 		r = bilinear(TEXTURE, i + 0.5 + w);
-	} else if (float(textureSize(TEXTURE, 0).y) > jogo.y * 1.5) {
-		// Quadro em alta definição (sprites HD, desenho em 2x-4x): amostra a textura inteira e só escurece entre as linhas do jogo.
-		// O caminho abaixo lê um ponto por pixel do jogo e devolveria a arte à resolução original.
-		vec2 t = UV * vec2(textureSize(TEXTURE, 0));
-		vec2 escala = max(vec2(1.0), 1.0 / max(fwidth(t), vec2(1e-5)));
-		vec2 f = fract(t) - 0.5;
-		vec2 m = 0.5 - 0.5 / escala;
-		r = bilinear(TEXTURE, floor(t) + 0.5 + (f - clamp(f, -m, m)) * escala);
+	} else if (modo == 2) {
+		if (tam.y > jogo.y * 1.5) {
+			// Quadro em alta definição (sprites HD, desenho em 2x-4x): amostra a textura inteira e só escurece entre as linhas do jogo.
+			r = bilinear(TEXTURE, coord_nitida(UV, tam));
+			float dy = fract(UV.y * jogo.y) - 0.5;
+			r.rgb *= mix(1.0, 0.80, smoothstep(0.15, 0.5, abs(dy)));
+		} else {
+			vec2 p = UV * jogo;
+			float yc = floor(p.y) + 0.5;
+			float dy = p.y - yc;
+			float y2 = clamp(yc + (dy >= 0.0 ? 1.0 : -1.0), 0.5, jogo.y - 0.5);
+			vec4 a = linha(TEXTURE, yc, p.x);
+			vec4 b = linha(TEXTURE, y2, p.x);
+			vec3 ca = a.a > 0.0 ? a.rgb / a.a : vec3(0.0);
+			vec3 cb = b.a > 0.0 ? b.rgb / b.a : vec3(0.0);
+			float wa = feixe(abs(dy), ca);
+			float wb = feixe(1.0 - abs(dy), cb);
+			float cob = mix(a.a, b.a, abs(dy));
+			vec3 cor = (a.rgb * wa + b.rgb * wb) / 0.92;
+			cor = cor / (1.0 + max(cor - vec3(cob), vec3(0.0)) * 0.6);
+			r = vec4(cor, cob);
+		}
+	} else if (modo == 3) {
+		// CRT leve: sharp bilinear + varredura discreta + máscara Trinitron suave + vinheta leve (mesmo custo do nítido).
+		r = bilinear(TEXTURE, coord_nitida(UV, tam));
 		float dy = fract(UV.y * jogo.y) - 0.5;
-		r.rgb *= mix(1.0, 0.80, smoothstep(0.15, 0.5, abs(dy)));
+		float scan = mix(1.0, 0.82, smoothstep(0.16, 0.5, abs(dy)));
+		float sx = mod(floor(FRAGCOORD.x), 3.0);
+		vec3 masc = mix(vec3(0.94), vec3(1.03), vec3(sx < 0.5 ? 1.0 : 0.0, sx >= 0.5 && sx < 1.5 ? 1.0 : 0.0, sx >= 1.5 ? 1.0 : 0.0));
+		vec2 v = UV * 2.0 - 1.0;
+		float vig = 1.0 - dot(v, v) * 0.07;
+		r.rgb *= scan * masc * vig;
+	} else if (modo == 4) {
+		// LCD / Portátil: grade fina horizontal e vertical acompanhando a malha do jogo.
+		r = bilinear(TEXTURE, coord_nitida(UV, tam));
+		vec2 g = abs(fract(UV * jogo) - 0.5);
+		float gx = mix(1.0, 0.88, smoothstep(0.32, 0.5, g.x));
+		float gy = mix(1.0, 0.84, smoothstep(0.28, 0.5, g.y));
+		r.rgb *= gx * gy;
+	} else if (modo == 5) {
+		// Cores quentes (CRT anos 90): leve aquecimento de fósforo e saturação equilibrada, sem leituras extras.
+		r = bilinear(TEXTURE, coord_nitida(UV, tam));
+		if (r.a > 0.002) {
+			vec3 c = r.rgb / r.a;
+			c = pow(max(c, vec3(0.0)), vec3(1.04)) * vec3(1.05, 1.01, 0.94);
+			float y = luma(c);
+			c = mix(vec3(y), c, 1.12);
+			r.rgb = clamp(c, vec3(0.0), vec3(1.0)) * r.a;
+		}
+	} else if (modo == 6) {
+		// Cinematográfico (Dobra Viva): curva S suave, realce morno nas altas luzes e vinheta discreta.
+		r = bilinear(TEXTURE, coord_nitida(UV, tam));
+		if (r.a > 0.002) {
+			vec3 c = clamp(r.rgb / r.a, vec3(0.0), vec3(1.0));
+			vec3 s = c * c * (3.0 - 2.0 * c);
+			c = mix(c, s, 0.28);
+			c *= mix(vec3(0.97, 0.99, 1.03), vec3(1.04, 1.01, 0.96), luma(c));
+			vec2 v = UV * 2.0 - 1.0;
+			c *= 1.0 - dot(v, v) * 0.06;
+			r.rgb = clamp(c, vec3(0.0), vec3(1.0)) * r.a;
+		}
 	} else {
-		vec2 p = UV * jogo;
-		float yc = floor(p.y) + 0.5;
-		float dy = p.y - yc;
-		float y2 = clamp(yc + (dy >= 0.0 ? 1.0 : -1.0), 0.5, jogo.y - 0.5);
-		vec4 a = linha(TEXTURE, yc, p.x);
-		vec4 b = linha(TEXTURE, y2, p.x);
-		vec3 ca = a.a > 0.0 ? a.rgb / a.a : vec3(0.0);
-		vec3 cb = b.a > 0.0 ? b.rgb / b.a : vec3(0.0);
-		float wa = feixe(abs(dy), ca);
-		float wb = feixe(1.0 - abs(dy), cb);
-		float cob = mix(a.a, b.a, abs(dy));
-		vec3 cor = (a.rgb * wa + b.rgb * wb) / 0.92;
-		cor = cor / (1.0 + max(cor - vec3(cob), vec3(0.0)) * 0.6);
-		r = vec4(cor, cob);
+		// Nitidez reforçada (CAS leve em 1 passo): realça detalhes de texturas 3D/HD sem halos.
+		ivec2 p = clamp(ivec2(floor(UV * tam)), ivec2(0), ivec2(tam) - 1);
+		vec4 c = bilinear(TEXTURE, coord_nitida(UV, tam));
+		if (c.a > 0.002) {
+			vec4 n = texel(TEXTURE, p + ivec2(0, -1));
+			vec4 s = texel(TEXTURE, p + ivec2(0, 1));
+			vec4 l = texel(TEXTURE, p + ivec2(-1, 0));
+			vec4 d = texel(TEXTURE, p + ivec2(1, 0));
+			float w = n.a + s.a + l.a + d.a;
+			if (w > 3.5) {
+				vec3 c0 = c.rgb / c.a;
+				vec3 avg = (n.rgb + s.rgb + l.rgb + d.rgb) / w;
+				vec3 mn = min(c0, min(min(n.rgb, s.rgb), min(l.rgb, d.rgb)));
+				vec3 mx = max(c0, max(max(n.rgb, s.rgb), max(l.rgb, d.rgb)));
+				vec3 sharp = clamp(c0 + (c0 - avg) * 0.35, mn, mx);
+				c.rgb = sharp * c.a;
+			}
+		}
+		r = c;
 	}
 	if (r.a <= 0.002) {
 		COLOR = vec4(0.0);

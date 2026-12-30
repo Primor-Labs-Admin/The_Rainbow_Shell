@@ -1,5 +1,7 @@
 # Contributing · Como contribuir
 
+**Official destination / Destino oficial:** contribute only to `Primor-Labs-Admin/The_Rainbow_Shell`. The former ctport is retired; no pushes, PRs or synchronization there. / Contribua exclusivamente neste repositório. Não envie nada ao repositório descontinuado. [Continuity / Continuidade](docs/CONTINUIDADE_OFICIAL.md).
+
 *English first · Português junto*
 
 ## Never send / Nunca envie

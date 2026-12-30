@@ -21,15 +21,15 @@ Data: 16/12/2026 (America/Sao_Paulo)
 
 ## Publicação oficial 1.0.9 — 16/12/2026
 
-A release estável `v1.09` foi publicada no repositório oficial `Primor-Labs-Admin/the-rainbow-shell`:
-https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/tag/v1.09
+A release estável `v1.09` foi publicada no repositório oficial `Primor-Labs-Admin/The_Rainbow_Shell`:
+https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.09
 
 - Linux x86_64: 92.786.539 bytes; SHA-256 `9d10c260a0da54bd00520c9e301fe98d8eeed6cc6b083f48defae39612e161f6`.
 - Windows x86_64: 112.369.410 bytes; SHA-256 `17240a1fedef86b45ba9e73164d523f29af1d9f40cd9c58bf4de3bc0743b5d1c`.
 - CI de publicação `49707096807`: 4/4 jobs aprovados.
 - Regressão de saves/launcher `49708343020`: 1/1 job aprovado, incluindo 14 assertions de data/slot, pausa com 68 checks, cinco suítes Abalone e DEV09 com 134 checks.
 - A build foi fixada no commit integrado `d196a70279f409b10b1a3faed53d77aac5da78b7`; commits posteriores ajustaram somente workflows e documentação.
-- O repositório de distribuição está privado. H01–H13 físicos continuam pendentes.
+- Registro histórico: na época da publicação havia restrições de acesso; o repositório oficial atual é público. H01–H13 físicos continuam pendentes conforme este registro.
 
 ## Limites conhecidos
 
@@ -39,7 +39,7 @@ https://github.com/Primor-Labs-Admin/the-rainbow-shell/releases/tag/v1.09
 
 ## Distribuição
 
-- Repositório oficial de distribuição: https://github.com/Primor-Labs-Admin/the-rainbow-shell
+- Repositório oficial de distribuição: https://github.com/Primor-Labs-Admin/The_Rainbow_Shell
 - Tag planejada: `v1.09` (não publicada; aguarda homologação H01–H13).
 - Pacotes: Linux x86_64 (`.tar.gz`) e Windows x86_64 (`.zip`), com checksums SHA-256.
 - Iniciadores de dois cliques: `JOGAR` no Linux e `JOGAR.exe` no Windows.

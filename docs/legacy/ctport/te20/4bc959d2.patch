@@ -1,0 +1,68 @@
+diff --git a/abalone/project/mods.gd b/abalone/project/mods.gd
+--- a/abalone/project/mods.gd
++++ b/abalone/project/mods.gd
+@@ -806,6 +806,10 @@ static func pacote_preflight(path: String) -> bool:
+ 			print_verbose("HD/ZIP validation control 25 rejected")
+ 			return false
+ 		var parts := name.split("/")
++		if name.get_extension().to_lower() == "ogv":
++			var video_mode := (cd.decode_u32(pos+38) >> 16) & 0xf000
++			if video_mode not in [0,0x8000] or expanded == 0 or parts.size() != 2 or not cinematic_name(parts[-1]):
++				return false
+ 		if parts.size() >= 2 and parts[1] == "hd":
+ 			var mode := (cd.decode_u32(pos+38) >> 16) & 0xf000
+ 			if mode not in [0,0x8000] or name.ends_with("/"):
+@@ -1051,7 +1055,7 @@ static func parse_choices(s: String) -> Dictionary:
+ # ---- pacotes .trsmod (docs/MODS_SEPARADOS.md): instalar, conferir, remover ---------------------------------
+ # Um .trsmod e um ZIP com uma pasta por mod (pasta = id do mod) e um pacote.json opcional. As regras sao as mesmas de
+ # tools/trsmod.py conferir. A ROM (se vier) so e lida: confere orig_sha256 e recusa troca igual aos bytes da ROM.
+-const PACOTE_EXT_OK := ["json", "png", "mp3", "ogg", "wav", "txt", "md", "ctme", "ctix", "rgba"]
++const PACOTE_EXT_OK := ["json", "png", "mp3", "ogg", "wav", "txt", "md", "ctme", "ctix", "rgba", "ogv"]
+ const PACOTE_EXT_PROIBIDA := ["sfc", "smc", "srm", "state", "ctmd", "dat"]
+ const PACOTE_MAX_ARQS := 2000
+ const PACOTE_MAX_BYTES := 256 * 1024 * 1024
+@@ -1081,6 +1085,14 @@ static func _id_ok(s: String) -> bool:
+ 	return true
+ 
+ 
++static func cinematic_name(value) -> bool:
++	if not value is String:
++		return false
++	var rx := RegEx.new()
++	rx.compile("^[A-Za-z0-9_-]{1,64}\\.ogv\\z")
++	return rx.search(value) != null
++
++
+ # Le e confere o pacote. Devolve {"ok", "erros": [...], "nome", "mods": {id: mod.json}, "arquivos": {caminho: bytes}}.
+ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteArray()) -> Dictionary:
+ 	var r := {"ok": false, "erros": [], "nome": caminho.get_file().get_basename(), "mods": {}, "arquivos": {}, "hd_digests": {}}
+@@ -1168,7 +1180,19 @@ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteAr
+ 			else:
+ 				r["hd_digests"][p] = sha(r["arquivos"][String(p)+"/hd/manifest.json"],HashingContext.HASH_SHA256)
+ 		var map_declared := false
++		var videos := {}
+ 		for o in m["options"]:
++			if o.has("cinematicas"):
++				var cin = o["cinematicas"]
++				var f = cin.get("abertura") if cin is Dictionary and cin.size() == 1 else null
++				if not cinematic_name(f) or o["id"] == "desligado":
++					r["erros"].append("%s: declaração de abertura inválida" % p)
++				else:
++					var video_path := String(p) + "/" + String(f)
++					if not r["arquivos"].has(video_path) or r["arquivos"][video_path].is_empty():
++						r["erros"].append("%s: abertura ausente ou vazia" % p)
++					else:
++						videos[video_path] = true
+ 			if o.has("mapa_edicoes"):
+ 				map_declared = true
+ 				var file: String = String(p) + "/mapa.ctme"
+@@ -1238,6 +1262,9 @@ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteAr
+ 					r["erros"].append("%s: os bytes da ROM em %s não são os esperados (ROM diferente?)" % [p, pt["addr"]])
+ 				elif nb == velho and not pt.has("copiar"):
+ 					r["erros"].append("%s: a troca em %s repete os bytes da ROM (cópia de trecho do jogo)" % [p, pt["addr"]])
++		for video_path in r["arquivos"]:
++			if String(video_path).begins_with(String(p) + "/") and String(video_path).get_extension().to_lower() == "ogv" and not videos.has(video_path):
++				r["erros"].append("cinemática não declarada: " + String(video_path))
+ 		if r["arquivos"].has(String(p) + "/mapa.ctme") and not map_declared:
+ 			r["erros"].append("%s: mapa não declarado" % p)
+ 		r["mods"][p] = m

@@ -744,6 +744,56 @@ func run() -> void:
 	h.converter.cursor_segue = cursor_anterior
 	h._save_choices()
 	h.option_group = 0
+	# 29/12: "Nomes originais" abaixo de Crono falante (só com o jogo em português), padrão desligado, gravado em .nomes_originais
+	var no_anterior: bool = h.converter.nomes_originais
+	var idioma_anterior: String = h.converter.interface_language
+	h.converter.interface_language = "pt"
+	ck(h._menu_linhas("geral").any(func(l): return l["id"] == "nomes_originais"), "nomes originais: linha aparece com o jogo em português")
+	h.converter.interface_language = "en"
+	ck(not h._menu_linhas("geral").any(func(l): return l["id"] == "nomes_originais"), "nomes originais: sem linha em inglês")
+	h.converter.interface_language = "pt"
+	h.converter.nomes_originais = false
+	h._menu_mudar("nomes_originais", 1)
+	ck(h.converter.nomes_originais, "nomes originais: ligar")
+	h.converter.nomes_originais = false
+	h._load_choices()
+	ck(h.converter.nomes_originais, "nomes originais: relê preferência")
+	h._menu_mudar("nomes_originais", 1)
+	ck(not h.converter.nomes_originais, "nomes originais: desliga")
+	h.converter.nomes_originais = no_anterior
+	h.converter.interface_language = idioma_anterior
+	# 30/12: "Introdução em vídeo" em Geral, padrão ligado, gravado em .intro_video; o vídeo toca ao receber o marcador do motor
+	var iv_anterior: bool = h.converter.intro_video
+	ck(ResourceLoader.exists(h.converter.INTRO_VIDEO), "introdução em vídeo: o recurso res://video/abertura.ogv existe")
+	ck(h._menu_linhas("geral").any(func(l): return l["id"] == "intro_video"), "introdução em vídeo: linha aparece em Geral")
+	h.converter.intro_video = true
+	h._menu_mudar("intro_video", 1)
+	ck(not h.converter.intro_video, "introdução em vídeo: desliga")
+	h.converter.intro_video = true
+	h._load_choices()
+	ck(not h.converter.intro_video, "introdução em vídeo: relê preferência")
+	h._menu_mudar("intro_video", 1)
+	ck(h.converter.intro_video, "introdução em vídeo: religa")
+	h.converter.intro_video = iv_anterior
+	h._save_choices()
+	var iv_sessao_antes: String = h.converter.session_dir
+	var iv_sessao: String = iv_sessao_antes
+	if iv_sessao.is_empty():
+		iv_sessao = OS.get_temp_dir().path_join("trs-intro-" + str(Time.get_ticks_usec()))
+		DirAccess.make_dir_recursive_absolute(iv_sessao)
+		h.converter.session_dir = iv_sessao
+	if true:
+		ck(not h._intro_tick(), "introdução em vídeo: sem marcador, nada toca")
+		h._embed_marker("intro-video")
+		ck(h._intro_tick() and h.intro_player != null, "introdução em vídeo: o marcador do motor inicia o vídeo")
+		ck(not FileAccess.file_exists(iv_sessao.path_join("intro-video")), "introdução em vídeo: o marcador é consumido")
+		ck(h.intro_player != null and h.intro_player.stream != null, "introdução em vídeo: fluxo Theora carregado")
+		h._intro_fim()
+		ck(h.intro_player == null and FileAccess.file_exists(iv_sessao.path_join("intro-video-done")), "introdução em vídeo: ao terminar ou pular, responde intro-video-done")
+		DirAccess.remove_absolute(iv_sessao.path_join("intro-video-done"))
+		if iv_sessao != iv_sessao_antes:
+			DirAccess.remove_absolute(iv_sessao)
+			h.converter.session_dir = iv_sessao_antes
 	# 1.1.4: "Ataque automático" em Combate (grupo 2), padrão desligado, gravado em .ataque_auto
 	var auto_anterior: bool = h.converter.ataque_auto
 	h.option_group = 2
@@ -762,7 +812,7 @@ func run() -> void:
 	h._menu_mudar("ataque_auto", 1)
 	ck(not h.converter.ataque_auto, "ataque automático: desliga")
 	h.converter.ataque_auto = auto_anterior
-	# 26/12: "Personagens em HD no mapa" em Efeitos visuais (grupo 5), padrão desligado, gravado em .mapa_hd
+	# 26/12: "Sprites HD - Mapa" (antes "Personagens em HD no mapa") em Efeitos visuais (grupo 5), padrão desligado, gravado em .mapa_hd
 	var mapa_anterior: bool = h.converter.mapa_hd
 	h.converter.mapa_hd = false
 	h._save_choices()
@@ -770,7 +820,7 @@ func run() -> void:
 	var mapa_linha := {}
 	for l in h._menu_linhas("visual"):
 		if l["id"] == "mapa_hd": mapa_linha = l
-	ck(not mapa_linha.is_empty() and mapa_linha["tipo"] == "escolha" and mapa_linha["valor"] == "Desligado", "mapa em HD: linha em Efeitos visuais")
+	ck(not mapa_linha.is_empty() and mapa_linha["tipo"] == "escolha" and mapa_linha["valor"] == "Desligado" and mapa_linha["nome"] == "Sprites HD - Mapa", "mapa em HD: linha em Efeitos visuais")
 	h._menu_mudar("mapa_hd", 1)
 	var mapa_salvo = JSON.parse_string(FileAccess.get_file_as_string(h._choice_path()))
 	ck(h.converter.mapa_hd and mapa_salvo is Dictionary and mapa_salvo.get(".mapa_hd", false) == true, "mapa em HD: ligar grava .mapa_hd=true")

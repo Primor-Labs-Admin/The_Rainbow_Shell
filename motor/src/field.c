@@ -220,6 +220,29 @@ static int hostTrace(void) {
   if (tr < 0) { const char* e = getenv("CT_HOST_TRACE"); tr = (e && *e) ? 1 : 0; }
   return tr;
 }
+// The sound card's clock and the computer's never agree: a queue fed one frame per frame slowly fills or empties, and a
+// dropped or missing 1/60 s is a crack. So the block is stretched or shrunk by at most 0.4 % (not heard as pitch) to
+// hold the queue at a level. Catmull-Rom between samples; `out` takes n + 8 pairs. Returns the pairs written.
+static int somAjusta(const int16_t* in, int n, int16_t* out, double queued, double alvo, int novo) {
+  static double h[3][2], pos, nivel; static int tem;
+  if (novo || !tem) { for (int i = 0; i < 3; i++) h[i][0] = h[i][1] = 0; pos = 0; nivel = alvo; tem = 1; }
+  nivel += (queued - nivel) * .05;                                   // (the device takes 1024 at a time: the level is a mean)
+  double e = (nivel - alvo) / n * .002; e = e > .004 ? .004 : e < -.004 ? -.004 : e;
+  int o = 0;
+  while (pos < n && o < n + 8) {
+    const int i = (int)pos; const double t = pos - i;
+    for (int c = 0; c < 2; c++) {
+      #define P(k) ((k) < 3 ? h[k][c] : (double)in[((k) - 3) * 2 + c])
+      const double a = P(i), b = P(i + 1), d = P(i + 2), f = P(i + 3);
+      #undef P
+      double v = b + .5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - f + t * (3 * (b - d) + f - a)));
+      if (novo && o < 240) v = v * o / 240;                          // (after silence: 5 ms up, no step)
+      out[o * 2 + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : lrint(v)); }
+    o++; pos += 1 + e; }
+  pos -= n;
+  for (int i = 0; i < 3; i++) for (int c = 0; c < 2; c++) h[i][c] = in[(n - 3 + i) * 2 + c];
+  return o;
+}
 static double g_hostWorkT = -1.0;       // (CT_HOST_TRACE=2: where the last pace ended -- a pass's work starts there)
 static void hostPaceDo(void);
 static void hostPace(void) {             // called once per engine frame, after its present
@@ -265,6 +288,10 @@ static void hostPaceDo(void) {
     for (;;) {
       double rem = due - hostNowMs();
       if (rem <= 0) break;
+#ifndef _WIN32
+      // (a Linux sleep wakes within a few hundredths of a ms: up to 0.2 ms short of the beat, instead of spinning the last 2)
+      if (timerQ <= 0) { if (rem > .3) { const struct timespec ts = { 0, (long)((rem - .2) * 1e6) }; nanosleep(&ts, NULL); } else SDL_Delay(0); continue; }
+#endif
       Uint32 d = rem > 2.0 ? (Uint32)(rem - 1.0) : 0;
       if (timerQ > 0 && d > 0) d = (d + (Uint32)timerQ - 1) / (Uint32)timerQ * (Uint32)timerQ;
       SDL_Delay(d);
@@ -577,7 +604,8 @@ static void owArtLatch(World* w) {
     if (cls == 0x3404 || cls == 0x3AE2) {
       const int slot = cls == 0x3404 ? 0 : B[0x24]; if (slot > 2) continue;
       const int hero = w->wram[0x2980 + slot]; if (!CtSprMundoHas(hero)) continue;
-      art = CtSprMundoStep(P->key, hero, B[0x28] & 3, B[0x28] >> 7, tick);
+      art = CtSprMundoStep(P->key, hero, B[0x28] & 3, B[0x28] >> 7,
+                           B[OWOBJ_ANIMBK] == 0xC3 ? B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8) : 0, tick);
     } else {
       if (B[OWOBJ_ANIMBK] != 0xC3) continue;
       art = CtSprMundoFrame(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)); if (!art.rgba) continue;
@@ -3372,7 +3400,8 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
   }
   { int k = h >= CAMH ? h / CAMH : 1; if (k < 1) k = 1;
     CtPresentSetLogical(pr, w / k, h / k, CtSettingsGet()->aspect == CT_ASPECT_4_3 && w / k <= hostWideW() ? 1167 : 1000); }   // (wider: the Rebirth menu's own 4:3 picture)
-  CtPresentSetPicSize(pr, w, h); CtPresentUpload(pr, pic);
+  CtPresentSetPicSize(pr, w, h);
+  if (!(pic == g_hostPic && pic && CtPresentUploadOwned(pr, &g_hostPic, &g_hostPicN))) CtPresentUpload(pr, pic);   // (pic stays readable until the next picture)
   g_hostLastUp = pic; g_hostLastUpW = w; g_hostLastUpH = h;
 }
 // The title sequence's own picture (title_intro.h CtTitleIntroRenderEx): when a frame was the $C3 machine's, the host
@@ -6373,6 +6402,17 @@ static inline size_t fieldBaseAt(const Field* f, int x, int y) {
   if ((unsigned)x >= (unsigned)f->W) { x %= f->W; if (x < 0) x += f->W; }
   if ((unsigned)y >= (unsigned)f->H) { y %= f->H; if (y < 0) y += f->H; }
   return (size_t)y * (size_t)f->W + (size_t)x;
+}
+// Where n pixels of row y from column x start when they lie side by side on the canvas, or -1 (the row wraps: fieldBaseAt,
+// a pixel at a time). The composition's passes over the whole screen take a row at once with it.
+static inline long fieldRowAt(const Field* f, int x, int y, int n) {
+  return x >= 0 && n > 0 && x + n <= f->W ? (long)fieldBaseAt(f, x, y) : -1;
+}
+// The first x from x on whose byte is not 0, or n (eight at a time).
+static inline int fieldNextSet(const uint8_t* p, int x, int n) {
+  for (; x + 8 <= n; x += 8) { uint64_t v; memcpy(&v, p + x, 8); if (v) break; }
+  while (x < n && !p[x]) x++;
+  return x;
 }
 // A sala 473 (a Epoch no mar, antes e depois das asas) tem 512 colunas, mas a cena é só a primeira tela: nas colunas 262 a
 // 378 o mapa guarda a peça das asas abertas, de onde o roteiro a copia para a nave. Em tela larga a peça aparecia à
@@ -10332,7 +10372,7 @@ static void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_
     if (CtUiBattleFoeBars() && CtBattleUiMsgTarget()) return;   // (the name and HP stand over the enemy's bar)
     if (CtBattleUiMsgReward()) return;                            // (the line is in the pile: CtUiBattleReward)
     if (CtBattleUiMsgSkill()) return;                             // (the name stands over the enemy: CtUiBattleSkill)
-    if (CtUiBattleRebirth() && CtBattleUiMsgTech()) return;       // (the description stands under the list: rebirthNote)
+    if ((CtUiBattleRebirth() || CtUiBattleOver()) && CtBattleUiMsgTech()) return;       // (the description stands under the list: rebirthNote)
     char words[600]; CtBattleUiMsgText(words, sizeof words);
     int a = g_uiOpacity * 255 / 100;
     CtUiBattleMessage(boxTop + g_fillBoxDy, band ? band : CT_BRESULT_H, hostWideW(), a < 110 ? 110 : a, words);
@@ -12716,6 +12756,38 @@ static int fieldSessionPaused(void){char p[4096];if(!fieldSessionPath("paused",p
  int ok=write(fd,"1",1)==1;close(fd);if(!ok)unlink(p);return ok;}
 static int fieldSessionResume(void){char p[4096];uint8_t b;if(!fieldSessionPath("resume",p)||CtSramRead(p,&b,1)!=1||b!='1')return 0;return unlink(p)==0;}
 static void fieldSessionClear(void){char p[4096];if(fieldSessionPath("paused",p))unlink(p);if(fieldSessionPath("resume",p))unlink(p);}
+#endif
+// The Rainbow Shell: the opening video of a new game (replaces the 1000 A.D. overworld pan, the "Crono! Good morning"
+// page and the walk to the bedroom). Embedded host only: the engine publishes the marker `intro-video`, the launcher
+// takes it, plays the video over the window and answers `intro-video-done`. The simulation and the audio wait meanwhile,
+// as in the pause. A host that does not take the marker within 5 s is not going to play it: carry on without.
+// Returns 1 when the host asked to quit.
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+static int fieldIntroVideoPending(void){char p[4096];struct stat st;return fieldSessionPath("intro-video",p)&&!lstat(p,&st);}
+static int fieldIntroVideo(SDL_AudioDeviceID dev){
+  if(!CtEmbedEnabled())return 0;
+  int wasPlaying=dev&&SDL_GetAudioDeviceStatus(dev)==SDL_AUDIO_PLAYING;
+  if(dev)SDL_PauseAudioDevice(dev,1);
+  CtEmbedTake("intro-video-done");
+  int quit=0;
+  if(CtEmbedWrite("intro-video","intro-video.tmp","1",1,NULL,0)){
+    Uint32 t0=SDL_GetTicks();
+    while(CtEmbedAlive()){
+      if(CtEmbedTake("quit")){quit=1;break;}
+      CtEmbedReadInput(&g_embedInput,1);
+      if(CtEmbedTake("intro-video-done"))break;
+      if(SDL_GetTicks()-t0>5000&&fieldIntroVideoPending()){CtEmbedTake("intro-video");break;}
+      SDL_Delay(8);
+    }
+    if(!CtEmbedAlive())quit=1;
+    CtEmbedTake("intro-video");CtEmbedTake("intro-video-done");
+  }
+  CtTouchPadReset();g_hostT0=-1.0;g_hostFrames=0;
+  if(dev&&wasPlaying){SDL_ClearQueuedAudio(dev);if(!quit)SDL_PauseAudioDevice(dev,0);}
+  return quit;
+}
+#else
+static int fieldIntroVideo(SDL_AudioDeviceID dev){(void)dev;return 0;}
 #endif
 // Home pauses simulation/audio and returns to Abalone in its existing window.
 // Non-embedded legacy hosts retain the former minimize/restore path.
@@ -15684,6 +15756,7 @@ int main(int argc, char** argv) {
             // clear; the dropped block is one 1/60 s at a 100 ms backlog.
             Uint32 q = SDL_GetQueuedAudioSize(audioDev);
             if ((long)q > paceMaxQ) paceMaxQ = (long)q;
+            if (hostTrace() && frameNo % 20 == 0) fprintf(stderr, "host: frame %d audio queue %u B\n", frameNo, (unsigned)q);
             // The frame's samples are taken every tick and only queued under the gate -- the reference's own order
             // (it generates a frame of audio whether or not it hands it over), so the output stream a probe reads
             // (CT_AUDIO_PCM) does not depend on how fast the device drains.
@@ -15691,7 +15764,7 @@ int main(int argc, char** argv) {
               CtAudioSamplesPair(audio,audioBuf,audioAlt,audioSamplesPerFrame);
               memcpy(audioBuf,audioAlt,(size_t)audioSamplesPerFrame*2*sizeof *audioBuf);
             } else CtAudioSamples(audio, audioBuf, audioSamplesPerFrame);
-            if (!g_teFast.active && q <= (Uint32)audioSamplesPerFrame * 4 * 6) {
+            if (!g_teFast.active && q <= (Uint32)audioSamplesPerFrame * 4 * (somFolga ? 12 : 6)) {
               CtVozOpcao(CtSettingsGet()->vozes);                // (a opção pode mudar no F1 durante o jogo)
               CtVozMixGain(audioBuf, audioSamplesPerFrame, CtSettingsGet()->voiceVolume);          // The Rainbow Shell: as vozes dos golpes (só som; desligadas = nada)
               { const CtSettings* st = CtSettingsGet();           // the player's volume (settings.h), on the output only
@@ -15703,9 +15776,14 @@ int main(int argc, char** argv) {
               // quadro vira outro buraco; com folga (silêncio de somFolga quadros, uma vez) os atrasos pequenos somem.
               if (q == 0) {
                 if (paceQueued) somVazios++;
+                if (hostTrace()) fprintf(stderr, "host: frame %d audio queue empty\n", frameNo);
                 for (int k = 0; k < somFolga; k++) SDL_QueueAudio(audioDev, somSilencio, (Uint32)audioSamplesPerFrame * 4);
               }
-              SDL_QueueAudio(audioDev, audioBuf, (Uint32)audioSamplesPerFrame * 4);
+              if (somFolga && audioSamplesPerFrame >= 8 && audioSamplesPerFrame <= 3200) {
+                static int16_t aj[(3200 + 8) * 2];
+                const int k = somAjusta(audioBuf, audioSamplesPerFrame, aj, q / 4.0, audioSamplesPerFrame * (somFolga + .5), q == 0);
+                SDL_QueueAudio(audioDev, aj, (Uint32)k * 4);
+              } else SDL_QueueAudio(audioDev, audioBuf, (Uint32)audioSamplesPerFrame * 4);
               paceQueued++;
             } else { paceSkipped++;
                      if (hostTrace()) fprintf(stderr, "host: frame %d audio block dropped by the level gate (queue %u B)\n", frameNo, (unsigned)q); }
@@ -18821,7 +18899,7 @@ int main(int argc, char** argv) {
               // C2/A71E's loop: C2/A7B7 once a frame, 24 steps, C2/A321's build on the 24th; then C2/9C5B's yield, and the
               // frame after runs C2/9C5E-9C67 -- the second blip and the list (C2/8953, C2/A569, FC1B). No input is read.
               if (++menuEqSlide == 24) s7[0x0D9A]--;                            // C2/A321's build: 2A36F DEC $0D9A
-              if (menuEqSlide == 25) menuSfx(s7, 0x00, "equip-panel-open");     // C2/9C5E JSR C2/EAC2
+              if (menuEqSlide == 25 && !(g_uiAbalone || CtUiOn())) menuSfx(s7, 0x00, "equip-panel-open");     // C2/9C5E JSR C2/EAC2
             } else if (menuStatSub == 1 && menuScreen == 1 && menuEqExit >= 0) {
               // C2/A85C: the B frame's yield, its build frame, its setup, then 24 steps (C2/A970); the 24th ends in C2/A2CD
               // (the member select rebuilt, $54 := $0412) and C2/9C39 reads input again from the frame after. None here.
@@ -18911,7 +18989,7 @@ int main(int argc, char** argv) {
                                                                // $0D13 / LDA #04 / STA $54 / PLP / JMP C2/EAC2` -- the list
                                                                // is live and blips (the cartridge's second `18 00` of every
                                                                // list opened, seven frames after C2/9C90's)
-                                                               menuSfx(s7, 0x00, "equip-list-drawn"); }
+                                                               if (!(g_uiAbalone || CtUiOn())) menuSfx(s7, 0x00, "equip-list-drawn"); }
             } else if (menuEqListFall > 0) {                 // C2/A64D's yield, then C2/A697's loop: no input read
               menuEqListFall -= 4;
               menuEqSlideDp(s7, 0, 0);                       // C2/A518's pass: $22 / $24 += $26
@@ -18950,7 +19028,7 @@ int main(int argc, char** argv) {
                     s7[0x0D95] = (uint8_t)(s7[0x0D95] * 4);                  // 29F14 JSR C2/8BA6
                     menuEqCell = menuEqScroll + cell - 4; eqPaged = 1;
                     menuSfx(s7, 0x00, "equip-cand-page");                   // 29F26 JSR C2/EAC2
-                    menuSfx(s7, 0x00, "equip-cand");                        // 29CBD: $81 (FF) != $54
+                    if (!(g_uiAbalone || CtUiOn())) menuSfx(s7, 0x00, "equip-cand");                        // 29CBD: $81 (FF) != $54
                   } else if (cell != wasCell) {
                     menuEqCell = menuEqScroll + cell - 4;
                     menuSfx(s7, 0x00, "equip-cand");                        // 29CBD: the clamp moved $54
@@ -18993,7 +19071,7 @@ int main(int argc, char** argv) {
                 menuEqShowCount = menuEqCount;                           //  descent)
                 CtMenuEquipApply(s7, glb, menuStatChar, menuEquipSlot, menuEqCand[menuEqCell]);
                 menuSfx(s7, 0xB5, "equip-commit");
-                menuSfx(s7, 0x00, "equip-commit-blip");      // C2/9CE4 JSR C2/EAC2: behind the $B5's throttle -- staged in
+                if (!(g_uiAbalone || CtUiOn())) menuSfx(s7, 0x00, "equip-commit-blip");      // C2/9CE4 JSR C2/EAC2: behind the $B5's throttle -- staged in
                                                              //   $1E00 / $1E01, never posted (C2/EB0E)
                 menuEqCount = CtMenuEquipCandidates(s7, menuEquipSlot, menuStatChar, menuEqCand, menuEqCnt);
                 if (menuEqCell >= menuEqCount) menuEqCell = menuEqCount ? menuEqCount - 1 : 0;
@@ -22709,7 +22787,11 @@ int main(int argc, char** argv) {
         if (getenv("CT_EXITDBG")) { const uint8_t* cw = CtWramSys(fieldWram());   // the words C0/0C9A left (after the tick)
           fprintf(stderr, "exitcommit: f%d $0100=%02X%02X $0105=%02X%02X $0107=%02X $0108=%02X $0109=%02X\n", frameNo,
                   cw[0x101], cw[0x100], cw[0x106], cw[0x105], cw[0x107], cw[0x108], cw[0x109]); }
-        if (lc >= 0x1F0 && !(newGame && dbg.ngSkip && !ngIntroDone)) {   // op-0xE0 to loc >= 0x1F0 is an overworld
+        // TRS_INTRO_VIDEO=1 (the launcher, with its video): the new game's opening is the host's video, so the pan is
+        // skipped exactly as CT_NGSKIP does it and the video plays before the bedroom.
+        int introVideo = newGame && !ngIntroDone && lc >= 0x1F0 && !selftest && CtEmbedEnabled() &&
+                         getenv("TRS_INTRO_VIDEO") && getenv("TRS_INTRO_VIDEO")[0] == '1';
+        if (lc >= 0x1F0 && !(newGame && (dbg.ngSkip || introVideo) && !ngIntroDone)) {   // op-0xE0 to loc >= 0x1F0 is an overworld
           int destWorld = lc - 0x1F0;                              // entry (world = loc - 0x1F0, so 496 = world 0),
           // Always reload, as the ROM's C2 loader runs on every overworld entry: worldInit unpacks the world into
           // the host $7E/$7F, including the tilemap at $7E:5800..6FFF, and the battle module runs on that same image
@@ -22732,7 +22814,8 @@ int main(int argc, char** argv) {
             fade = 1;
           }
         } else {
-          if (newGame && lc >= 0x1F0) { ngIntroDone = 1; lc = 2; lx = 8; ly = 8; lf = 1; }  // new-game shortcut: scene 0's op-0xE0
+          if (introVideo && fieldIntroVideo(audioDev)) running = 0;   // the host's opening video, then the bedroom (below)
+          if (newGame && lc >= 0x1F0) { ngIntroDone = 1; if (introVideo) { lc = 271; lx = 31; ly = 31; lf = 1; } else { lc = 2; lx = 8; ly = 8; lf = 1; } }  // new-game shortcut: scene 0's op-0xE0
                                                           // (consumes the same one-shot; the skip replaces the pan)
                                                           // stages loc 496 (the 1000 A.D. overworld intro pan);
                                                           // skip that C2 cinematic (498->271 router) and drop the
@@ -23306,9 +23389,12 @@ int main(int argc, char** argv) {
       memmove(arenaRow + bRaise, arenaRow, (size_t)(CAMH - bRaise));                                   //  takes its records)
       for (int y = 1; y < bRaise; y++) { memcpy(arenaD + y * 4, arenaD, sizeof arenaD[0] * 4); arenaRow[y] = arenaRow[0]; }
     }
-    for (int y = 0; y < ch; y++)
+    for (int y = 0; y < ch; y++) {
+      const long r = fieldRowAt(&f, camx + arenaD[y * 4], camy + y + arenaD[y * 4 + 1], cw);
+      if (r >= 0) { memcpy(fb + (size_t)y * g_fw * 3, f.base + (size_t)r * 3, (size_t)cw * 3); continue; }
       for (int x = 0; x < cw; x++)
         memcpy(fb + ((size_t)y * g_fw + x) * 3, f.base + fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]) * 3, 3);
+    }
     if (arenaShift && arenaApartOk) {                  // the rows whose two layers moved apart (above): mixed from each
       int any = 0;
       for (int y = 0; y < ch && !any; y++)
@@ -23362,8 +23448,12 @@ int main(int argc, char** argv) {
         memset(g_objSubTop, 0, (size_t)g_fw * CAMH);
         memset(g_objSubDone, 0, (size_t)g_fw * CAMH);
         for (int y = 0; y < ch; y++)
-          for (int x = 0; x < cw; x++) {
-            size_t bi = fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
+          for (int x = 0, r = (int)fieldRowAt(&f, camx + arenaD[y * 4], camy + y + arenaD[y * 4 + 1], cw), lv = battlePhase ? 1 : 3; x < cw; x++) {
+            if (both && r >= 0 && !(x & 31) && x + 32 <= cw) {   // (32 pixels with none of them)
+              const uint8_t *cv = mcov + r + x, *lm = mlvl + r + x; int e = 0;
+              for (int j = 0; j < 32; j++) e |= ((cv[j] & be) != 0) & (lm[j] >= lv);
+              if (!e) { x += 31; continue; } }
+            size_t bi = r >= 0 ? (size_t)r + x : fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
             if (!(mcov[bi] & be)) continue;
             // (OBJ on both screens: the priority-1 pixels -- BG3's, above every OBJ, and BG1's / BG2's, above an OBJ of
             // priority 2 or less. A priority-0 pixel over an OBJ of priority 0 / 1 stays the stencil's, drawSprite --
@@ -23377,9 +23467,15 @@ int main(int argc, char** argv) {
             memcpy(g_objSubRgb + i * 3, mainPre + bi * 3, 3);
           }
       } }
-    for (int y = 0; y < ch; y++)                     // the map, behind everything that follows: each pixel its layer
+    for (int y = 0; y < ch; y++) {                   // the map, behind everything that follows: each pixel its layer
+      const long r = fieldRowAt(&f, camx, camy + y, cw);
+      if (!motCov) { memset(mot->own + (size_t)y * g_fw, CtMotMapOwner(1, 0), (size_t)cw); continue; }
+      if (r >= 0) { const uint8_t* c = motCov + r; uint8_t* o = mot->own + (size_t)y * g_fw;
+        for (int x = 0; x < cw; x++) o[x] = (uint8_t)(c[x] & 2 ? CT_MOT_BG2 : c[x] & 4 ? CT_MOT_BG3 : CT_MOT_BG1);   // (CtMotMapOwner(c, 0))
+        continue; }
       for (int x = 0; x < cw; x++)
-        mot->own[y * g_fw + x] = (uint8_t)CtMotMapOwner(motCov ? motCov[fieldBaseAt(&f, camx + x, camy + y)] : 1, 0);
+        mot->own[y * g_fw + x] = (uint8_t)CtMotMapOwner(motCov[fieldBaseAt(&f, camx + x, camy + y)], 0);
+    }
     // The caption plane (fieldVramSink, fieldBg3PlaneRow): BG3 from the VRAM image while its tilemap is the WRAM the NMI
     // uploaded. Its scroll is the one the bake samples BG3 at (CtSceneLayerOffsets: canvas pixel p shows BG3 pixel p + o3,
     // so HOFS = camx + o3x -- for a detached BG3, which op 0x29 makes it, the step counter $1D8F itself). The field runs mode
@@ -24000,19 +24096,25 @@ int main(int argc, char** argv) {
     //  `$BC89..` / `$BD09..` are (00B0, 0040 + 0..7), a new amount every two to four frames): the skull door at the top of the
     //  hall, priority tiles, moves with the floor on every picture; the port's stood still -- 132-624 px a picture.)
     int fgSkipped = 0;
+    // (what the loop asks of each pixel, once: a byte written through a pointer may be any of them to the compiler)
+    const int fgWin = g_bgWinOn, fgSub = g_objSubBoth, fgCol = fieldColPassOn(), fgW = g_fw;
+    const uint8_t *fgPrio = f.prio, *fgBase = f.base, *fgFront = front; uint8_t *fgOwn = mot->own, *fgOut = fb;
     if (f.prio && !dbg.noFg)
-      for (int y = 0; y < ch; y++)
+      for (int y = 0; y < ch; y++) {
+        const long r = fieldRowAt(&f, camx + arenaD[y * 4], camy + y + arenaD[y * 4 + 1], cw);
         for (int x = 0; x < cw; x++) {
-          size_t bo = fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]);
-          if (!f.prio[bo]) continue;
-          if (front[(size_t)y * g_fw + x]) { fgSkipped++; continue; }  // a prio-3 sprite half is in front here
-          if (bgWinAt(x, y)) continue;                     // inside the iris -> BG1/BG2 windowed off
-          if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;   // the sprite under it is its sub pixel: mixed
-          uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
-          if (showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, f.base + bo * 3, 3);
-          mot->own[(size_t)y * g_fw + x] = (uint8_t)CtMotMapOwner(motCov ? motCov[bo] : 1, 1);   // the map's foreground
-          if (fieldColPassOn()) colObjPal[(size_t)y * g_fw + x] = 0xFF;   // a BG pixel again (the colour math)
-        }
+          if (r >= 0 && !fgPrio[r + x] && (x = fieldNextSet(fgPrio + r, x, cw)) >= cw) break;
+          size_t bo = r >= 0 ? (size_t)r + x : fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]);
+          if (!fgPrio[bo]) continue;
+          const size_t i = (size_t)y * fgW + x;
+          if (fgFront[i]) { fgSkipped++; continue; }       // a prio-3 sprite half is in front here
+          if (fgWin && bgWinAt(x, y)) continue;            // inside the iris -> BG1/BG2 windowed off
+          if (fgSub && g_objSubDone[i]) continue;          // the sprite under it is its sub pixel: mixed
+          uint8_t* d = fgOut + i * 3;
+          if (showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, fgBase + bo * 3, 3);
+          fgOwn[i] = (uint8_t)CtMotMapOwner(motCov ? motCov[bo] : 1, 1);   // the map's foreground
+          if (fgCol) colObjPal[i] = 0xFF;                  // a BG pixel again (the colour math)
+        } }
     // BG3's priority-1 pixels are above EVERY sprite: the field's BGMODE is 09 on every frame (the NMI's C0/EA7D `LDA
     // #09 / STA $2105`, the only BGMODE write in bank C0: mode 1 with BG3's priority bit), so BG3.1 > OBJ3. They are
     // re-drawn from the base over the sprites, the front (priority-3) ones too -- but for a pixel a sprite was mixed
@@ -24025,15 +24127,17 @@ int main(int argc, char** argv) {
     { int lw = 0, lh = 0; const uint8_t* ml = NULL; const uint8_t* sl = NULL;
       const uint8_t* lc = (f.sd && !dbg.noFg) ? CtFieldSceneCoverage(f.sd, &lw, &lh) : NULL;
       if (lc && lw == f.W && lh == f.H && CtFieldSceneObjLevels(f.sd, &ml, &sl))
-        for (int y = 0; y < ch; y++)
+        for (int y = 0; y < ch; y++) {
+          const long r = fieldRowAt(&f, camx + arenaD[y * 4], camy + y + arenaD[y * 4 + 1], cw);
           for (int x = 0; x < cw; x++) {
-            size_t bo = fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
+            if (r >= 0) { const uint8_t* q = (const uint8_t*)memchr(ml + r + x, 4, (size_t)(cw - x)); if (!q) break; x = (int)(q - (ml + r)); }
+            size_t bo = r >= 0 ? (size_t)r + x : fieldBaseAt(&f, camx + x + arenaD[y * 4], camy + y + arenaD[y * 4 + 1]), i = (size_t)y * g_fw + x;
             if (ml[bo] != 4) continue;
             if (g_objSubOn && g_objSubDone[i]) continue;
             memcpy(fb + i * 3, f.base + bo * 3, 3);
             mot->own[i] = (uint8_t)CtMotMapOwner(motCov ? motCov[bo] : 1, 1);   // the map's foreground
             if (fieldColPassOn()) colObjPal[i] = 0xFF;
-          }
+          } }
     }
     if (bg3Plane)                                      // the caption plane's priority-1 cells: the front layer
       for (int y = 0; y < ch; y++) fieldBg3PlaneRow(fb, y, bg3V + y, bg3H, 1, CtSceneMem7E(f.vm), NULL, 0, 0);
@@ -24074,6 +24178,8 @@ int main(int argc, char** argv) {
                   if (cv & 2) { g_wideCut |= 2; cutR = hi; } }
       g_wideCutL = cutL; g_wideCutR = cutR;
       g_wideBeyond = detL | (detR << 8);
+      static int mirT[CT_DIO_W > CT_MOT_W ? CT_DIO_W : CT_MOT_W];   // (fieldEdgeMirror of each column)
+      const int mirN = !wext && wideW <= (int)(sizeof mirT / sizeof *mirT); if (mirN) for (int x = 0; x < wideW; x++) mirT[x] = fieldEdgeMirror(camx + x, camx, wideW, wm0, wm1);
       for (int y = 0; y < ch; y++)
         for (int x = 0; x < wideW; x++) {
           if (x == wideX) x += CAMW;
@@ -24112,7 +24218,7 @@ int main(int argc, char** argv) {
             mot->own[y * wideW + x] = CT_MOT_FIXED; mot->world[y * wideW + x] = b ? 2 : 0;
           }
           else {
-            const int mu = wext ? ux : fieldEdgeMirror(ux, camx, wideW, wm0, wm1);
+            const int mu = wext ? ux : mirN ? mirT[x] : fieldEdgeMirror(ux, camx, wideW, wm0, wm1);
             if (mu != ux) {                            // (como as margens: anda com a câmera nos quadros intermediários)
               memcpy(d, fb + ((size_t)y * wideW + (mu - camx)) * 3, 3);
               mot->own[y * wideW + x] = CT_MOT_FIXED; mot->world[y * wideW + x] = 1;

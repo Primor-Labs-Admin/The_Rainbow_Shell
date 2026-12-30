@@ -1,0 +1,87 @@
+diff --git a/abalone/project/launcher_nativo.gd b/abalone/project/launcher_nativo.gd
+--- a/abalone/project/launcher_nativo.gd
++++ b/abalone/project/launcher_nativo.gd
+@@ -1,6 +1,10 @@
+ extends Control
+ # Native-only Abalone host. No legacy CtCore, ROM patcher or built-in mod catalog.
+ const Menu = preload("res://menu.gd")
++const Cinematicas = preload("res://cinematicas.gd")
++var cinematicas := Cinematicas.new()
++var cinematicas_enabled := false
++var cinematicas_attempted := false
+ const Mods = preload("res://mods.gd")
+ const Bridge = preload("res://mods_nativo.gd")
+ const Converter = preload("res://importar_rom.gd")
+@@ -284,6 +288,7 @@ func _load_choices() -> void:
+ 	converter.mmpx = v.get(".mmpx",false)==true
+ 	var fa = v.get(".filtro_abalone","")
+ 	filtro_abalone = fa if fa is String and fa in FILTROS_ABALONE else ""
++	cinematicas_enabled = v.get(".cinematicas",false) == true
+ 	converter.ui_abalone = v.get(".ui_abalone",true)!=false   # DEV09: padrão ligado
+ 	converter.crono_falante = v.get(".crono_falante",false) == true
+ 	native_voxel = false
+@@ -328,6 +333,7 @@ func _save_choices() -> void:
+ 	saved[".adaptive_render"] = converter.adaptive_render
+ 	saved[".mmpx"] = converter.mmpx
+ 	saved[".filtro_abalone"] = filtro_abalone
++	saved[".cinematicas"] = cinematicas_enabled
+ 	saved[".ui_abalone"] = converter.ui_abalone
+ 	saved[".crono_falante"] = converter.crono_falante
+ 	saved[".native_visual"] = {"effect":native_effect,"wide":native_wide,"depth":native_depth,"voxel":native_voxel}
+@@ -440,7 +446,7 @@ func _base_ok() -> bool:
+ 	return true
+ 
+ func _busy() -> bool:
+-	return converting or preparing or (converter.pid_jogo > 0 and OS.is_process_running(converter.pid_jogo))
++	return cinematicas.active or converting or preparing or (converter.pid_jogo > 0 and OS.is_process_running(converter.pid_jogo))
+ 
+ func _msg(s: String) -> void:
+ 	status = s
+@@ -731,6 +737,7 @@ func _menu_linhas(tab: String) -> Array:
+ 				rows.append(_line("native_voxel","Diorama voxel (experimental)","Ligado" if native_voxel else "Desligado","escolha","Geometria de tiles e sprites em campo. Requer a interface Abalone; cenários incompatíveis voltam ao 2D. Vale na próxima partida."))
+ 				_append_video_rows(rows)
+ 				rows.append(_line("ui_abalone","Interface Abalone no jogo","Ligado" if converter.ui_abalone else "Desligado","escolha","Menus, diálogos e combate desenhados com os painéis e a fonte lisa do Abalone, por cima da imagem do jogo. Desligado: janelas e letras originais. Vale na próxima partida."))
++				rows.append(_line("cinematicas","Cinemáticas externas","Ligado" if cinematicas_enabled else "Desligado","escolha","Abertura opcional de mod autorizado, antes do motor. Z, X, Enter, Esc ou Start pula."))
+ 				rows.append(_line("adaptive_render","Desempenho adaptativo","Ligado" if converter.adaptive_render else "Desligado","escolha","Ajusta escala do HD-2D conforme custo medido, somente sem interpolação. Vale na próxima partida."))
+ 			if option_group==1:
+ 				rows.append(_line("vozes","Vozes de combate","Ligado" if _group_on("mapa_voz") else "Desligado","escolha" if not _voice_mods().is_empty() else "info","Ativa as falas de golpes e técnicas dos personagens. Não é dublagem dos diálogos narrativos."))
+@@ -986,6 +993,11 @@ func _menu_mudar(id: String, delta: int) -> void:
+ 		_save_choices()
+ 		_msg("Preferência gravada. Requer a interface Abalone e falas homologadas. Vale na próxima partida.")
+ 		return
++	if id=="cinematicas":
++		cinematicas_enabled = not cinematicas_enabled
++		_save_choices()
++		_msg("Cinemáticas externas: preferência gravada.")
++		return
+ 	if id in ["map_history","adaptive_render","ui_abalone"]:
+ 		if id=="ui_abalone":
+ 			converter.ui_abalone=not converter.ui_abalone
+@@ -1461,9 +1473,15 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
+ 		return
+ 	plan["env"]["CT_AUDIO_GAINS"] = "%d,%d,%d" % [audio_gains["music"],audio_gains["effects"],audio_gains["voice"]]
+ 	_native_visual_prepare()
++	var cinematic_warning := ""
++	if not recovery and cinematicas_enabled and not cinematicas_attempted:
++		cinematicas_attempted = true
++		cinematic_warning = await cinematicas.tocar(self,mods,choices,audio_gains["music"])
++		if not cinematic_warning.is_empty():
++			_msg(cinematic_warning)
+ 	if converter.jogar_com_mods(plan["env"],recovery,boot_pick,boot_sha):
+ 		if converter.embedded: _embed_begin()
+-		_msg("Sessão de recuperação iniciada; save normal preservado." if recovery else "Motor iniciado.")
++		_msg("Sessão de recuperação iniciada; save normal preservado." if recovery else ("Motor iniciado." if cinematic_warning.is_empty() else cinematic_warning + " Motor iniciado."))
+ 	else:
+ 		_launch_error(converter.erro_jogo,active,boot_pick,boot_sha)
+ 
+@@ -2170,6 +2188,10 @@ func _notification(what: int) -> void:
+ 		_msg("Partida aberta. Retome sem reiniciar. Alterações de mods exigem fechar o jogo.")
+ 
+ func _input(event: InputEvent) -> void:
++	if cinematicas.active:
++		cinematicas.entrada(event)
++		get_viewport().set_input_as_handled()
++		return
+ 	_display_cursor(event)
+ 	if embed_dialog!=null:
+ 		# Use the player's configured A/B buttons first (then Enter/Esc and the pad's A/B), never the OS defaults.

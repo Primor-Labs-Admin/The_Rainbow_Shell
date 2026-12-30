@@ -266,6 +266,20 @@ void CtPresentSetLogical(CtPresenter* p, int lw, int lh, int parMilli) {
   (void)p; (void)lw; (void)lh; (void)parMilli;
 #endif
 }
+// The same as CtPresentUpload for a picture in a malloc'd buffer of the caller's: the native frame takes the buffer and gives
+// back its last one (of any size), instead of copying the picture. 0 = not taken, nothing changed.
+int CtPresentUploadOwned(CtPresenter* p, uint8_t** rgb, size_t* cap) {
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+  if (!p || !*rgb || p->picW <= 0 || p->picH <= 0 || p->picW > 4096 || p->picH > 4096 || p->cam || !presentNative()) return 0;
+  if (*cap < (size_t)p->picW * p->picH * 3) return 0;
+  uint8_t* was = p->natPixels; const size_t wasCap = p->natCap;
+  p->natPixels = *rgb; p->natCap = *cap; p->natW = p->picW; p->natH = p->picH; p->natReady = 1; p->natCam = 0; p->camPar = NULL;
+  *rgb = was; *cap = wasCap;
+  return 1;
+#else
+  (void)p; (void)rgb; (void)cap; return 0;
+#endif
+}
 void CtPresentUpload(CtPresenter* p, const uint8_t* rgb) {
   if (!p) return;
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)

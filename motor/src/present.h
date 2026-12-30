@@ -37,6 +37,8 @@ void          CtPresentDestroy(CtPresenter* p);
 SDL_Window*   CtPresentWindow(CtPresenter* p);
 const char*   CtPresentName(const CtPresenter* p);        // e.g. "OpenGL 3.3 (NVIDIA ...)" / "SDL direct3d11"
 void          CtPresentUpload(CtPresenter* p, const uint8_t* rgb24);
+// Takes a malloc'd picture of the caller's (at least the picture size) and gives back another buffer; 0 = not taken.
+int           CtPresentUploadOwned(CtPresenter* p, uint8_t** rgb24, size_t* cap);
 // The integrated window (TRS_FRAME_NATIVO): with Defer(1) a present keeps its picture until Flush, which the host clock
 // calls when the next frame is due -- the picture leaves on a steady beat however long the frame's work took.
 void          CtPresentEmbedDefer(int on);

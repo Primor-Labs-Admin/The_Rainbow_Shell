@@ -47,3 +47,11 @@ como está. O gargalo era a leitura dos registros da interface em `ui_abalone.gd
 - painéis e barras separados na leitura (`paineis`, `barras`), em vez de procurados por letra.
 
 Leitura de 408 telas gravadas: média de 1961 para 525 µs, pior caso de 12,7 para 2,6 ms, com resultado idêntico.
+
+## Menu de batalha da Abalone (29/12/2026, aprovado pelo produtor)
+
+- Comandos embaixo à esquerda. Técnica e Item abrem uma lista **sobre** os comandos, um pouco para o lado; "Ataque" continua à vista atrás.
+- Cada técnica mostra o custo à direita. A descrição aparece junto da linha marcada (embaixo; em cima, se faltar tela).
+- A equipe fica no alto à direita, um cartão por personagem: nome, tempo e PRONTO à esquerda; HP e MP com barras à direita.
+- Letras da classe 12 em linhas de 16 (antes, 6 em linhas de 12), para ocuparem a caixa.
+- Vale só para a Abalone com o menu compacto; os outros temas não mudam. Prova: `motor/tests/ct_ui_batalha_compacta_test.c abalone`.

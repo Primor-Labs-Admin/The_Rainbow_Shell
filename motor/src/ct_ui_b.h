@@ -32,6 +32,7 @@ int CtUiBattleCompact(void);
 // The compact menu arranged for the Rebirth theme (party bottom right, list bottom left); 0 when the compact menu is off.
 int CtUiBattleRebirth(void);
 int CtUiBattleFixo(void);                      // 1 = the Time Egg's or the Abalone's arrangement, with places of its own
+int CtUiBattleOver(void);                      // 1 = the Abalone's: the Tech / Item list opens over the commands, with its own description
 // The compact menu's party cards: their left edge (*x) and the line under them, in the picture's space.
 int CtUiBattleCardsBottom(int spaceW, int* x);
 // A bar with the HP left under each enemy on the field (TRS_BARRA_INIMIGO; docs/BARRA_INIMIGO.md): 0 off, 1 every
