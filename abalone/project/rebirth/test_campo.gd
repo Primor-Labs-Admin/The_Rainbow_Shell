@@ -44,6 +44,8 @@ func _rodar() -> void:
 	ck(cb._base() == Campo.BASE, "quadro de 224: base em 205")
 	cb._altura = 240.0
 	ck(cb._base() == 221.0 and Campo.linha_livre(parado["recs"], 398.0, cb._base()) == 221.0, "worldmap de 240: base segue a borda de baixo, não sobe")
+	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 8, 184, 0, 0)]))["recs"], 398.0, 221.0) == 221.0, "placard do ano (y 184) não empurra: botão na base, ano acima")
+	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 8, 210, 0, 0)]))["recs"], 398.0, 221.0) == 204.0, "nome de lugar que desce até o botão ainda sobe o botão")
 	cb.free()
 
 	root.size = Vector2i(1280, 720)          # a janela do modo headless é minúscula e os fios viravam polígonos nulos

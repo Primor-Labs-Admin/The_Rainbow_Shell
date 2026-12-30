@@ -528,3 +528,12 @@ O produtor notou que a barra de HP e o botão Menu ficavam mais para cima no wor
 - `linha_livre` ganhou um parâmetro `base_y` com padrão `BASE`, para o teste seguir valendo e o caso real passar a base dinâmica.
 - Validação: `campo.gd` compila; `rebirth/test_campo` 16 verificações, 0 falhas (2 novas cobrindo a base em 224 e em 240). Confirmação ao vivo (comparar worldmap e campo) depende do F5 do produtor.
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Worldmap: o placard do ano ("1000 d.C.") acima do botão Menu (30/12/2026, branch `work/main-atual`)
+
+O produtor pediu que o "1000 d.C." fique acima do botão Menu, não abaixo.
+
+- Causa: `rebirth/campo.gd::linha_livre` subia o botão Menu para cima de qualquer painel do canto de baixo à esquerda (incluindo o placard do ano, que o motor emite como um CT_UI_P_BANNER em y ~184). Resultado: Menu acima do ano.
+- Correção: o botão só sobe quando o painel desce até a altura dele (`y >= base - 13`). O placard do ano fica em y ~184, mais alto que a base (221 no worldmap), então não empurra: o botão fica na base e o ano acima. O nome de um lugar, que desce até a altura do botão, continua subindo o botão para não se sobrepor.
+- Validação: `campo.gd` compila; `rebirth/test_campo` 18 verificações, 0 falhas (2 novas: o placard do ano não empurra; um nome de lugar baixo ainda empurra). Confirmação ao vivo depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

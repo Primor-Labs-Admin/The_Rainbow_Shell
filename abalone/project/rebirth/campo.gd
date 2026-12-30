@@ -45,11 +45,13 @@ static func ler(recs: Array) -> Array:
 		out.append({"nome": String(r["txt"]), "hp": int(r["v1"]), "hp_max": int(r["v2"]), "mp": maxi(int(r["x"]), 0), "mp_max": maxi(int(r["y"]), 0)})
 	return out
 
-## Onde vai o fio do botão: em cima do nome de lugar que estiver no canto de baixo, à esquerda.
+## O fio do botão sobe só se um painel do canto de baixo à esquerda encostaria nele. O placard do ano ("1000 d.C.")
+## fica mais alto (y ~184) que a base, então não empurra: o botão fica na base e o ano acima dele, como o produtor pediu.
+## Já o nome de um lugar, que desce até a altura do botão, continua subindo o botão para não se sobrepor.
 static func linha_livre(recs: Array, largura: float, base_y := BASE) -> float:
 	var y := base_y
 	for r in recs:
-		if int(r["t"]) == 1 and int(r["a"]) != 1 and float(r["x"]) < largura * 0.4 and float(r["y"]) > 150.0: y = minf(y, float(r["y"]) - 6.0)
+		if int(r["t"]) == 1 and int(r["a"]) != 1 and float(r["x"]) < largura * 0.4 and float(r["y"]) >= base_y - 13.0: y = minf(y, float(r["y"]) - 6.0)
 	return y
 
 ## A linha de base dos dois lados: uma distância fixa da borda de baixo do quadro, para não subir quando o mundo tem 240 linhas.
