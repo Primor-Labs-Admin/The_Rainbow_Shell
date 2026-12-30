@@ -12761,13 +12761,13 @@ static void fieldSessionClear(void){char p[4096];if(fieldSessionPath("paused",p)
 // Returns 1 when the host asked to quit.
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
 static int fieldIntroVideoPending(void){char p[4096];struct stat st;return fieldSessionPath("intro-video",p)&&!lstat(p,&st);}
-static int fieldIntroVideo(SDL_AudioDeviceID dev){
+static int fieldHostVideo(SDL_AudioDeviceID dev,const char* name){
   if(!CtEmbedEnabled())return 0;
   int wasPlaying=dev&&SDL_GetAudioDeviceStatus(dev)==SDL_AUDIO_PLAYING;
   if(dev)SDL_PauseAudioDevice(dev,1);
   CtEmbedTake("intro-video-done");
   int quit=0;
-  if(CtEmbedWrite("intro-video","intro-video.tmp","1",1,NULL,0)){
+  if(CtEmbedWrite("intro-video","intro-video.tmp",name,strlen(name),NULL,0)){
     Uint32 t0=SDL_GetTicks();
     while(CtEmbedAlive()){
       if(CtEmbedTake("quit")){quit=1;break;}
@@ -12784,8 +12784,15 @@ static int fieldIntroVideo(SDL_AudioDeviceID dev){
   return quit;
 }
 #else
-static int fieldIntroVideo(SDL_AudioDeviceID dev){(void)dev;return 0;}
+static int fieldHostVideo(SDL_AudioDeviceID dev,const char* name){(void)dev;(void)name;return 0;}
 #endif
+static int fieldIntroVideo(SDL_AudioDeviceID dev){return fieldHostVideo(dev,"1");}
+// 30/12: a cinematic of the host (the launcher plays res://video/<name>.ogv, see launcher_nativo.gd _intro_tick). Marle's
+// vanishing at the Telepod (loc 008): the video plays when the dialogue box named by TRS_CINE_MARLE="table:index" closes,
+// right before the script makes her vanish. TRS_CINE_TRACE=1 prints every dialogue box opened (loc, table, index) so the
+// point can be read off a play-through. Only with the launcher's TRS_INTRO_VIDEO=1 (the option "Introdução em vídeo").
+static int fieldCineMarleKey(int* t,int* i){const char* e=getenv("TRS_CINE_MARLE");char* q;
+  if(!e||!*e)return 0;long a=strtol(e,&q,0);if(*q!=':')return 0;*t=(int)a;*i=(int)strtol(q+1,NULL,0);return 1;}
 // Home pauses simulation/audio and returns to Abalone in its existing window.
 // Non-embedded legacy hosts retain the former minimize/restore path.
 static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
@@ -20974,6 +20981,21 @@ int main(int argc, char** argv) {
     // press frame (the ROM's C0/2032 ramp runs while $0129 = 0x0D). Treat it as inactive here so the 1->0
     // edge arms the window's close on that frame; the script resumes 12 frames later, as in the ROM.
     if (tbActive && CtSceneTextboxUnparking(f.vm)) tbActive = 0;
+    { // Marle's vanishing cinematic (the host's video), see fieldCineMarleKey
+      static int cineT = -9, cineI = -9, cinePend = 0, cineDone = 0;
+      int ke = getenv("TRS_INTRO_VIDEO") && getenv("TRS_INTRO_VIDEO")[0] == '1' && CtEmbedEnabled() && !selftest;
+      if (ke && f.vm && !inWorld) {
+        if (tbActive && (tbTable != cineT || tbIndex != cineI)) {
+          cineT = tbTable; cineI = tbIndex;
+          int kt, ki;
+          if (getenv("TRS_CINE_TRACE")) printf("cine: loc %03X box table %d index %d f%d\n", f.loc, tbTable, tbIndex, frameNo);
+          if (f.loc == 0x008 && !cineDone && fieldCineMarleKey(&kt, &ki) && tbTable == kt && tbIndex == ki) cinePend = 1;
+        }
+        if (!tbActive) { cineT = cineI = -9;
+          if (cinePend) { cinePend = 0; cineDone = 1;
+            if (fieldHostVideo(audioDev, "marle")) running = 0; } }
+      }
+    }
     // The treasure box uses the same window. It is not an event box (no script runs; the ROM's is C0/1F87 +
     // C2/0003, its own machine), so the host owns its string and its dismiss; the window bitmap, position,
     // reveal and ramps are the field textbox's. An event box takes precedence: the ROM's probe cannot run

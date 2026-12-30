@@ -3931,8 +3931,11 @@ func _intro_tick() -> bool:
 	var sd: String = converter.session_dir
 	if sd.is_empty() or not FileAccess.file_exists(sd.path_join("intro-video")):
 		return false
+	var nome_marc: String = FileAccess.get_file_as_string(sd.path_join("intro-video")).strip_edges()
 	DirAccess.remove_absolute(sd.path_join("intro-video"))
-	var stream: VideoStream = load(converter.INTRO_VIDEO) as VideoStream if ResourceLoader.exists(converter.INTRO_VIDEO) else null
+	# 30/12: o marcador leva o nome do vídeo; "1"/vazio = abertura, "marle" = cinemática do sumiço da Marle (field.c fieldHostVideo)
+	var caminho_video: String = converter.CINE_MARLE if nome_marc == "marle" else converter.INTRO_VIDEO
+	var stream: VideoStream = load(caminho_video) as VideoStream if ResourceLoader.exists(caminho_video) else null
 	if stream == null:
 		_embed_marker("intro-video-done")
 		return false

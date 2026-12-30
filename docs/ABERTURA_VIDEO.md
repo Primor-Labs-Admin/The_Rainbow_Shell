@@ -20,3 +20,15 @@ Terminado o vídeo, o jogo continua no quarto do Crono, pronto para andar.
 - **Limite conhecido:** a página de texto que o jogo mostra entre o sobrevoo e o quarto também é pulada (é o atalho que
   o motor já tinha, tratado como "estado pós-cinemática"). Não foi possível testar o motor aqui (sem a ROM do jogo):
   a prova do ponto de entrada no quarto precisa ser feita em jogo.
+
+## Cinemática do sumiço da Marle (30/12)
+
+`abalone/project/video/marle_sumico.ogv` (TE20_002A_Marle, 25 s, 1280x720, Theora + Vorbis, 7,7 MB) com trilha sonora nova do
+ElevenLabs (flow `TRS cinematica sumico da Marle`, 1 take). Toca no Telepod da Feira (loc 008), logo antes de a Marle sumir.
+
+- **Gatilho:** `TRS_CINE_MARLE="tabela:indice"` no ambiente do motor (a caixa de diálogo cujo fim dispara o vídeo). O motor
+  espera a caixa fechar e então usa o mesmo canal do vídeo de abertura (marcador `intro-video` com o conteúdo `marle`);
+  o launcher toca `res://video/marle_sumico.ogv`. Só com a opção Geral > "Introdução em vídeo" ligada; uma vez por sessão.
+- **Achar o ponto:** `TRS_CINE_TRACE=1` imprime `cine: loc XXX box table T index I fN` para cada caixa aberta; a última antes
+  de a Marle sumir no Telepod dá o par. **O par ainda não foi medido** (a nuvem não tem a ROM): sem `TRS_CINE_MARLE` o
+  vídeo não toca.

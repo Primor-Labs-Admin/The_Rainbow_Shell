@@ -379,6 +379,7 @@ var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só 
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
 const INTRO_VIDEO := "res://video/abertura.ogv"
+const CINE_MARLE := "res://video/marle_sumico.ogv"   # 30/12: cinemática do sumiço da Marle no Telepod (720p), motor: TRS_CINE_MARLE
 var intro_video := true   # 30/12: a abertura de um jogo novo é o vídeo res://video/abertura.ogv (motor: TRS_INTRO_VIDEO); fora do modo clássico
 var nomes_originais := false   # 29/12: com o jogo em português, nomes de itens, técnicas, inimigos e lugares ficam como no original (motor: CT_TEXTO_MANTER)
 var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de ficar pronto (motor: TRS_CURSOR_SEGUE)
