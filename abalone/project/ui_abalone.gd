@@ -619,6 +619,14 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 	_resolver_colisoes(s)
 	for r in atual["recs"]:          # a arte dos personagens primeiro: as letras e os cursores ficam por cima
 		if int(r["t"]) == 6: _arte(ci, r, s)
+	# A figura do Rebirth é um ícone (t==5, 0x100<=v1<0xD000). Nas telas de detalhe (uma figura só: equipamentos,
+	# técnicas, status) ela é desenhada logo após os painéis de fundo: fica SOBRE o painel de status, mas SOB as
+	# letras, barras e a lista de equipamentos (que precisam ficar legíveis). Com várias figuras (visão da equipe)
+	# continua na ordem normal do motor.
+	var figuras: Array = atual["recs"].filter(func(r): return int(r["t"]) == 5 and int(r["v1"]) >= 0x100 and int(r["v1"]) < 0xD000)
+	var figura_cedo := menu_cheio and figuras.size() == 1
+	if figura_cedo:
+		for r in figuras: _icone(ci, r, s)
 	var inclinados: Array = Combate.grupos(atual["recs"], float(atual["w"])) if combate_rebirth() else []
 	for r in atual["recs"]:
 		if not inclinados.is_empty(): ci.draw_set_transform_matrix(Combate.transformacao(inclinados, r, s))
@@ -628,7 +636,8 @@ func _desenhar(ci: CanvasItem, embaixo: bool) -> void:
 			2: _texto(ci, r, s)
 			3: _cursor(ci, r, s)
 			4: _barra(ci, r, s)
-			5: _icone(ci, r, s)
+			5:
+				if not (figura_cedo and int(r["v1"]) >= 0x100 and int(r["v1"]) < 0xD000): _icone(ci, r, s)
 			7: if tema_visual == "rebirth": MapaRebirth.desenhar(ci, r, float(atual["w"]), s, _fonte())
 	if not inclinados.is_empty(): ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
