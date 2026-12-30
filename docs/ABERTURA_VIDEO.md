@@ -4,11 +4,13 @@ Em um jogo novo, depois de dar o nome ao Crono, o The Rainbow Shell toca o víde
 no lugar da abertura original (o sobrevoo do mapa de 1000 d.C., a página "Crono! Bom dia" e a chegada ao quarto).
 Terminado o vídeo, o jogo continua no quarto do Crono, pronto para andar.
 
-- **Vídeo:** versão 4 do Alysson (nascer do sol no mar, feira com o sino, floresta, casa no penhasco, Crono dormindo), com música própria de abertura criada no ElevenLabs no lugar do áudio original (flow `trs_musica_abertura_1_folk-orquestral-84bpm`, folk orquestral calmo, instrumental, fade de 1 s no começo e 2,5 s no fim). 36 s, 1280x720, 24 qps, Theora + Vorbis, 10 MB (o original em H.264 1080p tem 60 MB). O Godot toca Theora
-  sem biblioteca extra. Para refazer a partir de um MP4:
-  `ffmpeg -i origem.mp4 -vf scale=1280:720 -c:v libtheora -b:v 2200k -g 48 -c:a libvorbis -q:a 2 abertura.ogv`
+- **Vídeo:** a abertura do canal **AiGamime** (youtube.com/@AIGamime, com autorização do autor; créditos dele em
+  `AVISOS_DE_TERCEIROS.md` e em Configurações > Sobre). Usa os primeiros 2:17 do vídeo recebido (o que vem depois não
+  encaixa na cena), com fade de 1 s no fim. 137 s, 640x360 (a resolução do original recebido, sem ampliar), 24 qps,
+  Theora + Vorbis, 12,6 MB. O Godot toca Theora sem biblioteca extra. Para refazer a partir de um MP4:
+  `ffmpeg -i origem.mp4 -t 137 -c:v libtheora -b:v 650k -g 48 -c:a libvorbis -q:a 3 abertura.ogv`
 - **Pular:** qualquer tecla, botão do controle ou clique. F11 (tela cheia) continua valendo.
-- **Opção:** Configurações > Geral > "Introdução em vídeo" (padrão ligado). Desligada, vale a abertura original.
+- **Opção:** Configurações > Geral > "Vídeos do canal AiGamime" (`.videos_aigamime`, padrão ligado; lê a chave antiga `.intro_video`). Desligada, vale a abertura original. Outros vídeos do canal leem a mesma opção.
   Não vale no modo Original (clássico) nem na recuperação.
 - **Como funciona:** o launcher liga `TRS_INTRO_VIDEO=1` para o motor. Quando a cena 0 do jogo novo manda ir ao mapa-múndi
   (op 0xE0, loc >= 0x1F0), o motor não toca a panorâmica: usa o mesmo atalho do `CT_NGSKIP` (quarto do Crono, loc 2, flags

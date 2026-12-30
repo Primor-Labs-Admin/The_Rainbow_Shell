@@ -379,7 +379,7 @@ var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só 
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
 const INTRO_VIDEO := "res://video/abertura.ogv"
-var intro_video := true   # 30/12: a abertura de um jogo novo é o vídeo res://video/abertura.ogv (motor: TRS_INTRO_VIDEO); fora do modo clássico
+var videos_aigamime := true   # 30/12: a abertura de um jogo novo é o vídeo do canal AiGamime res://video/abertura.ogv (motor: TRS_INTRO_VIDEO); fora do modo clássico
 var nomes_originais := false   # 29/12: com o jogo em português, nomes de itens, técnicas, inimigos e lugares ficam como no original (motor: CT_TEXTO_MANTER)
 var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de ficar pronto (motor: TRS_CURSOR_SEGUE)
 var balanceamento := 0   # 25/12: 0 original, 1 equilibrado, 2 desafiador (motor: TRS_BALANCO); fora do modo clássico (docs/BALANCEAMENTO.md)
@@ -721,7 +721,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			env["TRS_CRONO_CATALOGO"] = crono_root.path_join("idioma_textos_jogo/crono_en.txt")
 	env["TRS_MODERN_BHUD"]="1" if embedded and not mod_env.is_empty() and env["TRS_UI_ABALONE"]!="1" else ""
 	env["TRS_HOST_FILTERS"]="1" if embedded else ""
-	env["TRS_INTRO_VIDEO"]="1" if embedded and intro_video and not classic and not recovery and ResourceLoader.exists(INTRO_VIDEO) else ""
+	env["TRS_INTRO_VIDEO"]="1" if embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(INTRO_VIDEO) else ""
 	env["TRS_FRAME_NATIVO"]="1" if embedded else ""  # DEV09: quadro nativo (TAF2), ampliado pelo Abalone
 	env["TRS_HOST_PID"]=str(OS.get_process_id()) if embedded else ""
 	var anterior := {}
