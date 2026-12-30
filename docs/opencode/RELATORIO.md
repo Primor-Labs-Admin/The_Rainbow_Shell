@@ -537,3 +537,14 @@ O produtor pediu que o "1000 d.C." fique acima do botão Menu, não abaixo.
 - Correção: o botão só sobe quando o painel desce até a altura dele (`y >= base - 13`). O placard do ano fica em y ~184, mais alto que a base (221 no worldmap), então não empurra: o botão fica na base e o ano acima. O nome de um lugar, que desce até a altura do botão, continua subindo o botão para não se sobrepor.
 - Validação: `campo.gd` compila; `rebirth/test_campo` 18 verificações, 0 falhas (2 novas: o placard do ano não empurra; um nome de lugar baixo ainda empurra). Confirmação ao vivo depende do F5 do produtor.
 - Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Worldmap: o botão Menu desce para baixo do placard do ano (correção de rumo, 30/12/2026, branch `work/main-atual`)
+
+A tentativa anterior (placard acima do Menu) não mudou nada em jogo. Investigando a fundo o motor: o quadro do worldmap **também tem 224 linhas** (todo caminho de `hostUpload` usa `CAMH = 224`; o `logH` é sempre 224, campo e mundo). Ou seja, a hipótese de "o mundo tem 240 linhas" estava errada, e o fix de "base segue a altura" (commit `2730456`) é defensivo e não tinha efeito (224 = 224). O ajuste de limiar do `linha_livre` (commit `b6b2b7e`) também não mudou o caso do placard.
+
+Causa real: o placard do ano é um `CT_UI_P_BANNER` no canto de baixo à esquerda (y ~192, altura ~16-18), e `linha_livre` subia o botão Menu para cima dele. Como a base (205) cai dentro do placard, para o ano ficar acima o botão tem de ir para BAIXO do placard.
+
+- Correção: `linha_livre` passa a DESCER o botão para logo abaixo do painel do canto (o painel — "1000 d.C." ou o nome de um lugar — fica acima do botão). Só sobe o botão se o painel for até o fundo e não houver espaço embaixo. No campo normal (sem placard) o botão fica na base, como antes.
+- Nota honesta: o commit `2730456` (base segue a altura) fica como código defensivo, sem efeito hoje; a afirmação daquele relatório de que corrigia a HUD "subindo" no worldmap não se confirmou — a altura é 224 nos dois. O que estava alto era só o botão Menu (subido pelo `linha_livre`), agora resolvido.
+- Validação: `campo.gd` compila; `rebirth/test_campo` 18 verificações, 0 falhas (cobrem: botão na base sem painel; painel no canto desce o botão para 219; painel bem acima não mexe; painel à direita não mexe; painel até o fundo sobe o botão). Confirmação ao vivo depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

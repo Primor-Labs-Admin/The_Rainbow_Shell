@@ -398,6 +398,13 @@
       "agent": "Claude Code",
       "result": "test_campo 18/0 (2 novas); visual_ao_vivo_pendente_de_F5",
       "next": "bug do Grupo: reload de sprite no overworld (field.c)"
+    },
+    {
+      "batch": "worldmap-botao-menu-abaixo-do-placard",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "test_campo 18/0; worldmap confirmado 224 (fix de altura era no-op); visual_ao_vivo_pendente_de_F5",
+      "next": "bug do Grupo: reload de sprite no overworld (field.c)"
     }
   ],
   "limitations": [

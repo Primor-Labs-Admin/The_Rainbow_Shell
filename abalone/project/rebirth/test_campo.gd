@@ -36,16 +36,16 @@ func _rodar() -> void:
 	var e := Campo.ler(parado["recs"])
 	ck(e.size() == 3 and e[0] == {"nome": "Crono", "hp": 914, "hp_max": 999, "mp": 31, "mp_max": 99}, "vida e magia do registro 8")
 	ck(Campo.ler(Ui.ler(pacote(0, [reg(8, 3, 0, 0, 1, 1), reg(8, 0, 0, 0, 1, 0)]))["recs"]).is_empty(), "lugar ou máximo inválido não desenha")
-	ck(Campo.linha_livre(parado["recs"], 398.0) == Campo.BASE, "sem nome de lugar, o botão fica embaixo")
-	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 6, 192, 0, 0)]))["recs"], 398.0) == 186.0, "com nome de lugar, sobe")
+	ck(Campo.linha_livre(parado["recs"], 398.0) == Campo.BASE, "sem painel no canto, o botão fica na base")
+	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 6, 192, 0, 0)]))["recs"], 398.0) == 219.0, "placard/nome no canto de baixo: o botão desce para baixo dele (o painel, ex. '1000 d.C.', fica acima)")
+	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 6, 120, 0, 0)]))["recs"], 398.0) == Campo.BASE, "painel bem acima não mexe no botão")
 	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 300, 192, 0, 0)]))["recs"], 398.0) == Campo.BASE, "painel à direita não empurra")
-	var cb := Campo.new()                        # a base acompanha a altura do quadro: 224 no campo, 240 no worldmap
+	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 6, 206, 0, 0)]))["recs"], 398.0) == 200.0, "painel que vai até o fundo: aí o botão sobe para cima dele")
+	var cb := Campo.new()                        # a base acompanha a altura do quadro (defensivo, caso o quadro cresça)
 	cb._altura = 224.0
 	ck(cb._base() == Campo.BASE, "quadro de 224: base em 205")
 	cb._altura = 240.0
-	ck(cb._base() == 221.0 and Campo.linha_livre(parado["recs"], 398.0, cb._base()) == 221.0, "worldmap de 240: base segue a borda de baixo, não sobe")
-	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 8, 184, 0, 0)]))["recs"], 398.0, 221.0) == 221.0, "placard do ano (y 184) não empurra: botão na base, ano acima")
-	ck(Campo.linha_livre(Ui.ler(pacote(0, [reg(1, 5, 8, 210, 0, 0)]))["recs"], 398.0, 221.0) == 204.0, "nome de lugar que desce até o botão ainda sobe o botão")
+	ck(cb._base() == 221.0, "quadro de 240: base acompanha a borda de baixo")
 	cb.free()
 
 	root.size = Vector2i(1280, 720)          # a janela do modo headless é minúscula e os fios viravam polígonos nulos

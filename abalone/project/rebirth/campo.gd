@@ -45,13 +45,20 @@ static func ler(recs: Array) -> Array:
 		out.append({"nome": String(r["txt"]), "hp": int(r["v1"]), "hp_max": int(r["v2"]), "mp": maxi(int(r["x"]), 0), "mp_max": maxi(int(r["y"]), 0)})
 	return out
 
-## O fio do botão sobe só se um painel do canto de baixo à esquerda encostaria nele. O placard do ano ("1000 d.C.")
-## fica mais alto (y ~184) que a base, então não empurra: o botão fica na base e o ano acima dele, como o produtor pediu.
-## Já o nome de um lugar, que desce até a altura do botão, continua subindo o botão para não se sobrepor.
+## O botão do menu fica na base. Se um painel do canto de baixo à esquerda (o placard do ano "1000 d.C.", o nome de um
+## lugar) encostaria nele, o botão DESCE para logo abaixo do painel -- assim o painel fica acima do botão, como o produtor
+## pediu. Se não couber embaixo (o painel vai até o fundo), aí sim o botão sobe para cima dele, para não se sobrepor.
+const ALTURA_DICA := 11.0        # a altura da faixa do botão, em pixels do jogo (o mesmo CARTAO.y)
 static func linha_livre(recs: Array, largura: float, base_y := BASE) -> float:
 	var y := base_y
+	var fundo := base_y + RECUO - 1.0            # ~a última linha do quadro
 	for r in recs:
-		if int(r["t"]) == 1 and int(r["a"]) != 1 and float(r["x"]) < largura * 0.4 and float(r["y"]) >= base_y - 13.0: y = minf(y, float(r["y"]) - 6.0)
+		if int(r["t"]) != 1 or int(r["a"]) == 1 or float(r["x"]) >= largura * 0.4: continue
+		var baixo := float(r["y"]) + maxf(float(r["h"]), 0.0)
+		if baixo <= base_y - ALTURA_DICA: continue            # o painel está todo acima do botão: não encosta
+		var abaixo := baixo + ALTURA_DICA                     # o botão logo abaixo do painel (o painel acima)
+		if abaixo <= fundo: y = maxf(y, abaixo)               # cabe embaixo
+		else: y = minf(y, float(r["y"]) - 6.0)                # não cabe: sobe o botão para cima do painel
 	return y
 
 ## A linha de base dos dois lados: uma distância fixa da borda de baixo do quadro, para não subir quando o mundo tem 240 linhas.
