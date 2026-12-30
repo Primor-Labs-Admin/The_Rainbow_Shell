@@ -401,3 +401,16 @@ A pedido do usuário: a correção do lote anterior nos outros temas. Retratos e
 - Gameplay pelo launcher no macOS, em cópia dos dados, em 6674x2794: o retrato do mod passou de 238 para 384 pixels na Madrepérola e de 125 para 384 no Time Egg; 384 é o tamanho do arquivo. Sem o mod, Abalone e Time Egg com os retratos do jogo. O pior quadro ao abrir uma página levou 58 ms.
 - Sem teste: `test_ui_abalone` (precisa de sessões gravadas que não estão aqui), loja, Dar nome, telas de salvar, Windows e Linux. Os ícones desses temas ainda usam a medida do canvas. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Retratos do tema Rebirth embutidos (30/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, só no tema Rebirth: os oito retratos quadrados que ele forneceu (crono, marle, lucca, robo, frog, ayla, magus e epoch) entram no tema (`rebirth/rosto/`, WebP 384×384) e passam a ser o padrão, sem precisar do mod "Retratos e figuras novos". Prioridade: mod do jogador (quando ligado) sobre o tema, e o tema sobre o retrato do jogo. São imagens geradas pelo usuário.
+
+Mudanças: `retratos.gd` ganhou `carregar_tema()` (lê os WebP embutidos — rostos de `rebirth/rosto/` e figuras de `rebirth/corpo/` — com os cantos arredondados, a cópia pequena do rostinho e as figuras, como `carregar()` do mod; o teto de 1024 px vale só para o rosto quadrado, pois as figuras de corpo são altas). `importar_rom.gd`: sem o mod, no tema Rebirth com a interface moderna, `retratos_imagens` vem de `carregar_tema()`, o que liga `TRS_UI_RETRATOS=1` e o motor passa a mandar o registro 6. `rebirth/personagens.gd`: as faces de batalha (`_rosto`) usam o rosto embutido do tema quando não há mod. Correção: `launcher_nativo.gd` passava a pasta de mods a `personagens.carregar()` sempre, então os rostos do mod instalado eram lidos mesmo com a opção desligada (as faces saíam do mod, não do tema); agora só passa a pasta com "Retratos e figuras novos" ligado.
+
+- Compilação: motor no macOS (`TheRainbowShell`), sem erros.
+- Teste em Godot (headless): `test_retratos` 40 checks, 0 falhas. `rebirth/test_menu` 84 checks, 5 falhas — as cinco ("pés na borda de baixo") são pré-existentes: aparecem igual no baseline sem estas mudanças (verificado com `git stash`), ligadas ao desenho das figuras de corpo fora da árvore de cena no headless, não aos rostos.
+- Prova própria de `carregar_tema` (headless): 23 chaves (rosto:0–7, rostinho:0–7, corpo:0–6), 0 falhas; cada rosto quadrado, rostinho 128 px.
+- Gameplay pelo launcher no macOS, em cópia dos dados, tema Rebirth sem o mod: a tela de Grupo mostra os retratos novos (Lucca de cabelo roxo, etc.), batendo com as figuras de corpo. Confirmado pelo usuário.
+- Sem teste: faces de batalha (lista de técnica, faixa do nome, disco), os outros temas, Windows e Linux. O recorte do rosto (`ROSTO`/`OLHOS`) foi afinado para o enquadramento antigo; com os retratos novos pode pedir ajuste. Aprovação humana: tela de Grupo confirmada pelo usuário; o resto pendente.
+- Próximo lote: figura do personagem na tela de equipamento (ajuste #18/#19).

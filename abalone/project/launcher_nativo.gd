@@ -269,7 +269,9 @@ func _ready() -> void:
 	add_child(view)
 	ui_abalone=UiAbalone.new()
 	ui_abalone.instalar(view)
-	converter.personagens=ui_abalone.personagens.carregar(root)
+	# Os rostos do mod só valem com "Retratos e figuras novos" ligado; senão o tema Rebirth usa os seus próprios
+	# (rebirth/rosto). Sem isto, a pasta do mod instalado seria lida mesmo com a opção desligada.
+	converter.personagens=ui_abalone.personagens.carregar(root if choices.get("retratos_novos","original")=="ligado" else "")
 	ui_abalone.aplicar_tema(tema_visual)
 	battle_hud=preload("res://battle_hud.gd").new()
 	add_child(battle_hud)

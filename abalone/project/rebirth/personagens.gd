@@ -1,8 +1,10 @@
 extends RefCounted
 ## As figuras de corpo inteiro são do próprio tema (rebirth/corpo/), com ou sem o mod "Retratos e figuras novos": WebP
 ## com fundo transparente, recortado rente ao desenho (os pés na borda de baixo).
-## Os rostos vêm do mod; sem ele, são os retratos do próprio jogo, que o motor deixa na pasta da sessão.
+## Os rostos vêm do mod; sem ele, do próprio tema (rebirth/rosto/, WebP); sem os dois, são os retratos do próprio
+## jogo, que o motor deixa na pasta da sessão.
 const CORPOS := "res://rebirth/corpo"
+const ROSTOS := "res://rebirth/rosto"
 const MOD := "retratos_novos"
 const NOMES := ["crono", "marle", "lucca", "robo", "frog", "ayla", "magus"]   # a ordem dos personagens no jogo
 const ESTATURA := [0.89, 0.84, 0.84, 0.80, 0.70, 0.86, 0.93]   # cada arquivo tem a altura do desenho: a estatura vem daqui
@@ -19,6 +21,7 @@ const BYTES_MAX := 4 * 1024 * 1024
 var corpos := CORPOS
 var _imagens := {}       # personagem -> figura, lida no primeiro uso
 var _rostos := {}        # personagem -> retrato quadrado inteiro, do mod
+var _tema := {}          # personagem -> retrato embutido do tema (rebirth/rosto/), lido no primeiro uso
 var _do_jogo := {}       # o mesmo, do jogo aberto agora: quando existe, o motor pediu estes
 var _sessao := ""
 var _lido := true        # os do jogo já foram procurados nesta sessão
@@ -83,7 +86,23 @@ func _rosto(id: int) -> Image:
 		_lido = true
 		var arq := _sessao.path_join("rostos")
 		if FileAccess.file_exists(arq): _do_jogo = retratos_do_jogo(FileAccess.get_file_as_bytes(arq))
-	return _do_jogo.get(id) if not _do_jogo.is_empty() else _rostos.get(id)
+	# Prioridade: o mod do jogador, depois o retrato embutido do tema, por fim o retrato do jogo.
+	if _rostos.has(id): return _rostos[id]
+	var t := _tema_rosto(id)
+	return t if t != null else _do_jogo.get(id)
+
+# O retrato embutido do tema (rebirth/rosto/<nome>.webp). Bytes, e não `load`: o projeto roda solto. Lido uma vez.
+func _tema_rosto(id: int) -> Image:
+	if id < 0 or id >= NOMES.size(): return null
+	if not _tema.has(id):
+		var img := Image.new()
+		var arq := ROSTOS.path_join(NOMES[id] + ".webp")
+		if not FileAccess.file_exists(arq) or img.load_webp_from_buffer(FileAccess.get_file_as_bytes(arq)) != OK:
+			img = null
+		else:
+			img.convert(Image.FORMAT_RGBA8)
+		_tema[id] = img
+	return _tema[id]
 
 ## No tamanho exato. O retrato do jogo, pequeno, cresce em pixels inteiros antes: continua nítido, sem borrar.
 static func _ajustar(img: Image, largura: int, altura: int) -> void:
@@ -93,6 +112,7 @@ static func _ajustar(img: Image, largura: int, altura: int) -> void:
 
 static func _ler_rostos(mods: String) -> Dictionary:
 	var out := {}
+	if mods.is_empty(): return out            # mod de retratos desligado: só o tema (ou o jogo) valem
 	var pasta := mods
 	for parte in [MOD, "retratos", "rosto"]:
 		var d := DirAccess.open(pasta)

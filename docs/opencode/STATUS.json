@@ -305,6 +305,14 @@
       "result": "automated_checks_passed",
       "human_approval": "pending",
       "next": "ajustes depois do teste do usuário"
+    },
+    {
+      "batch": "rebirth-retratos-do-tema",
+      "branch": "work/main-atual",
+      "agent": "Claude Code",
+      "result": "automated_checks_passed",
+      "human_approval": "tela_grupo_confirmada_pelo_usuario_macos",
+      "next": "figura do personagem na tela de equipamento (#18/#19)"
     }
   ],
   "limitations": [
