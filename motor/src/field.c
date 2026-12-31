@@ -12792,6 +12792,31 @@ static int fieldIntroVideo(SDL_AudioDeviceID dev){return fieldHostVideo(dev,"1")
 static int fieldHostVideo(SDL_AudioDeviceID dev,const char* kind){(void)dev;(void)kind;return 0;}
 static int fieldIntroVideo(SDL_AudioDeviceID dev){(void)dev;return 0;}
 #endif
+// 30/12: a cinematic of the host (the launcher plays res://video/<name>.ogv, see launcher_nativo.gd _intro_tick). Marle's
+// vanishing at the Telepod (loc 008): the video plays when the dialogue box named by TRS_CINE_MARLE="table:index" closes,
+// right before the script makes her vanish (default 0x3CBA00:100, see below). TRS_CINE_TRACE=1 prints every dialogue box opened (loc, table, index) so the
+// point can be read off a play-through. Only with the launcher's TRS_CINE_VIDEO=1 (not tied to the AiGamime videos option).
+// Measured on the ROM: scene 8's script (B8 -> $FC:BA00, dialogue table file address 0x3CBA00) says string 99 TABAN "All systems on!",
+// 100 LUCCA "Begin energy transfer!", 101 MARLE "What's happening? My pendant...it's..." and she vanishes in the gate. The video
+// plays when box 100 closes, so the gate opens right after it (box 101 is the next). TRS_CINE_MARLE="table:index" and
+// TRS_CINE_LOC (hex) override, for tests.
+// 31/12: more than one cinematic. Each entry: the marker's content (the launcher picks the file by it), the location, the dialogue
+// table (file address) and the box index whose CLOSING starts the video. "marle" (Telepod vanishing): box 101, the last line
+// before she turns into sparks (the clip, AiGamime, ends there and the game goes on with the sparks and the pendant falling).
+// "choque" (Crono bumps into Marle at the fair, loc 1B7, the script's first box after the crash: string 36 GIRL "Hey!!"): the video plays
+// when that box OPENS (onOpen), so it covers the crash itself; measured on the ROM, see docs/ABERTURA_VIDEO.md.
+// Overrides for tests: TRS_CINE_MARLE / TRS_CINE_CHOQUE = "table:index", TRS_CINE_LOC (hex, marle only), TRS_CINE_LOC_CHOQUE (hex).
+typedef struct { const char* kind; const char* envKey; const char* envLoc; int loc, table, index, onOpen, pend, done; } CineEntry;
+static CineEntry g_cines[] = {
+  { "marle",  "TRS_CINE_MARLE",  "TRS_CINE_LOC",        0x008, 0x3CBA00, 101, 0, 0, 0 },
+  { "choque", "TRS_CINE_CHOQUE", "TRS_CINE_LOC_CHOQUE", 0x1B7, 0x3CBA00,  36, 1, 0, 0 },
+};
+static int fieldCineMatch(CineEntry* c,int loc,int table,int index){
+  int t=c->table,i=c->index,l=c->loc;
+  const char* e=getenv(c->envKey);
+  if(e&&*e){char* q;long a=strtol(e,&q,0);if(*q==':'){t=(int)a;i=(int)strtol(q+1,NULL,0);}}
+  const char* el=getenv(c->envLoc);if(el&&*el)l=(int)strtol(el,NULL,16);
+  return loc==l&&table==t&&index==i;}
 // Home pauses simulation/audio and returns to Abalone in its existing window.
 // Non-embedded legacy hosts retain the former minimize/restore path.
 static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
@@ -20982,6 +21007,25 @@ int main(int argc, char** argv) {
     // press frame (the ROM's C0/2032 ramp runs while $0129 = 0x0D). Treat it as inactive here so the 1->0
     // edge arms the window's close on that frame; the script resumes 12 frames later, as in the ROM.
     if (tbActive && CtSceneTextboxUnparking(f.vm)) tbActive = 0;
+    { // the host's cinematics (Marle's vanishing, the bump at the fair), see g_cines
+      static int cineT = -9, cineI = -9;
+      int ke = getenv("TRS_CINE_VIDEO") && getenv("TRS_CINE_VIDEO")[0] == '1' && CtEmbedEnabled() && !selftest;
+      if (ke && f.vm && !inWorld) {
+        if (tbActive && (tbTable != cineT || tbIndex != cineI)) {
+          cineT = tbTable; cineI = tbIndex;
+          if (getenv("TRS_CINE_TRACE")) printf("cine: loc %03X box table %d index %d f%d\n", f.loc, tbTable, tbIndex, frameNo);
+          for (size_t ci = 0; ci < sizeof g_cines / sizeof g_cines[0]; ci++)
+            if (!g_cines[ci].done && fieldCineMatch(&g_cines[ci], f.loc, tbTable, tbIndex)) {
+              g_cines[ci].pend = 1;
+              if (g_cines[ci].onOpen) { g_cines[ci].pend = 0; g_cines[ci].done = 1;
+                if (fieldHostVideo(audioDev, g_cines[ci].kind)) running = 0; break; } }
+        }
+        if (!tbActive) { cineT = cineI = -9;
+          for (size_t ci = 0; ci < sizeof g_cines / sizeof g_cines[0]; ci++)
+            if (g_cines[ci].pend) { g_cines[ci].pend = 0; g_cines[ci].done = 1;
+              if (fieldHostVideo(audioDev, g_cines[ci].kind)) running = 0; break; } }
+      }
+    }
     // The treasure box uses the same window. It is not an event box (no script runs; the ROM's is C0/1F87 +
     // C2/0003, its own machine), so the host owns its string and its dismiss; the window bitmap, position,
     // reveal and ramps are the field textbox's. An event box takes precedence: the ROM's probe cannot run
