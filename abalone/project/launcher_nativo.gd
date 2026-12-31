@@ -3939,7 +3939,7 @@ func _intro_tick() -> bool:
 	marcador = null
 	DirAccess.remove_absolute(sd.path_join("intro-video"))
 	# "demo": a tela inicial ficou parada e o motor pede o vídeo no lugar da demonstração original; "1": abertura do jogo novo.
-	var arquivo: String = converter.DEMO_VIDEO if tipo == "demo" else (converter.CINE_MARLE if tipo == "marle" else converter.INTRO_VIDEO)
+	var arquivo: String = converter.DEMO_VIDEO if tipo == "demo" else (converter.CINE_MARLE if tipo == "marle" else (converter.CINE_CHOQUE if tipo == "choque" else converter.INTRO_VIDEO))
 	var stream: VideoStream = load(arquivo) as VideoStream if ResourceLoader.exists(arquivo) else null
 	if stream == null:
 		_embed_marker("intro-video-done")

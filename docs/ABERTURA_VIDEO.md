@@ -23,19 +23,31 @@ Terminado o vídeo, o jogo continua no quarto do Crono, pronto para andar.
   o motor já tinha, tratado como "estado pós-cinemática"). Não foi possível testar o motor aqui (sem a ROM do jogo):
   a prova do ponto de entrada no quarto precisa ser feita em jogo.
 
-## Cinemática do sumiço da Marle (30/12)
+## Cinemáticas da Feira do Milênio (31/12)
 
-`abalone/project/video/marle_sumico.ogv` (TE20_002A_Marle, 25 s, 1280x720, Theora + Vorbis, 7,7 MB) com trilha sonora nova do
-ElevenLabs (flow `TRS cinematica sumico da Marle`, 1 take). Toca no Telepod da Feira (loc 008), logo antes de a Marle sumir.
+Dois trechos do canal **AIGamime** (youtube.com/@AIGamime, com autorização do autor; créditos dele), 640x360, 24 qps, Theora + Vorbis,
+tocados pelo mesmo canal do vídeo de abertura (marcador `intro-video`, conteúdo `choque` ou `marle`). Ligam com `TRS_CINE_VIDEO=1`
+(o launcher liga quando um dos arquivos existe e a opção "Vídeos do canal AIGamime" está ligada, fora do modo Original e da
+recuperação); qualquer tecla pula; cada um toca uma vez por sessão. A lista (`g_cines`) está em `motor/src/field.c`.
 
-- **Gatilho (medido na ROM, 31/12):** o script da cena 8 usa a tabela de diálogo 0x3CBA00; as caixas 99 (Taban "Todos os sistemas ligados!"),
-  **100 (Lucca "Begin energy transfer!")** e 101 (Marle "What's happening? My pendant...it's...", quando ela some no portal)
-  vêm em sequência. O vídeo toca quando a **caixa 100 fecha**, e em seguida o jogo continua com o portal e a Marle sumindo.
-  O motor usa o mesmo canal do vídeo de abertura (marcador `intro-video` com o conteúdo `marle`, como `1` e `demo`); o launcher toca
-  `res://video/marle_sumico.ogv`. Liga com `TRS_CINE_VIDEO=1` (o launcher liga sempre que o arquivo existe, fora do modo Original e da recuperação), sem depender da opção "Vídeos do canal AIGamime", porque a cena é nossa; qualquer tecla pula; uma vez por sessão.
-- **Testes:** `TRS_CINE_MARLE="tabela:indice"` e `TRS_CINE_LOC` (hex) trocam o ponto; `TRS_CINE_TRACE=1` imprime cada caixa aberta
-  (`cine: loc XXX box table T index I`). Provado no motor (jogo novo, Xvfb): com o ponto trocado para uma caixa do quarto do Crono, o
-  marcador `marle` sai quando a caixa fecha e o jogo segue. A cena 8 em si não foi percorrida em jogo (a Feira exige a história até lá).
+1. **O choque de Crono e Marle** (`video/choque_marle.ogv`, 11 s, 1,5 MB; trecho 0:20 a 0:31 do vídeo "Millenia Fair"). Toca na cena
+   **1B7** (a Feira), tabela de diálogo 0x3CBA00, quando a **caixa 36 ABRE**: é a primeira fala depois da batida ("GIRL: Hey!!"; vêm
+   depois 37 "Ouch, that hurt!", 38 "I'm so sorry! Are you okay?", 39 "Uh oh... My pendant!"). Medido no script da ROM
+   (`c2 24` em 0x267 e `bb 25` em 0x26D da cena 1B7; a função 0x259 corre a animação da batida e abre essas caixas). O vídeo
+   cobre a batida, a queda do pingente e o Crono ajudando a Marle a levantar; ao fim o jogo segue na caixa "Hey!!".
+2. **O sumiço da Marle no Telepod** (`video/marle_sumico.ogv`, 12 s, 1,6 MB; trecho 03:08 a 03:20 do vídeo "Millenia 2", que acaba com ela
+   no portal, antes de virar faíscas). Toca na cena **8**, tabela 0x3CBA00, quando a **caixa 101 FECHA** (Marle "What's happening? My
+   pendant...it's..."): é o último instante com o sprite dela; em seguida o jogo continua com as faíscas e o pingente caindo no chão.
+   Substitui o vídeo TE20_002A_Marle (25 s, 1280x720, com trilha do ElevenLabs), que segue no histórico do PR 149 e em
+   `/mnt/project-files/marle-cinematica/`; para voltar a ele basta trocar o arquivo e o gatilho (caixa 100).
+
+- **Refazer:** `ffmpeg -ss 20 -to 31 -i "Millenia Fair.mp4" -c:v libtheora -b:v 900k -g 48 -c:a libvorbis -q:a 3 choque_marle.ogv` e
+  `ffmpeg -ss 188 -to 200 -i "Millenia 2.mp4" -af afade=t=in:d=0.05 -c:v libtheora -b:v 900k -g 48 -c:a libvorbis -q:a 3 marle_sumico.ogv`.
+- **Testes:** `TRS_CINE_CHOQUE` / `TRS_CINE_MARLE` ="tabela:indice", `TRS_CINE_LOC_CHOQUE` / `TRS_CINE_LOC` (hex) trocam o ponto;
+  `TRS_CINE_TRACE=1` imprime cada caixa aberta (`cine: loc XXX box table T index I`). Provado no motor (Xvfb, cena 1B7 por `--scene 439`,
+  falando com um guarda da Feira): com o ponto trocado para a caixa 59, o marcador `choque` sai quando a caixa ABRE e o `marle` quando
+  FECHA. **Não provado em jogo:** a batida real e a cena 8 (a Feira em jogo corrido exige a história até lá; a cena 1B7 carregada direto
+  não arma a Marle). Quem testar: ligue `TRS_CINE_TRACE=1` e confira `cine: loc 1B7 ... index 36` na batida.
 
 ## Demonstração da tela de título parada (30/12)
 
