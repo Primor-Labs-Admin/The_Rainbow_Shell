@@ -26,9 +26,11 @@ Terminado o vídeo, o jogo continua no quarto do Crono, pronto para andar.
 `abalone/project/video/marle_sumico.ogv` (TE20_002A_Marle, 25 s, 1280x720, Theora + Vorbis, 7,7 MB) com trilha sonora nova do
 ElevenLabs (flow `TRS cinematica sumico da Marle`, 1 take). Toca no Telepod da Feira (loc 008), logo antes de a Marle sumir.
 
-- **Gatilho:** `TRS_CINE_MARLE="tabela:indice"` no ambiente do motor (a caixa de diálogo cujo fim dispara o vídeo). O motor
-  espera a caixa fechar e então usa o mesmo canal do vídeo de abertura (marcador `intro-video` com o conteúdo `marle`);
-  o launcher toca `res://video/marle_sumico.ogv`. Só com a opção Geral > "Introdução em vídeo" ligada; uma vez por sessão.
-- **Achar o ponto:** `TRS_CINE_TRACE=1` imprime `cine: loc XXX box table T index I fN` para cada caixa aberta; a última antes
-  de a Marle sumir no Telepod dá o par. **O par ainda não foi medido** (a nuvem não tem a ROM): sem `TRS_CINE_MARLE` o
-  vídeo não toca.
+- **Gatilho (medido na ROM, 31/12):** o script da cena 8 usa a tabela de diálogo 0x3CBA00; as caixas 99 (Taban "Todos os sistemas ligados!"),
+  **100 (Lucca "Begin energy transfer!")** e 101 (Marle "What's happening? My pendant...it's...", quando ela some no portal)
+  vêm em sequência. O vídeo toca quando a **caixa 100 fecha**, e em seguida o jogo continua com o portal e a Marle sumindo.
+  O motor usa o mesmo canal do vídeo de abertura (marcador `intro-video` com o conteúdo `marle`); o launcher toca
+  `res://video/marle_sumico.ogv`. Só com Geral > "Introdução em vídeo" ligada; uma vez por sessão.
+- **Testes:** `TRS_CINE_MARLE="tabela:indice"` e `TRS_CINE_LOC` (hex) trocam o ponto; `TRS_CINE_TRACE=1` imprime cada caixa aberta
+  (`cine: loc XXX box table T index I`). Provado no motor (jogo novo, Xvfb): com o ponto trocado para uma caixa do quarto do Crono, o
+  marcador `marle` sai quando a caixa fecha e o jogo segue. A cena 8 em si não foi percorrida em jogo (a Feira exige a história até lá).

@@ -12789,10 +12789,16 @@ static int fieldHostVideo(SDL_AudioDeviceID dev,const char* name){(void)dev;(voi
 static int fieldIntroVideo(SDL_AudioDeviceID dev){return fieldHostVideo(dev,"1");}
 // 30/12: a cinematic of the host (the launcher plays res://video/<name>.ogv, see launcher_nativo.gd _intro_tick). Marle's
 // vanishing at the Telepod (loc 008): the video plays when the dialogue box named by TRS_CINE_MARLE="table:index" closes,
-// right before the script makes her vanish. TRS_CINE_TRACE=1 prints every dialogue box opened (loc, table, index) so the
+// right before the script makes her vanish (default 0x3CBA00:100, see below). TRS_CINE_TRACE=1 prints every dialogue box opened (loc, table, index) so the
 // point can be read off a play-through. Only with the launcher's TRS_INTRO_VIDEO=1 (the option "Introdução em vídeo").
+// Measured on the ROM: scene 8's script (B8 -> $FC:BA00, dialogue table file address 0x3CBA00) says string 99 TABAN "All systems on!",
+// 100 LUCCA "Begin energy transfer!", 101 MARLE "What's happening? My pendant...it's..." and she vanishes in the gate. The video
+// plays when box 100 closes, so the gate opens right after it (box 101 is the next). TRS_CINE_MARLE="table:index" and
+// TRS_CINE_LOC (hex) override, for tests.
 static int fieldCineMarleKey(int* t,int* i){const char* e=getenv("TRS_CINE_MARLE");char* q;
-  if(!e||!*e)return 0;long a=strtol(e,&q,0);if(*q!=':')return 0;*t=(int)a;*i=(int)strtol(q+1,NULL,0);return 1;}
+  if(!e||!*e){*t=0x3CBA00;*i=100;return 1;}
+  long a=strtol(e,&q,0);if(*q!=':')return 0;*t=(int)a;*i=(int)strtol(q+1,NULL,0);return 1;}
+static int fieldCineLoc(void){const char* e=getenv("TRS_CINE_LOC");return e&&*e?(int)strtol(e,NULL,16):0x008;}
 // Home pauses simulation/audio and returns to Abalone in its existing window.
 // Non-embedded legacy hosts retain the former minimize/restore path.
 static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
@@ -20989,7 +20995,7 @@ int main(int argc, char** argv) {
           cineT = tbTable; cineI = tbIndex;
           int kt, ki;
           if (getenv("TRS_CINE_TRACE")) printf("cine: loc %03X box table %d index %d f%d\n", f.loc, tbTable, tbIndex, frameNo);
-          if (f.loc == 0x008 && !cineDone && fieldCineMarleKey(&kt, &ki) && tbTable == kt && tbIndex == ki) cinePend = 1;
+          if (f.loc == fieldCineLoc() && !cineDone && fieldCineMarleKey(&kt, &ki) && tbTable == kt && tbIndex == ki) cinePend = 1;
         }
         if (!tbActive) { cineT = cineI = -9;
           if (cinePend) { cinePend = 0; cineDone = 1;
