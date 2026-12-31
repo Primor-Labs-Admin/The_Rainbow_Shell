@@ -8,7 +8,11 @@ const ROTULO := Color("#5CC4F2")         # PV, PM e EXP no cartão
 const QUANTIA := Color("#2A52D6")        # a quantidade nas linhas prateadas
 const BASE := Color("#22344E")           # fundo opaco de uma janela aberta sobre outra
 
-static func fundo(ci: CanvasItem, r: Rect2) -> void:
+static func fundo(ci: CanvasItem, r: Rect2, com_arte: bool = false, cena: String = "", alpha: float = 1.0, escala: float = 1.0, pivo: Vector2 = Vector2(0.5, 0.5)) -> void:
+	var arte: Texture2D = D.menu_fundo_texture(r.size.x > r.size.y * 2.1, cena) if com_arte else null
+	if arte != null:                                 # arte de fundo do menu (fundos/menu_rebirth.*): o cenário atrás do grupo
+		_cobrir(ci, r, arte, alpha, escala, pivo)
+		return
 	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 		PackedColorArray([Color("#2C4360"), Color("#4A5B6C"), Color("#1A2633"), Color("#0A1830")]))
 	var u := r.size.y / 224.0
@@ -17,6 +21,18 @@ static func fundo(ci: CanvasItem, r: Rect2) -> void:
 		ci.draw_arc(r.position + Vector2(r.size.x * 0.66, r.size.y * 0.44), u * raio, 0, TAU, 160, Color(0.80, 0.90, 1.0, 0.13), maxf(u * 0.4, 1.0), true)
 	_mostrador(ci, r.position + Vector2(u * 6.0, u * 14.0), u * 58.0, u, Color(0.45, 0.75, 1.0, 0.20))
 	Combate._faixa(ci, Rect2(Vector2(r.end.x - r.size.x * 0.10, r.position.y), Vector2(r.size.x * 0.10, r.size.y)), [Color(0.05, 0.25, 0.60, 0.0), Color(0.05, 0.25, 0.60, 0.45)])
+
+## Desenha a textura cobrindo o retângulo (como STRETCH_KEEP_ASPECT_COVERED), centrada.
+static func _cobrir(ci: CanvasItem, r: Rect2, tex: Texture2D, alpha: float = 1.0, escala: float = 1.0, pivo: Vector2 = Vector2(0.5, 0.5)) -> void:
+	if alpha <= 0.0: return
+	var ts := tex.get_size()
+	if ts.x <= 0.0 or ts.y <= 0.0: return
+	var s := maxf(r.size.x / ts.x, r.size.y / ts.y)
+	var dst := Rect2(r.position + (r.size - ts * s) * 0.5, ts * s)
+	if escala != 1.0:                                # amplia em torno do pivô (ex.: canto esquerdo) para o zoom da transição
+		var p := r.position + r.size * pivo
+		dst = Rect2(p + (dst.position - p) * escala, dst.size * escala)
+	ci.draw_texture_rect(tex, dst, false, Color(1, 1, 1, clampf(alpha, 0.0, 1.0)))
 
 static func _mostrador(ci: CanvasItem, c: Vector2, raio: float, u: float, cor: Color) -> void:
 	var fio := maxf(u * 0.3, 1.0)
@@ -77,6 +93,9 @@ static func painel(ci: CanvasItem, r: Rect2, kind: int, u: float, borda := INF) 
 				return
 			var et := etiqueta_da_borda(r, u, borda)
 			_etiqueta(ci, et, u, borda < INF and et.position.x <= r.position.x)
+		22:                                      # aba selecionada (loja): a MESMA etiqueta hexagonal, em azul — sem o retângulo
+			var ets := etiqueta_da_borda(r, u, borda)
+			_etiqueta_sel(ci, ets, u, borda < INF and ets.position.x <= r.position.x)
 		11: _titulo(ci, r, u, borda if borda < INF else r.position.x - 4.0 * u)
 		12: medalha(ci, r, u)
 		13:                                      # a ação escolhida
@@ -258,6 +277,24 @@ static func _etiqueta(ci: CanvasItem, r: Rect2, u: float, reta: bool) -> void:
 	var eco := PackedVector2Array()
 	for i in range(1, 5): eco.append(pts[i] + Vector2(u * 1.5, 0))
 	ci.draw_polyline(eco, Color(0.72, 0.86, 1.0, 0.60), maxf(u * 0.3, 1.0), true)
+
+## Como _etiqueta, mas azul: a aba escolhida da loja mantém o mesmo hexágono, só muda a cor (não vira retângulo).
+static func _etiqueta_sel(ci: CanvasItem, r: Rect2, u: float, reta: bool) -> void:
+	var p := r.size.y * 0.5
+	var c := 0.0 if reta else r.size.y * 0.28
+	var pts := PackedVector2Array([r.position + Vector2(c, 0), Vector2(r.end.x - p, r.position.y), Vector2(r.end.x - p * 0.25, r.position.y + p * 0.62),
+		Vector2(r.end.x - p * 0.25, r.end.y - p * 0.62), Vector2(r.end.x - p, r.end.y), Vector2(r.position.x + c, r.end.y)])
+	if not reta: pts.append_array([Vector2(r.position.x, r.end.y - c), Vector2(r.position.x, r.position.y + c)])
+	brilho(ci, r.grow(r.size.y * 0.35), Color(0.20, 0.50, 1.0, 0.70))     # o mesmo halo azul do botão escolhido
+	var alto := Color("#1B2A8C")                                          # degradê vertical, como o kind 4
+	var baixo := Color("#2B5BDD")
+	var cores := PackedColorArray()
+	for v in pts: cores.append(alto.lerp(baixo, clampf((v.y - r.position.y) / maxf(r.size.y, 1.0), 0.0, 1.0)))
+	ci.draw_polygon(pts, cores)
+	ci.draw_line(Vector2(r.position.x + c, r.end.y), Vector2(r.end.x - p, r.end.y), Color(0.70, 0.86, 1.0, 0.55), maxf(u * 0.3, 1.0), true)
+	var eco := PackedVector2Array()
+	for i in range(1, 5): eco.append(pts[i] + Vector2(u * 1.5, 0))
+	ci.draw_polyline(eco, Color(0.85, 0.93, 1.0, 0.85), maxf(u * 0.35, 1.0), true)
 
 ## Onde a faixa lateral acaba na altura `t` (0 a 1): x = a camada cheia, y = a fatia transparente por fora dela.
 static func corte(r: Rect2, u: float, t: float) -> Vector2:

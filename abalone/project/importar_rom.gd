@@ -380,7 +380,8 @@ var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao
 var crono_falante := false
 const INTRO_VIDEO := "res://video/abertura.ogv"
 const CINE_MARLE := "res://video/marle_sumico.ogv"   # 30/12: cinemática do sumiço da Marle no Telepod (720p), motor: TRS_CINE_MARLE
-var intro_video := true   # 30/12: a abertura de um jogo novo é o vídeo res://video/abertura.ogv (motor: TRS_INTRO_VIDEO); fora do modo clássico
+const DEMO_VIDEO := "res://video/demonstracao.ogv"   # 30/12: toca no lugar da demonstração (attract) da tela inicial parada; créditos: AIGamime
+var videos_aigamime := true   # 30/12: a abertura de um jogo novo é o vídeo do canal AiGamime res://video/abertura.ogv (motor: TRS_INTRO_VIDEO); fora do modo clássico
 var nomes_originais := false   # 29/12: com o jogo em português, nomes de itens, técnicas, inimigos e lugares ficam como no original (motor: CT_TEXTO_MANTER)
 var cursor_segue := true   # 1.0.7: na luta, o cursor vai para quem acabou de ficar pronto (motor: TRS_CURSOR_SEGUE)
 var balanceamento := 0   # 25/12: 0 original, 1 equilibrado, 2 desafiador (motor: TRS_BALANCO); fora do modo clássico (docs/BALANCEAMENTO.md)
@@ -570,6 +571,10 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			if retratos_imagens.is_empty():
 				erro_jogo = "Retratos novos inválidos ou removidos."
 				return false
+	# 1.1.0: sem o mod, o tema Rebirth traz os retratos e figuras embutidos (rebirth/rosto, rebirth/corpo). Opcional:
+	# faltando qualquer arquivo, carregar_tema devolve {} e vale a arte do jogo, como sempre.
+	if retratos_imagens.is_empty() and embedded and ui_abalone and not classic and tema_visual == "rebirth":
+		retratos_imagens = preload("res://retratos.gd").carregar_tema()
 	if env["CT_MENU_MOD"] != "":
 		if not preload("res://mods.gd").menus_instalados(String(env["CT_MODS_DIR"]),String(env["CT_MENU_MOD"])):
 			erro_jogo = "Layout de menu inválido ou alterado."
@@ -698,9 +703,10 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["CT_SPRITES_MUNDO"]=ProjectSettings.globalize_path("res://mapa_mundi") if embedded and mapa_hd and not classic and not recovery and not visual_seguro else ""
 	env["TRS_BALANCO"]=str(balanceamento) if embedded and not classic and balanceamento > 0 else ""
 	# Menu de combate compacto (docs/MENU_BATALHA_COMPACTO.md): cartões da equipe no canto e lista ao lado de quem age.
+	# 30/12: comparação normalizada; o motor também procura textos_abalone.txt ao lado de CT_TEXTO_JOGO com TRS_UI_ABALONE=1.
 	# Textos sem o limite de letras do jogo: só na interface Abalone (o modo clássico fica com os nomes curtos).
 	env["CT_TEXTO_ABALONE"]=""
-	if env["TRS_UI_ABALONE"]=="1" and String(env["CT_TEXTO_JOGO"]) == String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_jogo.txt") and preload("res://mods_audio.gd").arquivo_seguro(String(env["CT_MODS_DIR"]), "idioma_textos_jogo/textos_abalone.txt"):
+	if env["TRS_UI_ABALONE"]=="1" and String(env["CT_TEXTO_JOGO"]).simplify_path() == String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_jogo.txt").simplify_path() and preload("res://mods_audio.gd").arquivo_seguro(String(env["CT_MODS_DIR"]), "idioma_textos_jogo/textos_abalone.txt"):
 		env["CT_TEXTO_ABALONE"] = String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_abalone.txt")
 	# 27/12: nomes de técnicas em inglês (Thunderstorm, Glacier Fall...) nas interfaces novas, com o jogo em inglês e sem a
 	# tabela PT. Modo Original e clássico (sem Abalone) ficam com os nomes da ROM.
@@ -722,7 +728,9 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			env["TRS_CRONO_CATALOGO"] = crono_root.path_join("idioma_textos_jogo/crono_en.txt")
 	env["TRS_MODERN_BHUD"]="1" if embedded and not mod_env.is_empty() and env["TRS_UI_ABALONE"]!="1" else ""
 	env["TRS_HOST_FILTERS"]="1" if embedded else ""
-	env["TRS_INTRO_VIDEO"]="1" if embedded and intro_video and not classic and not recovery and ResourceLoader.exists(INTRO_VIDEO) else ""
+	env["TRS_INTRO_VIDEO"]="1" if embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(INTRO_VIDEO) else ""
+	env["TRS_DEMO_VIDEO"]="1" if embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(DEMO_VIDEO) else ""
+	env["TRS_CINE_VIDEO"]="1" if embedded and not classic and not recovery and ResourceLoader.exists(CINE_MARLE) else ""   # 31/12: cinemática da Marle, sem depender da opção dos vídeos do AiGamime
 	env["TRS_FRAME_NATIVO"]="1" if embedded else ""  # DEV09: quadro nativo (TAF2), ampliado pelo Abalone
 	env["TRS_HOST_PID"]=str(OS.get_process_id()) if embedded else ""
 	var anterior := {}

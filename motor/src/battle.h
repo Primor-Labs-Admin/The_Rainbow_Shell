@@ -104,7 +104,7 @@
 // `rise` is the digits' OAM Y offset from restY as the popup animator CF/E781 has stepped it so far: every frame it adds
 // D1/5E10[$A3D2] to the row, or D1/5E49[$A3D2] while the combatant's `$A0DC` is set (a kind other than 1/3/5 was drawn on
 // it, C1/5BA1) -- the first curve nets -15 px, the second -33 (the MP restore's number rests 18 px higher).
-typedef struct { int active, value, centerX, restY, age, kind, romKind, rise; } CtFxPopup;
+typedef struct { int active, value, centerX, restY, age, kind, romKind, rise, crit; } CtFxPopup;   // crit: o dano foi crítico (rótulo "Crítico", só o tema Rebirth desenha)
 // The strip's VRAM image (CtBattleHost.stripVram): BG3 rows 0..8 of the tilemap at word $7800, then BG1 rows 16..21.
 #define CT_BSTRIP_TEXT_SIZE 0x240   /* VRAM $7800-$791F: BG3 rows 0..8, 32 words each */
 #define CT_BSTRIP_FRAME_OFS 0x240   /* VRAM $7A00-$7ABF: BG1 rows 16..21 */

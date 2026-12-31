@@ -15,9 +15,11 @@ with tempfile.TemporaryDirectory() as t:
         r = subprocess.run([sys.argv[1]], env=env, capture_output=True, text=True, timeout=30)
         assert r.returncode == 0 and r.stdout.strip() == espera, (espera, texto, r.returncode, r.stdout, r.stderr); ok += 1
     rode("off 0", pasta=None); rode("off 0", pasta="")                       # desligado por padrão
-    rode("on 1 0 0 0 0 0 0 | 0 3 6 9 | 4 4 4 5 5 5 4 | 4 4 3 3 | -1 -1 -1")
+    rode("on 1 0 0 0 0 0 0 | 0 3 6 9 | 4 4 4 5 5 5 4 | 4 4 3 3 | -1 -1 -1 | 3 3 3 3 3 3 3 3 4")
     EP = "quadro e35e 7\ncelula 24 32 12 16\nfolha f.png\nquadro e5ec 0\n"
-    rode("on 1 0 0 0 0 0 0 | 0 3 6 9 | 4 4 4 5 5 5 4 | 4 4 3 3 | 7 0 -1", TUDO + EP)   # a Epoch, com célula própria
+    rode("on 1 0 0 0 0 0 0 | 0 3 6 9 | 4 4 4 5 5 5 4 | 4 4 3 3 | 7 0 -1 | 3 3 3 3 3 3 3 3 4", TUDO + EP)   # a Epoch, com célula própria
+    rode("on 1 0 0 0 0 0 0 | 0 3 6 9 | 4 4 4 5 5 5 4 | 4 4 3 3 | -1 -1 -1 | 10 11 10 11 10 11 3 3 4", TUDO + "ocioso 0 10\n")   # a pose de espera
+    rode("off 0", TUDO + "ocioso 0 11\n"); rode("off 0", TUDO + "ocioso 7 0\n")   # precisa de duas células; personagem inexistente
     rode("off 0", TUDO + "quadro e35e 12\n"); rode("off 0", TUDO + "quadro e35e 0\nquadro e35e 1\n"); rode("off 0", TUDO + "quadro 1e35e 0\n")
     rode("off 0", pasta=str(p / "nada")); rode("off 0", BASE)                # pasta ausente; nenhum personagem
     rode("off 0", TUDO.rsplit("\n", 2)[0] + "\n")                            # falta uma direção

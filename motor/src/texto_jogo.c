@@ -217,7 +217,22 @@ void CtTextoJogoCarregar(void) {
   // CT_TEXTO_ABALONE (only set with the Abalone interface on): the same table with the words free of the game's letter
   // limit (full item names, fuller descriptions). Classic windows never get it. Unreadable: fall back to CT_TEXTO_JOGO.
   const char* a = getenv("CT_TEXTO_ABALONE");
+  // 30/12: with the Abalone interface on (TRS_UI_ABALONE=1) and no explicit table, the one next to CT_TEXTO_JOGO is used: the
+  // launcher's own path comparison could fail (the players saw the short classic names in the new interfaces), so the motor
+  // decides by itself. Classic windows (TRS_UI_ABALONE unset) never get it.
   if (a && *a && CtTextoJogoCarregarArquivo(a) > 0) return;
+  if (a && *a) fprintf(stderr, "[texto] tabela da interface Abalone não serviu: %s\n", a);
+  const char* ui = getenv("TRS_UI_ABALONE");
+  if (ui && !strcmp(ui, "1")) {
+    char viz[4096];
+    static const char kJogo[] = "textos_jogo.txt", kAbal[] = "textos_abalone.txt";
+    size_t pl = strlen(p), jl = sizeof kJogo - 1;
+    if (pl >= jl && !strcmp(p + pl - jl, kJogo) && pl - jl + sizeof kAbal < sizeof viz) {
+      memcpy(viz, p, pl - jl);
+      memcpy(viz + pl - jl, kAbal, sizeof kAbal);
+      if ((!a || strcmp(a, viz)) && CtTextoJogoCarregarArquivo(viz) > 0) return;
+    }
+  }
   CtTextoJogoCarregarArquivo(p);
 }
 int CtTextoJogoAtivo(void) { if (!g_carregou) CtTextoJogoCarregar(); return g_ativo && !g_en; }

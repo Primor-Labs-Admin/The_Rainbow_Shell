@@ -13,6 +13,32 @@ const PEARL := Color("#F7FAFB")
 const SILVER := Color("#AEBBC3")
 const WARNING := Color("#FF9A9A")
 static var _fundo: Texture2D
+static var _fundos_menu := {}                 # nome do arquivo -> Texture2D (ou null, se não existe), em cache
+
+## Arte de fundo do menu do jogo. `cena` escolhe o cenário (""=padrão, "equip"=Equipar): fundos/menu_rebirth[_cena][_ultrawide].*
+## (user:// troca a do pacote). Procura, em ordem: cena+ultrawide, cena 16:9, padrão+ultrawide, padrão 16:9. Sem arquivo, null.
+static func menu_fundo_texture(ultrawide: bool = false, cena: String = "") -> Texture2D:
+	var base := "menu_rebirth" + ("_" + cena if cena != "" else "")
+	var nomes := ([base + "_ultrawide"] if ultrawide else []) + [base]
+	if cena != "":
+		nomes += (["menu_rebirth_ultrawide"] if ultrawide else []) + ["menu_rebirth"]
+	for nome in nomes:
+		if not _fundos_menu.has(nome):
+			_fundos_menu[nome] = _carregar_fundo_menu(nome)
+		if _fundos_menu[nome] != null:
+			return _fundos_menu[nome]
+	return null
+
+static func _carregar_fundo_menu(nome: String) -> Texture2D:
+	for raiz in ["user://", "res://"]:
+		for ext in ["jpg", "png"]:
+			var rel: String = "fundos/%s.%s" % [nome, ext]
+			if FileAccess.file_exists(raiz + rel):
+				var im := Image.new()
+				var bytes := FileAccess.get_file_as_bytes(raiz + rel)
+				if (im.load_jpg_from_buffer(bytes) if ext == "jpg" else im.load_png_from_buffer(bytes)) == OK:
+					return ImageTexture.create_from_image(im)
+	return null
 
 static func heading_font() -> Font:
 	return ThemeDB.fallback_font
