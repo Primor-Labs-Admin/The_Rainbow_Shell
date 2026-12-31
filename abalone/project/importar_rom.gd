@@ -702,9 +702,10 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["CT_SPRITES_MUNDO"]=ProjectSettings.globalize_path("res://mapa_mundi") if embedded and mapa_hd and not classic and not recovery and not visual_seguro else ""
 	env["TRS_BALANCO"]=str(balanceamento) if embedded and not classic and balanceamento > 0 else ""
 	# Menu de combate compacto (docs/MENU_BATALHA_COMPACTO.md): cartões da equipe no canto e lista ao lado de quem age.
+	# 30/12: comparação normalizada; o motor também procura textos_abalone.txt ao lado de CT_TEXTO_JOGO com TRS_UI_ABALONE=1.
 	# Textos sem o limite de letras do jogo: só na interface Abalone (o modo clássico fica com os nomes curtos).
 	env["CT_TEXTO_ABALONE"]=""
-	if env["TRS_UI_ABALONE"]=="1" and String(env["CT_TEXTO_JOGO"]) == String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_jogo.txt") and preload("res://mods_audio.gd").arquivo_seguro(String(env["CT_MODS_DIR"]), "idioma_textos_jogo/textos_abalone.txt"):
+	if env["TRS_UI_ABALONE"]=="1" and String(env["CT_TEXTO_JOGO"]).simplify_path() == String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_jogo.txt").simplify_path() and preload("res://mods_audio.gd").arquivo_seguro(String(env["CT_MODS_DIR"]), "idioma_textos_jogo/textos_abalone.txt"):
 		env["CT_TEXTO_ABALONE"] = String(env["CT_MODS_DIR"]).path_join("idioma_textos_jogo/textos_abalone.txt")
 	# 27/12: nomes de técnicas em inglês (Thunderstorm, Glacier Fall...) nas interfaces novas, com o jogo em inglês e sem a
 	# tabela PT. Modo Original e clássico (sem Abalone) ficam com os nomes da ROM.
