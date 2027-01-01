@@ -33,7 +33,7 @@ function doPost(e) {
     const destino = juntos ? pasta_(props).createFolder(nome) : pasta_(props);
     let id = destino.getId();
     partes.forEach(function (p) {
-      const a = destino.createFile(Utilities.newBlob(p.bytes, p.tipo, nome + p.fim));
+      const a = gravar_(destino, p, nome + p.fim);
       if (!juntos) id = a.getId();
     });
     return responder({ id: id, pasta: juntos });
@@ -47,6 +47,17 @@ function doPost(e) {
 // Execute uma vez no editor: pede a autorização e cria a pasta.
 function preparar() {
   Logger.log(pasta_(PropertiesService.getScriptProperties()).getUrl());
+}
+
+// O Drive às vezes cria o arquivo vazio: confere o tamanho e tenta de novo. Sem sucesso, o jogo avisa e nada se perde.
+function gravar_(destino, p, nome) {
+  for (let i = 0; i < 3; i++) {
+    const a = destino.createFile(Utilities.newBlob(p.bytes, p.tipo, nome));
+    if (DriveApp.getFileById(a.getId()).getSize() === p.bytes.length) return a;
+    a.setTrashed(true);
+    Utilities.sleep(500);
+  }
+  throw new Error('gravação');
 }
 
 function ler_(b64, max, confere, tipo, fim) {
