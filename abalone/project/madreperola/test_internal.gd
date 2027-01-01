@@ -55,10 +55,10 @@ func _run() -> void:
 			var original: Dictionary = ui.atual.duplicate(true)
 			var a: Image = await shot()
 			ui.aplicar_tema("madreperola")
-			ck(ui.madre_menu() and ui.cor_texto(0) == DS.PEARL and ui.cor_texto(5) == DS.WARNING, "theme semantics")
+			ck(ui.madre_menu() and ui.cor_texto(0) == U.Y_CLARO[0] and ui.cor_texto(5) == U.Y_CLARO[5], "theme semantics")
 			var b: Image = await shot()
 			ck(a.get_size() == dims and b.get_size() == dims and a.get_data() != b.get_data(), "distinct frames " + page)
-			ck(ui.atual == original, "records untouched " + page)
+			ck(intacto(ui.atual, original), "records untouched " + page)
 			var pair := Image.create(dims.x*2,dims.y,false,a.get_format())
 			pair.blit_rect(a,Rect2i(Vector2i.ZERO,dims),Vector2i.ZERO)
 			pair.blit_rect(b,Rect2i(Vector2i.ZERO,dims),Vector2i(dims.x,0))
@@ -85,3 +85,11 @@ func _run() -> void:
 	await process_frame
 	print("MADRE_R04 checks=",checks," failures=",failures)
 	quit(0 if checks >= 148 and failures == 0 else 1)
+
+## Tudo o que foi lido do motor continua igual. O desenho pode acrescentar medidas dele ao registro; mudar o que veio, não.
+func intacto(agora, lido) -> bool:
+	if lido is Dictionary:
+		return agora is Dictionary and lido.keys().all(func(k): return agora.has(k) and intacto(agora[k], lido[k]))
+	if lido is Array:
+		return agora is Array and agora.size() == lido.size() and range(lido.size()).all(func(i): return intacto(agora[i], lido[i]))
+	return agora == lido

@@ -1570,6 +1570,7 @@ func aplicar_tema(id: String) -> void:
 		n.queue_redraw()
 	definir_cena_visivel(cena_visivel)
 	atualizar()
+	_layout_casa.call_deferred()            # a linha de opções segue a largura dos textos: só no fim do quadro eles têm a do tema novo
 
 # Arte de fundo do tema: fundos/menu_<tema>.png no projeto (res://) ou em user://fundos/. Sem o arquivo, so o degrade.
 func _carregar_fundo(tema: String) -> void:

@@ -441,10 +441,24 @@ func run() -> void:
 	ck(root.find_children("*", "Window", true, false).is_empty(), "nenhuma Window do Godot aberta")
 	ck(h.start_pause_buttons[0].has_focus(), "pausa: foco visível em Continuar")
 	await captura("pausa")
+	var tema_antes: String = h.tema_visual
+	var escala_antes: int = h.acess_escala
+	for tema in ["abalone", "madreperola", "timeegg", "rebirth"]:
+		for escala in [100, 115, 125]:
+			h.tema_visual = tema; h.acess_escala = escala
+			h._start_pause_show()
+			await process_frame
+			var q: Rect2 = h.start_pause_panel.get_global_rect()
+			ck(h.get_viewport_rect().encloses(q), "pausa cabe na tela: %s %d%% %s" % [tema, escala, str(q)])
+			ck(absf(q.get_center().y - h.get_viewport_rect().get_center().y) <= 1.0, "pausa no meio da altura: %s %d%% %s" % [tema, escala, str(q)])
+	h.tema_visual = tema_antes; h.acess_escala = escala_antes
+	h._start_pause_show()
+	await process_frame
 	h._start_pause_input(key(KEY_DOWN))
 	ck(h.start_pause_buttons[1].has_focus(), "pausa: ↓ chega a Salvar")
 	# Menu do Rainbow Shell: no Windows o botão central do controle vai para a Xbox Game Bar; o Start chega ao menu por aqui.
-	ck(h.start_pause_buttons.size() == 9 and h.start_pause_buttons[5].text == "Menu do Rainbow Shell" and not h.start_pause_buttons[5].disabled, "pausa: opção Menu do Rainbow Shell")
+	ck(h.start_pause_buttons.size() == 9 and h.start_pause_buttons[7].text == "Enviar chamado" and not h.start_pause_buttons[7].disabled, "pausa: opção Enviar chamado")
+	ck(h.start_pause_buttons[5].text == "Menu do Rainbow Shell" and not h.start_pause_buttons[5].disabled, "pausa: opção Menu do Rainbow Shell")
 	for i in 6:
 		if h.start_pause_buttons[5].has_focus(): break
 		h._start_pause_input(key(KEY_DOWN))
@@ -621,10 +635,14 @@ func run() -> void:
 		h.captura_aviso.hide()
 
 
-	# ---- 7c. desempenho: só Nítido, Suavizado e Varredura; nada pesado no motor nem no shader -------------------------
+	# ---- 7c. desempenho: só filtros de uma passagem; nada pesado no motor nem no shader -------------------------
 	var guarda_video := [h.native_effect, h.converter.mmpx, h.filtro_abalone, h.native_voxel, h.native_depth, h.choices.duplicate()]
-	ck(h.VIDEO_STYLES == ["nitido","suave","scanlines"] and h.FILTROS_ABALONE.is_empty(), "estilos de imagem: só nítido, suavizado e varredura")
-	ck(FiltrosVideoT.MODOS.size() == 3 and not FiltrosVideoT.SHADER.contains("xbr") and not FiltrosVideoT.SHADER.contains("dedither"), "shader enxuto: sem xBR, TV, cinema, CRT, LCD nem dedither")
+	# os filtros leves de 30/12/2026 (uma passagem na placa) entram; os pesados removidos antes continuam fora
+	ck(h.VIDEO_STYLES == ["nitido","suave","scanlines","crt_leve","lcd_grade","cores_quentes","cinematografico","nitidez_extra"] and h.FILTROS_ABALONE == h.VIDEO_STYLES.slice(3), "estilos de imagem: os três do motor e os cinco filtros leves do Abalone")
+	var modos_certos: bool = FiltrosVideoT.MODOS.size() == h.VIDEO_STYLES.size()
+	for i in h.VIDEO_STYLES.size(): modos_certos = modos_certos and FiltrosVideoT.MODOS.get(h.VIDEO_STYLES[i], -1) == i
+	ck(modos_certos, "cada estilo de imagem tem o seu modo no shader")
+	ck(not FiltrosVideoT.SHADER.contains("xbr") and not FiltrosVideoT.SHADER.contains("dedither"), "shader enxuto: sem xBR nem dedither")
 	var ids_visual: Array = []
 	for grupo in ["opcoes","visual"]:
 		for l in h._menu_linhas(grupo): ids_visual.append(l["id"])

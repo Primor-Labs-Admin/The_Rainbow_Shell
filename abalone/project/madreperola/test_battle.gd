@@ -55,6 +55,7 @@ func _run() -> void:
 	root.add_child(frame)
 	ui=U.new()
 	ui.instalar(frame)
+	ui.efeitos_reduzidos=true   # a seta do alvo pulsa com o relógio; parada, a volta do tema pode ser conferida ponto a ponto
 	hud=HUD.new()
 	root.add_child(hud)
 	var target_names := {"attack":"Attack","tech":"Localized action","combo":"DU","item":"IT"}
@@ -97,11 +98,11 @@ func _run() -> void:
 				ck(counts(records,3,2)==0,"no target cursor")
 			var a: Image=await shot()
 			ui.aplicar_tema("madreperola")
-			ck(ui.madre_combate() and ui.cor_texto(5)==DS.WARNING,"battle semantic colors")
+			ck(ui.madre_combate() and ui.cor_texto(5)==U.Y_CLARO[5],"battle semantic colors")
 			var b: Image=await shot()
 			ck(a.get_size()==dims and b.get_size()==dims,"dimensions")
 			compare(a,b,"%s_%dx%d"%[id,dims.x,dims.y])
-			ck(ui.atual==before,"native records immutable")
+			ck(intacto(ui.atual, before),"native records immutable")
 			ui.aplicar_tema("abalone")
 			var c: Image=await shot()
 			ck(c.get_data()==a.get_data(),"pixel-exact reversal "+id)
@@ -132,3 +133,11 @@ func _run() -> void:
 	await process_frame
 	print("MADRE_R05 checks=",checks," failures=",failures)
 	quit(0 if checks>200 and failures==0 else 1)
+
+## Tudo o que foi lido do motor continua igual. O desenho pode acrescentar medidas dele ao registro; mudar o que veio, não.
+func intacto(agora, lido) -> bool:
+	if lido is Dictionary:
+		return agora is Dictionary and lido.keys().all(func(k): return agora.has(k) and intacto(agora[k], lido[k]))
+	if lido is Array:
+		return agora is Array and agora.size() == lido.size() and range(lido.size()).all(func(i): return intacto(agora[i], lido[i]))
+	return agora == lido

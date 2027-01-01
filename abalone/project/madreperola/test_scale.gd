@@ -55,7 +55,7 @@ func _run() -> void:
 					ck(b.get_size()==dims,"dimensions")
 					if b.get_data()!=a.get_data(): changed += 1
 					pair.blit_rect(b,Rect2i(Vector2i.ZERO,dims),Vector2i(i*dims.x,0))
-					ck(ui.atual==original,"records unchanged")
+					ck(intacto(ui.atual, original),"records unchanged")
 				ui.aplicar_escala_texto(1.0)
 				var back: Image = await shot()
 				ck(back.get_data()==a.get_data(),"pixel reversal")
@@ -68,3 +68,11 @@ func _run() -> void:
 	await process_frame
 	print("R11 scale checks=",checks," failures=",failures," changed=",changed)
 	quit(0 if failures==0 else 1)
+
+## Tudo o que foi lido do motor continua igual. O desenho pode acrescentar medidas dele ao registro; mudar o que veio, não.
+func intacto(agora, lido) -> bool:
+	if lido is Dictionary:
+		return agora is Dictionary and lido.keys().all(func(k): return agora.has(k) and intacto(agora[k], lido[k]))
+	if lido is Array:
+		return agora is Array and agora.size() == lido.size() and range(lido.size()).all(func(i): return intacto(agora[i], lido[i]))
+	return agora == lido

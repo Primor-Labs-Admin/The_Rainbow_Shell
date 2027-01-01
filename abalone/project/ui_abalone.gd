@@ -1564,7 +1564,7 @@ func _cursor(ci: CanvasItem, r: Dictionary, s: Vector2) -> void:
 
 ## Seta do alvo da luta (cursor 2): a ponta fica onde estava a da mão do motor, (x+6,y+4); o corpo cresce para a esquerda.
 func _seta_alvo(ci: CanvasItem, o: Vector2, s: Vector2) -> void:
-	var pulso := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 140.0)
+	var pulso := 0.5 if efeitos_reduzidos else 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) / 140.0)   # "reduzir efeitos": parada
 	var tip := o + Vector2(6.4 + 3.0 * pulso, 4.0) * s
 	if y_egg():
 		Egg.ponteiro(ci, tip, s.y * 2.0, pulso)

@@ -86,7 +86,8 @@ func run() -> void:
 	ck(h.embed_dialog!=null,"exit confirmation opens")
 	if h.tema_visual=="madreperola":
 		ck(h.embed_dialog.get_meta("start_madre",false),"exit confirmation receives Madrepérola theme")
-		ck(h.embed_dialog.painel.get_theme_stylebox("panel").bg_color==Color("10151E"),"exit confirmation uses Madrepérola obsidian panel")
+		# painel claro desde "Pausa e confirmações na Madrepérola: claras como o menu do Y"
+		ck(h.embed_dialog.painel.get_theme_stylebox("panel").bg_color.is_equal_approx(Color(h.Menu.CL_FUNDO,0.97)),"exit confirmation uses the light Madrepérola panel")
 	await snap(h,"exit-confirm")
 	h.embed_dialog.canceled.emit()
 	var folder:String=h.Converter.pasta_save(d)
