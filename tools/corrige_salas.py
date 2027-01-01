@@ -14,6 +14,10 @@ import sys
 TROCAS = [
     # a faixa da frente do quarto de cima da pousada inteira é chão: antes, fora da escada, quem pisava nela sumia
     ("pousada2", "rampa 130 126.2 190 127.6 -1.8 -33", "rampa -200 126.2 500 127.6 -1.8 -33"),
+    # escadas laterais: quem subia ia parar à frente ou por baixo dos degraus; agora fica sempre logo atrás do corrimão
+    ("lucca_salao", "apoio 32 80 80 112 48 0", "rampa 32 108.5 80 109.5 68.5 -2.5"),
+    ("lucca_salao", "apoio 112 80 160 112 0 48", "rampa 112 108.5 160 109.5 68.5 -2.5"),
+    ("prefeito_1f", "apoio 192 175 240 206 0 47", "rampa 192 202.5 240 203.5 64.5 -2.5"),
 ]
 
 # objetos do jogo que ficam em cima de um móvel (sem isto, ficam no chão, dentro dele)

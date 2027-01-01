@@ -27,7 +27,10 @@
 //                                                  the picture itself, K points a map pixel, seen by a still camera over (X, D), whose
 //                                                  centre falls on its point CX,CY; DEPTH: how near each point is (1/distance * 65535 /
 //                                                  TOP), 16 bits in red and green, as the change of the step along the line, + 32768.
-//                                                  The room then slides whole; only for a `semluz` room without `quando`
+//                                                  The room then slides whole; only for a `semluz` room
+//     recortes ART.png DEPTH.png                   the sheet of a drawn room's parts that come and go, and how near their points are (the same TOP)
+//     recorte X Y W H SX SY                        under a `quando` or `deitado`: the part at SX,SY of that sheet, W x H, goes at X,Y of the picture
+//                                                  wherever it is nearer than what is there
 //     semluz                                       the art already carries the map's shadows: the game's math is not laid again
 // A point (X,D,H) is where the game's flat picture shows (X, D-H): seen from the front and from afar the two agree.
 // Without the variable the lines are skipped and the room is drawn flat.
