@@ -765,7 +765,11 @@ func run() -> void:
 	# 30/12: "Vídeos do canal AiGamime" em Geral, padrão ligado, gravado em .videos_aigamime; o vídeo toca ao receber o marcador do motor
 	var iv_anterior: bool = h.converter.videos_aigamime
 	ck(ResourceLoader.exists(h.converter.INTRO_VIDEO), "vídeos AiGamime: o recurso res://video/abertura.ogv existe")
-	ck(h._menu_linhas("geral").any(func(l): return l["id"] == "videos_aigamime"), "vídeos AiGamime: linha aparece em Geral")
+	ck(not h.converter.cinematicas, "cinemáticas: desligadas até segunda ordem")
+	ck(not h._menu_linhas("geral").any(func(l): return l["id"] == "videos_aigamime"), "cinemáticas desligadas: sem linha em Geral")
+	h.converter.cinematicas = true
+	ck(h._menu_linhas("geral").any(func(l): return l["id"] == "videos_aigamime"), "vídeos AiGamime: linha volta a Geral quando religados")
+	h.converter.cinematicas = false
 	h.converter.videos_aigamime = true
 	h._menu_mudar("videos_aigamime", 1)
 	ck(not h.converter.videos_aigamime, "vídeos AiGamime: desliga")

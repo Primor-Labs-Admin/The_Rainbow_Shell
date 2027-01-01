@@ -31,6 +31,7 @@
 int CtCen25On(void);
 int CtCen25Dark(int set);                                 // 1 = `semluz`: the light below is not used
 int CtCen25Load(const char* path, const char* dir);       // the pieces' number, from 1; 0 = refused
+int CtCen25Ready(int set);                                // asks for it too; 0 = not here (yet): draw the room flat meanwhile
 void CtCen25Want(int set);                                // the game is on its way to that room: bring its pieces
 // The frame: `out` holds the flat picture (RGB, w*k x 224*k); what is not the room (text box, captions) stays. camX/camY:
 // the map place of the picture's corner; sx/sy: each owner's shift in 1/k pixels; hdo/hdOf: the objects with HD art.
