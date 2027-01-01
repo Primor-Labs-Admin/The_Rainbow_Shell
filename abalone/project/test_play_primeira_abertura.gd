@@ -16,7 +16,7 @@ func run():
 	if not d.begins_with("/tmp/trs-play-"): quit(2); return
 	var h = load("res://launcher.tscn").instantiate(); root.add_child(h); await process_frame
 	var presentes: Array = ids(h)
-	for id in ["voz_crono", "orquestra", "idioma_ptbr_nativo", "apresentacao_widescreen", "menus_amplos", "retratos_novos", "inimigos_sons"]:
+	for id in ["voz_crono", "golpes_novos", "idioma_ptbr_nativo", "apresentacao_widescreen", "menus_amplos", "retratos_novos", "inimigos_sons"]:
 		ck(id in presentes, "instalado: " + id)
 	ck(h._group_on("mapa_voz"), "Vozes de combate ligado")
 	ck(h.choices.get("inimigos_sons", "") == "todos", "Inimigos em 'Todos os ataques e dor'")

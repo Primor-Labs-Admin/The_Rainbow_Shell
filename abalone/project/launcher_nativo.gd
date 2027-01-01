@@ -41,9 +41,9 @@ var inbox_entries: Array = []
 const SOURCE_RECEIPT := ".trs-source-sha256"
 # 27/12: Vozes 6cdd36d9 (R14.16) = e671d442 plus voz_crono/en/t7.mp3: Confuse now says its own name in English.
 # 27/12: Vozes 67becd9b (R14.17) = 6cdd36d9 plus clearer English: Crono's Slash, and the X-Strike and Antipode 1-3 unisons.
-# 31/12: Vozes b0044ba1 = 9e2329d9 sem a orquestra antiga (de outro autor); a nova, com músicas inteiras, vem em Orquestra.trsmod.
+# 31/12: Vozes b0044ba1 = 9e2329d9 sem a orquestra antiga (de outro autor).
 const VOZES_ANTERIORES := [
-	"b0044ba146ef1a69370b1c2abd7aa8d72dda2a13fdd0eace8b8e4857587e72ab",   # 31/12: antes do Aprimoramento de FX
+	"3dd049d3a3a3fc0808275587512e419812362a5d56f72b4f8fd1536d0cb84b0c",   # só no pacote de teste
 	"9e2329d9a91fc26aef98e2ac37a90c7369a0781d19e9cc68595a5ad4985e4bcd",
 	"6cdd36d9e70b84ce132ab85784de4eb20b2cda609eed71ec3480d4d4c0b05420",
 	"642bae7d387d0c26ccf54ece52ccfc301bf7409674ebfef6a5fc11bf8dd41bac",
@@ -128,16 +128,15 @@ const IDIOMA_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "032b93ce8903330b9b37b1d6ab28abdf6f8cce76fe28c8e7192a76a50790e176",
-	"Vozes.trsmod": "3dd049d3a3a3fc0808275587512e419812362a5d56f72b4f8fd1536d0cb84b0c",
+	"Vozes.trsmod": "b0044ba146ef1a69370b1c2abd7aa8d72dda2a13fdd0eace8b8e4857587e72ab",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
 # 23/12: pacotes opcionais que podem vir na pasta mods junto dos quatro (hash fixado, como os outros). Nunca impedem a
 # instalação dos quatro; instalam e já vêm ligados ("Todos os ataques e dor" nas vozes dos inimigos e chefes).
-const DOBRA_VIVA_ANTERIORES := ["3577f71c00cb506610b3ca9e0eca5d0be96f9fa5207b895ccac47718e190f523", "72572d0c90936779972b34bab7c753fca50101cc05a5e56c90df45882c7e7d88"]
+# 1.1.9: Dobra Viva e Sprites em HD já vêm prontos em mods/.installed (passam do limite de um .trsmod).
+const PRONTOS := ["dobra_viva","sprites_hd"]
 const PLAY_OPCIONAIS := {
-	"Dobra-Viva.trsmod": "9090e5bdd29c90b8f9581078c47644b9d338006dae1bfe4bbcf100e0d0bcaa9c",   # só no pacote de teste
-	"Orquestra.trsmod": "bdc7147fafba031c15ea81097c0a1bcfafc9db1ef51ecadd4eb6066c35dae066",   # 31/12: orquestra sinfônica e entrada do Gato
 	"Inimigos.trsmod": "7f2ec6dd7e6e72ae4c39f33a074cf9947064a4df040eb0e256427f7e1fe16233",
 }
 
@@ -234,9 +233,6 @@ var estado_saiu := false         # a partida terminou por Salvar e sair (mensage
 const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":512,"y":2,"l":1024,"r":2048,"select":4,"start":8}
 
 
-static func inbox_teste() -> String:
-	return ProjectSettings.globalize_path("res://").path_join("../../mods/Dobra-Viva.trsmod").simplify_path()
-
 func _ready() -> void:
 	# Janela única (o motor desenha no quadro do Abalone): Linux, Windows (desde a 1.0.1) e macOS (experimental).
 	converter.embedded = OS.get_name() in ["Linux","Windows","macOS"] and DisplayServer.get_name()!="headless"
@@ -250,9 +246,6 @@ func _ready() -> void:
 	elif base.is_empty():
 		base = OS.get_environment("HOME").path_join(".local/share")
 	base = base.path_join("the-rainbow-shell")
-	# Pacote de teste da Dobra Viva: dados e partidas numa pasta própria, longe das do jogo publicado.
-	if OS.get_environment("TRS_DADOS").is_empty() and FileAccess.file_exists(inbox_teste()):
-		OS.set_environment("TRS_DADOS", (base + "-dobra-viva").path_join("dados"))
 	var override := OS.get_environment("TRS_DADOS")
 	data = (override if not override.is_empty() else base.path_join("dados")).simplify_path()
 	inbox = ProjectSettings.globalize_path("res://").path_join("../../mods").simplify_path()
@@ -329,6 +322,7 @@ func _ready() -> void:
 	_display_apply()
 	_play_first_run()
 	_play_update()
+	if _ligar_prontos(): _save_choices()   # quem atualiza da 1.1.8 também vê a prévia
 	_srm_prepare()
 	_release_updates_setup()
 
@@ -532,7 +526,7 @@ func _play_first_run() -> void:
 		return
 	var d := DirAccess.open(root)
 	# Instalação "vazia": nenhum módulo instalado (sobra de abertura anterior, como .choices.json, não conta).
-	if d == null or not d.get_directories().is_empty():
+	if d == null or Array(d.get_directories()).any(func(x): return not x in PRONTOS):
 		return
 	for f in d.get_files():
 		if f != ".choices.json" or d.is_link(f):
@@ -579,8 +573,7 @@ func _play_first_run() -> void:
 	choices["efeitos_video"] = "original"
 	choices["janelas_transparentes"] = "medio"
 	converter.map_history=true
-	for m in mods:   # Dobra Viva e Sprites em HD já vêm ligados quando instalados
-		if m["id"] in ["dobra_viva","sprites_hd"]: choices[m["id"]]="ligado"
+	_ligar_prontos()
 	_save_choices()
 	_msg("Recursos iniciais instalados: português, vozes, sons novos de batalha, tela ampla e perfil visual. Ajuste-os nas configurações.")
 
@@ -594,8 +587,16 @@ func _play_prev_hashes(name_: String) -> Array:
 	elif name_ == "Extensoes.trsmod": prev = EXTENSOES_ANTERIORES
 	elif name_ == "Idioma.trsmod": prev = IDIOMA_ANTERIORES
 	elif name_ == "Inimigos.trsmod": prev = INIMIGOS_ANTERIORES
-	elif name_ == "Dobra-Viva.trsmod": prev = DOBRA_VIVA_ANTERIORES
 	return prev
+
+# Dobra Viva e Sprites em HD começam ligados; a escolha de quem joga, depois de feita, fica como está.
+func _ligar_prontos() -> bool:
+	var mudou := false
+	for m in mods:
+		if m["id"] in PRONTOS and not choices.has(m["id"]):
+			choices[m["id"]] = "ligado"
+			mudou = true
+	return mudou
 
 func _play_update_precisa(d: DirAccess) -> bool:
 	var atuais := PLAY_BUNDLED.values() + PLAY_OPCIONAIS.values()
@@ -619,6 +620,10 @@ func _play_update() -> void:
 	if not _play_update_precisa(d):
 		return
 	# A refresh forgets the choices of modules whose old package left the folder: the file on disk still has them.
+	# A orquestra antiga saiu do pacote de vozes na 1.1.9: sai também de quem atualiza.
+	if not d.is_link("orquestra") and _source_receipt("orquestra") in VOZES_ANTERIORES:
+		Mods._apagar(root.path_join("orquestra"))
+		choices.erase("orquestra")
 	var kept := choices.duplicate()
 	if d.file_exists(".choices.json") and not d.is_link(".choices.json"):
 		var v = JSON.parse_string(FileAccess.get_file_as_string(_choice_path()))
@@ -852,7 +857,7 @@ func _refresh_mods() -> void:
 			hashes[digest] = true
 	mods = []
 	for m in scan["mods"]:
-		if hashes.has(_source_receipt(m["id"])) or m["id"] in ["dobra_viva","sprites_hd"]:
+		if hashes.has(_source_receipt(m["id"])) or m["id"] in PRONTOS:
 			if m["id"] == "magias_rapidas":   # 27/12: no longer experimental; the published package still says so
 				m["name"] = String(m["name"]).replace(" (experimental)","")
 				for opt in m["options"]: opt["name"] = String(opt["name"]).replace(" experimental","")
@@ -1559,7 +1564,7 @@ func _append_audio_rows(rows: Array) -> void:
 			continue
 		audio_found = true
 		var audio_opt: Dictionary = Mods.chosen(m,choices)
-		if m["id"] == "golpes_novos":
+		if m["id"] == "golpes_novos" and m["name"] == "Aprimoramento de FX":
 			rows.append(_line("mod:golpes_novos","Aprimoramento de FX",String(audio_opt["name"]),"escolha","Efeitos sonoros de golpes, técnicas e campo recriados com menos chiado e mais nitidez. Desligado: o som do chip do jogo. Durante a partida: pause com Home ou F1, mude aqui e retome; vale na hora."))
 			continue
 		rows.append(_line("mod:"+String(m["id"]),"Áudio: "+String(m["name"]),String(audio_opt["name"]),"escolha","Trilhas e efeitos externos. Apenas um pacote de áudio ativo; vozes de combate independentes."))
@@ -3078,21 +3083,21 @@ func _rsave_run(args: Array) -> Dictionary:
 func _home_hd_world() -> void:
 	if converting or preparing: return
 	if _game_running():
-		_msg("Encerre a partida para mudar o HD-World."); return
+		_msg("Encerre a partida para mudar a Dobra Viva."); return
 	_play_reset()
 	play_mode="hd_world"
 	menu.abrir_jogar(false)
 
 func _hd_world_rows() -> Array:
 	var rows: Array=[]
-	var aviso := "Em desenvolvimento: por enquanto a casa do Crono remodelada em 3D e o início da remodelagem do mapa de 1000 A.D. O resto do jogo continua no original."
+	var aviso := "Prévia: por enquanto só a região de Truce em 1000 A.D. (casas, Feira do Milênio e parte do mapa). O resto do jogo continua no original."
 	for m in mods:
 		if not _option_for(m,"mundo_25d").is_empty():
-			rows.append(_line("mod:"+String(m["id"]),"Dobra Viva","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Casa do Crono remodelada em 3D (Blender, câmera 2.5D sem giro, luz da manhã) e início da remodelagem do mapa de 1000 A.D.\nVale na próxima partida."))
+			rows.append(_line("mod:"+String(m["id"]),"Dobra Viva","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Casas de Truce, Feira do Milênio, portal do tempo e parte do mapa de 1000 A.D. remodelados em 3D. Pede mais da placa de vídeo.\nVale na próxima partida."))
 			break
 	for m in mods:
 		if not _option_for(m,"personagens_hd").is_empty():
-			rows.append(_line("mod:"+String(m["id"]),"Sprites em HD","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Liga ou desliga os sprites de personagens em HD (repintura com volume e luz, mantendo silhueta e animação originais).\nVale na próxima partida."))
+			rows.append(_line("mod:"+String(m["id"]),"Sprites em HD","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Personagens redesenhados em alta definição: Crono, Marle, Lucca, Frog e moradores de Truce e da Feira. Quem ainda não foi redesenhado aparece no original.\nVale na próxima partida."))
 			break
 	rows.append(_line("hd_world_aviso","Em desenvolvimento","","info",aviso+" Pode haver falhas: se algo parecer errado, desligue aqui. Suas partidas não mudam."))
 	rows.append(_line("play_back","Voltar","","acao","Retorna ao menu principal."))

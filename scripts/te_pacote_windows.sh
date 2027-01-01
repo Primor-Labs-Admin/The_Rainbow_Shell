@@ -44,7 +44,7 @@ R="$out/TheRainbowShell"
 B="$out/compilacao"
 rev="$(git -C "$repo" rev-parse HEAD)"
 dirty="$(git -C "$repo" status --porcelain --untracked-files=no | wc -l)"
-versao="${TRS_VERSAO:-1.1.7}"
+versao="${TRS_VERSAO:-1.1.9}"
 [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "TRS_VERSAO deve ser N.N.N (veio $versao)"; exit 2; }
 rcver() { printf '#define TRS_VERSAO_NUM %s,0\n#define TRS_VERSAO_TXT "%s"\n' "${versao//./,}" "$versao"; }
 tc="$repo/motor/platform/windows/mingw-w64-x86_64.cmake"
@@ -113,6 +113,14 @@ for m in "$mods_dir"/*.trsmod; do install -m644 "$m" "$R/mods/$(basename "$m")";
 shopt -u nullglob
 crlf "$repo/scripts/te_pacote_raiz/mods-LEIA-ME.txt" "$R/mods/LEIA-ME.txt"
 mkdir -p "$R/mods/.installed"
+# 1.1.9: módulos grandes já instalados (Dobra Viva, Sprites em HD): TRS_PRONTOS = pasta com um módulo por pasta
+if [[ -n "${TRS_PRONTOS:-}" ]]; then
+  for m in dobra_viva sprites_hd; do
+    [[ -f "$TRS_PRONTOS/$m/mod.json" ]] || { echo "falta $TRS_PRONTOS/$m"; exit 3; }
+    cp -r "$TRS_PRONTOS/$m" "$R/mods/.installed/$m"
+  done
+  find "$R/mods/.installed" -type d -exec chmod 755 {} + ; find "$R/mods/.installed" -type f -exec chmod 644 {} +
+fi
 
 # ---- licenças em um só lugar ----
 cp "$R/runtime/LICENSE.Godot.txt" "$R/runtime/COPYRIGHT.Godot.txt" "$R/LICENCAS/"
