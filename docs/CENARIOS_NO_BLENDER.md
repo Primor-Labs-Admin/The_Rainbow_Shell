@@ -114,7 +114,7 @@ Configurações (`.minimapa`, ligado de fábrica). No modo Original e na recuper
    `chao=` tira de cima do personagem a grama das beiradas: no jogo ela só cobre quem está no andar de baixo.
 
 O 112 leva também `troca=` e `porta=` (separadas por +) para os dois baús: `BAUS=abertos` desenha as tampas viradas, só nos pedaços 440,280 a 980,780 e
-1380,1060 a 1560,1240 da imagem; os pontos do mapa que dizem se estão fechados são 104,88 e 280,248. Abertos em jogo e conferidos.
+1380,1060 a 1560,1240 da imagem; os pontos do mapa que dizem se estão fechados são 104,88 e 280,248, cada um com `,tampa` no fim. Abertos em jogo e conferidos.
 O 112 leva também `area=0,0,512,512 passa=300,40,96,50/448,125,16,95/128,285,16,95`: na ponte e nas escadas o personagem anda por cima de peças
 que o jogo guarda nas camadas da frente. Os baús só existem fechados: abertos, o jogo volta ao desenho antigo naquele pedacinho.
 

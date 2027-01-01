@@ -10,7 +10,7 @@ saida=X,D/X,D: a beira do chão por onde se sai, no desenho da área (a seta dou
 passa=X,Y,L,A/X,Y,L,A: onde o personagem anda por cima do que está nas camadas da frente (ponte, escada): ali nada o cobre.
 chao=LEITURA.npz: a leitura de relevo_le.py; a beirada de grama que no jogo só cobre quem está no andar de baixo não cobre ninguém.
 porta (várias, com +): o vão da porta desenhado com ela aberta, que entra no ponto PX,PY da imagem; a porta fechada vira um recorte, mostrado
-enquanto o jogo mostra a porta fechada no ponto X,Y da sala.
+enquanto o jogo mostra a porta fechada no ponto X,Y da sala. Com ",tampa" no fim (baú): a tampa aberta nunca fica à frente do recorte.
 tapete=A,B,C: o pano vinho em outra época: vermelho x A, verde x B, azul = vermelho x C.
 troca=OUTRO.exr,PX,PY (vários, com +): um pedaço desenhado de outro jeito, no ponto PX,PY da imagem (os dois tronos do ano 600).
 Os blocos do mapa saem de FOTO_0.ppm (CT_CEN_FOTO); deles só ficam os códigos de conferência.
@@ -80,13 +80,13 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
         cor, z = cor.copy(), z.copy()
         cor[r], z[r] = c2, z2
     for q in opc["porta"].split("+") if "porta" in opc else ():              # a sala fica com a porta aberta; a fechada, à parte
-        arq, px, py, qx, qy = q.split(",")
+        arq, px, py, qx, qy, *tampa = q.split(",")
         c2, z2 = le(arq)
         r = np.s_[int(py):int(py) + z2.shape[0], int(px):int(px) + z2.shape[1]]
         m = N.binary_dilation(N.binary_opening(np.abs(z[r] - z2) > 2, np.ones((3, 3))), iterations=2)
         folhas.append((r, m, cor[r].copy(), z[r].copy(), px, py, qx, qy))
         cor, z = cor.copy(), z.copy()
-        cor[r], z[r] = np.where(m[..., None], c2, cor[r]), np.where(m, np.maximum(z2, z[r]), z[r])   # (a tampa aberta nunca fica à frente do recorte)
+        cor[r], z[r] = np.where(m[..., None], c2, cor[r]), np.where(m, np.maximum(z2, z[r]) if tampa else z2, z[r])
 
     def pinta(cor):
         if "tapete" in opc:                                                  # (o pano vinho, medido antes do tom: à luz da tocha o azul cai)
