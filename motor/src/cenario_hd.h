@@ -42,6 +42,8 @@ int CtCenHdSolid(int scene, int x, int y, int px, int py);
 int CtCenHdOpen(int scene, int x, int y);
 // (cenario_25d.h) the pieces of the room this frame shows, if map pixel (cx,cy) is in it and its picture is (all but) whole; 0 = none
 int CtCenHdPieces(int scene, int cx, int cy, int* x, int* y, int* w);
+// 1 = the map place (x, y) is in another room in pieces than the one at (ax, ay), the only one drawn: who stands there is not seen
+int CtCenHdElsewhere(int ax, int ay, int x, int y);
 // the file of the art map pixel (x,y) shows in this frame, or NULL
 const char* CtCenHdArtAt(int x, int y);
 void CtCenHdNear(int scene);                  // the game is loading that scene: its rooms in pieces start to come
