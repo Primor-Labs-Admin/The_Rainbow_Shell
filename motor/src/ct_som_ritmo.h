@@ -24,4 +24,14 @@ static inline int CtSomPula(int atrasado, int baixo, int normal, int* seguidos) 
   if (++*seguidos > (baixo ? CT_SOM_PULA_MAX : normal)) { *seguidos = 0; return 0; }
   return 1;
 }
+// A escolha do jogador (CT_PULAR_QUADROS): -1 automático (a regra acima), 0 nunca pula, N desenha 1 imagem a cada N + 1.
+// Com N, um PC que nem assim alcança ainda pula mais pela regra automática. O tempo do jogo nunca muda.
+enum { CT_PULAR_MAX = 3 };
+static inline int CtSomEscolha(const char* e) { return e && e[0] >= '0' && e[0] <= '0' + CT_PULAR_MAX && !e[1] ? e[0] - '0' : -1; }
+static inline int CtSomPulaCom(int escolha, int atrasado, int baixo, int normal, int* seguidos) {
+  if (escolha < 0) return CtSomPula(atrasado, baixo, normal, seguidos);
+  if (!escolha) { *seguidos = 0; return 0; }
+  if (*seguidos < escolha) { ++*seguidos; return 1; }
+  return CtSomPula(atrasado, baixo, normal > escolha ? normal : escolha, seguidos);
+}
 #endif

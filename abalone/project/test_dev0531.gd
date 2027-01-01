@@ -50,6 +50,8 @@ func run():
 	ck(h.display_prefs.ratio=="21:9" and not h.display_prefs.vsync,"ratio and vsync")
 	ck(h.view.size.is_equal_approx(h.battle_hud.size) and h.view.position==h.battle_hud.position,"view and HUD aligned")
 	ck(h.view.stretch_mode==TextureRect.STRETCH_KEEP_ASPECT_CENTERED,"texture never stretched")
+	h._display_change("display_pular",1);ck(h.display_prefs.pular=="0" and Prefs.valid({"versao":1,"mode":"window","ratio":"auto","vsync":true}) and not Prefs.valid({"versao":1,"mode":"window","ratio":"auto","vsync":true,"pular":"9"}),"image limit: choice, old file accepted, bad value refused")
+	ck(Prefs.PULAR.map(func(p): return Prefs.PULAR_LABELS[p])==["Automático","60","30","20","15"] and Prefs.PULAR.map(Prefs.janela_max)==[120,120,60,60,60],"image limit: labels and window cap")
 	var saved:Dictionary=h.display_prefs.duplicate();h._display_load();ck(h.display_prefs==saved,"persistence")
 	# Refuse write before applying changes.
 	var d:=DirAccess.open(path);ck(d.make_dir(Prefs.FILE+".tmp")==OK,"simulate blocked atomic write")

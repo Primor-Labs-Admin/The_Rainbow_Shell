@@ -158,6 +158,7 @@ jobs:
           cc -std=c11 -O2 -Wall -I motor/src motor/tests/ct_som_ritmo_test.c -lm -o "$RUNNER_TEMP/som-ritmo" && "$RUNNER_TEMP/som-ritmo"
           cc -std=gnu11 -O2 -DCT_ARTE_COMPACTA -I motor/src -I motor/webp motor/tests/ct_arte_compacta_test.c motor/webp/src/*/*.c -lm -o "$RUNNER_TEMP/arte" && "$RUNNER_TEMP/arte" "$(mktemp -d)"
           cc -std=gnu11 -O2 -DCT_ARTE_COMPACTA -I motor/src -I motor/webp $(sdl2-config --cflags) motor/tests/ct_sala_saida_test.c motor/src/{cenario_hd,cenario_25d,cenario_gpu,mapa_25d,sprite_png,sprite_hd,viagem_3d,vis25d}.c motor/webp/src/*/*.c $(sdl2-config --libs) -lm -ldl -o "$RUNNER_TEMP/saida" && "$RUNNER_TEMP/saida" "$(mktemp -d)"
+          cc -std=c11 -O2 -Wall -I motor/src motor/tests/ct_som_recente_test.c -o "$RUNNER_TEMP/som-recente" && "$RUNNER_TEMP/som-recente"
           cc -std=gnu11 -O2 -Werror=format-truncation -I motor/src motor/tests/ct_ui_menu_novo_test.c motor/src/ct_ui_m.c -lm -o "$RUNNER_TEMP/menu-novo"
           env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 TRS_UI_ICONES=1 TRS_UI_RETRATOS=1 "$RUNNER_TEMP/menu-novo" ligado
           env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/menu-novo" pedido_nao

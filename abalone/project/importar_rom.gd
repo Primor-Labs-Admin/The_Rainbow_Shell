@@ -348,10 +348,12 @@ func preparo_resultado() -> Dictionary:
 var pid_jogo := -1
 var session_dir := ""
 var embedded := false
+var pular_quadros := "auto"   # video_display.gd PULAR
+var som_recente := false      # o motor guarda os últimos segundos de som para o chamado
 func fechar_sessao() -> void:
 	if session_dir.is_empty():
 		return
-	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","world-map","world-map.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp","ui-janela","ui-janela.tmp","rostos","rostos.tmp"]:
+	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","world-map","world-map.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp","ui-janela","ui-janela.tmp","rostos","rostos.tmp","som-recente.wav","som-recente.wav.tmp"]:
 		DirAccess.remove_absolute(session_dir.path_join(marker))
 	DirAccess.remove_absolute(session_dir)
 	session_dir = ""
@@ -666,6 +668,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["CT_TE_MAP_PERSIST"] = "1" if map_history and not recovery and not mod_env.is_empty() else "0"
 	env.merge(native_visual_env(classic,recovery,env),true)
 	env["CT_TE_ADAPTIVE"] = "0"
+	env["CT_PULAR_QUADROS"] = pular_quadros if pular_quadros in ["0","1","2","3"] else ""
+	env["CT_SOM_RECENTE"] = "1" if som_recente else ""
 	# Set only for the child, after the mod environment whitelist.
 	env["TRS_ABALONE_SESSION"] = "1"
 	env["TRS_BOOT_PICK"] = boot_pick

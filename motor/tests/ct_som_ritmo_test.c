@@ -44,5 +44,10 @@ int main(void) {
   for (int i = 0; i < 20; i++) CtSomSecou(&r, 1);
   ck(r.folga == CT_SOM_FOLGA_MAX, "a folga tem teto");
   CtSomRitmo f = { 0, 1, 0 }; CtSomSecou(&f, 0); ck(!f.folga && !CtSomBaixo(&f, 0, SPF, 9) && CtSomTeto(&f) == 6, "CT_SOM_FOLGA=0: o comportamento antigo");
+  ck(CtSomEscolha(NULL) == -1 && CtSomEscolha("") == -1 && CtSomEscolha("auto") == -1 && CtSomEscolha("4") == -1 && CtSomEscolha("12") == -1 && !CtSomEscolha("0") && CtSomEscolha("3") == 3, "escolha: só 0 a 3");
+  for (int e = 0; e <= CT_PULAR_MAX; e++) { int seg = 0, des = 0; for (int i = 0; i < 1200; i++) des += !CtSomPulaCom(e, 0, 0, 1, &seg); ck(des == 1200 / (e + 1), "escolha: 60, 30, 20 e 15 imagens por segundo"); }
+  for (int e = 0; e <= CT_PULAR_MAX; e++) { int seg = 0, run = 0, pior = 0; for (int i = 0; i < 1200; i++) { run = CtSomPulaCom(e, 1, 1, 1, &seg) ? run + 1 : 0; if (run > pior) pior = run; }
+    ck(pior == (e ? CT_SOM_PULA_MAX : 0), "sempre atrasado: nunca mais que o teto; desligado não pula"); }
+  { int a = 0, b = 0, igual = 1; for (int i = 0; i < 500; i++) { const int t = i % 7 < 4, x = i % 5 == 0; igual &= CtSomPula(t, x, 1, &a) == CtSomPulaCom(-1, t, x, 1, &b); } ck(igual, "automático: igual à regra"); }
   printf(falhas ? "%d falhas\n" : "ok\n", falhas); return falhas != 0;
 }
