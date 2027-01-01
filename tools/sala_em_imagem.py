@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PROVA (docs/SALAS_EM_IMAGEM_PROVA.md): troca salas 3D da Dobra Viva por imagens prontas, na cópia que vai no pacote.
+"""Troca salas 3D da Dobra Viva por imagens prontas, na cópia que vai no pacote (docs/SALAS_EM_IMAGEM_PROVA.md).
 
     python3 -I tools/sala_em_imagem.py GRAVADOR PASTA [sala ...]
 
@@ -11,12 +11,21 @@ import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from PIL import Image
 
 # de onde a câmera olha: o lugar em que ela descansa no jogo (CT_CENARIO_HD_LOG=1 mostra)
-CAMERA = {"mercado": (96, 113), "pousada2": (112, 113)}
+# (só em pousada2, lucca_cozinha e feira7 ela anda: nessas, o meio do caminho)
+CAMERA = {
+    "mercado": (96, 113), "pousada2": (112, 113), "bilheteria": (112, 113), "cafe53": (112, 113), "casa15": (128, 113),
+    "casa56": (112, 113), "casa61": (112, 113), "feira7": (128, 129), "feira8": (128, 113), "loja39": (80, 113),
+    "lucca_cozinha": (128, 137), "lucca_pais": (96, 129), "lucca_quarto": (112, 129), "sala": (104, 105),
+    "vizinho": (112, 129),
+}
+
+LADO = 280                                                   # pixels do mapa
 
 
 def passos(v):
@@ -39,8 +48,7 @@ def grava(gravador, pasta, sala):
     with open(txt, encoding="utf-8") as f:
         linhas = [l.rstrip("\n") for l in f if not l.startswith("quadro ")]
     if any(l.startswith("imagem ") for l in linhas):
-        print(sala + ": já é imagem")
-        return
+        return sala + ": já é imagem"
     with tempfile.TemporaryDirectory() as t:
         r = subprocess.run([gravador, pasta, "relevo_%s.txt" % sala, *map(str, CAMERA[sala]), os.path.join(t, "s")],
                            check=True, capture_output=True, text=True).stdout.split()
@@ -48,8 +56,9 @@ def grava(gravador, pasta, sala):
         cor = Image.open(os.path.join(t, "s.ppm")).convert("RGB")
         z = np.fromfile(os.path.join(t, "s.z"), "<u2").reshape(h, w)
     ys, xs = np.nonzero(z)                                   # (só até onde há sala)
-    x0, y0 = int(xs.min()), int(ys.min())
-    w, h = int(xs.max()) + 1 - x0, int(ys.max()) + 1 - y0
+    meio = int(r[3])                                         # (e dos lados, até onde a tela mais larga alcança: a câmera não anda para os lados)
+    x0, y0 = max(int(xs.min()), meio - LADO * 4), int(ys.min())
+    w, h = min(int(xs.max()) + 1, meio + LADO * 4) - x0, int(ys.max()) + 1 - y0
     cor, z = cor.crop((x0, y0, x0 + w, y0 + h)), z[y0:y0 + h, x0:x0 + w]
     r[3], r[4] = str(int(r[3]) - x0), str(int(r[4]) - y0)
     fundo = passos(z)
@@ -63,11 +72,12 @@ def grava(gravador, pasta, sala):
     linhas[0] = "# pecas (%s) ja desenhadas numa imagem: tools/sala_em_imagem.py" % sala
     with open(txt, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(linhas) + "\n")
-    print("%s: %d x %d, cor %d KB, distância %d KB" % (sala, w, h, os.path.getsize(a) // 1024, os.path.getsize(b) // 1024))
+    return ("%s: %d x %d, cor %d KB, distância %d KB" % (sala, w, h, os.path.getsize(a) // 1024, os.path.getsize(b) // 1024))
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
-    for s in sys.argv[3:] or sorted(CAMERA):
-        grava(sys.argv[1], sys.argv[2], s)
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as ex:
+        for l in ex.map(lambda s: grava(sys.argv[1], sys.argv[2], s), sys.argv[3:] or sorted(CAMERA)):
+            print(l, flush=True)
