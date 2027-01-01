@@ -21,16 +21,12 @@ Cinemáticas seguem desligadas e fora do pacote até segunda ordem do produtor (
 | Som sem engasgo | o produtor confirmou no Linux | `AUDIO_SEM_ENGASGO.md` |
 | Arte e sons compactados | pacote Linux 831 -> 233 MB | `PACOTE_COMPACTO.md` |
 | Personagens que sumiam e setas de saída | 18 salas acertadas | `SALAS_SUMICOS_E_SAIDAS.md` |
-| 15 das 26 salas em imagem | carga 193 -> 31 ms, memória 28 -> 8 MB por sala (médias), pacote 220 MB | `SALAS_EM_IMAGEM_PROVA.md` |
+| 26 das 26 salas em imagem | nas 15 primeiras: carga 193 -> 31 ms, memória 28 -> 8 MB por sala (médias); pasta das salas 261 -> 60 MB | `SALAS_EM_IMAGEM_PROVA.md` |
 
 Medidas feitas sem placa de vídeo. O produtor aprovou o processo; o teste dele com as 15 salas numa placa real ainda não foi relatado.
 
-**Em imagem (15):** bilheteria, cafe53, casa15, casa56, casa61, feira7, feira8, loja39, lucca_cozinha, lucca_pais, lucca_quarto,
-mercado, pousada2, sala, vizinho.
-
-**Ainda em 3D (11), por terem partes que mudam (`quando`, `deitado`):** aberta e fechada (quarto do Crono), feira434, feira439,
-feira5, feira6, lucca_oficina, lucca_salao, pousada1, prefeito_1f, prefeito_2f. O motor recusa `imagem` com `quando`: antes de
-convertê-las é preciso criar o recorte por estado. Até lá ficam em 3D.
+**Todas as 26 salas estão em imagem.** As que têm partes que mudam (porta, baú, cama, bandeiras, cortina) levam um recorte por
+estado, feito sozinho pelo `tools/sala_em_imagem.py`.
 
 ## Passo a passo
 
@@ -54,7 +50,8 @@ Motor e arte vão juntos: um motor sem a linha `imagem` recusa essas salas e mos
 
 ### Sala nova ou alterada
 
-1. Faça a sala em 3D no formato de `motor/src/cenario_25d.h`, com `semluz`. Ponha `apoio` nos objetos em cima de móveis e `saida` onde
+1. Faça a sala em 3D no formato de `motor/src/cenario_25d.h`, com `semluz`, ou desenhe direto no Blender
+   (`CENARIOS_NO_BLENDER.md`). Ponha `apoio` nos objetos em cima de móveis e `saida` onde
    a saída não se vê (`tools/corrige_salas.py`).
 2. Descubra a câmera: com a sala ainda em 3D, rode o jogo com `CT_CENARIO_HD_LOG=1` e o personagem em cima, no meio e embaixo; o log diz
    `camera em X, Y`. Se não muda, use esse ponto. Se muda, o meio do caminho.

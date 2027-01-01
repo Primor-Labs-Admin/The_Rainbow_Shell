@@ -128,6 +128,16 @@ static int blockOk(const Area* a, const CtSceneLayers* L, int bx, int by) {
 }
 int CtCenHdFrame(int scene, const CtSceneLayers* L) {
   if (!CtCenHdOn()) return 0;
+#ifdef CEN_FOTO                                 // (a build for whoever makes the rooms: the scene's flat picture and its layers, CT_CEN_FOTO=<name>, on this machine only)
+  { static int shots; const char* to = getenv("CT_CEN_FOTO"); char p[4096]; int W = 0, H = 0;
+    for (int i = 1; i <= 4; i++) if (L->cov[i]) { if (L->w[i] > W) W = L->w[i]; if (L->h[i] > H) H = L->h[i]; }
+    for (int i = 0; to && i <= 4 && shots < 400; i++) { if (i && !L->cov[i]) continue;
+      snprintf(p, sizeof p, "%s_%d.ppm", to, i); FILE* f = fopen(p, "wb"); if (!f) break; fprintf(f, "P6\n%d %d\n255\n", W, H);
+      for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { static const uint8_t none[3] = { 255, 0, 255 }; const size_t q = i ? (size_t)(y % L->h[i]) * L->w[i] + x % L->w[i] : 0;
+        fwrite(!i ? top(L, x, y) : L->cov[i][q] ? L->rgb[i] + q * 3 : none, 3, 1, f); }
+      fclose(f); }
+    shots++; }
+#endif
   static uint32_t stamp; static int mainT; static uint8_t back[3];
   if (L->stamp && L->stamp == stamp && L->mainT == mainT && scene == g_scene) return g_any;   // (the same drawing of the layers: nothing to read)
   int here = 0; for (int n = 0; n < g_n; n++) here |= g_a[n].scene == scene;

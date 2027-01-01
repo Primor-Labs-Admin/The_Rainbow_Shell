@@ -45,7 +45,23 @@ Crono e vizinho: todas as que não têm `quando`. Aplicar com `tools/sala_em_ima
   (na cozinha, até uns 10%); na `feira7`, figuras no meio das árvores da borda podem aparecer mais ou menos.
 - **Jogado:** cada uma das 13 com os mesmos comandos nas duas versões: mesmos personagens, falas e setas.
 
+## Terceira leva: as 11 que tinham partes que mudam (26 das 26)
+
+Aberta, fechada, prefeito (térreo e 1º andar), pousada (térreo), salão e oficina da Lucca, feira5, feira6, feira434 e
+feira439.
+
+- **Partes que mudam** (porta, baú, cama, bandeiras, cortina, fonte): a imagem traz a sala sem elas; cada estado vai numa
+  folha de recortes (`recortes`, `recorte`, em `cenario_25d.h`), com a própria distância, desenhado só enquanto vale.
+- **De onde se grava:** salas em que a câmera sobe e desce são gravadas de mais longe (`LONGE` em `tools/sala_em_imagem.py`,
+  1600 em vez de 520). De perto, o personagem saía da tela na borda de baixo.
+- **Conferido andando:** uma figura em cada lugar onde se pisa, em 25 salas (feira5 e feira439: 1 lugar em cada 3). Nas
+  salas de câmera parada, nenhuma diferença entre o 3D e a imagem em quem cobre quem. Onde o Crono some, some também no
+  jogo original (atrás de portas, tendas e árvores).
+- **Consertado nas duas versões:** o Crono sumia na escada do salão da Lucca e afundava na do térreo do prefeito
+  (`tools/corrige_salas.py`, linhas `rampa`).
+- **Pasta das salas:** 261 -> 60 MB.
+
 ## Falta
 
-As outras 11 salas têm partes que mudam (porta, baú, cama, bandeiras) e pedem um recorte por estado. Nenhum teste em placa de
-vídeo real.
+- Tempo de carga e memória das 11 novas: não medidos. Nenhum teste numa placa de vídeo real.
+- Térreo do prefeito: no fim da escada, os pés ainda entram um pouco no degrau.

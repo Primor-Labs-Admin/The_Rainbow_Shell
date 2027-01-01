@@ -23,6 +23,12 @@ Relato do teste: o Crono sumia no quarto de cima da pousada de Truce, não dava 
   Só muda a imagem: regras, colisão e saves são os mesmos. Motor antigo recusa a sala que tenha essa linha: motor e arte
   vão juntos no pacote.
 
+## Segunda passada: andar atrás e na frente de tudo
+
+Uma figura em cada lugar onde se pisa, nas salas em 3D e em imagem. Dois defeitos antigos do 3D consertados com `rampa`:
+o Crono sumia na escada do salão da Lucca e afundava na do térreo do prefeito. O resto que some, some também no original
+(atrás de portas, tendas e árvores). Falta: no fim da escada do prefeito os pés ainda entram um pouco no degrau.
+
 ## Conferido
 
 - Varredura: uma figura em cada posição que os scripts das cenas usam (443 casos), antes e depois. Só os objetos listados
