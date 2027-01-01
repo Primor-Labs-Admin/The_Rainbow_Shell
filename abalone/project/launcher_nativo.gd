@@ -670,7 +670,7 @@ func _play_update() -> void:
 				if kept.has(id) and d.dir_exists(id):
 					choices[id] = kept[id]
 			_save_choices()
-			_msg("Pacote atualizado: "+name_+". Suas escolhas foram mantidas; recursos novos começam desligados.")
+			_msg("Pacote atualizado: "+name_+". Suas escolhas foram mantidas. A Dobra Viva e os Sprites em HD vêm ligados: desligue em Dobra Viva, se preferir.")
 
 func _prepare_inbox() -> bool:
 	if not Mods.native_root_safe(inbox.get_base_dir()):

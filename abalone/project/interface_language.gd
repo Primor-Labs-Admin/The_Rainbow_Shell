@@ -302,7 +302,7 @@ const EN := {
   "Mostra embaixo de cada inimigo a vida que resta e, na linha fina laranja, quanto falta para ele agir. O que ele acabou de perder fica em vermelho por um instante, e o nome aparece em quem você escolhe como alvo. Sempre: em todas as lutas, inclusive chefes. Com ? até derrotar: a vida fica com um ? até você vencer aquele inimigo pela primeira vez; a lista fica com cada save e vai junto para o New Game+. Precisa da interface do Abalone ligada. Vale na próxima partida.": "Shows under every enemy the HP left and, in the thin orange line, how close it is to acting. HP just lost stays red for a moment, and the name shows on the one you target. Always: in every battle, bosses included. ? until beaten: the HP reads ? until you beat that enemy for the first time; the list stays with each save and carries into New Game+. Needs the Abalone interface on. Applies next game.",
   "Vale na próxima partida.": "Applies next game.",
   "Pacote atualizado:": "Package updated:",
-  "Suas escolhas foram mantidas; recursos novos começam desligados.": "Your choices were kept; new features start off.",
+  "Suas escolhas foram mantidas. A Dobra Viva e os Sprites em HD vêm ligados: desligue em Dobra Viva, se preferir.": "Your choices were kept. Dobra Viva and HD sprites come turned on: turn them off in Dobra Viva if you prefer.",
   "A: iniciar diretamente a partida selecionada.": "A: start the selected game directly.",
   "Diálogo em inglês": "English dialogue",
   "mudar": "change",
