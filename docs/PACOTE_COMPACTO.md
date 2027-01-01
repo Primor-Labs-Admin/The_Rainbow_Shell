@@ -20,8 +20,8 @@ golpes em WAV e 30 MB vídeos hoje desligados. Não havia ROM, save nem arquivo 
 - **Textos dos módulos:** continuam citando `X.png` e `X.wav`. Sem esse arquivo, motor e launcher leem `X.webp` e `X.mp3`; havendo os
   dois, vale o antigo. Mods já feitos em PNG e WAV funcionam como antes.
 
-Pacotes montados em 01/01/2027, sem publicar: Linux 233 MB (.tar.gz, antes 831), Windows 251 MB (.zip). No disco, depois da primeira
-abertura, 462 MB no Linux: o que mais pesa agora são as peças das salas 3D em texto.
+Pacotes montados em 01/01/2027, sem publicar: Linux 233 MB (.tar.gz, antes 831), Windows 251 MB (.zip). No disco, no Linux,
+462 MB ao extrair e 505 MB depois da primeira abertura: o que mais pesa agora são as peças das salas 3D em texto.
 
 ## Onde
 
