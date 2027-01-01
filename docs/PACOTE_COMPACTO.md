@@ -20,6 +20,9 @@ golpes em WAV e 30 MB vídeos hoje desligados. Não havia ROM, save nem arquivo 
 - **Textos dos módulos:** continuam citando `X.png` e `X.wav`. Sem esse arquivo, motor e launcher leem `X.webp` e `X.mp3`; havendo os
   dois, vale o antigo. Mods já feitos em PNG e WAV funcionam como antes.
 
+Pacotes montados em 01/01/2027, sem publicar: Linux 233 MB (.tar.gz, antes 831), Windows 251 MB (.zip). No disco, depois da primeira
+abertura, 462 MB no Linux: o que mais pesa agora são as peças das salas 3D em texto.
+
 ## Onde
 
 - Motor: `CtPngReadRgba` e `CtArteTem` (`motor/src/sprite_png.c`), `loadTrack` (`motor/src/sound/external_playback.c`), libwebp só
@@ -46,4 +49,6 @@ O hash do `Vozes.trsmod` novo vai em `PLAY_BUNDLED` (`launcher_nativo.gd`) e o a
 - Os 379 sons lidos pelo motor: 366 com o tamanho exato; em 13 o MP3 passa do fim original por menos de 1 ms. Sinal sobre erro: média
   de 38,1 dB, pior 17,5 dB (golpe `9C`, para ouvir no jogo).
 - `motor/tests/ct_arte_compacta_test.c` e `abalone/project/test_arte_compacta.gd` (aceita o formato novo e recusa arquivo que falta).
-- **Não provado:** jogo com ROM, placa de vídeo de verdade e som de verdade.
+- Pacote do Linux extraído e aberto numa tela virtual: o launcher instala os recursos e chega à tela inicial. Provas do launcher:
+  `test_ui_abalone.gd` 222 conferências, 3 falhas; `test_menu_organizado.gd` 89, 3 falhas: as mesmas de antes desta mudança.
+- **Não provado:** pacote do Windows aberto no Windows; jogo com ROM, placa de vídeo de verdade e som de verdade.
