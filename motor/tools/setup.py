@@ -47,6 +47,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
@@ -60,7 +61,8 @@ def say(msg):
 
 
 def run(cmd, **kw):
-    return subprocess.run(cmd, cwd=ROOT, **kw)
+    import recipes as recipes_lib             # (insiste: no Windows, tenta de novo o que nem chegou a abrir)
+    return recipes_lib.insiste(lambda: subprocess.run(cmd, cwd=ROOT, **kw))
 
 
 def generators():
@@ -233,6 +235,11 @@ def main():
     def run_stage(gens):
         for g in gens:
             ok, msg = run_generator(g)
+            for espera in (3, 15) if os.name == 'nt' else ():   # (o oráculo que ele chama pode não ter aberto)
+                if not ok:
+                    say('%s: %s; nova tentativa em %d s' % (g['cmd'][0], msg, espera))
+                    time.sleep(espera)
+                    ok, msg = run_generator(g)
             say('%-40s %s' % (', '.join(os.path.basename(o) for o in g['out'])[:40], msg))
             if not ok:
                 missing.extend(g['out'])
