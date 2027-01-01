@@ -8,7 +8,10 @@
 
 #ifdef __APPLE__
 const uint8_t* CtGpuDraw(const CtGpuFrame* f) { (void)f; return NULL; }
-void CtGpuMapPrepare(const CtGpuSheet* s) { (void)s; }
+void* CtGpuMapBuild(const CtGpuSheet* s) { (void)s; return NULL; }
+void CtGpuMapAdd(void* b) { (void)b; }
+void CtGpuMapDrop(const uint8_t* c) { (void)c; }
+void CtGpuMapForget(void* b) { (void)b; }
 void CtGpuWarm(void) {}
 int CtGpuMapDraw(const CtGpuMap* m) { (void)m; return 0; }
 #else
@@ -323,17 +326,18 @@ static const char* const FIG_F = HEAD "uniform float cam[14]; uniform sampler2D 
   "void main() { vec2 u = (gl_FragCoord.xy - vec2(cam[0], cam[1])) / cam[2]; if (u.x < 0. || u.y < 0. || u.x >= cam[3] || u.y >= cam[4]) discard; ivec2 p = ivec2(u); vec4 c = texelFetch(art, p, 0);\n"
   "  if (c.a == 0. || (c.a * 255. > 127.5) != (lit != 0)) discard; o = c; gl_FragDepth = cam[7] != 0. ? 1. : 64. / (cam[5] + float(p.y) * cam[6]); }\n";
 typedef struct { int16_t x, y, w, h; uint8_t a, kind, on, z0, r, l, u, d; } Quad;
-enum { FOLHAS = 40 };
-static struct { const uint8_t* c; Quad* q; int n, cw, ch, S; int* at; U tex, ag, ok, vbo; uint8_t* okNow; } g_mesh[FOLHAS]; static int g_nMesh;
+enum { FOLHAS = 72 };
+typedef struct { const uint8_t* c; Quad* q; int n, cw, ch, S; int* at; U tex, ag, ok, vbo; uint8_t* okNow; } Mesh;
+static Mesh g_mesh[FOLHAS]; static int g_nMesh; static U g_gone[FOLHAS * 4][4]; static int g_nGone;   // g_gone: names of the card's whose sheet left (only its own thread may free them)
 static Prog g_mapa, g_furo, g_fig; static int g_mapaOn; static U g_chao, g_chaoOk, g_chaoVbo, g_mv, g_mapaVao;
-void CtGpuMapPrepare(const CtGpuSheet* s) {
-  if (g_nMesh >= FOLHAS || s->w > 32000 || s->h > 32000) return;
+void* CtGpuMapBuild(const CtGpuSheet* s) {
+  if (s->w > 32000 || s->h > 32000) return NULL;
   const int S = 16 * s->e, w = s->w, h = s->h, cw = (w + S - 1) / S, ch = (h + S - 1) / S; const uint8_t* c = s->c; size_t cap = 1 << 16, n = 0; Quad* q = malloc(cap * sizeof *q); int* at = malloc((size_t)(cw * ch + 1) * sizeof *at); uint8_t* flat = malloc((size_t)S * S);
-  if (!q || !at || !flat) { free(q); free(at); free(flat); return; }
+  if (!q || !at || !flat) { free(q); free(at); free(flat); return NULL; }
   #define A(i, j) c[((size_t)(j) * w + (i)) * 4 + 3]
   #define ON(i, j) ((i) >= 0 && (j) >= 0 && (i) < w && (j) < h && (!s->sub || A(i, j)))
   for (int b = 0; b < cw * ch; b++) { at[b] = (int)n; const int X = b % cw * S, Y = b / cw * S; memset(flat, 0, (size_t)S * S);
-    if (n + (size_t)S * S * 5 > cap) { cap = cap * 2 + (size_t)S * S * 5; Quad* m = realloc(q, cap * sizeof *q); if (!m) { free(q); free(at); free(flat); return; } q = m; }
+    if (n + (size_t)S * S * 5 > cap) { cap = cap * 2 + (size_t)S * S * 5; Quad* m = realloc(q, cap * sizeof *q); if (!m) { free(q); free(at); free(flat); return NULL; } q = m; }
     for (int j = Y; j < Y + S && j < h; j++) for (int i = X; i < X + S && i < w; i++) { if (!ON(i, j)) continue;
       const int a = A(i, j), di[4] = { 1, -1, 0, 0 }, dj[4] = { 0, 0, -1, 1 }; int on = 0, edge = 0, more = 0; uint8_t g[4] = { 0 };
       for (int e = 0; e < 4; e++) { if (!ON(i + di[e], j + dj[e])) { edge |= e == 3; continue; }
@@ -349,12 +353,22 @@ void CtGpuMapPrepare(const CtGpuSheet* s) {
   #undef A
   #undef ON
   at[cw * ch] = (int)n; free(flat); Quad* m = realloc(q, (n ? n : 1) * sizeof *q); if (m) q = m;
-  g_mesh[g_nMesh].c = c; g_mesh[g_nMesh].q = q; g_mesh[g_nMesh].n = (int)n; g_mesh[g_nMesh].at = at; g_mesh[g_nMesh].cw = cw; g_mesh[g_nMesh].ch = ch; g_mesh[g_nMesh++].S = S;
+  Mesh* o = calloc(1, sizeof *o); if (!o) { free(q); free(at); return NULL; }
+  o->c = c; o->q = q; o->n = (int)n; o->at = at; o->cw = cw; o->ch = ch; o->S = S; return o;
+}
+static int home(int wait);
+void CtGpuMapForget(void* b) { Mesh* m = b; if (m) { free(m->q); free(m->at); free(m); } }
+void CtGpuMapAdd(void* b) { if (!b) return; home(1); if (g_nMesh >= FOLHAS) { CtGpuMapForget(b); return; } g_mesh[g_nMesh++] = *(Mesh*)b; free(b); }
+void CtGpuMapDrop(const uint8_t* c) {
+  home(1); for (int i = 0; i < g_nMesh; i++) { Mesh* m = &g_mesh[i]; if (m->c != c) continue;
+    if (m->tex && g_nGone < FOLHAS * 4) { const U t[4] = { m->tex, m->ag, m->ok, m->vbo }; memcpy(g_gone[g_nGone++], t, sizeof t); }
+    free(m->q); free(m->at); free(m->okNow); *m = g_mesh[--g_nMesh]; memset(&g_mesh[g_nMesh], 0, sizeof(Mesh)); return; }
 }
 static void tex8(U* t, const uint8_t* px, int w, int h) { if (!*t) *t = texture(); else gl.BindTexture(T2D, *t); gl.TexImage2D(T2D, 0, 0x8229, w, h, 0, 0x1903, BYTE_, px); }
 static void quads(size_t at) { const I z = sizeof(Quad); gl.VertexAttribPointer(0, 4, SHORT_, 0, z, (void*)at); gl.VertexAttribPointer(1, 4, BYTE_, 0, z, (void*)(at + 8)); gl.VertexAttribPointer(2, 4, BYTE_, 0, z, (void*)(at + 12)); }
+static void gone(void) { while (g_nGone > 0) { U* t = g_gone[--g_nGone]; gl.DeleteTextures(3, t); if (t[3]) gl.DeleteBuffers(1, &t[3]); } }
 static void mapaFree(void) {                                   // (a room's art and the map's are not kept together: either may be over a hundred megabytes)
-  if (!g_mapaOn) return; g_mapaOn = 0;
+  gone(); if (!g_mapaOn) return; g_mapaOn = 0;
   for (int i = 0; i < g_nMesh; i++) { U t[3] = { g_mesh[i].tex, g_mesh[i].ag, g_mesh[i].ok }; gl.DeleteTextures(3, t); if (g_mesh[i].vbo) gl.DeleteBuffers(1, &g_mesh[i].vbo); g_mesh[i].tex = g_mesh[i].ag = g_mesh[i].ok = g_mesh[i].vbo = 0; free(g_mesh[i].okNow); g_mesh[i].okNow = NULL; }
 }
 static int mapa(const CtGpuMap* f) {
@@ -362,7 +376,7 @@ static int mapa(const CtGpuMap* f) {
     gl.UseProgram(g_mapa.id); gl.Uniform1i(gl.GetUniformLocation(g_mapa.id, "ag"), 2); gl.Uniform1i(gl.GetUniformLocation(g_mapa.id, "okt"), 3);
     gl.GenVertexArrays(1, &g_mapaVao); gl.BindVertexArray(g_mapaVao); for (U i = 0; i < 3; i++) { gl.EnableVertexAttribArray(i); gl.VertexAttribDivisor(i, 1); } }
   if (ready < 0 || !targets(f->W, f->H)) return 0;
-  gl.ActiveTexture(0x84C0); if (g_set.tex) { gl.DeleteTextures(1, &g_set.tex); gl.DeleteBuffers(1, &g_set.vbo); g_set.tex = 0; } g_set.set = 0; g_mapaOn = 1;
+  gone(); gl.ActiveTexture(0x84C0); if (g_set.tex) { gl.DeleteTextures(1, &g_set.tex); gl.DeleteBuffers(1, &g_set.vbo); g_set.tex = 0; } g_set.set = 0; g_mapaOn = 1;
   static int shots; if (g_log < 0) g_log = getenv("CT_GPU_LOG") != NULL;
   if (g_log && ++shots == 100) { fprintf(stderr, "[placa] mapa %.2f ms, personagens %.2f, leitura %.2f\n", g_ms[0] / shots, g_ms[1] / shots, g_ms[2] / shots); g_ms[0] = g_ms[1] = g_ms[2] = 0; shots = 0; }
   part(-1);
