@@ -2729,6 +2729,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	_native_visual_prepare()
 	if menu_music != null: menu_music.stop()
 	converter.pular_quadros = display_prefs.pular
+	_janela_limitar()
 	if converter.jogar_com_mods(plan["env"],recovery,boot_pick,boot_sha):
 		var seguro := visual_seguro_proxima and not recovery
 		visual_seguro_proxima = false
@@ -4763,6 +4764,11 @@ func _display_load() -> void:
 				if key=="fullscreen" and value.is_valid_int(): display_prefs.mode="fullscreen" if int(value)!=0 else "window"
 				if key=="vsync" and value.is_valid_int(): display_prefs.vsync=int(value)!=0
 	if display_prefs.mode!="window": display_last_full=display_prefs.mode
+	_janela_limitar()
+
+# Sem isto, com a sincronização desligada a janela redesenha tudo o que a placa aguentar, para mostrar 60 imagens.
+func _janela_limitar() -> void:
+	if DisplayServer.get_name()!="headless": Engine.max_fps=DisplayPrefs.janela_max(display_prefs.pular)
 
 func _display_save(v: Dictionary) -> bool:
 	return DisplayPrefs.valid(v) and _arquivo_local_ok(DisplayPrefs.FILE) and _gravar_atomico(data,DisplayPrefs.FILE,JSON.stringify(v))
@@ -4811,7 +4817,7 @@ func _display_rows(rows: Array) -> void:
 	rows.append(_line("display_mode","Modo de exibição",DisplayPrefs.MODE_LABELS[display_prefs.mode],"escolha","Tela cheia, janela sem bordas ou janela. F11 alterna; vale imediatamente na janela integrada." if converter.embedded else "Vale no launcher. O motor separado usa janela ou tela cheia desktop na próxima partida."))
 	rows.append(_line("display_ratio","Proporção da apresentação","Automática" if display_prefs.ratio=="auto" else display_prefs.ratio,"escolha","Limita a área de apresentação na janela integrada, sem deformar nem ampliar o cenário. Tela ampla é um recurso separado."))
 	rows.append(_line("display_vsync","Sincronização vertical","Ligado" if display_prefs.vsync else "Desligado","escolha","Solicita VSync ao sistema gráfico. O ritmo do motor permanece independente."))
-	rows.append(_line("display_pular","Pular quadros (frameskip)",DisplayPrefs.PULAR_LABELS[display_prefs.pular],"escolha","Alivia um PC que não alcança 60 imagens por segundo: desenha menos imagens, sem mudar a velocidade do jogo nem o som. Automático pula só quando precisa. Vale na próxima partida."))
+	rows.append(_line("display_pular","Limite de imagens",DisplayPrefs.PULAR_LABELS[display_prefs.pular],"escolha","Quantas imagens por segundo o jogo desenha. Menos imagens aliviam o PC, sem mudar a velocidade do jogo nem o som. Automático vai até 60 e baixa só quando o PC não acompanha. Vale na próxima partida."))
 
 func _display_change(id: String, delta: int) -> void:
 	if not _display_can_change(): return
