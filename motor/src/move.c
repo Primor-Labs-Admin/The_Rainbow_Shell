@@ -8,6 +8,7 @@
 #define MR(o) CtRomByte(rom, 0x400000L, (long)(o))
 #include <stdlib.h>
 #include "move.h"
+#include "menu.h"      // CtMenuSheetRepair
 #include "ct_transfer_origin.h"
 /* Unknown bank-7F byte writer. Report the exact physical destination,
  * including equal-value writes; the existing store remains the lvalue.
@@ -829,6 +830,7 @@ void CtNewGamePlus(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sa
   static const uint8_t slot[4] = { 0x27, 0x28, 0x2A, 0x29 };   // FF:FBCF: body, head, relic, weapon
   memcpy(r + 0x2400, save, 0x580);                       // FB0E-FB39
   memcpy(r + 0x2C23, save + 0x5B0, 0x33);
+  (void)CtMenuSheetRepair(r, r + 0x10000);               // a partida de origem pode ter sido gravada até a 1.1.9
   r[0x101E0] = save[0x7E3];                              // FB3F LDA $3007E3,X / FB43 STA $7F01E0
   for (int pc = 6; pc >= 0; pc--)                        // FB4B-FB8E
     for (int k = pc == 5 ? 2 : 3; k >= 0; k--)           // FB6D CMP #0190 / DEC $04: Ayla's fists are no item
