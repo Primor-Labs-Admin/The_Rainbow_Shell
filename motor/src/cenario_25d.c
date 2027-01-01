@@ -16,7 +16,8 @@ typedef struct { double x, d, h, u, v; } Vert;
 typedef struct { const uint8_t* px; int w, h, stride; const int* gain; const int8_t* row; int row0, rowE, sat; const uint8_t* flat; } Tex;   // (row: a sprite's hidden lines)
 typedef struct { Vert v[4]; int lum, cond; } Quad;               // (cond: from 1, the line `quando` it stands under)
 typedef struct { const int16_t* px; int w, h; } Light;
-static struct { Quad* q; int n, cap, w, h, ns, nc, dark; double st[STANDS][9], hang[HANGS][2], exit[EXITS][2]; int nh, ne; struct { int x, y; char art[64]; } c[CONDS]; uint8_t* px; uint8_t* sol; int solW, solH; float solPos[3]; uint8_t* vol; int volW, volH, volN; float volP[7]; } g_set[SETS]; static int g_sets, g_on = -1;
+static struct { Quad* q; int n, cap, w, h, ns, nc, dark; double st[STANDS][9], hang[HANGS][2], exit[EXITS][2]; int nh, ne; struct { int x, y; char art[64]; } c[CONDS]; uint8_t* px; uint8_t* sol; int solW, solH; float solPos[3]; uint8_t* vol; int volW, volH, volN; float volP[7]; float* iz; int imK, imX, imY; double imT, imD; } g_set[SETS];   // (iz..: `imagem`)
+static int g_sets, g_on = -1;
 static double g_dist = 520, g_turn = 9, g_yaw; static int g_yawScene = -1; static uint32_t g_yawTick;
 
 int CtCen25On(void) {
@@ -30,12 +31,12 @@ int CtCen25On(void) {
 static SDL_atomic_t g_st[SETS]; static uint32_t g_used[SETS], g_tick; static uint8_t g_dark[SETS]; static char* g_path[SETS], *g_dirOf[SETS];
 int CtCen25Dark(int set) { return set > 0 && set <= g_sets && g_dark[set - 1]; }
 static void drop(int s) {
-  free(g_set[s].q); free(g_set[s].px); free(g_set[s].sol); free(g_set[s].vol);
+  free(g_set[s].q); free(g_set[s].px); free(g_set[s].sol); free(g_set[s].vol); free(g_set[s].iz); g_set[s].iz = NULL;
   g_set[s].q = NULL; g_set[s].px = g_set[s].sol = g_set[s].vol = NULL; g_set[s].n = g_set[s].cap = 0;
 }
 static int parse(int s, const char* path, const char* dir) {
   FILE* f = fopen(path, "r"); if (!f) return 0;
-  char ln[1024], a[160], p[4096]; int bad = 0, cond = 0; g_set[s].n = g_set[s].ns = g_set[s].nh = g_set[s].ne = g_set[s].nc = g_set[s].dark = 0; g_set[s].px = NULL; g_set[s].sol = NULL; g_set[s].vol = NULL;
+  char ln[1024], a[160], p[4096]; int bad = 0, cond = 0; g_set[s].n = g_set[s].ns = g_set[s].nh = g_set[s].ne = g_set[s].nc = g_set[s].dark = 0; g_set[s].px = NULL; g_set[s].sol = NULL; g_set[s].vol = NULL; g_set[s].iz = NULL;
   while (!bad && fgets(ln, sizeof ln, f)) {
     if (ln[0] == '#' || !ln[strspn(ln, " \t\r\n")]) continue;
     if (sscanf(ln, "atlas %159s", a) == 1) { bad = g_set[s].px || strpbrk(a, "/\\:") || strstr(a, "..");
@@ -49,6 +50,15 @@ static int parse(int s, const char* path, const char* dir) {
       bad = g_set[s].vol || sscanf(ln + 7, "%159s %f %f %f %f %d %f %f %f", a, o, o + 1, o + 2, o + 3, n, o + 4, o + 5, o + 6) != 9 || strpbrk(a, "/\\:") || strstr(a, "..") || !(o[2] > 0) || !(o[3] > 0) || *n < 2 || *n > 64;
       if (!bad) { snprintf(p, sizeof p, "%s/%s", dir, a); bad = !CtPngReadRgba(p, &g_set[s].volW, &g_set[s].volH, &g_set[s].vol) || g_set[s].volH % *n; }
       continue; }
+    if (!strncmp(ln, "imagem ", 7)) { double top, dist; int w, h; uint8_t* z = NULL;   // (the room already drawn, `atlas` its colours: cenario_25d.h)
+      bad = g_set[s].iz || !g_set[s].px || sscanf(ln + 7, "%159s %d %d %d %lf %lf %lf %lf", a, &g_set[s].imK, &g_set[s].imX, &g_set[s].imY, &g_set[s].imT, &g_set[s].imD, &dist, &top) != 8 || strpbrk(a, "/\\:") || strstr(a, "..") || g_set[s].imK < 1 || dist != g_dist || !(top > 0 && top < 1);
+      if (!bad) { snprintf(p, sizeof p, "%s/%s", dir, a); bad = !CtPngReadRgba(p, &w, &h, &z) || w != g_set[s].w || h != g_set[s].h; }
+      if (!bad) { const size_t n = (size_t)w * h; g_set[s].iz = (float*)malloc(n * sizeof(float)); bad = !g_set[s].iz;
+        for (int y = 0; y < h && !bad; y++) { uint16_t v = 0, step = 0;       // (each line: how much the step from one point to the next changed)
+          for (int x = 0; x < w; x++) { const size_t i = (size_t)y * w + x; step = (uint16_t)(step + (z[i * 4] << 8 | z[i * 4 + 1]) - 32768); v = (uint16_t)(v + step); g_set[s].iz[i] = (float)(v * top / 65535); }
+          for (int x = 0; x < w; x++) { uint8_t *q = g_set[s].px, *o = q + ((size_t)y * w + x) * 3; const uint8_t* e = q + ((size_t)y * w + x) * 4; o[0] = e[0]; o[1] = e[1]; o[2] = e[2]; } }
+        if (!bad) { uint8_t* q = (uint8_t*)realloc(g_set[s].px, n * 3); if (q) g_set[s].px = q; } }   // (three bytes a point from here on)
+      free(z); continue; }
     if (!strncmp(ln, "semluz", 6)) { g_set[s].dark = 1; continue; }
     if (!strncmp(ln, "sempre", 6)) { cond = 0; continue; }
     if (!strncmp(ln, "deitado", 7)) { if (g_set[s].nc >= CONDS) { bad = 1; break; }
@@ -70,7 +80,7 @@ static int parse(int s, const char* path, const char* dir) {
     if (!bad && sscanf(c, "%lf", &lum) == 1 && !(lum >= 0 && lum <= 2)) bad = 1;
     q->lum = (int)(lum * 256 + .5); }
   fclose(f);
-  if (bad || !g_set[s].px || !g_set[s].n) { drop(s); return 0; }
+  if (bad || !g_set[s].px || !(g_set[s].iz ? !g_set[s].n && !g_set[s].nc && g_set[s].dark : g_set[s].n)) { drop(s); return 0; }
   return 1;
 }
 // One reader, one room at a time, the last one asked for first, behind the game in the processor's queue: three rooms read
@@ -102,7 +112,7 @@ int CtCen25Load(const char* path, const char* dir) {
   while (!piece && fgets(ln, sizeof ln, f)) {
     if (!strncmp(ln, "semluz", 6)) g_dark[s] = 1;
     else if (sscanf(ln, "atlas %159s", a) == 1 && !strpbrk(a, "/\\:") && !strstr(a, "..")) { snprintf(p, sizeof p, "%s/%s", dir, a); atlas |= CtArteTem(p); }
-    else piece = !strncmp(ln, "quadro ", 7); }
+    else piece = !strncmp(ln, "quadro ", 7) || !strncmp(ln, "imagem ", 7); }
   fclose(f); if (!atlas || !piece) return 0;
   const char* e = getenv("CT_CEN_CONFERE"); if (e && *e == '1') { const int ok = parse(s, path, dir); drop(s); if (!ok) return 0; }
   g_path[s] = SDL_strdup(path); g_dirOf[s] = SDL_strdup(dir); if (!g_path[s] || !g_dirOf[s]) return 0;
@@ -233,7 +243,7 @@ typedef struct { Tex t; Pt p[2][4]; double d; int used, over, under, key; } Body
 // (two characters on the very same line: the game puts the object of the lower number in front, and here the first drawn keeps its place)
 #define AHEAD(a, z) (!(a).under && !(z).under && !(a).over && !(z).over && (a).key < (z).key)
 enum { BAND = 16 };
-typedef struct { int W, H, w, k, n, nb, s, same; Pt (*gp)[4]; float (*gy)[2]; const int* vis; int nv; const Tex* at; const Light* lp; const Body* b; const int* ord; const CtMotFrame* m; uint8_t* room; float* roomZ; uint8_t* pic; float* zb; uint8_t* out; } Job;
+typedef struct { int W, H, w, k, n, nb, s, same, ix, iy; Pt (*gp)[4]; float (*gy)[2]; const int* vis; int nv; const Tex* at; const Light* lp; const Body* b; const int* ord; const CtMotFrame* m; uint8_t* room; float* roomZ; uint8_t* pic; float* zb; uint8_t* out; } Job;
 static const CtCen25Tone* g_over;
 void CtCen25Over(const CtCen25Tone* t) { g_over = t; }
 static struct { double cx, cy, r; const uint8_t* rgb; int stride; } g_gate;
@@ -285,6 +295,9 @@ static void bandRows(void* v, int b0, int b1) {
   for (int bi = b0; bi < b1; bi++) { const int y0 = bi * BAND, y1 = y0 + BAND < j->H ? y0 + BAND : j->H; const size_t p0 = (size_t)y0 * W, pn = (size_t)(y1 - y0) * W;
     if (!j->same) {
       for (size_t p = p0; p < p0 + pn; p++) { j->room[p * 3] = 24; j->room[p * 3 + 1] = j->room[p * 3 + 2] = 8; j->roomZ[p] = 0; }
+      if (g_set[j->s].iz) { const int iw = g_set[j->s].w, a = j->ix < 0 ? 0 : j->ix, e = j->ix + iw < W ? j->ix + iw : W;   // (a room already drawn: its place on the screen)
+        for (int y = y0; y < y1 && e > a; y++) { const int v = y - j->iy; if (v < 0 || v >= g_set[j->s].h) continue; const size_t to = (size_t)y * W + a, from = (size_t)v * iw + a - j->ix;
+          memcpy(j->room + to * 3, g_set[j->s].px + from * 3, (size_t)(e - a) * 3); memcpy(j->roomZ + to, g_set[j->s].iz + from, (size_t)(e - a) * sizeof(float)); } }
       for (int l = 0; l < j->nv; l++) { const int i = j->vis[l]; if (j->gy[i][1] < y0 || j->gy[i][0] > y1) continue; const Pt* g = j->gp[i]; const int lu = g_set[j->s].q[i].lum;
         tri(&g[0], &g[1], &g[2], j->at, lu, j->lp, W, y0, y1, j->room, j->roomZ, 0); tri(&g[0], &g[2], &g[3], j->at, lu, j->lp, W, y0, y1, j->room, j->roomZ, 0); } }
     if (g_over) for (int y = y0; y < y1; y++) for (int x = 0; x < W; x++) { const size_t p = ((size_t)y * W + x) * 3; const int16_t* d = g_over->dif ? g_over->dif + ((size_t)(y / k) * j->w + x / k) * 3 : NULL;
@@ -347,8 +360,10 @@ static uint8_t* room; static float* roomZ; static int roomOk;
   if (lead >= 0) { want = (m->sprX[lead] - m->camX + camX - areaX - areaW / 2.0) / (areaW / 2.0); want = (want < -1 ? -1 : want > 1 ? 1 : want) * g_turn; } else want = g_yaw;
   if (g_yawScene != set) { g_yaw = want; g_yawScene = set; g_yawTick = m->tick; }
   else if (g_yawTick != m->tick) { g_yaw = fabs(want - g_yaw) < .01 ? want : g_yaw + (want - g_yaw) * .12; g_yawTick = m->tick; }
+  const int img = g_set[s].iz != NULL; if (img && k != g_set[s].imK) return 0; if (img) g_yaw = 0;
   const double a = g_yaw * M_PI / 180, sa = sin(a), ca = cos(a), q = M_SQRT1_2;
-  const Cam c = { camX + w / 2.0 - areaX, camY + CT_MOT_H / 2.0 - areaY, ca, -sa, -sa * q, -ca * q, q, -sa * q, -ca * q, -q, W / 2.0, H / 2.0 - 9 * k, g_dist * k };   // (9 lines up: the near floor grows, and the game's last lines are blank)
+  Cam c = { camX + w / 2.0 - areaX, camY + CT_MOT_H / 2.0 - areaY, ca, -sa, -sa * q, -ca * q, q, -sa * q, -ca * q, -q, W / 2.0, H / 2.0 - 9 * k, g_dist * k };   // (9 lines up: the near floor grows, the game's last lines are blank)
+  if (img) { const double mx = rint((g_set[s].imT - c.tx) * k), my = rint((g_set[s].imD - c.td) * k); c.tx = g_set[s].imT; c.td = g_set[s].imD; c.cx += mx; c.cy += my; }   // (`imagem`: the camera it was taken from, and the whole picture slides)
   static Pt (*gp)[4]; static float (*gy)[2]; static int* vis; const int n = g_set[s].n; static int nv, roomCpu;   // (roomCpu: the processor's own copy of the room is the last one)
  
   if (!gp) { gp = malloc(QUADS * sizeof *gp); gy = malloc(QUADS * sizeof *gy); vis = malloc(QUADS * sizeof *vis); if (!gp || !gy || !vis) { free(gp); free(gy); free(vis); gp = NULL; gy = NULL; vis = NULL; return 0; } }
@@ -445,17 +460,17 @@ static uint8_t* room; static float* roomZ; static int roomOk;
     .cam = { (float)c.tx, (float)c.td, (float)c.rx, (float)c.rd, (float)c.ux, (float)c.ud, (float)c.uh, (float)c.fx, (float)c.fd, (float)c.fh, (float)c.cx, (float)c.cy, (float)c.F, (float)g_dist },
     .on = on, .nOn = g_set[s].nc + 1, .light = light, .lw = lw, .lh = lh, .mul = g_over ? g_over->mul : NULL, .add = g_over ? g_over->add : NULL, .dif = g_over ? g_over->dif : NULL,
     .b = gb, .nb = nb, .bright = m->bright, .same = same && gpuRoom };
-  const uint8_t* drawn = CtGpuDraw(&gf); gpuRoom = drawn != NULL;
+  const uint8_t* drawn = img ? NULL : CtGpuDraw(&gf); gpuRoom = drawn != NULL;
   if (drawn) { Lay ly = { drawn, m, w, k, out }; if (drawn != out) Ct25dRun(layRows, &ly, CT_MOT_H); g_over = NULL; roomCpu = 0; }
   else {
   if (!same || !roomCpu) {
     Place pl = { s, W, H, on, &c, gp, gy }; Ct25dRun(placeRows, &pl, (n + PLACE - 1) / PLACE);
     nv = 0; for (int i = 0; i < n; i++) if (gy[i][0] <= gy[i][1]) vis[nv++] = i;
   }
-  Job jb = { W, H, w, k, n, nb, s, same && roomCpu, gp, gy, vis, nv, &at, lp, b, ord, m, room, roomZ, pic, zb, out };
+  Job jb = { W, H, w, k, n, nb, s, same && roomCpu, (int)c.cx - g_set[s].imX, (int)c.cy - g_set[s].imY, gp, gy, vis, nv, &at, lp, b, ord, m, room, roomZ, pic, zb, out };
   Ct25dRun(bandRows, &jb, (H + BAND - 1) / BAND); g_over = NULL; roomCpu = 1; }
   static int log = -1, shots; static double ms; if (log < 0) log = getenv("CT_CENARIO_HD_LOG") != NULL;
   if (log) { clock_gettime(CLOCK_MONOTONIC, &t1); ms += (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
-    if (++shots == 100) { fprintf(stderr, "[cenario-25d] %.2f ms por quadro\n", ms / shots); shots = 0; ms = 0; } }
+    if (++shots == 100) { fprintf(stderr, "[cenario-25d] %.2f ms por quadro (camera em %.2f, %.2f%s)\n", ms / shots, camX + w / 2.0 - areaX, camY + CT_MOT_H / 2.0 - areaY, img ? ", imagem" : ""); shots = 0; ms = 0; } }
   return 1;
 }

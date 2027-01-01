@@ -23,6 +23,11 @@
 //                                                  the other, STEP map pixels per texel, HSTEP between floors; red = the sun
 //                                                  passes there, green = the room's brightness. It lights the characters where they
 //                                                  stand and lays their shade DX,DD per pixel of height; K: the room's own level
+//     imagem DEPTH.png K CX CY X D DIST TOP        the room already drawn (motor/tools/sala_imagem.c), instead of `quadro`: the atlas is
+//                                                  the picture itself, K points a map pixel, seen by a still camera over (X, D), whose
+//                                                  centre falls on its point CX,CY; DEPTH: how near each point is (1/distance * 65535 /
+//                                                  TOP), 16 bits in red and green, as the change of the step along the line, + 32768.
+//                                                  The room then slides whole; only for a `semluz` room without `quando`
 //     semluz                                       the art already carries the map's shadows: the game's math is not laid again
 // A point (X,D,H) is where the game's flat picture shows (X, D-H): seen from the front and from afar the two agree.
 // Without the variable the lines are skipped and the room is drawn flat.

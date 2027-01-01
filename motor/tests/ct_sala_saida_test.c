@@ -42,5 +42,7 @@ int main(int c, char** v) {
   ck(mede(v[1], "meio", "saida 100 145\n", 142, &f1, &s0) && f1 > 14 * 16 * K * K * 8 / 10 && s0 < s1, "quem pisa na seta fica por cima dela");
   ck(!mede(v[1], "ruim", "saida 100\n", 90, &f0, &s0), "`saida` pela metade: a sala é recusada");
   ck(!mede(v[1], "muitas", "saida 1 1\nsaida 2 2\nsaida 3 3\nsaida 4 4\nsaida 5 5\n", 90, &f0, &s0), "saídas demais: a sala é recusada");
+  ck(!mede(v[1], "imagem1", "semluz\nimagem a.png 2 0 0 100 80 520 .002\n", 90, &f0, &s0), "`imagem` junto com peças: a sala é recusada");
+  ck(!mede(v[1], "imagem2", "semluz\nimagem a.png 2 0 0 100 80 600 .002\n", 90, &f0, &s0), "`imagem` de outra câmera: a sala é recusada");
   if (!falhas) puts("ct_sala_saida: ok");
   return falhas != 0; }
