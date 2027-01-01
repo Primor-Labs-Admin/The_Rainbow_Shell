@@ -14,9 +14,10 @@ const C_TITULO := "entry.3489572"
 const C_DESCRICAO := "entry.2046803998"
 const C_APELIDO := "entry.216322668"
 const C_LINK := "entry.676191316"
-# Recebedor das imagens (docs/CHAMADO_COM_IMAGEM.md): um Apps Script da conta do canal. Vazio = a linha Imagem não aparece.
+# Recebedor dos anexos (docs/CHAMADO_COM_ANEXO.md): um Apps Script da conta do canal. Vazio = a linha Anexo não aparece.
 const RECEBEDOR := ""
 const LARGURA_MAX := 1280
+const SOM_MAX := 6000000                           # bytes do WAV (15 s a 96 kHz)
 const IMAGEM_MAX := 1500000                         # bytes do JPEG; o recebedor recusa acima disto
 const RECEBIDO := "Chamado recebido"               # começo da mensagem de confirmação do formulário
 const TIPOS := ["Relatar um bug", "Sugerir uma alteração", "Pedir uma inclusão", "Outro assunto"]
@@ -30,7 +31,9 @@ var rotulos: Array[Label] = []
 var campo := 0                                      # campo em uso; -1 = nos botões
 var enviando := false
 var _http: HTTPRequest
-var _imagens: Array = []                            # [[nome, Image], ...]; a primeira é "Nenhuma"
+var _imagens: Array = []                            # [[nome, Image ou null, vai o som?], ...]; a primeira é "Nenhum"
+var _som := PackedByteArray()
+var _ouvir: AudioStreamPlayer
 var imagem := 0
 var _mini: TextureRect
 var _link := ""                                     # da imagem já recebida: se só o texto falhar, ela não vai de novo
@@ -38,11 +41,16 @@ var _resposta_url := ""                             # o Apps Script responde por
 var _subindo := false
 var _t: Callable = func(s: String) -> String: return s
 
-## Antes de preparar(): as imagens que a pessoa pode escolher. Nenhuma vai sem ser escolhida e mostrada.
-func oferecer(lista: Array) -> void:
+## Antes de preparar(): o que a pessoa pode anexar. Nada vai sem ser escolhido; a imagem é mostrada e o som toca.
+func oferecer(lista: Array, som := PackedByteArray()) -> void:
 	if recebedor().is_empty(): return
-	_imagens = [["Nenhuma", null]]
-	_imagens.append_array(lista.filter(func(x): return x[1] is Image and not (x[1] as Image).is_empty()))
+	_imagens = [["Nenhum", null, false]]
+	for x in lista:
+		if x[1] is Image and not (x[1] as Image).is_empty(): _imagens.append([x[0], x[1], false])
+	if som.size() <= 44 or som.size() > SOM_MAX or som.slice(0, 4).get_string_from_ascii() != "RIFF": return
+	_som = som
+	if _imagens.size() > 1: _imagens.insert(2, ["%s + som" % _imagens[1][0], _imagens[1][1], true])
+	_imagens.append(["Som dos últimos 15 segundos", null, true])
 
 static func _teste(nome: String) -> String:
 	var u := OS.get_environment(nome)
@@ -113,7 +121,7 @@ func preparar(versao_: String, sistema_: String, traduz: Callable) -> void:
 	for i in range(1, 5): campos[i].set("text", rascunho.get(i, ""))
 	_trocar_tipo(0)
 
-## Letra grande com a linha Imagem: o que passar da tela sai da altura dos dois textos longos (eles rolam).
+## Letra grande com a linha Anexo: o que passar da tela sai da altura dos dois textos longos (eles rolam).
 func _centralizar() -> void:
 	if campos.size() > 5 and size.y > 0.0:
 		campos[2].custom_minimum_size.y = 103
@@ -126,7 +134,7 @@ func _centralizar() -> void:
 	super()
 
 func _linha_imagem(caixa: Control) -> void:
-	var r := Menu._rotulo(_t.call("Imagem (opcional)"), 15, Menu.AZUL)
+	var r := Menu._rotulo(_t.call("Anexo (opcional)"), 15, Menu.AZUL)
 	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	caixa.add_child(r)
 	rotulos.append(r)
@@ -153,12 +161,27 @@ func _trocar_imagem(passo: int) -> void:
 	imagem = posmod(imagem + passo, _imagens.size())
 	_link = ""
 	var nome: String = _t.call(_imagens[imagem][0])
-	if _imagens.size() == 1: nome = _t.call("Nenhuma (F12 salva a tela durante a partida)")
+	if _imagens.size() == 1: nome = _t.call("Nenhum (F12 salva a tela durante a partida)")
 	(campos[5] as Button).text = "‹   %s   ›" % nome if _imagens.size() > 1 else nome
 	var img: Image = _imagens[imagem][1]
 	_mini.texture = ImageTexture.create_from_image(img) if img != null else null
 	_mini.visible = img != null
+	if _ouvir != null: _ouvir.stop()
+	if _imagens[imagem][2] and passo != 0 and is_inside_tree(): _tocar()
 	if is_inside_tree(): _centralizar()
+
+## O que vai é o que se ouve: escolher um anexo com som toca a gravação.
+func _tocar() -> void:
+	if _ouvir == null:
+		_ouvir = AudioStreamPlayer.new()
+		add_child(_ouvir)
+		var w := AudioStreamWAV.new()
+		w.format = AudioStreamWAV.FORMAT_16_BITS
+		w.stereo = true
+		w.mix_rate = _som.decode_u32(24)
+		w.data = _som.slice(44)
+		_ouvir.stream = w
+	_ouvir.play()
 
 ## JPEG novo, só com os pontos da imagem: nada do arquivo original (nome, data) vai junto.
 static func comprimir(origem: Image) -> PackedByteArray:
@@ -277,23 +300,31 @@ func enviar() -> void:
 		add_child(_http)
 		_http.request_completed.connect(_resposta)
 	if imagem > 0 and _link.is_empty():
-		_enviar_imagem()
+		_enviar_anexo()
 		return
 	_enviar_texto()
 
-func _enviar_imagem() -> void:
-	var jpg := comprimir(_imagens[imagem][1])
+func _enviar_anexo() -> void:
+	var pacote := {}
+	var falhou := false
+	if _imagens[imagem][1] != null:
+		var jpg := comprimir(_imagens[imagem][1])
+		falhou = jpg.is_empty()
+		pacote["imagem"] = Marshalls.raw_to_base64(jpg)
+	if _imagens[imagem][2]: pacote["som"] = Marshalls.raw_to_base64(_som)
+	if _ouvir != null: _ouvir.stop()
+	_http.timeout = 90.0                             # até uns 5 MB: internet lenta
 	enviando = true
 	_subindo = true
 	_resposta_url = ""
-	avisar("Enviando a imagem…")
-	if jpg.is_empty() or _http.request(recebedor(), ["Content-Type: text/plain", "User-Agent: The-Rainbow-Shell-Launcher"], HTTPClient.METHOD_POST, Marshalls.raw_to_base64(jpg)) != OK:
+	avisar("Enviando o anexo…")
+	if falhou or _http.request(recebedor(), ["Content-Type: text/plain", "User-Agent: The-Rainbow-Shell-Launcher"], HTTPClient.METHOD_POST, JSON.stringify(pacote)) != OK:
 		_imagem_falhou()
 
 func _imagem_falhou() -> void:
 	enviando = false
 	_subindo = false
-	avisar("A imagem não foi enviada, nem o texto. Tente de novo ou mude Imagem para Nenhuma. Seu texto continua aqui.")
+	avisar("O anexo não foi enviado, nem o texto. Tente de novo ou mude Anexo para Nenhum. Seu texto continua aqui.")
 
 func _resposta_imagem(resultado: int, codigo: int, cabecalhos: PackedStringArray, corpo: PackedByteArray) -> void:
 	# A resposta do Apps Script vem de script.googleusercontent.com, pedida com GET. Só esse endereço é seguido, uma vez.
@@ -309,13 +340,14 @@ func _resposta_imagem(resultado: int, codigo: int, cabecalhos: PackedStringArray
 			var re := RegEx.create_from_string("^[A-Za-z0-9_-]{20,100}$")
 			var id = j.data.get("id", "")
 			if id is String and re.search(id) != null:
-				_link = "https://drive.google.com/file/d/%s/view" % id
+				_link = ("https://drive.google.com/drive/folders/%s" if j.data.get("pasta") == true else "https://drive.google.com/file/d/%s/view") % id
 				_subindo = false
 				_enviar_texto()
 				return
 	_imagem_falhou()
 
 func _enviar_texto() -> void:
+	_http.timeout = 20.0
 	var teste := _teste("TRS_CHAMADO_TESTE")
 	var url := teste if not teste.is_empty() else FORM + "formResponse"
 	var corpo := _pares()

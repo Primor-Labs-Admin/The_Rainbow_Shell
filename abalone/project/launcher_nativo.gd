@@ -235,6 +235,7 @@ const EMBED_BITS := {"up":16,"down":32,"left":64,"right":128,"a":256,"b":1,"x":5
 
 func _ready() -> void:
 	# Janela única (o motor desenha no quadro do Abalone): Linux, Windows (desde a 1.0.1) e macOS (experimental).
+	converter.som_recente = not load("res://chamado.gd").recebedor().is_empty()
 	converter.embedded = OS.get_name() in ["Linux","Windows","macOS"] and DisplayServer.get_name()!="headless"
 	get_tree().auto_accept_quit = false
 	get_window().gui_embed_subwindows = true
@@ -1762,10 +1763,10 @@ func _menu_mudar(id: String, delta: int) -> void:
 		return
 	if game_mode=="original" and id in ["mod:dobra_viva","mod:sprites_hd"]:
 		game_mode = "rainbow_shell"
-	if game_mode=="original" and id not in ["display_mode","display_ratio","display_vsync","interface_language","acess_efeitos","acess_texto","option_group","ctrl_dispositivo","browser_page","pacote"]:
+	if game_mode=="original" and id not in ["display_mode","display_ratio","display_vsync","display_pular","interface_language","acess_efeitos","acess_texto","option_group","ctrl_dispositivo","browser_page","pacote"]:
 		_msg("Recurso desativado no modo Original.")
 		return
-	if id in ["display_mode","display_ratio","display_vsync"]:
+	if id in ["display_mode","display_ratio","display_vsync","display_pular"]:
 		_display_change(id,delta)
 		return
 	if id in ["video_dedither","video_scale","video_motion"]:
@@ -2727,6 +2728,7 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	plan["env"]["CT_AUDIO_GAINS"] = "%d,%d,%d" % [audio_gains["music"],audio_gains["effects"],audio_gains["voice"]]
 	_native_visual_prepare()
 	if menu_music != null: menu_music.stop()
+	converter.pular_quadros = display_prefs.pular
 	if converter.jogar_com_mods(plan["env"],recovery,boot_pick,boot_sha):
 		var seguro := visual_seguro_proxima and not recovery
 		visual_seguro_proxima = false
@@ -2765,12 +2767,18 @@ func _chamado_imagens() -> Array:
 			if img.load_png_from_buffer(f.get_buffer(f.get_length()))==OK: lista.append(["Última captura (F12)",img])
 	return lista
 
+## Os últimos 15 segundos, gravados pelo motor ao pausar (ct_som_recente.h), na pasta da sessão.
+func _chamado_som() -> PackedByteArray:
+	if not (converter.embedded and _game_running() and converter.sessao_pausada()): return PackedByteArray()
+	var f := FileAccess.open(converter.session_dir.path_join("som-recente.wav"),FileAccess.READ)
+	return f.get_buffer(f.get_length()) if f!=null and f.get_length()>44 and f.get_length()<=load("res://chamado.gd").SOM_MAX else PackedByteArray()
+
 func _chamado_abrir() -> void:
 	if modal_abalone!=null or embed_dialog!=null: return
 	if embed_keys.is_empty(): _embed_load_bindings()
 	var d = load("res://chamado.gd").new()
 	d.estilo_aplicar=func(node: Control, id: String, scale_: int): PainelAbalone.aplicar_start(node,id,scale_)
-	if not d.recebedor().is_empty(): d.oferecer(_chamado_imagens())
+	if not d.recebedor().is_empty(): d.oferecer(_chamado_imagens(),_chamado_som())
 	d.preparar(release_updates.installed if release_updates!=null else "",_chamado_sistema(),func(s: String) -> String: return InterfaceLanguage.compose(s))
 	d.aplicar_tema(tema_visual,acess_escala)
 	modal_abalone=d
@@ -4741,7 +4749,7 @@ func _display_load() -> void:
 		var f:=FileAccess.open(path,FileAccess.READ)
 		if f!=null and f.get_length()<=4096:
 			var v: Variant=JSON.parse_string(f.get_as_text())
-			if DisplayPrefs.valid(v): display_prefs={"versao":1,"mode":String(v.mode),"ratio":String(v.ratio),"vsync":v.vsync}
+			if DisplayPrefs.valid(v): display_prefs={"versao":1,"mode":String(v.mode),"ratio":String(v.ratio),"vsync":v.vsync,"pular":String(v.get("pular","auto"))}
 	elif _arquivo_local_ok("ct_settings.ini") and FileAccess.file_exists(data.path_join("ct_settings.ini")):
 		# Migrate the effective legacy host preferences once; no modification to the INI.
 		display_prefs.mode="window"
@@ -4803,6 +4811,7 @@ func _display_rows(rows: Array) -> void:
 	rows.append(_line("display_mode","Modo de exibição",DisplayPrefs.MODE_LABELS[display_prefs.mode],"escolha","Tela cheia, janela sem bordas ou janela. F11 alterna; vale imediatamente na janela integrada." if converter.embedded else "Vale no launcher. O motor separado usa janela ou tela cheia desktop na próxima partida."))
 	rows.append(_line("display_ratio","Proporção da apresentação","Automática" if display_prefs.ratio=="auto" else display_prefs.ratio,"escolha","Limita a área de apresentação na janela integrada, sem deformar nem ampliar o cenário. Tela ampla é um recurso separado."))
 	rows.append(_line("display_vsync","Sincronização vertical","Ligado" if display_prefs.vsync else "Desligado","escolha","Solicita VSync ao sistema gráfico. O ritmo do motor permanece independente."))
+	rows.append(_line("display_pular","Pular quadros (frameskip)",DisplayPrefs.PULAR_LABELS[display_prefs.pular],"escolha","Alivia um PC que não alcança 60 imagens por segundo: desenha menos imagens, sem mudar a velocidade do jogo nem o som. Automático pula só quando precisa. Vale na próxima partida."))
 
 func _display_change(id: String, delta: int) -> void:
 	if not _display_can_change(): return
@@ -4811,6 +4820,7 @@ func _display_change(id: String, delta: int) -> void:
 		"display_mode": v.mode=DisplayPrefs.MODES[posmod(DisplayPrefs.MODES.find(v.mode)+delta,DisplayPrefs.MODES.size())]
 		"display_ratio": v.ratio=DisplayPrefs.RATIOS[posmod(DisplayPrefs.RATIOS.find(v.ratio)+delta,DisplayPrefs.RATIOS.size())]
 		"display_vsync": v.vsync=not v.vsync
+		"display_pular": v.pular=DisplayPrefs.PULAR[posmod(DisplayPrefs.PULAR.find(v.pular)+delta,DisplayPrefs.PULAR.size())]
 		_: return
 	_display_commit(v)
 

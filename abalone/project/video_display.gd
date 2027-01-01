@@ -6,10 +6,13 @@ const MODES := ["fullscreen","borderless","window"]
 const MODE_LABELS := {"fullscreen":"Tela cheia","borderless":"Janela sem bordas","window":"Janela"}
 const RATIOS := ["auto","4:3","16:9","16:10","21:9"]
 const RATIO_VALUES := {"4:3":4.0/3.0,"16:9":16.0/9.0,"16:10":16.0/10.0,"21:9":21.0/9.0}
+# Imagens que o motor pula de propósito (frameskip): a velocidade do jogo e o som não mudam.
+const PULAR := ["auto","0","1","2","3"]
+const PULAR_LABELS := {"auto":"Automático","0":"Desligado","1":"1 (30 imagens/s)","2":"2 (20 imagens/s)","3":"3 (15 imagens/s)"}
 static func defaults() -> Dictionary:
-	return {"versao":1,"mode":"fullscreen","ratio":"auto","vsync":true}
+	return {"versao":1,"mode":"fullscreen","ratio":"auto","vsync":true,"pular":"auto"}
 static func valid(v: Variant) -> bool:
-	return v is Dictionary and v.get("versao")==1 and MODES.has(v.get("mode")) and RATIOS.has(v.get("ratio")) and v.get("vsync") is bool
+	return v is Dictionary and v.get("versao")==1 and MODES.has(v.get("mode")) and RATIOS.has(v.get("ratio")) and v.get("vsync") is bool and PULAR.has(v.get("pular","auto"))
 static func window_mode(mode: String) -> Window.Mode:
 	match mode:
 		"fullscreen": return Window.MODE_EXCLUSIVE_FULLSCREEN

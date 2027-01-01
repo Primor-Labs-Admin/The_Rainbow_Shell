@@ -1,5 +1,5 @@
 #!/bin/bash
-# Enviar chamado com imagem, sem rede externa: GODOT=/caminho/do/Godot_v4.4.1 tests/chamado_imagem_prova.sh
+# Enviar chamado com anexo, sem rede externa: GODOT=/caminho/do/Godot_v4.4.1 tests/chamado_anexo_prova.sh
 set -u
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:?defina GODOT=/caminho/do/Godot_v4.4.1}
