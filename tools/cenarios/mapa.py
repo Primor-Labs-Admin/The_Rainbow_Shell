@@ -1,6 +1,6 @@
 """O mapa do mundo (ano 1000) no Blender, entregue como imagem: cor e altura (motor/src/mapa_25d.h).
 
-    blender -b --factory-startup -P tools/cenarios/mapa.py -- ONDE.npz PASTA X Y L A [amostras]
+    blender -b --factory-startup -P tools/cenarios/mapa.py -- ONDE.npz PASTA X Y L A [amostras]      (ANO=600 para o mapa do ano 600)
 
 ONDE.npz sai de mapa_le.py. X Y L A: o pedaço, em pixels do mapa. Grava em PASTA: X_Y_tudo.png e X_Y_chao.png (cor) e X_Y_alturas.npz.
 Medidas em pixels do mapa (x, fundo, altura): a câmera olha de 45 graus e o ponto cai em (x, fundo - altura) do mapa original.
@@ -23,6 +23,7 @@ A = sys.argv[sys.argv.index("--") + 1:]
 ONDE, PASTA = A[0], A[1]
 X0, Y0, LA, AL = map(int, A[2:6])
 AM = int(A[6]) if len(A) > 6 else 48
+ANO = os.environ.get("ANO", "1000")
 K, R2, BORDA = 4, math.sqrt(2), 8                     # BORDA: desenhada a mais em volta e cortada, para os pedaços combinarem
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
@@ -124,6 +125,11 @@ MA["anil"] = mat("anil", (92, 96, 186), (58, 60, 136), TELHA, .55)          # os
 MA["espigao"] = mat("espigao", (164, 128, 92), (92, 66, 48), esc=.7)
 MA["espigao2"] = mat("espigao2", (134, 102, 74), (74, 54, 42), esc=.7)
 MA["agulha"] = mat("agulha", (106, 158, 222), (74, 120, 196), TELHA, .5)
+# o ano 600: a vila de barro e vinho, o castelo de telhado vermelho
+MA["telha6"] = mat("telha6", (206, 126, 84), (160, 84, 56), TELHA, .7)
+MA["vinho"] = mat("vinho", (184, 46, 92), (128, 24, 62), TELHA, .7)
+MA["carmim"] = mat("carmim", (186, 66, 62), (126, 36, 44), TELHA, .55)
+MA["agulha6"] = mat("agulha6", (214, 86, 70), (156, 48, 46), TELHA, .5)
 # ---------- peças: cada uma é escrita no lugar da primeira (vila de Truce) e copiada com LUGAR e TROCA
 GR, LUGAR, TROCA = ["obj"], [0.0, 0.0], {}
 Q = {(g, k): ([], [], []) for g in ("obj", "chao") for k in MA}
@@ -695,6 +701,76 @@ def ermida():
     caixa("vidro", reto, x - 1.3, x + 1.3, d + 5.6, d + 5.9, b, b + 3.4)
 
 
+def catedral():
+    """A catedral de Manolia (ano 600): pátio de pedra, nave com a empena para a frente, duas alas e três torres. Meio: 200; a frente: 271."""
+    x, b = 200.0, G0 + 1.6
+    d = 271 + b                                              # (a linha da frente do pátio)
+    GR[0] = "chao"
+    p = [(x + 15.6 * u, d - v) for u, v in ((-.62, 0), (.62, 0), (.92, 2.2), (1, 6), (1, 15), (.8, 19), (-.8, 19), (-1, 15), (-1, 6), (-.92, 2.2))]
+    solido("pedra", [(*q, 3) for q in p], [(*q, b) for q in p], "piso")
+    for i in range(len(p)):
+        u, v = np.array(p[i]), np.array(p[(i + 1) % len(p)])
+        if i == 0:
+            continue                                         # (a entrada)
+        n, g = np.linalg.norm(v - u), giro(*((u + v) / 2), math.degrees(math.atan2(*(v - u)[::-1])))
+        caixa("pedra", g, -n / 2 - .2, n / 2 + .2, -.35, .35, b - .3, b + 1.1)
+    for s in (-1, 1):
+        caixa("pedra", reto, x + s * 6 - 3.7, x + s * 6 + 3.7, d - .35, d + .35, b - .3, b + 1.1)
+        caixa("piso", reto, x + s * 2.3 - .5, x + s * 2.3 + .5, d - .6, d + .5, b - .3, b + 1.9)
+    for k in range(3):
+        caixa("piso", reto, x - 1.9, x + 1.9, d + k * .9, d + 1 + k * .9, 3, b - .5 * (k + 1))
+    GR[0] = "obj"
+    casa(x * 6, (d - 11 - b - 9.5) * 6, 27 * 6, 0, 54, 44, 32, "azul", b, False, "pedra")          # a nave atravessada, com as duas alas
+    casa(x * 6, (d - 7.5 - b - 11.0) * 6, 11.5 * 6, 90, 52, 42, 38, "azul", b, False, "pedra")     # a nave da frente, de empena
+    for s in (-1, 1):
+        for v in (0, 2.9):
+            caixa("pedra", reto, x + s * (4.6 + v * 3) - .55, x + s * (4.6 + v * 3) + .55, d - 6.6 + v, d - 1.2 - v * .55, b, b + 5.2 - v * .5)     # (os contrafortes)
+        t = x + s * 12.6
+        caixa("pedra", reto, t - 1.5, t + 1.5, d - 11.5, d - 8.5, b, b + 13)
+        caixa("piso", reto, t - 1.8, t + 1.8, d - 11.8, d - 8.2, b + 12.6, b + 13.3)
+        solido("piso", [(t - 1.1, d - 11.1, b + 13.3), (t + 1.1, d - 11.1, b + 13.3), (t + 1.1, d - 8.9, b + 13.3), (t - 1.1, d - 8.9, b + 13.3)], [(t + u * .1, d - 10 + v * .1, b + 17) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    u0, u1, v0, v1 = x - 4.6, x + 4.6, d - 18.2, d - 11.2    # a torre do meio, mais alta, com o telhado entre quatro cantos
+    caixa("pedra", reto, u0, u1, v0, v1, b, b + 15.5)
+    caixa("piso", reto, u0 - .35, u1 + .35, v0 - .35, v1 + .35, b + 15.0, b + 15.7)
+    solido("azul", [(u0 + .3, v0 + .3, b + 15.7), (u1 - .3, v0 + .3, b + 15.7), (u1 - .3, v1 - .3, b + 15.7), (u0 + .3, v1 - .3, b + 15.7)],
+           [(x - 1.6, v0 + 3, b + 19.3), (x + 1.6, v0 + 3, b + 19.3), (x + 1.6, v1 - 3, b + 19.3), (x - 1.6, v1 - 3, b + 19.3)])
+    for u in (u0, u1):
+        for v in (v0, v1):
+            caixa("pedra", reto, u - .6, u + .6, v - .6, v + .6, b + 9, b + 18.2)
+    g = giro(x, (v0 + v1) / 2, 0)
+    for u in (-2.3, 2.3):
+        janela(g, u, 3.5, b + 11.4, "v", 1.1, 2.4)
+    g = giro(x, d - 7.5, 0)
+    janela(g, 0, 5.3, b, "v", 2.2, 4.2, True)
+    for u in (-2.9, 2.9):
+        janela(g, u, 5.3, b + 2.0, "v", 1.0, 3.0)
+    janela(g, 0, 5.3, b + 6.6, "v", 1.7, 1.9)
+
+
+def quebrada():
+    """As duas pontas da ponte Zenan no ano 600: as tábuas acabam partidas."""
+    for y0, y1, fora in ((447, 461, 1), (499, 511, -1)):
+        q = random.Random(y0)
+        n = int((y1 - y0) / 1.6)
+        GR[0] = "chao"
+        for k in range(n):
+            resto = (n - 1 - k) if fora > 0 else k           # (quantas faltam para a ponta partida)
+            y = y0 + k * 1.6
+            pa = [(242.3, 254.8)] if resto > 2 else [(242.3, 242.3 + q.uniform(2, 5)), (254.8 - q.uniform(2, 5), 254.8)]
+            for a, b in pa:
+                cai = 0 if resto > 2 else .5 * (3 - resto)
+                caixa("mad" if (k * 3) % 4 else "fibra", reto, a, b, y + 5.35, y + 6.8, 4.85 - cai, 5.3 - cai)
+        for x in (242.1, 255.0):
+            a, b = (y0, y1 - 1.5) if fora > 0 else (y0 + 1.5, y1)
+            caixa("mad2", reto, x - .45, x + .45, a + 5.3, b + 5.3, 4.4, 5.85)
+            for y in (a, b):
+                caixa("mad2", reto, x - .65, x + .65, y + 4.65, y + 5.95, -2, 7)
+        for k in range(7):                                   # (pedaços de tábua na areia)
+            x, y = q.uniform(240, 257), (y1 + q.uniform(1, 6)) if fora > 0 else (y0 - q.uniform(0, 4))
+            caixa("fibra", giro(x, y + 1.3, q.uniform(0, 180)), -1.8, 1.8, -.4, .4, .7, 1.5)
+        GR[0] = "obj"
+
+
 def copia(f, dx, dy, troca=None, *a, **k):
     LUGAR[:] = dx, dy
     TROCA.clear()
@@ -710,15 +786,21 @@ LISTA = ([(364, 270, arco, (VX, VY)), (924, 350, arco, (VX + 560, VY + 80, CHORA
           (414, 325, porto, (VX, VY, None, "truce")), (446, 885, porto, (VX + 32, VY + 560, None, "porre")), (990, 405, porto, (VX + 576, VY + 80, CHORAS)), (1182, 853, porto, (VX + 768, VY + 528)), (384, 294, poco, (VX, VY)),
           (1152, 822, poco, (VX + 768, VY + 528)), (425, 210, feira, (VX, VY)), (342, 420, disco, (0, 0)), (694, 500, disco, (352, 80)), (1174, 788, disco, (832, 368)), (952, 378, tanque, (0, 0)), (1000, 246, piramide, (0, 0)),
           (1031, 728, lapide, (0, 0)), (280, 180, guardia, (0, 0)), (1240, 668, medina, (0, 0))])
+if ANO == "600":
+    TRUCE6 = {"azul": "telha6", "verde": "vinho"}
+    LISTA = [(364, 270, arco, (VX, VY, TRUCE6)), (414, 325, porto, (VX, VY, TRUCE6)), (280, 180, guardia, (0, 0, {"anil": "carmim", "agulha": "agulha6"})), (200, 257, catedral, (0, 0, TRUCE6))]
 for x, y, f, a in LISTA:
     if perto(x, y, 110):
         copia(f, *a)
-if perto(360, 660, 110) and not T.p["deserto"][600:700, 300:400].any():
+if ANO == "1000" and perto(360, 660, 110) and not T.p["deserto"][600:700, 300:400].any():
     copia(ermida, 0, 0)
-if perto(344, 360):
+if ANO == "1000" and perto(344, 360):
     ponte(338, 350.3, 336, 383)
 if perto(248, 480, 70):
-    ponte(242.3, 254.8, 447, 512)
+    if ANO == "600":
+        quebrada()
+    else:
+        ponte(242.3, 254.8, 447, 512)
 
 
 # ---------- vira malha
@@ -883,6 +965,8 @@ def montanha(xp, yp, esq, dir_, yb, sem):
 SERRAS = [(285, 84, 233, 333, 160, 11), (222, 121, 183, 249, 167, 12), (381, 138, 342, 406, 181, 13), (895, 130, 840, 946, 209, 14), (943, 186, 899, 969, 232, 15), (686, 371, 632, 734, 452, 16), (350, 483, 298, 392, 562, 17),
           (318, 537, 273, 347, 584, 18), (414, 521, 370, 440, 568, 19), (541, 618, 498, 570, 664, 20), (254, 627, 200, 303, 704, 21), (286, 681, 247, 315, 728, 22), (1261, 68, 1208, 1310, 149, 23), (1198, 554, 1155, 1227, 601, 24),
           (1277, 563, 1223, 1326, 643, 25)]
+if ANO == "600":
+    SERRAS = SERRAS[:3] + [(445, 130, 398, 493, 212, 31), (381, 490, 342, 420, 533, 32), (430, 498, 379, 478, 580, 33)] + [q for q in SERRAS[3:] if q[5] not in (17, 18, 19)]
 for q in SERRAS:
     if perto((q[2] + q[3]) / 2, (q[1] + q[4]) / 2, 100):
         montanha(*q)
@@ -1022,7 +1106,7 @@ def sorte(nome, k, n):
 p = T.p
 livre = np.ones(p["mar"].shape, bool)                 # onde há peça, não nasce nada
 for x, y, f, a in LISTA:
-    w, h = {"arco": (34, 40), "porto": (48, 50), "duas": (20, 18), "feira": (20, 17), "disco": (17, 14), "tanque": (18, 17), "poco": (9, 8), "guardia": (42, 48), "medina": (26, 24), "piramide": (11, 9), "lapide": (8, 8)}[f.__name__]
+    w, h = {"arco": (34, 40), "porto": (48, 50), "duas": (20, 18), "feira": (20, 17), "disco": (17, 14), "tanque": (18, 17), "poco": (9, 8), "guardia": (42, 48), "medina": (26, 24), "piramide": (11, 9), "lapide": (8, 8), "catedral": (18, 18)}[f.__name__]
     livre[max(0, y - h):y + h, max(0, x - w):x + w] = False
 miolo_mata = C.N.distance_transform_edt(p["mata"]) >= 2.2
 trs = sorteio(miolo_mata, 4.15, 5, 1.12)

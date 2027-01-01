@@ -101,3 +101,19 @@ O mundo inteiro é renderizado uma vez e guardado como imagens 2D com altura: 25
 ### Minimapa
 Fica no canto superior esquerdo, sempre visível no mapa. `CT_MINIMAPA=1` liga no início; com a partida aberta, o lançador manda `mini-on` / `mini-off`. Opção na caixa do Start e em
 Configurações (`.minimapa`, ligado de fábrica). No modo Original e na recuperação ele não aparece.
+
+# O ano 600, na ordem da história
+
+**O cânion de Truce** (`tools/cenarios/canion.py`): a clareira do portal (cena 113) e a descida (cena 112). O terreno não é desenhado à mão:
+
+1. `relevo_le.py FOTO LEITURA.npz CONF.png [512 512]` separa chão, paredão e água e acha a altura de cada ponto (no paredão ela cai 1 por pixel;
+   no chão não muda; na beira de trás há um degrau que a figura não mostra). Onde a folhagem esconde a beira, risque-a em `CORTES`.
+   O mapa 112 tem 512 x 1024, mas só a metade de cima é mapa: a de baixo guarda peças das camadas.
+2. `blender -b --factory-startup -P RODA.py -- canion.py 113 LEITURA.npz SAIDA.exr 32` (`NUCLEOS=8` usa mais processador).
+3. `instala.py C113.exr FOTO113 SALAS 113 clareira_600 128 129 1600 4 -280 -175 1,1,1,1.08,1`.
+
+O relevo da pedra anda na direção da câmera (`empurra`): muda a forma e a sombra, nunca o lugar do ponto na figura.
+
+**O mapa do mundo**: `mapa_le.py FOTO600 ONDE600.npz CONF.png FOTO1000`, depois `mapa.py` com `ANO=600`, e `mapa_instala.py ... --epoca 600 PARTES ONDE600.npz`.
+As cores da ROM parada enganam: no jogo os telhados de 600 são de barro e vinho, e os do castelo, vermelhos. Prontas só as peças da região de Truce
+(x e y até 512); o resto do mundo de 600 ainda não tem lista de casas. O motor aceita 32 regiões e o ano 1000 usa 25.
