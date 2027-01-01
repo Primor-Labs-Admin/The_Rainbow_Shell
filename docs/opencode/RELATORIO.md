@@ -401,3 +401,194 @@ A pedido do usuário: a correção do lote anterior nos outros temas. Retratos e
 - Gameplay pelo launcher no macOS, em cópia dos dados, em 6674x2794: o retrato do mod passou de 238 para 384 pixels na Madrepérola e de 125 para 384 no Time Egg; 384 é o tamanho do arquivo. Sem o mod, Abalone e Time Egg com os retratos do jogo. O pior quadro ao abrir uma página levou 58 ms.
 - Sem teste: `test_ui_abalone` (precisa de sessões gravadas que não estão aqui), loja, Dar nome, telas de salvar, Windows e Linux. Os ícones desses temas ainda usam a medida do canvas. Aprovação humana pendente.
 - Próximo lote: ajustes depois do teste do usuário.
+
+## Retratos do tema Rebirth embutidos (30/12/2026, branch `work/main-atual`)
+
+A pedido do usuário, só no tema Rebirth: os oito retratos quadrados que ele forneceu (crono, marle, lucca, robo, frog, ayla, magus e epoch) entram no tema (`rebirth/rosto/`, WebP 384×384) e passam a ser o padrão, sem precisar do mod "Retratos e figuras novos". Prioridade: mod do jogador (quando ligado) sobre o tema, e o tema sobre o retrato do jogo. São imagens geradas pelo usuário.
+
+Mudanças: `retratos.gd` ganhou `carregar_tema()` (lê os WebP embutidos — rostos de `rebirth/rosto/` e figuras de `rebirth/corpo/` — com os cantos arredondados, a cópia pequena do rostinho e as figuras, como `carregar()` do mod; o teto de 1024 px vale só para o rosto quadrado, pois as figuras de corpo são altas). `importar_rom.gd`: sem o mod, no tema Rebirth com a interface moderna, `retratos_imagens` vem de `carregar_tema()`, o que liga `TRS_UI_RETRATOS=1` e o motor passa a mandar o registro 6. `rebirth/personagens.gd`: as faces de batalha (`_rosto`) usam o rosto embutido do tema quando não há mod. Correção: `launcher_nativo.gd` passava a pasta de mods a `personagens.carregar()` sempre, então os rostos do mod instalado eram lidos mesmo com a opção desligada (as faces saíam do mod, não do tema); agora só passa a pasta com "Retratos e figuras novos" ligado.
+
+- Compilação: motor no macOS (`TheRainbowShell`), sem erros.
+- Teste em Godot (headless): `test_retratos` 40 checks, 0 falhas. `rebirth/test_menu` 84 checks, 5 falhas — as cinco ("pés na borda de baixo") são pré-existentes: aparecem igual no baseline sem estas mudanças (verificado com `git stash`), ligadas ao desenho das figuras de corpo fora da árvore de cena no headless, não aos rostos.
+- Prova própria de `carregar_tema` (headless): 23 chaves (rosto:0–7, rostinho:0–7, corpo:0–6), 0 falhas; cada rosto quadrado, rostinho 128 px.
+- Gameplay pelo launcher no macOS, em cópia dos dados, tema Rebirth sem o mod: a tela de Grupo mostra os retratos novos (Lucca de cabelo roxo, etc.), batendo com as figuras de corpo. Confirmado pelo usuário.
+- Sem teste: faces de batalha (lista de técnica, faixa do nome, disco), os outros temas, Windows e Linux. O recorte do rosto (`ROSTO`/`OLHOS`) foi afinado para o enquadramento antigo; com os retratos novos pode pedir ajuste. Aprovação humana: tela de Grupo confirmada pelo usuário; o resto pendente.
+- Próximo lote: figura do personagem na tela de equipamento (ajuste #18/#19).
+
+## Cartão do personagem: HP/MP como o Menu Principal (30/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: nas telas de detalhe (Equipar, Técnicas, Status) a barra de HP/MP do cartão esticava pela largura toda e passava por cima da figura; o mesmo personagem ficava diferente da visão geral do Menu Principal, onde o cartão é estreito e a barra curta.
+
+Causa, no motor: `rbCard` (`motor/src/menu_wide.c`) desenhava a tira e o gauge de HP/MP com a largura inteira do cartão (`tw`). Num cartão largo (detalhe, `w` grande) a barra ficava comprida; num estreito (visão geral) ficava curta. Correção: a tira/gauge de HP/MP agora é limitada a caber os números (`off + 43`), como no Menu Principal; o nome e a linha de EXP seguem usando a largura cheia. Só encurta quando passaria do limite, então os cartões estreitos da visão geral não mudam.
+
+- Um arquivo: `motor/src/menu_wide.c`. Motor recompilado no macOS (`TheRainbowShell`), sem erros.
+- Antes tentou-se cortar a barra no GDScript (`ui_abalone.gd`/`rebirth/personagens.gd`); ficou irregular e foi revertido — esses arquivos voltaram ao commit anterior (sem diff).
+- Teste em Godot (headless): `rebirth/test_menu` 84 checks, 5 falhas (as mesmas pré-existentes dos "pés na borda de baixo"); `ui_abalone.gd` e `rebirth/personagens.gd` compilam.
+- Gameplay pelo launcher no macOS, tema Rebirth, save local: o detalhe de Equipar e a troca de arma mostram HP/MP como pills curtos, terminando antes da figura (print enviado ao usuário). Técnicas usa o mesmo `rbCard` limitado. Confirmado pelo usuário.
+- Observação: nomes/descrições de itens saíram em inglês no teste porque o motor de teste usa os dados da ROM base, sem o mod de texto PT-BR; não é mudança desta branch.
+- Próximo lote: ajustes depois do teste do usuário.
+
+## Cabeçalho de item/equipamento/técnica: título centrado no banner (30/12/2026, branch `work/main-atual`)
+
+A pedido do usuário: o nome no cabeçalho (medalhão + banner escuro, ex. "Bolt Sword") nas telas de item, equipamento e técnica não ficava centrado verticalmente no banner.
+
+Causa e medição: o banner `RB_NAME` tem 14 px de altura (y=9..23, centro 16) e o nome era desenhado em y=12 (equipamento, via `rbWorn`) ou y=11 (item/técnica). Medindo o pixel de uma captura do jogo (brilho por linha, banner vs texto), o centro visual do texto cai em `y + 4,87` em unidades do motor; portanto o valor que centra é y ≈ 11,13. Em y=12 o texto ficava ~0,9 abaixo do centro (baixo). Correção: o nome passa a y=11 nos três cabeçalhos (`motor/src/menu_wide.c`, `rbL1` de item/técnica e o `cy` do `rbWorn` do equipamento), com o banner mantido em 14 px. Centro do texto ≈ 15,87, praticamente no meio.
+
+- Um arquivo: `motor/src/menu_wide.c`. Motor recompilado no macOS (`TheRainbowShell`), sem erros.
+- Tentativas intermediárias (descer o texto, encurtar o banner para 13) pioraram e foram descartadas; a decisão veio da medição de pixel, não de palpite.
+- Gameplay pelo launcher no macOS, tema Rebirth: cabeçalho de equipamento ("Bolt Sword") com o título centrado. Confirmado pelo usuário ("ficou perfeito").
+- Sem teste: os cabeçalhos de item e técnica (mesma mudança, mesmo valor) e os outros temas; aprovação humana só do equipamento.
+- Próximo lote: figura do personagem na tela de equipamento (#18/#19).
+
+## Menu Rebirth: cenário do observatório atrás do grupo (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor: pôr uma arte de fundo (observatório, piso com círculos) atrás do grupo no Menu principal do Rebirth, no lugar do fundo desenhado (mostradores de relógio), simulando que os personagens estão de pé no cenário.
+
+- O fundo do menu do jogo vem de `ui_abalone.gd::_fundo_menu` → `MenuRebirth.fundo` (rebirth/menu.gd). Agora `fundo(ci, r, com_arte)` desenha a arte cobrindo o retângulo (cover-fit, centrada) quando há arquivo; sem arquivo, mantém o fundo desenhado. Só o menu do jogo passa `com_arte=true`; título e janelas de app (pausa/diálogos) seguem o fundo desenhado.
+- `rebirth/design.gd::menu_fundo_texture(ultrawide)` carrega `fundos/menu_rebirth.{jpg,png}` ou, em janela ultrawide, `fundos/menu_rebirth_ultrawide.{jpg,png}` (user:// troca a do pacote), com cache; ultrawide sem arte cai na 16:9. A escolha é por proporção: `r.size.x > r.size.y * 2.1`.
+- Assets: `fundos/menu_rebirth.jpg` (1920×1080, 16:9) e `fundos/menu_rebirth_ultrawide.jpg` (2580×1080, 21:9), gerados das artes do produtor. Arte própria/gerada pelo produtor, não de outro jogo.
+- Compila limpo (design.gd, menu.gd, ui_abalone.gd); `rebirth/test_menu` 84 checks, 5 falhas (as mesmas pré-existentes dos "pés na borda", sem regressão).
+- Gameplay no macOS (janela 16:9): a arte aparece atrás do grupo no Menu principal, pés no piso, menu e números HP/MP legíveis (print enviado ao produtor). A seleção ultrawide não foi testada ao vivo (sem janela 21:9); a 16:9 está confirmada.
+- Próximo lote: a definir.
+
+## Menu Rebirth: cenário por tela + transição com fade e zoom (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor: cada tela do menu Rebirth com seu cenário, e uma transição ao trocar de tela.
+
+- Motor avisa a tela ao host: novo `CT_UI_ARTE_FUNDO` (ct_ui.h); `CtMenuWideRender` emite `CtUiMArte(…, CT_UI_ARTE_FUNDO, s->screen, 0)` na entrada do menu Rebirth (menu_wide.c). Não desenha arte — é só a dica da cena.
+- Host (`ui_abalone.gd`): `_cena_fundo()` lê a dica (t==6, a==2, v1=screen) e mapeia 1→"equip", 3→"tecnicas", resto→padrão; o registro-dica não é desenhado como arte. `design.gd::menu_fundo_texture(ultrawide, cena)` carrega `fundos/menu_rebirth[_cena][_ultrawide].{jpg,png}`, com cache e fallback (cena→padrão, ultrawide→16:9).
+- Transição (crossfade + zoom), em `_process`/`_fundo_menu`: ao mudar de tela, o cenário antigo esmaece (escala 1.0→1.06) e o novo entra (zoom 1.10→1.0), ambos ancorados no lado da cena — Equipar/padrão à esquerda, Técnicas à direita (`_pivo_cena`). Curva suave (smoothstep), 0,28s. Fora do menu não anima.
+- Assets: `menu_rebirth_equip.jpg`/`_ultrawide` e `menu_rebirth_tecnicas.jpg`/`_ultrawide` (16:9 1920×1080, ultrawide ~2580×1080), das artes do produtor.
+- Compila limpo (design.gd, menu.gd, ui_abalone.gd); motor builda; `rebirth/test_menu` 84 checks, 5 falhas (as mesmas pré-existentes dos "pés na borda", sem regressão).
+- Validação ao vivo: o menu principal com o observatório foi confirmado em print; Equipar, Técnicas e a transição NÃO foram validados ao vivo (daqui não dá pra navegar no jogo: a tecla cai no terminal/editor com 2 processos Godot). Pendente o teste do produtor.
+- Observado (bug separado, não desta leva): trocar o grupo no menu Grupo não troca os sprites no overworld — os dados em 0x2980 mudam, mas o gráfico dos personagens não recarrega (só a tela de troca de ponto-de-save recarrega). Fica como próxima tarefa.
+- Próximo lote: investigar o reload de sprite do Grupo (field.c), com proposta e teste do produtor.
+
+## HUD de batalha Rebirth: barras com profundidade, rastro de dano e poeira de estrelas (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor (referência FF7R, em vetor próprio): enriquecer os cartões da equipe na batalha, que estavam simples.
+
+- Barras de HP/MP com profundidade (`combate.gd::_vidro`): sombra solta, trilho em degradê, enchimento, brilho de vidro no topo, sombra interna embaixo e contorno. Mais grossas (altura 1→2 no motor). Só na batalha (`rico`); o menu mantém a barra lisa de antes (menu usa `MenuRebirth.painel`, renderizador à parte).
+- Rastro de dano no HP: barra vermelha que fica onde o HP estava e esvazia até o novo valor. Reusa a drenagem já existente do rastro de inimigo (`g_foe`, FB_HOLD/FB_DRAIN), espelhada para a equipe (`g_partyHp`, PB_HOLD=30, PB_DRAIN=45). O motor emite o HP por `CtUiHpGauge` (novo), que grava o rastro em `r->b`; o host desenha a banda.
+- Números de HP/MP junto do rótulo (à esquerda), campo de 3 dígitos no HP (máx 999) e 2 no MP.
+- Poeira de estrelas no fundo azul do cartão ativo (`combate.gd::_pontos`): pontinhos miúdos que derivam devagar para a direita, sobem/descem de leve e cintilam, somem nas pontas. Só na batalha. Sem a linha de varredura.
+- Sem ATB segmentado (decisão do produtor).
+- Compila (motor + GDScript); `rebirth/test_combate` 60 checks, 5 falhas e `rebirth/test_menu` 84 checks, 5 falhas — as mesmas pré-existentes (retrato / pés na borda), confirmadas por stash, sem regressão.
+- Validação ao vivo: produtor aprovou em print (barras, rastro, pontinhos e menu intacto).
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## HUD de batalha Rebirth: rótulo de acerto crítico e números com sombra (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor (referência FF7R): mostrar "Crítico/Critical" sobre o número quando o dano é crítico, e os números de dano em branco com sombra.
+
+- Motor marca o acerto crítico no popup de dano (`CtFxPopup.crit`, de `h->actCrit` — crítico de físico de PC, battle_crit.md) em `battleSpawnPopup`. Quando crítico, `field.c` emite o número com um marcador (`CtUiBattlePopup` kind 3, cor LOW) e um rótulo "Crítico/Critical" acima (`CtUiBattleCritico`, cor WARN), com a palavra traduzida pelo motor (PT/EN).
+- Só no tema Rebirth: o host Rebirth (`_numero_rebirth` + `combate.gd::critico`) desenha o rótulo; os temas claros (`_numero_claro`) descartam o registro WARN. O Original usa os números-sprite da ROM, intacto.
+- Números de dano e "Errou" em branco com sombra preta (antes vermelho/cinza); "Errou" menor que os números. O rótulo "Crítico" usa a mesma sombra e tamanho reduzido; o número crítico é igual ao dano normal (branco+sombra).
+- Compila (motor + GDScript); `rebirth/test_combate` 60 checks, 5 falhas pré-existentes (retrato), sem regressão.
+- Validação ao vivo: produtor aprovou em print (crítico 550 com "Crítico" branco e sombra).
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Rebirth: fonte própria tipo Optima (Marcellus) (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor (FF7R usa algo parecido com Optima): dar ao Rebirth uma fonte própria, como os outros temas já têm.
+
+- `_fonte()` passa a carregar Marcellus (`res://abalone_ui/Marcellus-Regular.ttf`) quando o tema é Rebirth, com algarismos alinhados e de largura igual (lnum/tnum) e fallback na fonte padrão. Vale em menu, diálogo, mapa e HUD de batalha.
+- Marcellus é OFL e já estava no repositório (tema Abalone); nada de fonte comercial. As .ttf da Optima enviadas (comercial, Linotype) não foram usadas nem copiadas.
+- Compila (GDScript); motor não muda.
+- Validação ao vivo: produtor aprovou em jogo.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Limpeza: rastro de dano sai do motor para o host Rebirth (30/12/2026, branch `work/main-atual`)
+
+A pedido do produtor (não sujar o motor com coisas do Rebirth): mover para o `rebirth/` o que era específico do tema.
+
+- Rastro de dano do HP removido do motor (`g_partyHp`, `PB_HOLD/PB_DRAIN`, `CtUiHpGauge` def+decl). Passou a ser do host: `ui_abalone.gd::_rastro_dano` guarda a fração de pouco atrás por assento (chave = y do card), segura e drena, e `combate.gd` desenha a banda. O motor volta a emitir o HP por `CtUiGauge` simples.
+- Marcador de número crítico (kind 3 / cor LOW) removido: era código morto desde que o número crítico voltou ao estilo de dano normal; ninguém lia `r["b"] == 6`.
+- Provado por grep que o removido era só do Rebirth ou morto: `CtUiHpGauge` sem chamadores; os outros layouts (`fixedCards`, `compactCards`) sempre usaram `CtUiGauge`; nenhum leitor de `b==6`. Original, Abalone, Madrepérola e Time Egg: intocados.
+- Permanece no motor por ser estado/i18n genérico (não "Rebirth"): o flag de crítico (`actCrit`) e a palavra "Crítico/Critical" (como o "Miss", via `sis`), já que o host não tem i18n em jogo; o layout por-tema `rebirthCards` (pré-existente).
+- Validação: motor e GDScript compilam; `rebirth/test_combate` 60 checks, 5 falhas pré-existentes (retrato), sem regressão. Produtor aprovou a separação e o commit. É refactor sem mudança visual pretendida; a confirmação ao vivo (levar dano para ver a barra vermelha animar) ainda depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Loja: aba selecionada no formato hexagonal, sem o retângulo (30/12/2026, branch `work/main-atual`)
+
+O produtor pediu para tirar o retângulo azul da aba escolhida da loja e manter o efeito azul no mesmo formato do botão preto.
+
+- Motor (`menu_wide.c`): novo kind Rebirth `RB_TAB_ON = 22` ("aba selecionada"), ao lado dos kinds Rebirth já existentes (RB_BEAM..RB_DOT_ON). Em `rebirthShop` a aba ligada passa a emitir `RB_TAB_ON` em vez de `CT_UI_P_SELECT`; o motor só diz "esta aba está selecionada", o host decide a aparência.
+- Host (`rebirth/menu.gd`): kind 22 desenha a mesma etiqueta hexagonal da aba (função `_etiqueta_sel`), agora preenchida em azul com degradê vertical, halo e borda clara, em vez do retângulo. O `CT_UI_P_SELECT` genérico (linhas da lista, etc.) não muda.
+- Só afeta as abas da loja (Comprar / Vender / Equipar o grupo). Nenhum outro tema é tocado.
+- Validação: `menu.gd` compila (`--check-only` limpo), motor builda. Confirmação visual ao vivo (loja) depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Exploração: HUD não sobe mais no worldmap (30/12/2026, branch `work/main-atual`)
+
+O produtor notou que a barra de HP e o botão Menu ficavam mais para cima no worldmap do que no mapa normal.
+
+- Causa: a HUD de campo (`rebirth/campo.gd`) ancorava a base num y fixo de 205 px de jogo. O worldmap tem 240 linhas (o motor manda `logH=240`, em `present.c`/`world.c`), o campo normal tem 224. Com a imagem preenchendo a tela, 205 é uma fração menor de 240 do que de 224, então a HUD subia ~16 px no worldmap.
+- Correção: a base passa a acompanhar a altura do quadro — `_base() = altura - RECUO` (RECUO = 19 = 224 - 205). No campo (224) continua 205; no worldmap (240) vira 221, mantendo a mesma distância da borda de baixo nos dois. Só o host muda; o motor não.
+- `linha_livre` ganhou um parâmetro `base_y` com padrão `BASE`, para o teste seguir valendo e o caso real passar a base dinâmica.
+- Validação: `campo.gd` compila; `rebirth/test_campo` 16 verificações, 0 falhas (2 novas cobrindo a base em 224 e em 240). Confirmação ao vivo (comparar worldmap e campo) depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Worldmap: o placard do ano ("1000 d.C.") acima do botão Menu (30/12/2026, branch `work/main-atual`)
+
+O produtor pediu que o "1000 d.C." fique acima do botão Menu, não abaixo.
+
+- Causa: `rebirth/campo.gd::linha_livre` subia o botão Menu para cima de qualquer painel do canto de baixo à esquerda (incluindo o placard do ano, que o motor emite como um CT_UI_P_BANNER em y ~184). Resultado: Menu acima do ano.
+- Correção: o botão só sobe quando o painel desce até a altura dele (`y >= base - 13`). O placard do ano fica em y ~184, mais alto que a base (221 no worldmap), então não empurra: o botão fica na base e o ano acima. O nome de um lugar, que desce até a altura do botão, continua subindo o botão para não se sobrepor.
+- Validação: `campo.gd` compila; `rebirth/test_campo` 18 verificações, 0 falhas (2 novas: o placard do ano não empurra; um nome de lugar baixo ainda empurra). Confirmação ao vivo depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Worldmap: o botão Menu desce para baixo do placard do ano (correção de rumo, 30/12/2026, branch `work/main-atual`)
+
+A tentativa anterior (placard acima do Menu) não mudou nada em jogo. Investigando a fundo o motor: o quadro do worldmap **também tem 224 linhas** (todo caminho de `hostUpload` usa `CAMH = 224`; o `logH` é sempre 224, campo e mundo). Ou seja, a hipótese de "o mundo tem 240 linhas" estava errada, e o fix de "base segue a altura" (commit `2730456`) é defensivo e não tinha efeito (224 = 224). O ajuste de limiar do `linha_livre` (commit `b6b2b7e`) também não mudou o caso do placard.
+
+Causa real: o placard do ano é um `CT_UI_P_BANNER` no canto de baixo à esquerda (y ~192, altura ~16-18), e `linha_livre` subia o botão Menu para cima dele. Como a base (205) cai dentro do placard, para o ano ficar acima o botão tem de ir para BAIXO do placard.
+
+- Correção: `linha_livre` passa a DESCER o botão para logo abaixo do painel do canto (o painel — "1000 d.C." ou o nome de um lugar — fica acima do botão). Só sobe o botão se o painel for até o fundo e não houver espaço embaixo. No campo normal (sem placard) o botão fica na base, como antes.
+- Nota honesta: o commit `2730456` (base segue a altura) fica como código defensivo, sem efeito hoje; a afirmação daquele relatório de que corrigia a HUD "subindo" no worldmap não se confirmou — a altura é 224 nos dois. O que estava alto era só o botão Menu (subido pelo `linha_livre`), agora resolvido.
+- Validação: `campo.gd` compila; `rebirth/test_campo` 18 verificações, 0 falhas (cobrem: botão na base sem painel; painel no canto desce o botão para 219; painel bem acima não mexe; painel à direita não mexe; painel até o fundo sobe o botão). Confirmação ao vivo depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Worldmap: revertido para o estado original, a pedido do produtor (30/12/2026, branch `work/main-atual`)
+
+O produtor pediu para desfazer as alterações do worldmap e deixar como estava. `rebirth/campo.gd` e `rebirth/test_campo.gd` foram restaurados ao estado anterior (commit `6418f9e`), desfazendo os três ajustes (`2730456` base segue altura, `b6b2b7e` limiar do placard, `967541c` botão abaixo do placard). O botão Menu volta a subir para cima do placard do ano, como era antes.
+
+- Validação: `rebirth/test_campo` 14 verificações, 0 falhas (volta ao conjunto original).
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Descrições de equipamento e técnica em português (30/12/2026, branch `work/main-atual`)
+
+O produtor relatou que, com a tradução selecionada via mod, os nomes de itens e técnicas aparecem em português, mas as descrições de equipamentos e técnicas continuam em inglês.
+
+- Causa: a tradução é por tabela do jogador (TRSTXT/1, `CtTextoJogo`), carregada pelo mod em `CT_TEXTO_JOGO`. Os NOMES já consultavam essa tabela por id (`CtTextoJogo(CT_TXT_ITEM/TECNICA, id)`, em `ct_ui_b.c` e `field.c`). As DESCRIÇÕES, porém, só passavam por `mDesc` em `menu.c`, que lê o texto do ROM (inglês) via `CtRomViewMenuDesc`/`ctItemDesc`/`ctTechDesc` e nunca consultava a tabela do jogador. O mapa inglês→PT que cobriria as descrições só é montado em build `CT_DATAFREE` (macro `TJ_TABELAS`), que não é o build normal — mas as respostas por id da tabela valem em qualquer build.
+- Correção (`motor/src/menu.c`): novo helper `mDescPt(kind, id)` devolve a descrição traduzida (UTF-8) por id (`CT_TXT_DESC_ITEM`/`CT_TXT_DESC_TECNICA`), ou NULL se o mod não traduziu aquele id. Os três getters que alimentam os temas (`CtMenuDescText` para técnica, `mItemDesc` para a loja/itens e `CtMenuEquipDesc` para equipamento) passam a consultar `mDescPt` primeiro e só caem no texto do ROM quando não há tradução. A escrita é cópia direta do UTF-8, sem o decode VWF byte a byte (que corromperia acentos).
+- Validação: `python3 motor/tools/build.py TheRainbowShell` compila (menu.c recompilado, binário atualizado). `build/TheRainbowShell.exe --assets ct_assets.dat --desctest` sem `CT_TEXTO_JOGO` mantém o inglês do ROM (regressão `menu-item-descriptions-from-rom` intacta: "Restores 50 HP", "Speed +1"). Com um TRSTXT sintético (`DESC_ITEM 0xBD` e `0x95`), os ids traduzidos saem em português ("Cura o veneno do grupo", "Força +2…" com acentos UTF-8 preservados) e os ids não traduzidos (0x96/0x98) seguem no inglês do ROM — fallback correto, sem regressão. Não foi usado dado real de mod; o fixture é sintético e fica fora do Git. Confirmação ao vivo depende do F5 do produtor com o mod de tradução ativo.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Nomes de itens e técnicas em português no menu Abalone/Rebirth (30/12/2026, branch `work/main-atual`)
+
+Correção do diagnóstico anterior: as capturas do produtor (menu de técnicas e tela de equipamento no tema Rebirth, com Idioma = Português e "Nomes originais" = Desligado) mostram que **os nomes também saíam em inglês** (Cyclone, Slash, Wood Sword, Hide Cap…), não só as descrições. Os rótulos da interface (Ataque, Simples, Custo) estão em português porque são traduzidos pelo host (`interface_language.gd`, TranslationServer) — isso é independente da tabela de texto do jogo do motor.
+
+- Causa: no build normal (sem `CT_DATAFREE`), a única via de tradução de nomes/descrições de item e técnica é por id (`CtTextoJogo`), como o próprio motor documenta ("the by-id answers still work"). A batalha e o campo já usavam por id (`CtUiBattlePartySkill`, `field.c`), mas o menu (`CtMenuItemName`/`CtMenuTechName`) só decodificava o nome do ROM (inglês) e nunca consultava a tabela do jogador.
+- Correção (`motor/src/menu.c`): `CtMenuItemName` passa a preferir `CtTextoJogo(CT_TXT_ITEM, id)` e `CtMenuTechName` a preferir `CtTextoJogo(CT_TXT_TECNICA, id)`, caindo no nome do ROM quando não há tradução. Quando "Nomes originais" está ligado, o host define `CT_TEXTO_MANTER=ITEM,TECNICA,INIMIGO,LUGAR`, o loader pula essas categorias e o por id devolve NULL — ou seja, os nomes voltam ao original em inglês, exatamente como a opção promete. Junto com o lote anterior (descrições), todo o texto de item/técnica do menu passa a usar a tabela do jogador.
+- Dependência: a tabela só carrega se o mod de tradução (idioma_textos_jogo) estiver ativo — é ele que define `CT_TEXTO_JOGO` (`mods_nativo.gd`). Com o mod ativo, o motor carrega a tabela e o por id responde.
+- Validação: `python3 motor/tools/build.py TheRainbowShell` compila. `--desctest` sem `CT_TEXTO_JOGO` mantém o inglês do ROM (regressão intacta) e com a tabela devolve o português. Um TRSTXT sintético com linhas `ITEM`, `TECNICA`, `DESC_ITEM` e `DESC_TECNICA` carrega as quatro categorias ("4 textos do jogo carregados, 0 recusadas") — o mesmo `g_txt`/`CtTextoJogo` que `CtMenuItemName`/`CtMenuTechName` agora consultam. Não foi usado dado real de mod; fixture sintético fora do Git. Confirmação ao vivo depende do F5 do produtor com o mod de tradução ligado; se ainda sair em inglês, o mod não está ativando `CT_TEXTO_JOGO` e o próximo passo é o host (ativação do mod), não o motor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Acentos nos nomes traduzidos do menu Rebirth (30/12/2026, branch `work/main-atual`)
+
+Com o motor rebuildado, o produtor viu a descrição "Restaura 50 HP" em português (a tradução por id funcionou), mas o nome do item saiu como "TÃ´nico" — mojibake de "Tônico". O `ô` (UTF-8 0xC3 0xB4) foi desenhado byte a byte.
+
+- Causa: os nomes do menu wide são emitidos por `rbL1`, que chama `toLatin1(s, game=1)`. O modo `game=1` trata a string como texto do ROM (códigos CT), não UTF-8: os bytes 0xC0+ do UTF-8 eram copiados crus e depois reexpandidos por `uiUtf8`, virando dois glifos (Ã + ´). As descrições não sofrem porque passam por `CtUiDescLine`, que anda por caractere UTF-8 inteiro.
+- Correção (`motor/src/menu_wide.c`, `rbL1`): se a string tem algum byte 0xC0+ (lead de UTF-8), ela vai pelo caminho `game=0`, que decodifica UTF-8. O texto do ROM nunca tem bytes 0xC0+ (o `mMapName` só emite ASCII e os códigos CT 0x80-0x9F), então nomes em inglês seguem idênticos; só os nomes traduzidos trocam de caminho.
+- Validação: prova isolada com as mesmas `toLatin1`/`uiUtf8`/`rbL1`: "Tônico" (UTF-8) sai "Tônico" (bytes 54 C3 B4 6E 69 63 6F, sem mojibake), "Tonic" (ASCII do ROM) sai inalterado e "Força +2" preserva o acento. Binário do jogo (`build/motor`, CT_DATAFREE) e o de dev (`motor/build`) recompilados. Confirmação ao vivo depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).
+
+## Cenário da tela de Ajustes no Rebirth (30/12/2026, branch `work/main-atual`)
+
+O produtor pediu, como já havia sido feito para Equipamento e Técnicas, um cenário de fundo próprio para a tela de Ajustes no tema Rebirth, com a arte que ele forneceu (o emblema do relógio sobre azul claro, versões 16:9 e ultrawide).
+
+- Como funciona: o motor emite a dica da cena (`CtUiMArte(..., CT_UI_ARTE_FUNDO, s->screen, 0)` em `menu_wide.c`), e o host (`ui_abalone.gd::_cena_fundo`) traduz o número da tela em um nome de cenário, carregado por `rebirth/design.gd::menu_fundo_texture` de `fundos/menu_rebirth_<cena>[_ultrawide].jpg`. A tela de Ajustes é a `screen 4` (tabela `page[]` do `menu_wide.c`: índice 4 = `rebirthConfig`).
+- Mudança (host, sem motor): `_cena_fundo` passa a mapear `4 -> "ajustes"`. Dois fundos novos, convertidos da arte do produtor (webp) para JPG nas mesmas dimensões dos outros cenários: `fundos/menu_rebirth_ajustes.jpg` (1920x1080) e `fundos/menu_rebirth_ajustes_ultrawide.jpg` (2580x1088), com os `.import` gerados pelo Godot. O zoom da transição fica no padrão (à esquerda), como Equipar.
+- Validação: `ui_abalone.gd` compila (`--check-only`, exit 0); `rebirth/test_menu` 84 verificações, 5 falhas — as mesmas 5 pré-existentes de "pés na borda de baixo" (figuras do corpo), nenhuma nova. Confirmação ao vivo depende do F5 do produtor.
+- Próximo lote: bug do Grupo (reload de sprite no overworld, field.c).

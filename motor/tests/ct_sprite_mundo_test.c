@@ -15,5 +15,11 @@ int main(void) {
   for (int i = 0; i < 4; i++) printf(" %d", CtSprMundoStep(1, 0, 1, 0, 0, ++t).rgba[0]);
   printf(" | %d %d %d", CtSprMundoFrame(0xE35E).rgba ? CtSprMundoFrame(0xE35E).rgba[0] : -1,   // (the Epoch's steps)
          CtSprMundoFrame(0xE5EC).rgba ? CtSprMundoFrame(0xE5EC).rgba[0] : -1, CtSprMundoFrame(0xE384).rgba ? 0 : -1);
+  // the idle scripts (`ocioso`): the lead's five steps, a follower's second step, an address between two steps, one past the
+  // last script, and walking (which wins over the pose)
+  static const int idle[] = { 0xE1B8, 0xE1BC, 0xE1C0, 0xE1C4, 0xE1C8, 0xE1D2, 0xE1BA, 0xE1FA };
+  printf(" |"); t += 10;
+  for (int i = 0; i < 8; i++) printf(" %d", CtSprMundoStep(1, 0, 1, 0, idle[i], ++t).rgba[0]);
+  printf(" %d", CtSprMundoStep(1, 0, 1, 1, 0xE1B8, ++t).rgba[0]);
   printf("\n"); return 0;
 }

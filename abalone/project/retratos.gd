@@ -16,6 +16,9 @@ const LADO_MAX := 1024
 const CORPO_MIN := 128
 const BYTES_MAX := 4 * 1024 * 1024
 const ROSTINHO := 128              # lado da cópia pequena do retrato (rostinhos 16×16 das telas de salvar)
+# 1.1.0 — arte embutida do tema Rebirth (WebP no projeto, não um mod): rostos dos oito nomes e figuras dos sete.
+const TEMA_ROSTO := "res://rebirth/rosto"
+const TEMA_CORPO := "res://rebirth/corpo"
 
 
 static func chave(rosto: bool, personagem: int) -> String:
@@ -72,6 +75,51 @@ static func carregar(pasta: String) -> Dictionary:
 			else:
 				out[chave(false, i)] = im
 	return out
+
+
+## 1.1.0 — o conjunto embutido do tema Rebirth, dos WebP em rebirth/rosto e rebirth/corpo (não de um mod). Mesmo
+## resultado de carregar(): retratos com os cantos arredondados, cópia pequena para os rostinhos e as figuras. {} se
+## faltar ou não servir qualquer arquivo — aí vale a arte do jogo, como sempre.
+static func carregar_tema() -> Dictionary:
+	var out := {}
+	for i in NOMES.size():
+		for rosto in [true, false]:
+			if not rosto and i >= FIGURAS:
+				continue
+			var dir := TEMA_ROSTO if rosto else TEMA_CORPO
+			var im := _ler_webp(dir.path_join(NOMES[i] + ".webp"), rosto)
+			if im == null:
+				return {}
+			if rosto:
+				arredondar(im)
+				out[chave(true, i)] = im
+				var p: Image = im.duplicate()
+				p.resize(ROSTINHO, ROSTINHO, Image.INTERPOLATE_LANCZOS)
+				out["rostinho:%d" % i] = p
+			else:
+				out[chave(false, i)] = im
+	return out
+
+
+# Bytes, e não `load`: o projeto roda solto, sem passar pela importação do editor. Mesmos limites de carregar(): o
+# retrato é quadrado, até LADO_MAX; a figura tem canal alfa e os cantos suavizados nas bordas.
+static func _ler_webp(caminho: String, rosto: bool) -> Image:
+	if not FileAccess.file_exists(caminho):
+		return null
+	var b := FileAccess.get_file_as_bytes(caminho)
+	if b.is_empty() or b.size() > BYTES_MAX:
+		return null
+	var im := Image.new()
+	if im.load_webp_from_buffer(b) != OK or im.get_width() < 1:
+		return null
+	# O retrato é quadrado e limitado a LADO_MAX; a figura de corpo é alta (os corpos do tema passam de 1024 px de
+	# altura) — aí vale só o teto de bytes de BYTES_MAX, como no carregador do próprio tema (rebirth/personagens.gd).
+	if rosto and (im.get_width() != im.get_height() or im.get_width() < ROSTO_MIN or im.get_width() > LADO_MAX):
+		return null
+	im.convert(Image.FORMAT_RGBA8)
+	if not rosto:
+		im.fix_alpha_edges()
+	return im
 
 
 static func _ler(pasta: String, rel: String, rosto: bool) -> Image:
