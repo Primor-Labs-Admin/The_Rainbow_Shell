@@ -110,8 +110,11 @@ Configurações (`.minimapa`, ligado de fábrica). No modo Original e na recuper
    no chão não muda; na beira de trás há um degrau que a figura não mostra). Onde a folhagem esconde a beira, risque-a em `CORTES`.
    O mapa 112 tem 512 x 1024, mas só a metade de cima é mapa: a de baixo guarda peças das camadas.
 2. `blender -b --factory-startup -P RODA.py -- canion.py 113 LEITURA.npz SAIDA.exr 32` (`NUCLEOS=8` usa mais processador).
-3. `instala.py C113.exr FOTO113 SALAS 113 clareira_600 128 129 1600 4 -280 -175 1,1,1,1.08,1`.
+3. `instala.py C113.exr FOTO113 SALAS 113 clareira_600 128 129 1600 4 -280 -175 1,1,1,1.08,1 chao=LEITURA113.npz`.
+   `chao=` tira de cima do personagem a grama das beiradas: no jogo ela só cobre quem está no andar de baixo.
 
+O 112 leva também `troca=` e `porta=` (separadas por +) para os dois baús: `BAUS=abertos` desenha as tampas viradas, só nos pedaços 440,280 a 980,780 e
+1380,1060 a 1560,1240 da imagem; os pontos do mapa que dizem se estão fechados são 104,88 e 280,248. Abertos em jogo e conferidos.
 O 112 leva também `area=0,0,512,512 passa=300,40,96,50/448,125,16,95/128,285,16,95`: na ponte e nas escadas o personagem anda por cima de peças
 que o jogo guarda nas camadas da frente. Os baús só existem fechados: abertos, o jogo volta ao desenho antigo naquele pedacinho.
 

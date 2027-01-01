@@ -58,6 +58,7 @@ def materiais():
     M["tabua"] = n.fim(n.mistura(n.acaso(), n.rampa(a, (.3, (.085, .040, .018)), (.7, (.33, .18, .080))), n.rampa(a, (.3, (.12, .065, .032)), (.7, (.42, .26, .13)))), .85, a, .7, .5)
     n = Nos("corda")
     M["corda"] = n.fim(n.rampa(n.ruido(3, 4, n.mundo()), (.3, (.20, .13, .06)), (.7, (.50, .36, .18))), .95)
+    M["breu"] = Nos("breu").fim((.010, .007, .005), .95)
     for nome, c, r, m in (("ferro", (.20, .17, .14), .45, .85), ("latao", (.62, .42, .13), .35, .9)):
         M[nome] = Nos(nome).fim(c, r, brilho=.5, Metallic=m)
     n = Nos("pedra")
@@ -207,8 +208,20 @@ def escada(M, P, rnd, x, ya, yb):
         poste(M, P(x + s * 10, ya - 5), 9)
 
 
-def bau(M, p):
+def bau(M, p, aberto=False):
     x, y, z = p
+    if aberto:                                               # a caixa vazia e a tampa virada para trás
+        bloco(M["tabua"], (x, y, z + 4), (14, 11, 8))
+        bloco(M["breu"], (x, y - .2, z + 7.9), (11.6, 8.4, .5), quina=.05)
+        bloco(M["tabua"], (x, y + 7.2, z + 11.5), (14, 3.6, 10.5), quina=1.2)
+        bloco(M["breu"], (x, y + 5.3, z + 11.6), (11.4, .4, 7.8), quina=.05)
+        for dx in (-6.2, 0, 6.2):
+            bloco(M["ferro"], (x + dx, y, z + 4), (1.5, 11.7, 8.3), quina=.2)
+            bloco(M["ferro"], (x + dx, y + 7.2, z + 11.5), (1.5, 4.3, 10.9), quina=.4)
+        for a, d in (((0, -5.1), (13.6, .9)), ((0, 4.9), (13.6, .9))):
+            bloco(M["ferro"], (x + a[0], y + a[1], z + 8.1), (*d, .7), quina=.1)
+        bloco(M["latao"], (x, y - 6.0, z + 6.6), (3.0, .9, 2.4), quina=.25)
+        return
     bloco(M["tabua"], (x, y, z + 4), (14, 11, 8))
     bpy.ops.mesh.primitive_cylinder_add(radius=5.5, depth=14, location=(x, y, z + 8), rotation=(0, np.pi / 2, 0), vertices=40)
     o = bpy.context.object
@@ -309,6 +322,9 @@ def monta(leitura, cena):
     V = [copa_bordo("copa%d" % i, [M["bordo"], M["bordo2"], M["bordo3"]], M["casca"], 60 + i, *((2600, .15) if i < 4 else (5200, .102))) for i in range(8)]
     T = [C.tronco("tronco%d" % i, M["casca"], i, 60, 3.6 + .3 * (i % 3), 5) for i in range(4)]
     for x, y, r in onde_copas(z, rnd):
+        for bx, by in cena.get("baus", ()):                  # (a copa chega para o lado e não tapa o baú)
+            if abs(y - by + 6) < r * 1.1 + 8 and 0 < bx - x < r * 1.12 + 9:
+                x = bx - r * 1.12 - 9
         pe = y + r * 1.15 + rnd.uniform(0, 6)
         for _ in range(12):                                  # (o pé fica no chão, nunca num paredão nem na água)
             if par(x, pe) < .5:
@@ -371,7 +387,7 @@ def monta(leitura, cena):
     for e in cena.get("escadas", ()):
         escada(M, P, rnd, *e)
     for x, y in cena.get("baus", ()):
-        bau(M, P(x, y))
+        bau(M, P(x, y), os.environ.get("BAUS") == "abertos")
     for x, y, r in cena.get("pedras", ()):
         poe(R[r % 5], tuple(P(x, y, 3)), (0, 0, r), r)
     g = [C.moita("grama%d" % i, M["grama"], i, 18, 3.6, 2.8, .17) for i in range(5)]

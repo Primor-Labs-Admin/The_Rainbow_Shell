@@ -8,10 +8,11 @@ area: a sala é só este pedaço do mapa (T e D continuam os do mapa inteiro); o
 igual: as outras cenas com o mesmo mapa (linha `igual` do cenario.txt: nada é guardado de novo).
 saida=X,D/X,D: a beira do chão por onde se sai, no desenho da área (a seta dourada).
 passa=X,Y,L,A/X,Y,L,A: onde o personagem anda por cima do que está nas camadas da frente (ponte, escada): ali nada o cobre.
-porta: o vão da porta desenhado com ela aberta, que entra no ponto PX,PY da imagem; a porta fechada vira um recorte, mostrado
+chao=LEITURA.npz: a leitura de relevo_le.py; a beirada de grama que no jogo só cobre quem está no andar de baixo não cobre ninguém.
+porta (várias, com +): o vão da porta desenhado com ela aberta, que entra no ponto PX,PY da imagem; a porta fechada vira um recorte, mostrado
 enquanto o jogo mostra a porta fechada no ponto X,Y da sala.
 tapete=A,B,C: o pano vinho em outra época: vermelho x A, verde x B, azul = vermelho x C.
-troca=OUTRO.exr,PX,PY: um pedaço desenhado de outro jeito, no ponto PX,PY da imagem (os dois tronos do ano 600).
+troca=OUTRO.exr,PX,PY (vários, com +): um pedaço desenhado de outro jeito, no ponto PX,PY da imagem (os dois tronos do ano 600).
 Os blocos do mapa saem de FOTO_0.ppm (CT_CEN_FOTO); deles só ficam os códigos de conferência.
 """
 import os
@@ -71,21 +72,21 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
     tom, fundo = ([a for a in resto if "=" not in a] + ["", ""])[:2]
     T, D, dist, K, x0, y0 = float(T), float(D), int(dist), int(K), float(x0), float(y0)
     cor, z = le(exr)
-    folha = None
-    if "troca" in opc:
-        arq, px, py = opc["troca"].split(",")
+    folhas = []
+    for q in opc["troca"].split("+") if "troca" in opc else ():
+        arq, px, py = q.split(",")
         c2, z2 = le(arq)
         r = np.s_[int(py):int(py) + z2.shape[0], int(px):int(px) + z2.shape[1]]
         cor, z = cor.copy(), z.copy()
         cor[r], z[r] = c2, z2
-    if "porta" in opc:                                                       # a sala fica com a porta aberta; a fechada, à parte
-        arq, px, py, qx, qy = opc["porta"].split(",")
+    for q in opc["porta"].split("+") if "porta" in opc else ():              # a sala fica com a porta aberta; a fechada, à parte
+        arq, px, py, qx, qy = q.split(",")
         c2, z2 = le(arq)
         r = np.s_[int(py):int(py) + z2.shape[0], int(px):int(px) + z2.shape[1]]
         m = N.binary_dilation(N.binary_opening(np.abs(z[r] - z2) > 2, np.ones((3, 3))), iterations=2)
-        folha = m, cor[r].copy(), z[r].copy()
+        folhas.append((r, m, cor[r].copy(), z[r].copy(), px, py, qx, qy))
         cor, z = cor.copy(), z.copy()
-        cor[r], z[r] = np.where(m[..., None], c2, cor[r]), np.where(m, z2, z[r])
+        cor[r], z[r] = np.where(m[..., None], c2, cor[r]), np.where(m, np.maximum(z2, z[r]), z[r])   # (a tampa aberta nunca fica à frente do recorte)
 
     def pinta(cor):
         if "tapete" in opc:                                                  # (o pano vinho, medido antes do tom: à luz da tocha o azul cai)
@@ -115,6 +116,9 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
     cobre = np.zeros(f.shape[:2], bool)
     for i in (3, 4):
         cobre |= (np.asarray(Image.open(foto + "_%d.ppm" % i).convert("RGB"))[corte] != (255, 0, 255)).any(-1)
+    if "chao" in opc:
+        le_ = np.load(opc["chao"])
+        cobre &= ~((le_["classe"] == 0) & ~le_["folhas"].astype(bool))[corte]
     for q in opc.get("passa", "").split("/"):
         if q:
             a, b, c_, e = map(int, q.split(","))
@@ -142,17 +146,23 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
     else:
         kb = salva(p("relevo_%s.webp" % nome), p("fundo_%s.webp" % nome), cor, d)
     recorte = ""
-    if folha:
-        m, c2, z2 = folha
-        c2, pl = pinta(c2), np.broadcast_to(plano, z.shape)[r]
-        z2 = np.where(livre[r], np.maximum(z2, pl), z2) - 4                  # (um pouco à frente do vão)
-        d2 = np.where(m, np.clip(np.round(1 / z2 / topo * 65535), 1, 65535), 0).astype(np.uint16)
-        c2 = np.where(m[..., None], c2, c2[m].mean(0).astype(np.uint8))
-        kb += salva(p("recortes_%s.webp" % nome), p("recortes_fundo_%s.webp" % nome), c2, d2)
-        recorte = ("recortes recortes_%s.png recortes_fundo_%s.png\n" % (nome, nome),
-                   "quando %s %s %s.png\nrecorte %s %s %d %d 0 0\nsempre\n" % (qx, qy, nome, px, py, m.shape[1], m.shape[0]))
+    if folhas:                                                               # (todas numa folha só, uma embaixo da outra)
+        fc, fd, linhas, alto = [], [], "", 0
+        larga = max(f_[1].shape[1] for f_ in folhas)
         cheia = cor.copy()
-        cheia[r] = np.where(m[..., None], c2, cor[r])
+        for r, m, c2, z2, px, py, qx, qy in folhas:
+            c2, pl = pinta(c2), np.broadcast_to(plano, z.shape)[r]
+            z2 = np.where(livre[r], np.maximum(z2, pl), z2) - 4              # (um pouco à frente do vão)
+            d2 = np.where(m, np.clip(np.round(1 / z2 / topo * 65535), 1, 65535), 0).astype(np.uint16)
+            c2 = np.where(m[..., None], c2, c2[m].mean(0).astype(np.uint8))
+            cheia[r] = np.where(m[..., None], c2, cor[r])
+            sobra = larga - m.shape[1]
+            fc.append(np.pad(c2, ((0, 0), (0, sobra), (0, 0)), mode="edge"))
+            fd.append(np.pad(d2, ((0, 0), (0, sobra))))
+            linhas += "quando %s %s %s.png\nrecorte %s %s %d %d 0 %d\nsempre\n" % (qx, qy, nome, px, py, m.shape[1], m.shape[0], alto)
+            alto += m.shape[0]
+        kb += salva(p("recortes_%s.webp" % nome), p("recortes_fundo_%s.webp" % nome), np.concatenate(fc), np.concatenate(fd))
+        recorte = "recortes recortes_%s.png recortes_fundo_%s.png\n" % (nome, nome), linhas
         cor = cheia
     # a figura plana (aparece só enquanto a imagem carrega)
     a, b = round(cx - T * K), round(cy - D * K)
