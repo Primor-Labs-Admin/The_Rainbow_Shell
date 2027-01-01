@@ -810,6 +810,7 @@ func run() -> void:
 		ck(h._intro_tick() and h.intro_player != null, "vídeos AiGamime: o marcador do motor inicia o vídeo")
 		ck(not FileAccess.file_exists(iv_sessao.path_join("intro-video")), "vídeos AiGamime: o marcador é consumido")
 		ck(h.intro_player != null and h.intro_player.stream != null, "vídeos AiGamime: fluxo Theora carregado")
+		ck(h.intro_player != null and h.intro_player.stream.resource_path == h.converter.ABERTURA and h.converter.ABERTURA == "res://video/introducao.ogv", "jogo novo: o vídeo é a introdução do produtor")
 		h._intro_fim()
 		ck(h.intro_player == null and FileAccess.file_exists(iv_sessao.path_join("intro-video-done")), "vídeos AiGamime: ao terminar ou pular, responde intro-video-done")
 		DirAccess.remove_absolute(iv_sessao.path_join("intro-video-done"))
