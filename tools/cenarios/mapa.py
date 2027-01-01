@@ -128,6 +128,8 @@ MA["agulha"] = mat("agulha", (106, 158, 222), (74, 120, 196), TELHA, .5)
 # o ano 600: a vila de barro e vinho, o castelo de telhado vermelho
 MA["telha6"] = mat("telha6", (206, 126, 84), (160, 84, 56), TELHA, .7)
 MA["vinho"] = mat("vinho", (184, 46, 92), (128, 24, 62), TELHA, .7)
+MA["malva"] = mat("malva", (138, 104, 124), (94, 68, 88), TELHA, .7)
+MA["negro"] = mat("negro", (9, 12, 17), (5, 7, 11))
 MA["carmim"] = mat("carmim", (186, 66, 62), (126, 36, 44), TELHA, .55)
 MA["agulha6"] = mat("agulha6", (214, 86, 70), (156, 48, 46), TELHA, .5)
 # ---------- peças: cada uma é escrita no lugar da primeira (vila de Truce) e copiada com LUGAR e TROCA
@@ -317,6 +319,25 @@ def duas():
     for c in ((816, 424, 58, -38, 34, 32, 13, "verde"), (858, 440, 56, -38, 30, 32, 12, "verde"), (913, 466, 84, 0, 38, 42, 14, "verde")):
         casa(*c, G0 + 1.4)
     casa(910, 502, 36, 90, 34, 24, 14, "verde", G0 + 1.4, False)
+
+
+def sozinha():
+    """A casa de um morador só (ano 600): patamar oval e telhado de quatro águas. Meio do patamar: (600, 612)."""
+    plat([(600 + 80 * math.cos(i * math.pi / 9), 612 + 34 * math.sin(i * math.pi / 9)) for i in range(18)], G0 + 1.4, 3)
+    casa(590, 566, 84, 4, 42, 32, 17, "verde", G0 + 1.4)
+    casa(634, 582, 40, 90, 34, 28, 13, "verde", G0 + 1.4)
+
+
+def fosso():
+    """O chão escuro no meio do pinhal."""
+    GR[0] = "chao"
+    h = G0 + .3
+    for y in range(T.p["fosso"].shape[0]):
+        l = np.flatnonzero(np.diff(np.pad(T.p["fosso"][y].astype(int), 1)))
+        for a, b in zip(l[::2], l[1::2]):
+            if perto(a, y, 260) or perto(b, y, 260):
+                solido("negro", [(u, v, G0 - 1) for u, v in ((a, y + h), (b, y + h), (b, y + 1.02 + h), (a, y + 1.02 + h))], [(u, v, h) for u, v in ((a, y + h), (b, y + h), (b, y + 1.02 + h), (a, y + 1.02 + h))])
+    GR[0] = "obj"
 
 
 def porto(cais=None):
@@ -788,7 +809,12 @@ LISTA = ([(364, 270, arco, (VX, VY)), (924, 350, arco, (VX + 560, VY + 80, CHORA
           (1031, 728, lapide, (0, 0)), (280, 180, guardia, (0, 0)), (1240, 668, medina, (0, 0))])
 if ANO == "600":
     TRUCE6 = {"azul": "telha6", "verde": "vinho"}
-    LISTA = [(364, 270, arco, (VX, VY, TRUCE6)), (414, 325, porto, (VX, VY, TRUCE6)), (280, 180, guardia, (0, 0, {"anil": "carmim", "agulha": "agulha6"})), (200, 257, catedral, (0, 0, TRUCE6))]
+    DORINO6 = {"azul": "malva", "verde": "vinho"}
+    MEDINA6 = {"anil": "carmim", "azul": "carmim", "agulha": "agulha6", "ceu": "carmim", "uva": "vinho"}
+    LISTA = [(364, 270, arco, (VX, VY, TRUCE6)), (414, 325, porto, (VX, VY, TRUCE6)), (280, 180, guardia, (0, 0, {"anil": "carmim", "agulha": "agulha6"})), (200, 257, catedral, (0, 0, TRUCE6)),
+             (284, 542, arco, (VX - 80, VY + 272, DORINO6)), (334, 581, porto, (VX - 80, VY + 256, DORINO6)), (327, 845, arco, (VX - 40, VY + 592, TRUCE6, True)), (446, 885, porto, (VX + 32, VY + 560, TRUCE6)),
+             (416, 817, duas, (VX - 16, VY + 560, TRUCE6)), (1168, 785, duas, (VX + 736, VY + 528, TRUCE6)), (1182, 853, porto, (VX + 768, VY + 528, TRUCE6)), (1137, 822, poco, (VX + 753, VY + 528)),
+             (407, 657, sozinha, (307, 556, TRUCE6)), (1110, 787, sozinha, (1010, 686, TRUCE6)), (1032, 246, piramide, (32, 0)), (1240, 668, medina, (0, 0, MEDINA6))]
 for x, y, f, a in LISTA:
     if perto(x, y, 110):
         copia(f, *a)
@@ -796,8 +822,10 @@ if ANO == "1000" and perto(360, 660, 110) and not T.p["deserto"][600:700, 300:40
     copia(ermida, 0, 0)
 if ANO == "1000" and perto(344, 360):
     ponte(338, 350.3, 336, 383)
+if "fosso" in T.p and T.p["fosso"].any():
+    fosso()
 if perto(248, 480, 70):
-    if ANO == "600":
+    if ANO == "600" and not os.environ.get("PONTE"):                          # (PONTE=1: já consertada)
         quebrada()
     else:
         ponte(242.3, 254.8, 447, 512)
@@ -966,7 +994,8 @@ SERRAS = [(285, 84, 233, 333, 160, 11), (222, 121, 183, 249, 167, 12), (381, 138
           (318, 537, 273, 347, 584, 18), (414, 521, 370, 440, 568, 19), (541, 618, 498, 570, 664, 20), (254, 627, 200, 303, 704, 21), (286, 681, 247, 315, 728, 22), (1261, 68, 1208, 1310, 149, 23), (1198, 554, 1155, 1227, 601, 24),
           (1277, 563, 1223, 1326, 643, 25)]
 if ANO == "600":
-    SERRAS = SERRAS[:3] + [(445, 130, 398, 493, 212, 31), (381, 490, 342, 420, 533, 32), (430, 498, 379, 478, 580, 33)] + [q for q in SERRAS[3:] if q[5] not in (17, 18, 19)]
+    SERRAS = SERRAS[:3] + [(445, 130, 398, 493, 212, 31), (381, 490, 342, 420, 533, 32), (430, 498, 379, 478, 580, 33), (286, 610, 231, 334, 691, 34), (541, 618, 498, 570, 664, 20), (717, 474, 676, 746, 530, 35),
+                           (925, 131, 871, 974, 211, 14), (967, 186, 928, 997, 227, 15), (957, 515, 903, 1006, 595, 36)] + [q for q in SERRAS if q[5] in (23, 24, 25)]
 for q in SERRAS:
     if perto((q[2] + q[3]) / 2, (q[1] + q[4]) / 2, 100):
         montanha(*q)
@@ -1106,10 +1135,11 @@ def sorte(nome, k, n):
 p = T.p
 livre = np.ones(p["mar"].shape, bool)                 # onde há peça, não nasce nada
 for x, y, f, a in LISTA:
-    w, h = {"arco": (34, 40), "porto": (48, 50), "duas": (20, 18), "feira": (20, 17), "disco": (17, 14), "tanque": (18, 17), "poco": (9, 8), "guardia": (42, 48), "medina": (26, 24), "piramide": (11, 9), "lapide": (8, 8), "catedral": (18, 18)}[f.__name__]
+    w, h = {"arco": (34, 40), "porto": (48, 50), "duas": (20, 18), "feira": (20, 17), "disco": (17, 14), "tanque": (18, 17), "poco": (9, 8), "guardia": (42, 48), "medina": (26, 24), "piramide": (11, 9), "lapide": (8, 8), "catedral": (18, 18), "sozinha": (16, 13)}[f.__name__]
     livre[max(0, y - h):y + h, max(0, x - w):x + w] = False
 miolo_mata = C.N.distance_transform_edt(p["mata"]) >= 2.2
-trs = sorteio(miolo_mata, 4.15, 5, 1.12)
+PINHAL = p.get("pinhal", np.zeros_like(livre))
+trs = sorteio(miolo_mata & ~PINHAL, 4.15, 5, 1.12)
 AR, PI, TR = [planta_malha("arv%d" % k, k) for k in range(6)], [planta_malha("pin%d" % k, 30 + k, True) for k in range(3)], tronco()
 n = 0
 for k, (x, y) in enumerate(trs):
@@ -1120,6 +1150,13 @@ for k, (x, y) in enumerate(trs):
         for me in (AR[int(r[1] * 6)], TR):
             solto("planta_%d%s" % (k, me.name[:2]), me, x, y + 4.3, h, (e, e, e), r[2] * 6.28)
         n += 1
+if PINHAL.any():
+    for k, (x, y) in enumerate(sorteio(PINHAL & ~C.N.binary_dilation(p["fosso"], iterations=1), 3.5, 8, 1.12)):
+        if perto(x, y, 30):
+            r = sorte("pinhal", k, 2)
+            h = T.altura(x, y + 3)
+            for me in (PI[k % 3], TR):
+                solto("planta_h%d%s" % (k, me.name[:2]), me, x, y + 3, h, (.82 + .24 * r[0],) * 3, r[1] * 6.28)
 for k, (x, y) in enumerate(p["pinho"]):
     casinha = not livre[int(y) - 3, int(x)]
     if perto(x, y, 30) and not (casinha and any(f.__name__ in ("arco", "porto", "duas", "disco", "guardia") and abs(x - a) < {"arco": 30, "porto": 40, "duas": 18, "disco": 14, "guardia": 36}[f.__name__] and abs(y - b) < {"arco": 34, "porto": 34, "duas": 15, "disco": 11, "guardia": 48}[f.__name__]

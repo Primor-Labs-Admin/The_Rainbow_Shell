@@ -120,6 +120,9 @@ O relevo da pedra anda na direção da câmera (`empurra`): muda a forma e a som
 **A vila de Truce** (`tools/cenarios/vila.py`): as cenas 114 a 118 são o mesmo mapa, com 13 cômodos, e mais 12 cenas das outras vilas de 600 também: desenhado uma vez, vale para as 17.
 `vila.py PLANTA exr/PLANTA.exr 32` dentro do Blender, e depois `vila.py grava FOTO114 SALAS` com o Python comum. Usa as peças de castelo.py.
 
-**O mapa do mundo**: `mapa_le.py FOTO600 ONDE600.npz CONF.png FOTO1000`, depois `mapa.py` com `ANO=600`, e `mapa_instala.py ... --epoca 600 PARTES ONDE600.npz`.
-As cores da ROM parada enganam: no jogo os telhados de 600 são de barro e vinho, e os do castelo, vermelhos. Prontas só as peças da região de Truce
-(x e y até 512); o resto do mundo de 600 ainda não tem lista de casas. O motor aceita 32 regiões e o ano 1000 usa 25.
+**O mapa do mundo**: as fotos saem de `mapa_estado.py ROM PASTA - 1 0` (o mundo de 600 com as cores do ano 1000, que é como `mapa_le.py` sabe ler);
+depois `mapa_le.py FOTO600 ONDE600.npz CONF.png FOTO1000`, `mapa.py` com `ANO=600` e `mapa_instala.py ... --epoca 600 PARTES ONDE600.npz --epoca-depois 600 PARTES2 ESTADO`.
+- As cores da ROM parada enganam: no jogo os telhados de 600 são de barro e vinho, os de Dorino, cinza-arroxeados, e os do castelo, vermelhos.
+- PARTES2 guarda o que a história muda: a ponte Zenan consertada (`PONTE=1`, pedaço 224 432 48 96) e o deserto em volta da casa da Fiona (pedaço 352 608 112 96, com o
+  ONDE lido de `mapa_estado.py ROM PASTA ESTADO 1 0`). ESTADO é o mapa na memória do jogo (`CT_MAPA_ESTADO`, regravado de tempos em tempos: a história o muda depois do primeiro quadro).
+- O motor aceita 64 regiões: 24 do ano 1000, 24 do ano 600 e as que a história muda.

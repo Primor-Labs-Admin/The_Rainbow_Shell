@@ -9,7 +9,7 @@
 #include <string.h>
 #include <time.h>
 #include <SDL.h>
-enum { MAXR = 32, MAXP = 16, SH = 224, BAND = 56, CH = 32, WW = 1536, WH = 1024 };
+enum { MAXR = 64, MAXP = 16, SH = 224, BAND = 56, CH = 32, WW = 1536, WH = 1024 };
 typedef struct { int loc, x, y, w, h, e; uint8_t *ter, *obj, *agua; uint32_t* mark; uint8_t* ok; int hmax; uint8_t *tr, *or_;
   int bw, bh, dist, mini; SDL_atomic_t st; char file[3][512]; void *mt, *mo; int over, whole; } Reg;   // (tr, or_: ranges(); bw, bh: its blocks; st: FORA...; obj NULL: nothing stands there)
 enum { FORA, PEDIDA, LENDO, LIDA, NA_TELA, RUIM };   // a region's art: out, asked for, being read, read, in use, refused
@@ -134,7 +134,7 @@ int CtMapa25Block(int loc, int bx, int by, CtMapaChip chip, const void* ctx) {
   for (int i = 0; i < g_n; i++) { Reg* r = &g_r[i]; const int x = bx - r->x / 16, y = by - r->y / 16, bw = r->bw;
     if (r->loc != loc || x < 0 || y < 0 || x >= bw || y >= r->bh) continue;
     if (!seen) { seen = 1; v = mark(chip, ctx, bx, by); }
-    if (out) { FILE* f = fopen(out, "wb"); out = NULL;      // the world as the game has it now, 192 x 128 words a layer (tools/cenarios/mapa_estado.py)
+    static int k; if (out && k++ % 50000 == 0) { FILE* f = fopen(out, "wb");      // (again and again: the story changes it after the first frame) the world as the game has it now, 192 x 128 words a layer (tools/cenarios/mapa_estado.py)
       for (int bg = 0; f && bg < 2; bg++) for (int j = 0; j < WH / 8; j++) for (int q = 0; q < WW / 8; q++) { const uint16_t c = chip(ctx, bg, q, j); fputc(c & 255, f); fputc(c >> 8, f); } if (f) fclose(f); }
     const int mine = !got && SDL_AtomicGet(&r->st) == NA_TELA && v == r->mark[y * bw + x];   // (not here yet: the game's own ground)
     r->ok[y * bw + x] = (uint8_t)mine; got |= mine; }       // regions over one another: the place before and after an event, the first that fits

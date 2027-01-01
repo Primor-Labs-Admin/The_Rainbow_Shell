@@ -98,6 +98,10 @@ def principal(foto, saida, conf=None, modelo=None):
     mata = N.binary_closing(e(D, MATA), iterations=2)
     mata = maiores(N.binary_opening(mata, iterations=4), 300)
     mata = (N.gaussian_filter(mata.astype(float), 2) > .47) & alto
+    # os bosques do ano 600 em volta de um poço escuro: o poço, e o pinhal que o cerca
+    fosso = maiores(N.binary_opening(e(D, [(16, 24, 33)]), iterations=4), 900)
+    r, _ = N.label(mata)
+    pinhal = mata & np.isin(r, np.unique(r[fosso & mata])[1 if (fosso & mata & (r == 0)).any() else 0:]) if fosso.any() else fosso
     L = D.mean(-1)
     MO = np.asarray(Image.open(os.path.join(modelo, "D.png")).convert("RGB")).astype(int).mean(-1) if modelo else L
     pec = {}
@@ -105,14 +109,14 @@ def principal(foto, saida, conf=None, modelo=None):
         pec[k] = np.array([(a - x, b - y) for a, b in acha(L, x, y, w, h, lim, MO)])
     pin = pec.pop("pinho") + (396, 243)
     pin = np.array([(x + 3, y + 13) for x, y in pin if not N.binary_erosion(mata, iterations=2)[min(y + 8, H - 1), min(x + 3, W - 1)] and alto[min(y + 12, H - 1), min(x + 3, W - 1)]])
-    np.savez_compressed(saida, mar=mar, raso=raso, lago=lago, alto=alto, praia=praia, penha=penha, deserto=des, trilha=trilha, mata=mata, serra=serra, pinho=pin, **{"p_" + k: v for k, v in pec.items()})
+    np.savez_compressed(saida, mar=mar, raso=raso, lago=lago, alto=alto, praia=praia, penha=penha, deserto=des, trilha=trilha, mata=mata, serra=serra, pinho=pin, **({"fosso": fosso, "pinhal": pinhal} if fosso.any() else {}), **{"p_" + k: v for k, v in pec.items()})
     for k, v in pec.items():
         print(k, v.tolist())
     print("pinheiros", len(pin), {k: int(v.sum()) for k, v in dict(mar=mar, alto=alto, praia=praia, penha=penha, deserto=des, trilha=trilha, mata=mata, serra=serra, lago=lago).items()})
     if conf:
         c = np.zeros((H, W, 3), np.uint8)
         for m, q in ((mar, (20, 30, 60)), (raso, (20, 70, 110)), (alto, (90, 160, 80)), (praia, (230, 210, 160)), (penha, (130, 80, 60)), (des, (210, 160, 90)), (lago, (60, 130, 200)), (mata, (20, 90, 40)),
-                     (trilha, (255, 240, 120)), (serra, (160, 60, 30))):
+                     (trilha, (255, 240, 120)), (serra, (160, 60, 30)), (pinhal, (10, 60, 50)), (fosso, (0, 0, 0))):
             c[m] = q
         im = Image.fromarray(c)
         d = ImageDraw.Draw(im)
