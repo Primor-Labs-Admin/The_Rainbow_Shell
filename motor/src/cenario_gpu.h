@@ -35,5 +35,6 @@ typedef struct {
 typedef struct { const uint8_t* rgba; int w, h, stride, scale, over; double X0, Y0, q, z, up; } CtGpuFig;   // X0, Y0: its corner on the picture; q: picture pixels one of its own; z: how far its feet are; up: the feet's row
 typedef struct { int W, H, k; double dist; const CtGpuSheet* s; int ns; const int16_t (*mv)[3]; const CtGpuFig* b; int nb; uint8_t* out; } CtGpuMap;   // s[0]: the game's own ground, new every frame; the others' c and ag never change
 void CtGpuMapPrepare(const CtGpuSheet* s);                                          // (once a sheet, before the game runs: which of its points are drawn, and how)
+void CtGpuWarm(void);                                                              // open the card now, on its own thread: the first picture need not wait for it
 int CtGpuMapDraw(const CtGpuMap* m);                                                // 1 = drawn in m->out
 #endif

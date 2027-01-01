@@ -1,5 +1,10 @@
 # Introdução em vídeo (jogo novo)
 
+> **DESLIGADO em 01/01/2027, até segunda ordem do produtor.** Nenhum dos quatro vídeos toca (abertura, demonstração da tela de
+> título, choque de Crono e Marle, sumiço da Marle): valem as cenas originais do jogo, e a opção sai de Configurações > Geral.
+> Para religar: `cinematicas := true` em `abalone/project/importar_rom.gd`. Os arquivos, o código do motor e a preferência de
+> cada jogador (`.videos_aigamime`) ficam como estavam. O texto abaixo descreve o recurso quando ligado.
+
 Em um jogo novo, depois de dar o nome ao Crono, o The Rainbow Shell toca o vídeo `abalone/project/video/abertura.ogv`
 no lugar da abertura original (o sobrevoo do mapa de 1000 d.C., a página "Crono! Bom dia" e a chegada ao quarto).
 Terminado o vídeo, o jogo continua no quarto do Crono, pronto para andar.

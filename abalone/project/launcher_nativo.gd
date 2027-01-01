@@ -1357,7 +1357,7 @@ func _menu_linhas_base(tab: String) -> Array:
 					# 27/12: one language option. It switches the launcher, the in-game screens, the dialogue and the voices together.
 					rows.append(_line("interface_language","Idioma","English" if converter.interface_language=="en" else "Português (Brasil)","escolha","Troca tudo de uma vez: menus, telas do jogo, diálogos e vozes. Vale na próxima partida."))
 					rows.append(_line("crono_falante","Crono falante","Ligado" if converter.crono_falante else "Desligado","escolha","Experimental: somente falas homologadas do catálogo Idioma. Sem catálogo aprovado, nada muda. Requer a interface moderna no jogo ligada. Vale na próxima partida."))
-					if ResourceLoader.exists(converter.INTRO_VIDEO):
+					if converter.cinematicas and ResourceLoader.exists(converter.INTRO_VIDEO):
 						rows.append(_line("videos_aigamime","Vídeos do canal AiGamime","Ligado" if converter.videos_aigamime else "Desligado","escolha","Liga os vídeos feitos pelo canal AiGamime (youtube.com/@AIGamime, com autorização). Hoje: a abertura do jogo novo, depois de dar o nome ao Crono, no lugar do sobrevoo do mapa e da chegada ao quarto. Aperte qualquer tecla para pular. Desligado: as aberturas originais do jogo. Vale na próxima partida."))
 					if converter.interface_language!="en":
 						rows.append(_line("nomes_originais","Nomes originais","Ligado" if converter.nomes_originais else "Desligado","escolha","Textos, menus e descrições em português, mas os nomes de itens, técnicas, inimigos e cidades ficam como no jogo original (em inglês). Para quem quer a nostalgia de antigamente. Desligado: tudo em português. Vale na próxima partida."))

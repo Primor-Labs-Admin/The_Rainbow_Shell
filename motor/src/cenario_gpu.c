@@ -9,6 +9,7 @@
 #ifdef __APPLE__
 const uint8_t* CtGpuDraw(const CtGpuFrame* f) { (void)f; return NULL; }
 void CtGpuMapPrepare(const CtGpuSheet* s) { (void)s; }
+void CtGpuWarm(void) {}
 int CtGpuMapDraw(const CtGpuMap* m) { (void)m; return 0; }
 #else
 #ifdef _WIN32
@@ -463,6 +464,7 @@ static int home(int wait) {                                    // the room sent 
   if (wait) SDL_SemWait(g_done); else if (SDL_SemTryWait(g_done)) return 0;
   g_away = 0; return 1;
 }
+void CtGpuWarm(void) { if (!g_state) awake(0); }
 int CtGpuMapDraw(const CtGpuMap* m) {
   if (g_state < 0 || m->W % 4 || !awake(1)) return 0;
   home(1); if (!g_ok) { g_state = -1; return 0; }

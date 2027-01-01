@@ -378,6 +378,7 @@ var personagens := ""     # personagens com figura no tema Rebirth, um algarismo
 var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só registra quando integrado
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
+var cinematicas := false   # 01/01/2027: cinemáticas fora do jogo até segunda ordem do produtor (abertura, demonstração, choque e sumiço da Marle). true = voltam, com a opção em Geral; os arquivos e a preferência de cada jogador ficam guardados
 const INTRO_VIDEO := "res://video/abertura.ogv"
 const CINE_MARLE := "res://video/marle_sumico.ogv"   # 30/12: cinemática do sumiço da Marle no Telepod (720p), motor: TRS_CINE_MARLE
 const CINE_CHOQUE := "res://video/choque_marle.ogv"   # 31/12: Crono esbarra na Marle na Feira (AiGamime), motor: TRS_CINE_CHOQUE
@@ -750,9 +751,9 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			env["TRS_CRONO_CATALOGO"] = crono_root.path_join("idioma_textos_jogo/crono_en.txt")
 	env["TRS_MODERN_BHUD"]="1" if embedded and not mod_env.is_empty() and env["TRS_UI_ABALONE"]!="1" else ""
 	env["TRS_HOST_FILTERS"]="1" if embedded else ""
-	env["TRS_INTRO_VIDEO"]="1" if embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(INTRO_VIDEO) else ""
-	env["TRS_DEMO_VIDEO"]="1" if embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(DEMO_VIDEO) else ""
-	env["TRS_CINE_VIDEO"]="1" if embedded and videos_aigamime and not classic and not recovery and (ResourceLoader.exists(CINE_MARLE) or ResourceLoader.exists(CINE_CHOQUE)) else ""   # 31/12: cinemáticas da Feira (choque e sumiço da Marle), vídeos do AiGamime: seguem a opção
+	env["TRS_INTRO_VIDEO"]="1" if cinematicas and embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(INTRO_VIDEO) else ""
+	env["TRS_DEMO_VIDEO"]="1" if cinematicas and embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(DEMO_VIDEO) else ""
+	env["TRS_CINE_VIDEO"]="1" if cinematicas and embedded and videos_aigamime and not classic and not recovery and (ResourceLoader.exists(CINE_MARLE) or ResourceLoader.exists(CINE_CHOQUE)) else ""   # 31/12: cinemáticas da Feira (choque e sumiço da Marle), vídeos do AiGamime: seguem a opção
 	env["TRS_FRAME_NATIVO"]="1" if embedded else ""  # DEV09: quadro nativo (TAF2), ampliado pelo Abalone
 	env["TRS_HOST_PID"]=str(OS.get_process_id()) if embedded else ""
 	var anterior := {}

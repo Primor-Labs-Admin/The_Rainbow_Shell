@@ -162,6 +162,7 @@ int CtCenHdPieces(int scene, int cx, int cy, int* x, int* y, int* w) {
   for (int i = 0; i < g_nu; i++) { const Area* a = &g_a[g_use[i]];
     if (cx < a->x || cy < a->y || cx >= a->x + a->w || cy >= a->y + a->h) continue;
     if (!a->set || a->hit * 10 < a->bw * a->bh * 9) return 0;
+    if (!CtCen25Ready(a->set)) return 0;                             // (still being read: flat meanwhile, the game and its sound do not wait)
     *x = a->x; *y = a->y; *w = a->w; return a->set; }
   return 0;
 }
@@ -176,4 +177,9 @@ int CtCenHdRowAt(CtCenHdRow* r, int w, int y, int sy, int k) {
     for (int s = 0; s < k; s++) r->at[n + 1][s] = (uint8_t)(s * a->e / k * 4); }
   return 1;
 }
-void CtCenHdNear(int scene) { if (CtCenHdOn() && CtCen25On()) for (int i = 0; i < g_n; i++) if (g_a[i].scene == scene && g_a[i].set) CtCen25Want(g_a[i].set); }
+static void near1(int scene) { for (int i = 0; i < g_n; i++) if (g_a[i].scene == scene && g_a[i].set) CtCen25Want(g_a[i].set); }
+void CtCenHdNear(int scene) {
+  if (!CtCenHdOn() || !CtCen25On()) return;
+  if (scene == 1 || scene == 2) near1(3 - scene);                    // (Crono's house: the other floor is a few steps away)
+  near1(scene);                                                      // (asked for last: read first)
+}
