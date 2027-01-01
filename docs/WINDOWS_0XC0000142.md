@@ -18,5 +18,9 @@ uma janela de erro na tela.
 **Contorno na 1.1.9, sem baixar nada:** no Prompt de Comando, dentro da pasta do jogo, `set PYTHON_CPU_COUNT=2` e depois
 `JOGAR.exe`.
 
+**Testado em 01/01/2027 (Wine 11, com a ROM do produtor, só nesta máquina):** um programa de teste recusa abrir, com o mesmo código,
+quando há cópias demais. O kit publicado para com 0xC0000142. O corrigido vai até 111/111 com limite de 5 cópias (0 recusas) e
+com limite de 2 (954 recusas), e os dados saem idênticos aos do Linux.
+
 **O que não está provado:** a causa exata no computador de quem relatou. Nenhum teste foi feito num Windows de verdade;
 se o erro continuar, peça o `%APPDATA%\the-rainbow-shell\extracao-falhou.log`.
