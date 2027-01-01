@@ -1,9 +1,12 @@
 """Monta o mapa do mundo no formato do motor (motor/src/mapa_25d.h):
 
-    mapa_instala.py PARTES ROM PASTA_MAPA [--depois PARTES2 ESTADO] [--nuvens NUVENS.png HASH]
+    mapa_instala.py PARTES ROM PASTA_MAPA [--depois PARTES2 ESTADO] [--nuvens NUVENS.png HASH] [--epoca 600 PARTES ONDE.npz [--epoca-depois 600 PARTES2 ESTADO]]
 
 --depois: um lugar que a história muda (mapa_estado.py), desenhado à parte; o motor escolhe bloco a bloco a versão que o jogo tem. Sai também
 o mundo a um quarto do tamanho, para o minimapa. NUVENS.png vem de mapa_vivos.py; HASH é o que o motor diz com CT_NUVENS_ESTADO.
+
+--epoca: os pedaços do mapa de outro ano (mapa.py com ANO=600), que entram na mesma pasta e só valem naquele mapa.
+--epoca-depois: o que a história muda nesse outro ano (a ponte Zenan consertada).
 
 PARTES: o que mapa.py desenhou, em pedaços de 256 x 256. Da ROM de quem faz só ficam os códigos de conferência de cada bloco (não
 se volta deles ao desenho) e as cores do mar, que o motor compara para a água se mexer. Cada pedaço vai em WebP: terreno, objetos
@@ -24,6 +27,9 @@ from scipy import ndimage  # noqa: E402
 import mapa_chao as C  # noqa: E402
 
 K, B, Q = 4, 8, 95                                    # B: a borda que mapa.py desenha a mais; Q: a qualidade da cor
+
+
+EPOCAS = {"600": 1}                                   # o número do mapa no jogo
 
 
 def chips(rom, mundo=0):
@@ -89,33 +95,48 @@ def lugares(partes):
 
 
 def principal(partes, rom, saida, *mais):
-    loc, depois, nuvens = "F0", None, None
+    depois, nuvens, epoca, eradepois = None, None, None, None
     while mais:
         if mais[0] == "--depois":
             depois = mais[1:3]
         elif mais[0] == "--nuvens":
             nuvens = mais[1:3]
+        elif mais[0] == "--epoca":
+            epoca = mais[1:4]
+            mais = mais[1:]
+        elif mais[0] == "--epoca-depois":
+            eradepois = mais[1:4]
+            mais = mais[1:]
         else:
             raise SystemExit("não conheço " + mais[0])
         mais = mais[3:]
     s, pal = chips(open(rom, "rb").read())
     os.makedirs(saida, exist_ok=True)
     for f in os.listdir(saida):                      # (só o que este programa gera)
-        if re.fullmatch(r"(m\d+_\d+|d\d+)_(terreno|objetos|agua)\.webp|(m\d+_\d+|d\d+)_marcas\.txt|mini\d?\.webp|nuvens\.webp|mapa\.txt", f):
+        if re.fullmatch(r"([me]\d+_\d+|[df]\d+)_(terreno|objetos|agua)\.webp|([me]\d+_\d+|[df]\d+)_marcas\.txt|mini\d?\.webp|nuvens\.webp|mapa\.txt", f):
             os.remove(os.path.join(saida, f))
     linhas = ["# Dobra Viva: o mapa do mundo, ano 1000, desenhado no Blender (tools/cenarios/mapa.py)"]
     base = None
-    for vez, (pasta, palavras) in enumerate([(partes, s)] + ([(depois[0], np.fromfile(depois[1], "<u2").reshape(2, 128, 192).astype(np.uint32))] if depois else [])):
-        T = C.Mundo(os.path.join(pasta, "..", "onde.npz"))
+    onde = os.path.join(partes, "..", "onde.npz")
+    levas = [("F0", "m%d_%d_", partes, s, onde)]
+    if depois:
+        levas.append(("F0", "d", depois[0], np.fromfile(depois[1], "<u2").reshape(2, 128, 192).astype(np.uint32), os.path.join(depois[0], "..", "onde.npz")))
+    if epoca:
+        levas.append(("F%d" % EPOCAS[epoca[0]], "e%d_%d_", epoca[1], chips(open(rom, "rb").read(), EPOCAS[epoca[0]])[0], epoca[2]))
+    if eradepois:
+        levas.append(("F%d" % EPOCAS[eradepois[0]], "f", eradepois[1], np.fromfile(eradepois[2], "<u2").reshape(2, 128, 192).astype(np.uint32), epoca[2]))
+    for vez, (loc, letra, pasta, palavras, onde) in enumerate(levas):
+        T = C.Mundo(onde)
         C.E = K                                      # (uma vez só: os pedaços são montados ao mesmo tempo)
         m = marcas(palavras)
-        base = mini(pasta, base)
+        # o minimapa de outro ano começa vazio: fora do que foi desenhado vale o do jogo
+        base = mini(pasta, None if letra[0] == "e" else base)
         Image.fromarray(np.clip(np.rint((base - 90) * 1.18 + 100), 0, 255).astype(np.uint8), "RGB").save(os.path.join(saida, "mini%s.webp" % (vez or "")), quality=92, method=6)
         linhas.append("mini mini%s.png" % (vez or ""))
 
         def um(p):
             i, (x, y) = p
-            n = "d%d_" % i if vez else "m%d_%d_" % (x // 256, y // 256)
+            n = "%s%d_" % (letra, i) if letra in "df" else letra % (x // 256, y // 256)
             ter, obj, ag = pedaco(T, pasta, x, y)
             Image.fromarray(ter, "RGBA").save(os.path.join(saida, n + "terreno.webp"), quality=Q, method=6, exact=True)
             if obj.any():
