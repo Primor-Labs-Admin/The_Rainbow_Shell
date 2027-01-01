@@ -59,6 +59,8 @@ chmod 755 "$R/runtime/godot-portatil"
 # Abalone (lançador) + recibo
 cp -a "$repo/abalone/project" "$R/abalone/project"
 rm -rf "$R/abalone/project/.godot"
+# Cinemáticas desligadas (`cinematicas := false` em importar_rom.gd): os vídeos não vão no pacote. No repositório eles ficam.
+if grep -q '^var cinematicas := false' "$repo/abalone/project/importar_rom.gd"; then rm -f "$R/abalone/project/video/"*.ogv; fi
 find "$R/abalone/project" -name 'test_*.gd' -delete
 HOME="$(mktemp -d)" "$godot_dir/godot" --headless --path "$R/abalone/project" --import >/dev/null 2>&1 || true
 [[ -d "$R/abalone/project/.godot/imported" ]] || { echo "importação dos recursos do Abalone falhou"; exit 3; }
@@ -74,6 +76,7 @@ install -m644 "$sdl" "$R/motor/lib/libSDL2-2.0.so.0"
 cp "$repo/motor/CREDITS.md" "$R/motor/CREDITS.md"
 cp "$repo/motor/LICENSE" "$R/motor/licencas/LICENSE.motor.txt"
 cp "$repo/motor/snes/LICENSE.LakeSnes.txt" "$R/motor/licencas/"
+cp "$repo/motor/webp/LICENSE.libwebp.txt" "$R/motor/licencas/"
 cp "$repo/scripts/te_pacote_raiz/LICENSE.SDL2.txt" "$R/motor/licencas/"
 printf 'Fonte: %s\nCMake Release, CT_DATAFREE=ON, CT_SO_JOGO=ON, alvo TheRainbowShell\nSDL2 2.30.10 portátil (zlib) em lib/\n' "$rev" > "$R/motor/BUILD.txt"
 (cd "$R/motor" && sha256sum TheRainbowShell-motor lib/libSDL2-2.0.so.0 CREDITS.md BUILD.txt > SHA256SUMS)

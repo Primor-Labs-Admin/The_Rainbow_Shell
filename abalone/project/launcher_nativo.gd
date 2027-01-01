@@ -43,6 +43,7 @@ const SOURCE_RECEIPT := ".trs-source-sha256"
 # 27/12: Vozes 67becd9b (R14.17) = 6cdd36d9 plus clearer English: Crono's Slash, and the X-Strike and Antipode 1-3 unisons.
 # 31/12: Vozes b0044ba1 = 9e2329d9 sem a orquestra antiga (de outro autor).
 const VOZES_ANTERIORES := [
+	"b0044ba146ef1a69370b1c2abd7aa8d72dda2a13fdd0eace8b8e4857587e72ab",   # 1.1.9 (golpes em WAV)
 	"3dd049d3a3a3fc0808275587512e419812362a5d56f72b4f8fd1536d0cb84b0c",   # só no pacote de teste
 	"9e2329d9a91fc26aef98e2ac37a90c7369a0781d19e9cc68595a5ad4985e4bcd",
 	"6cdd36d9e70b84ce132ab85784de4eb20b2cda609eed71ec3480d4d4c0b05420",
@@ -128,7 +129,7 @@ const IDIOMA_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "032b93ce8903330b9b37b1d6ab28abdf6f8cce76fe28c8e7192a76a50790e176",
-	"Vozes.trsmod": "b0044ba146ef1a69370b1c2abd7aa8d72dda2a13fdd0eace8b8e4857587e72ab",
+	"Vozes.trsmod": "c7008ffd5e33205700f81d394f72480322f29bd4e78dfd7de1919baa1e1535ed",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 

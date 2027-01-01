@@ -11,17 +11,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-enum { SETS = 64, KEEP = 6, QUADS = 200000, STANDS = 16, CONDS = 96, HANGS = 4 };
+enum { SETS = 128, KEEP = 6, QUADS = 200000, STANDS = 16, CONDS = 96, HANGS = 4, EXITS = 4 };
 typedef struct { double x, d, h, u, v; } Vert;
 typedef struct { const uint8_t* px; int w, h, stride; const int* gain; const int8_t* row; int row0, rowE, sat; const uint8_t* flat; } Tex;   // (row: a sprite's hidden lines)
 typedef struct { Vert v[4]; int lum, cond; } Quad;               // (cond: from 1, the line `quando` it stands under)
 typedef struct { const int16_t* px; int w, h; } Light;
-static struct { Quad* q; int n, cap, w, h, ns, nc, dark; double st[STANDS][9], hang[HANGS][2]; int nh; struct { int x, y; char art[64]; } c[CONDS]; uint8_t* px; uint8_t* sol; int solW, solH; float solPos[3]; uint8_t* vol; int volW, volH, volN; float volP[7]; } g_set[SETS]; static int g_sets, g_on = -1;
-static double g_dist = 520, g_turn = 9, g_yaw; static int g_yawScene = -1; static uint32_t g_yawTick;
+static struct { Quad* q; int n, cap, w, h, ns, nc, dark; double st[STANDS][9], hang[HANGS][2], exit[EXITS][2]; int nh, ne; struct { int x, y; char art[64]; } c[CONDS]; uint8_t* px; uint8_t* sol; int solW, solH; float solPos[3]; uint8_t* vol; int volW, volH, volN; float volP[7]; float* iz; int imK, imX, imY; double imT, imD, top, dist; struct { int16_t cond, x, y, w, h, sx, sy; } cut[CONDS]; int ncut, cutW, cutH; uint8_t* cutPx; float* cutIz; } g_set[SETS];   // (iz..: `imagem`)
+static int g_sets, g_on = -1;
+static double g_dist = 520, g_dist0 = 520, g_turn = 9, g_yaw; static int g_yawScene = -1; static uint32_t g_yawTick;
 
 int CtCen25On(void) {
   if (g_on < 0) { const char* e = getenv("CT_CENARIO_25D"); g_on = e && *e && strcmp(e, "0"); double a, b;
-    if (g_on && sscanf(e, "%lf,%lf", &a, &b) == 2 && a >= 300 && a <= 5000 && b >= 0 && b <= 20) { g_dist = a; g_turn = b; }
+    if (g_on && sscanf(e, "%lf,%lf", &a, &b) == 2 && a >= 300 && a <= 5000 && b >= 0 && b <= 20) { g_dist = g_dist0 = a; g_turn = b; }
     const char* t = getenv("CT_GIRO"); if (t && *t) { const double v = atof(t); if (v >= 0 && v <= 20) g_turn = v; } }   // (CT_GIRO: graus do giro; 0 desliga)
   return g_on;
 }
@@ -30,12 +31,23 @@ int CtCen25On(void) {
 static SDL_atomic_t g_st[SETS]; static uint32_t g_used[SETS], g_tick; static uint8_t g_dark[SETS]; static char* g_path[SETS], *g_dirOf[SETS];
 int CtCen25Dark(int set) { return set > 0 && set <= g_sets && g_dark[set - 1]; }
 static void drop(int s) {
-  free(g_set[s].q); free(g_set[s].px); free(g_set[s].sol); free(g_set[s].vol);
+  free(g_set[s].q); free(g_set[s].px); free(g_set[s].sol); free(g_set[s].vol); free(g_set[s].iz); free(g_set[s].cutPx); free(g_set[s].cutIz); g_set[s].iz = g_set[s].cutIz = NULL; g_set[s].cutPx = NULL;
   g_set[s].q = NULL; g_set[s].px = g_set[s].sol = g_set[s].vol = NULL; g_set[s].n = g_set[s].cap = 0;
+}
+// A drawn room's distances, from each line's changes of step; and its colours, three bytes a point from here on.
+static float* depths(const uint8_t* z, int w, int h, double top) {
+  float* o = (float*)malloc((size_t)w * h * sizeof *o); if (!o) return NULL;
+  for (int y = 0; y < h; y++) { uint16_t v = 0, step = 0;
+    for (int x = 0; x < w; x++) { const size_t i = (size_t)y * w + x; step = (uint16_t)(step + (z[i * 4] << 8 | z[i * 4 + 1]) - 32768); v = (uint16_t)(v + step); o[i] = (float)(v * top / 65535); } }
+  return o;
+}
+static uint8_t* three(uint8_t* px, size_t n) {
+  for (size_t i = 1; i < n; i++) { px[i * 3] = px[i * 4]; px[i * 3 + 1] = px[i * 4 + 1]; px[i * 3 + 2] = px[i * 4 + 2]; }
+  uint8_t* q = (uint8_t*)realloc(px, n * 3); return q ? q : px;
 }
 static int parse(int s, const char* path, const char* dir) {
   FILE* f = fopen(path, "r"); if (!f) return 0;
-  char ln[1024], a[160], p[4096]; int bad = 0, cond = 0; g_set[s].n = g_set[s].ns = g_set[s].nh = g_set[s].nc = g_set[s].dark = 0; g_set[s].px = NULL; g_set[s].sol = NULL; g_set[s].vol = NULL;
+  char ln[1024], a[160], p[4096]; int bad = 0, cond = 0; g_set[s].n = g_set[s].ns = g_set[s].nh = g_set[s].ne = g_set[s].nc = g_set[s].dark = 0; g_set[s].px = NULL; g_set[s].sol = NULL; g_set[s].vol = NULL; g_set[s].iz = g_set[s].cutIz = NULL; g_set[s].cutPx = NULL; g_set[s].ncut = 0;
   while (!bad && fgets(ln, sizeof ln, f)) {
     if (ln[0] == '#' || !ln[strspn(ln, " \t\r\n")]) continue;
     if (sscanf(ln, "atlas %159s", a) == 1) { bad = g_set[s].px || strpbrk(a, "/\\:") || strstr(a, "..");
@@ -49,12 +61,30 @@ static int parse(int s, const char* path, const char* dir) {
       bad = g_set[s].vol || sscanf(ln + 7, "%159s %f %f %f %f %d %f %f %f", a, o, o + 1, o + 2, o + 3, n, o + 4, o + 5, o + 6) != 9 || strpbrk(a, "/\\:") || strstr(a, "..") || !(o[2] > 0) || !(o[3] > 0) || *n < 2 || *n > 64;
       if (!bad) { snprintf(p, sizeof p, "%s/%s", dir, a); bad = !CtPngReadRgba(p, &g_set[s].volW, &g_set[s].volH, &g_set[s].vol) || g_set[s].volH % *n; }
       continue; }
+    if (!strncmp(ln, "imagem ", 7)) { double top, dist; int w, h; uint8_t* z = NULL;   // (the room already drawn, `atlas` its colours: cenario_25d.h)
+      bad = g_set[s].iz || !g_set[s].px || sscanf(ln + 7, "%159s %d %d %d %lf %lf %lf %lf", a, &g_set[s].imK, &g_set[s].imX, &g_set[s].imY, &g_set[s].imT, &g_set[s].imD, &dist, &top) != 8 || strpbrk(a, "/\\:") || strstr(a, "..") || g_set[s].imK < 1 || !(dist >= 300 && dist <= 5000) || !(top > 0 && top < 1); g_set[s].dist = dist;
+      if (!bad) { snprintf(p, sizeof p, "%s/%s", dir, a); bad = !CtPngReadRgba(p, &w, &h, &z) || w != g_set[s].w || h != g_set[s].h; }
+      if (!bad) { g_set[s].top = top; g_set[s].iz = depths(z, w, h, top); bad = !g_set[s].iz; if (!bad) g_set[s].px = three(g_set[s].px, (size_t)w * h); }
+      free(z); continue; }
+    if (!strncmp(ln, "recortes ", 9)) { char b[160]; int w, h; uint8_t* z = NULL;     // (what comes and goes with the `quando`s, cut out on one sheet)
+      bad = !g_set[s].iz || g_set[s].cutPx || sscanf(ln + 9, "%159s %159s", a, b) != 2 || strpbrk(a, "/\\:") || strstr(a, "..") || strpbrk(b, "/\\:") || strstr(b, "..");
+      if (!bad) { snprintf(p, sizeof p, "%s/%s", dir, a); bad = !CtPngReadRgba(p, &g_set[s].cutW, &g_set[s].cutH, &g_set[s].cutPx); }
+      if (!bad) { snprintf(p, sizeof p, "%s/%s", dir, b); bad = !CtPngReadRgba(p, &w, &h, &z) || w != g_set[s].cutW || h != g_set[s].cutH; }
+      if (!bad) { g_set[s].cutIz = depths(z, w, h, g_set[s].top); bad = !g_set[s].cutIz; if (!bad) g_set[s].cutPx = three(g_set[s].cutPx, (size_t)w * h); }
+      free(z); continue; }
+    if (!strncmp(ln, "recorte ", 8)) { int v[6]; bad = !g_set[s].cutIz || g_set[s].ncut >= CONDS || !cond || sscanf(ln + 8, "%d %d %d %d %d %d", v, v + 1, v + 2, v + 3, v + 4, v + 5) != 6;
+      for (int i = 0; i < 6 && !bad; i++) bad = v[i] < 0 || v[i] > 16000;
+      bad = bad || v[0] + v[2] > g_set[s].w || v[1] + v[3] > g_set[s].h || v[4] + v[2] > g_set[s].cutW || v[5] + v[3] > g_set[s].cutH;
+      if (!bad) { const int i = g_set[s].ncut++; g_set[s].cut[i].cond = (int16_t)cond; g_set[s].cut[i].x = (int16_t)v[0]; g_set[s].cut[i].y = (int16_t)v[1]; g_set[s].cut[i].w = (int16_t)v[2]; g_set[s].cut[i].h = (int16_t)v[3]; g_set[s].cut[i].sx = (int16_t)v[4]; g_set[s].cut[i].sy = (int16_t)v[5]; }
+      continue; }
     if (!strncmp(ln, "semluz", 6)) { g_set[s].dark = 1; continue; }
     if (!strncmp(ln, "sempre", 6)) { cond = 0; continue; }
     if (!strncmp(ln, "deitado", 7)) { if (g_set[s].nc >= CONDS) { bad = 1; break; }
       const int i = g_set[s].nc++; g_set[s].c[i].x = g_set[s].c[i].y = 0; strcpy(g_set[s].c[i].art, "@deitado"); cond = i + 1; continue; }
     if (!strncmp(ln, "quando ", 7)) { int x, y; if (g_set[s].nc >= CONDS || sscanf(ln + 7, "%d %d %63s", &x, &y, a) != 3) { bad = 1; break; }
       const int i = g_set[s].nc++; g_set[s].c[i].x = x; g_set[s].c[i].y = y; snprintf(g_set[s].c[i].art, sizeof g_set[s].c[i].art, "%.63s", a); cond = i + 1; continue; }
+    if (!strncmp(ln, "saida ", 6)) { const int e = g_set[s].ne; double* t = g_set[s].exit[e < EXITS ? e : 0];   // (a way out at the room's near edge: an arrow on the floor)
+      bad = e >= EXITS || sscanf(ln + 6, "%lf %lf", t, t + 1) != 2; g_set[s].ne++; continue; }
     if (!strncmp(ln, "pendura ", 8)) { const int e = g_set[s].nh; double* t = g_set[s].hang[e < HANGS ? e : 0];   // (an object of the game that hangs from a piece: a bell)
       bad = e >= HANGS || sscanf(ln + 8, "%lf %lf", t, t + 1) != 2; g_set[s].nh++; continue; }
     const int cob = !strncmp(ln, "coberta ", 8);
@@ -68,7 +98,7 @@ static int parse(int s, const char* path, const char* dir) {
     if (!bad && sscanf(c, "%lf", &lum) == 1 && !(lum >= 0 && lum <= 2)) bad = 1;
     q->lum = (int)(lum * 256 + .5); }
   fclose(f);
-  if (bad || !g_set[s].px || !g_set[s].n) { drop(s); return 0; }
+  if (bad || !g_set[s].px || !(g_set[s].iz ? !g_set[s].n && g_set[s].dark : g_set[s].n)) { drop(s); return 0; }
   return 1;
 }
 // One reader, one room at a time, the last one asked for first, behind the game in the processor's queue: three rooms read
@@ -99,8 +129,8 @@ int CtCen25Load(const char* path, const char* dir) {
   FILE* f = fopen(path, "r"); if (!f) return 0;
   while (!piece && fgets(ln, sizeof ln, f)) {
     if (!strncmp(ln, "semluz", 6)) g_dark[s] = 1;
-    else if (sscanf(ln, "atlas %159s", a) == 1 && !strpbrk(a, "/\\:") && !strstr(a, "..")) { snprintf(p, sizeof p, "%s/%s", dir, a); FILE* i = fopen(p, "rb"); if (i) { atlas = 1; fclose(i); } }
-    else piece = !strncmp(ln, "quadro ", 7); }
+    else if (sscanf(ln, "atlas %159s", a) == 1 && !strpbrk(a, "/\\:") && !strstr(a, "..")) { snprintf(p, sizeof p, "%s/%s", dir, a); atlas |= CtArteTem(p); }
+    else piece = !strncmp(ln, "quadro ", 7) || !strncmp(ln, "imagem ", 7); }
   fclose(f); if (!atlas || !piece) return 0;
   const char* e = getenv("CT_CEN_CONFERE"); if (e && *e == '1') { const int ok = parse(s, path, dir); drop(s); if (!ok) return 0; }
   g_path[s] = SDL_strdup(path); g_dirOf[s] = SDL_strdup(dir); if (!g_path[s] || !g_dirOf[s]) return 0;
@@ -204,6 +234,17 @@ static const uint8_t* relit(int s, int slot, const Tex* t, double x0, double top
       for (int c = 0; c < 3; c++) { const double k = p[c] * (amb + sun * warm[c]) + (open && v[0] > 0 ? sun * warm[c] * 16 : 0); o[c] = (uint8_t)(k > 255 ? 255 : k); } } }
   return out;
 }
+// The arrow on the floor before a way out (`saida`): two chevrons pointing out, in a soft light that comes and goes.
+enum { ARROWW = 112, ARROWH = 80 };
+static const uint8_t* arrow(uint32_t tick) {
+  static uint8_t px[ARROWW * ARROWH * 4]; const double beat = tick * (2 * M_PI / 96);
+  for (int y = 0; y < ARROWH; y++) for (int x = 0; x < ARROWW; x++) { const double ax = fabs(x + .5 - ARROWW / 2.0); double a = 0, rim = 0;
+    for (int i = 0; i < 2; i++) { const double at = y + .5 - (20 + i * 30) + (ax - 46) * .5 + 13, d = fabs(at) - 8, e = ax - 46, o = fmax(d, e), k = .62 + .38 * sin(beat - i * 1.3);   // (how far outside the chevron; the near one lights up after)
+      a = fmax(a, fmin(1, fmax(0, .5 - o / 2)) * k); rim = fmax(rim, fmin(1, fmax(0, 1 - o / 5)) * k); }
+    uint8_t* q = px + ((size_t)y * ARROWW + x) * 4; const double t = rim > 0 ? a / rim : 0;     // (gold, on a dark edge: seen on a light rug too)
+    q[0] = (uint8_t)(60 + 195 * t); q[1] = (uint8_t)(34 + 184 * t); q[2] = (uint8_t)(10 + 110 * t); q[3] = (uint8_t)(fmax(a * 215, rim * 120)); }
+  return px;
+}
 // The shade that figure throws on the floor where the sun would fall: its shape, laid away from the window.
 static const uint8_t* shade(int s, int slot, const Tex* t, double x0, double top, double d, double e) {
   static uint8_t* buf[LITS]; if (slot >= LITS || (size_t)t->w * t->h > LITPX) return NULL;
@@ -220,7 +261,7 @@ typedef struct { Tex t; Pt p[2][4]; double d; int used, over, under, key; } Body
 // (two characters on the very same line: the game puts the object of the lower number in front, and here the first drawn keeps its place)
 #define AHEAD(a, z) (!(a).under && !(z).under && !(a).over && !(z).over && (a).key < (z).key)
 enum { BAND = 16 };
-typedef struct { int W, H, w, k, n, nb, s, same; Pt (*gp)[4]; float (*gy)[2]; const int* vis; int nv; const Tex* at; const Light* lp; const Body* b; const int* ord; const CtMotFrame* m; uint8_t* room; float* roomZ; uint8_t* pic; float* zb; uint8_t* out; } Job;
+typedef struct { int W, H, w, k, n, nb, s, same, ix, iy; const uint8_t* on; Pt (*gp)[4]; float (*gy)[2]; const int* vis; int nv; const Tex* at; const Light* lp; const Body* b; const int* ord; const CtMotFrame* m; uint8_t* room; float* roomZ; uint8_t* pic; float* zb; uint8_t* out; } Job;
 static const CtCen25Tone* g_over;
 void CtCen25Over(const CtCen25Tone* t) { g_over = t; }
 static struct { double cx, cy, r; const uint8_t* rgb; int stride; } g_gate;
@@ -272,6 +313,13 @@ static void bandRows(void* v, int b0, int b1) {
   for (int bi = b0; bi < b1; bi++) { const int y0 = bi * BAND, y1 = y0 + BAND < j->H ? y0 + BAND : j->H; const size_t p0 = (size_t)y0 * W, pn = (size_t)(y1 - y0) * W;
     if (!j->same) {
       for (size_t p = p0; p < p0 + pn; p++) { j->room[p * 3] = 24; j->room[p * 3 + 1] = j->room[p * 3 + 2] = 8; j->roomZ[p] = 0; }
+      if (g_set[j->s].iz) { const int iw = g_set[j->s].w, a = j->ix < 0 ? 0 : j->ix, e = j->ix + iw < W ? j->ix + iw : W;   // (a room already drawn: its place on the screen)
+        for (int y = y0; y < y1 && e > a; y++) { const int v = y - j->iy; if (v < 0 || v >= g_set[j->s].h) continue; const size_t to = (size_t)y * W + a, from = (size_t)v * iw + a - j->ix;
+          memcpy(j->room + to * 3, g_set[j->s].px + from * 3, (size_t)(e - a) * 3); memcpy(j->roomZ + to, g_set[j->s].iz + from, (size_t)(e - a) * sizeof(float)); }
+        for (int i = 0; i < g_set[j->s].ncut; i++) { if (!j->on[g_set[j->s].cut[i].cond]) continue;
+          const int X = j->ix + g_set[j->s].cut[i].x, Y = j->iy + g_set[j->s].cut[i].y, cw = g_set[j->s].cut[i].w, x0 = X < 0 ? -X : 0, x1 = X + cw > W ? W - X : cw;
+          for (int y = Y > y0 ? Y : y0; y < y1 && y < Y + g_set[j->s].cut[i].h; y++) { const size_t from = (size_t)(y - Y + g_set[j->s].cut[i].sy) * g_set[j->s].cutW + g_set[j->s].cut[i].sx; const float* z = g_set[j->s].cutIz + from; const uint8_t* c = g_set[j->s].cutPx + from * 3;
+            for (int x = x0; x < x1; x++) { const size_t to = (size_t)y * W + X + x; if (z[x] > j->roomZ[to]) { j->roomZ[to] = z[x]; memcpy(j->room + to * 3, c + x * 3, 3); } } } } }
       for (int l = 0; l < j->nv; l++) { const int i = j->vis[l]; if (j->gy[i][1] < y0 || j->gy[i][0] > y1) continue; const Pt* g = j->gp[i]; const int lu = g_set[j->s].q[i].lum;
         tri(&g[0], &g[1], &g[2], j->at, lu, j->lp, W, y0, y1, j->room, j->roomZ, 0); tri(&g[0], &g[2], &g[3], j->at, lu, j->lp, W, y0, y1, j->room, j->roomZ, 0); } }
     if (g_over) for (int y = y0; y < y1; y++) for (int x = 0; x < W; x++) { const size_t p = ((size_t)y * W + x) * 3; const int16_t* d = g_over->dif ? g_over->dif + ((size_t)(y / k) * j->w + x / k) * 3 : NULL;
@@ -334,8 +382,10 @@ static uint8_t* room; static float* roomZ; static int roomOk;
   if (lead >= 0) { want = (m->sprX[lead] - m->camX + camX - areaX - areaW / 2.0) / (areaW / 2.0); want = (want < -1 ? -1 : want > 1 ? 1 : want) * g_turn; } else want = g_yaw;
   if (g_yawScene != set) { g_yaw = want; g_yawScene = set; g_yawTick = m->tick; }
   else if (g_yawTick != m->tick) { g_yaw = fabs(want - g_yaw) < .01 ? want : g_yaw + (want - g_yaw) * .12; g_yawTick = m->tick; }
+  const int img = g_set[s].iz != NULL; if (img && k != g_set[s].imK) return 0; if (img) g_yaw = 0; g_dist = img ? g_set[s].dist : g_dist0;
   const double a = g_yaw * M_PI / 180, sa = sin(a), ca = cos(a), q = M_SQRT1_2;
-  const Cam c = { camX + w / 2.0 - areaX, camY + CT_MOT_H / 2.0 - areaY, ca, -sa, -sa * q, -ca * q, q, -sa * q, -ca * q, -q, W / 2.0, H / 2.0 - 9 * k, g_dist * k };   // (9 lines up: the near floor grows, and the game's last lines are blank)
+  Cam c = { camX + w / 2.0 - areaX, camY + CT_MOT_H / 2.0 - areaY, ca, -sa, -sa * q, -ca * q, q, -sa * q, -ca * q, -q, W / 2.0, H / 2.0 - 9 * k, g_dist * k };   // (9 lines up: the near floor grows, the game's last lines are blank)
+  if (img) { const double mx = rint((g_set[s].imT - c.tx) * k), my = rint((g_set[s].imD - c.td) * k); c.tx = g_set[s].imT; c.td = g_set[s].imD; c.cx += mx; c.cy += my; }   // (`imagem`: the camera it was taken from, and the whole picture slides)
   static Pt (*gp)[4]; static float (*gy)[2]; static int* vis; const int n = g_set[s].n; static int nv, roomCpu;   // (roomCpu: the processor's own copy of the room is the last one)
  
   if (!gp) { gp = malloc(QUADS * sizeof *gp); gy = malloc(QUADS * sizeof *gy); vis = malloc(QUADS * sizeof *vis); if (!gp || !gy || !vis) { free(gp); free(gy); free(vis); gp = NULL; gy = NULL; vis = NULL; return 0; } }
@@ -403,6 +453,11 @@ static uint8_t* room; static float* roomZ; static int roomOk;
         z->t = (Tex){ sh_, t0_.w, t0_.h, t0_.w, one, all, 0, 1 << 20, 256, NULL }; z->d = -1e6; z->over = 0; z->under = 1;
         const Vert u[4] = { { X0, d, up + .1, 0, (foot - y0) * e }, { X1, d, up + .1, t0_.w, (foot - y0) * e }, { X1 + tx, d + td, up + .1, t0_.w, 0 }, { X0 + tx, d + td, up + .1, 0, 0 } };
         for (int l = 0; l < 4; l++) z->p[0][l] = z->p[1][l] = project(&c, &u[l]); for (int l = 0; l < 4; l++) z->p[1][l] = z->p[0][0]; } } }
+  static int marks = -1; if (marks < 0) { const char* e = getenv("CT_SAIDAS"); marks = !(e && !strcmp(e, "0")); }   // (CT_SAIDAS=0: without the arrows)
+  for (int i = 0; marks && !g_over && i < g_set[s].ne && nb < CT_MOT_MAXSPR - 1; i++) { static const int8_t all[CT_MOT_H] = { [0 ... CT_MOT_H - 1] = 1 }; static const int one[3] = { 256, 256, 256 };
+    const double x = g_set[s].exit[i][0], d = g_set[s].exit[i][1]; Body* o = &b[nb++]; *o = (Body){ .t = { arrow(m->tick), ARROWW, ARROWH, ARROWW, one, all, 0, 1 << 20, 256, NULL }, .d = -2e6, .under = 1, .key = -1 };
+    const Vert u[4] = { { x - 14, d, .3, 0, ARROWH }, { x + 14, d, .3, ARROWW, ARROWH }, { x + 14, d - 20, .3, ARROWW, 0 }, { x - 14, d - 20, .3, 0, 0 } };
+    for (int l = 0; l < 4; l++) { o->p[0][l] = project(&c, &u[l]); o->p[1][l] = project(&c, &u[0]); } }
   double reach = 0; if (g_gate.rgb && nb < CT_MOT_MAXSPR && gateTex(&b[nb].t, w, m, swirl, &reach)) { Body* o = &b[nb]; const double half = reach > 0 ? reach : o->t.w / 8.0, gcx = reach > 0 ? g_gate.cx : floor(g_gate.cx), gcy = reach > 0 ? g_gate.cy : floor(g_gate.cy), x0 = gcx - half + gateX, x1 = x0 + 2 * half, top = gateD - (gcy - half) - gateY + .15, bot = top - 2 * half;
     const Vert u[4] = { { x0, gateD, bot, 0, o->t.h }, { x1, gateD, bot, o->t.w, o->t.h }, { x1, gateD, top, o->t.w, 0 }, { x0, gateD, top, 0, 0 } };
     for (int l = 0; l < 4; l++) o->p[0][l] = o->p[1][l] = project(&c, &u[l]);
@@ -427,17 +482,17 @@ static uint8_t* room; static float* roomZ; static int roomOk;
     .cam = { (float)c.tx, (float)c.td, (float)c.rx, (float)c.rd, (float)c.ux, (float)c.ud, (float)c.uh, (float)c.fx, (float)c.fd, (float)c.fh, (float)c.cx, (float)c.cy, (float)c.F, (float)g_dist },
     .on = on, .nOn = g_set[s].nc + 1, .light = light, .lw = lw, .lh = lh, .mul = g_over ? g_over->mul : NULL, .add = g_over ? g_over->add : NULL, .dif = g_over ? g_over->dif : NULL,
     .b = gb, .nb = nb, .bright = m->bright, .same = same && gpuRoom };
-  const uint8_t* drawn = CtGpuDraw(&gf); gpuRoom = drawn != NULL;
+  const uint8_t* drawn = img ? NULL : CtGpuDraw(&gf); gpuRoom = drawn != NULL;
   if (drawn) { Lay ly = { drawn, m, w, k, out }; if (drawn != out) Ct25dRun(layRows, &ly, CT_MOT_H); g_over = NULL; roomCpu = 0; }
   else {
   if (!same || !roomCpu) {
     Place pl = { s, W, H, on, &c, gp, gy }; Ct25dRun(placeRows, &pl, (n + PLACE - 1) / PLACE);
     nv = 0; for (int i = 0; i < n; i++) if (gy[i][0] <= gy[i][1]) vis[nv++] = i;
   }
-  Job jb = { W, H, w, k, n, nb, s, same && roomCpu, gp, gy, vis, nv, &at, lp, b, ord, m, room, roomZ, pic, zb, out };
+  Job jb = { W, H, w, k, n, nb, s, same && roomCpu, (int)c.cx - g_set[s].imX, (int)c.cy - g_set[s].imY, on, gp, gy, vis, nv, &at, lp, b, ord, m, room, roomZ, pic, zb, out };
   Ct25dRun(bandRows, &jb, (H + BAND - 1) / BAND); g_over = NULL; roomCpu = 1; }
   static int log = -1, shots; static double ms; if (log < 0) log = getenv("CT_CENARIO_HD_LOG") != NULL;
   if (log) { clock_gettime(CLOCK_MONOTONIC, &t1); ms += (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
-    if (++shots == 100) { fprintf(stderr, "[cenario-25d] %.2f ms por quadro\n", ms / shots); shots = 0; ms = 0; } }
+    if (++shots == 100) { fprintf(stderr, "[cenario-25d] %.2f ms por quadro (camera em %.2f, %.2f%s)\n", ms / shots, camX + w / 2.0 - areaX, camY + CT_MOT_H / 2.0 - areaY, img ? ", imagem" : ""); shots = 0; ms = 0; } }
   return 1;
 }

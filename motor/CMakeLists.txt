@@ -260,6 +260,12 @@ if(CT_SDL_INC)
   # most of the VM's op families (CtVm*).
   add_executable(TheRainbowShell ${CT_FIELD_SRC} src/ct_te_dynamic.c src/ct_te_stage.c)
   target_include_directories(TheRainbowShell PRIVATE src ${CT_SDL_INC} snes)
+  # The mods' art as WebP and their battle sounds as MP3 (smaller packages): libwebp's decoder, in motor/webp.
+  file(GLOB CT_WEBP_SRC CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/webp/src/*/*.c")
+  add_library(ct_webp STATIC ${CT_WEBP_SRC})
+  target_include_directories(ct_webp PUBLIC webp)
+  target_link_libraries(TheRainbowShell ct_webp)
+  target_compile_definitions(TheRainbowShell PRIVATE CT_ARTE_COMPACTA)
   target_link_libraries(TheRainbowShell ${CT_SDL_LIB})
   target_compile_definitions(TheRainbowShell PRIVATE CT_XLAT_NO_GWARP)   # the gate warp is native (src/seq_gwarp.c)
   target_compile_definitions(TheRainbowShell PRIVATE CT_AUDIO_SPC_DEFAULT=1)   # the sound machine in C (src/audio.c; CT_AUDIO_SPC=ref the vendored core)

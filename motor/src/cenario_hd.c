@@ -11,6 +11,7 @@ typedef struct { int scene, x, y, w, h, e, aw, bw, bh, set, hit; char art_[160];
 typedef struct { int scene, n, open; int x[MAXP], y[MAXP]; } Wall;    // (open: `livre`, the game's own wall is taken away there)
 static Wall g_wall[MAXS]; static int g_walls;
 static struct { int scene, v[4]; } g_luz[MAXA]; static int g_luzes;
+static struct { int scene, like; } g_same[MAXA]; static int g_sames;   // (`igual`: a scene whose map is another one's)
 static Area g_a[MAXA]; static int g_n, g_on = -1; static int g_use[MAXA], g_nu;
 static uint64_t fnv(uint64_t h, const uint8_t* c) { for (int i = 0; i < 3; i++) h = (h ^ c[i]) * 1099511628211ull; return h; }
 #define FNV0 14695981039346656037ull
@@ -23,6 +24,7 @@ static int marks(const char* p, Area* q) {
   for (int i = 0; ok && i < q->bw * q->bh; i++) { unsigned long long v = 0; ok = fscanf(f, "%16llx", &v) == 1; q->mark[i] = v; }
   fclose(f); return ok;
 }
+static int same(int scene) { for (int i = 0; i < g_sames; i++) if (g_same[i].scene == scene) return g_same[i].like; return scene; }
 static int plain(const char* s) { return s[0] && !strstr(s, "..") && !strpbrk(s, "/\\:"); }
 static int wall(const char* s, int open) {
   if (g_walls >= MAXS) return 0;
@@ -39,6 +41,13 @@ static int load(const char* dir) {
     if (ln[0] == '#' || !ln[strspn(ln, " \t\r\n")]) continue;
     if (!strncmp(ln, "solido ", 7)) { bad = !wall(ln + 7, 0); continue; }
     if (!strncmp(ln, "livre ", 6)) { bad = CtCen25On() && !wall(ln + 6, 1); continue; }
+    if (!strncmp(ln, "igual ", 6)) {                                 // igual S A B ...: the scenes A, B ... use what the file says of S
+      int s = 0, t = 0, at = 0, n = 0; const char* q = ln + 6; bad = sscanf(q, " %d%n", &s, &at) != 1;
+      for (q += at; !bad && sscanf(q, " %d%n", &t, &at) == 1; q += at, n++) {
+        bad = g_sames >= MAXA || t == s || same(t) != t || same(s) != s;
+        for (int i = 0; !bad && i < g_sames; i++) bad = g_same[i].like == t;
+        if (!bad) { g_same[g_sames].scene = t; g_same[g_sames++].like = s; } }
+      bad = bad || !n || q[strspn(q, " \t\r\n")]; continue; }
     if (!strncmp(ln, "luz ", 4)) {
       int s = 0, v[4], at = 0; bad = g_luzes >= MAXA || sscanf(ln, "luz %d %d %d %d %d%n", &s, &v[0], &v[1], &v[2], &v[3], &at) != 5 || ln[at + strspn(ln + at, " \t\r\n")];
       for (int i = 0; !bad && i < 4; i++) bad = v[i] < 128 || v[i] > 256;
@@ -60,7 +69,7 @@ static int load(const char* dir) {
     if (!bad) { q->e = aw / q->w; q->aw = aw; bad = (q->e != 1 && q->e != 2 && q->e != 4) || aw != q->w * q->e || ah != q->h * q->e; }
     if (!bad) { bad = !(q->ok = (uint8_t*)calloc((size_t)q->bw * q->bh, 1)); g_n++; } }
   fclose(f);
-  if (bad || !g_n) { fprintf(stderr, "[cenario-hd] RECUSADO: %s, linha %d\n", dir, no); g_n = g_walls = g_luzes = 0; return 0; }
+  if (bad || !g_n) { fprintf(stderr, "[cenario-hd] RECUSADO: %s, linha %d\n", dir, no); g_n = g_walls = g_luzes = g_sames = 0; return 0; }
   fprintf(stderr, "[cenario-hd] %d areas e %d paredes de %s\n", g_n, g_walls, dir); return 1;
 }
 static int inWall(const Wall* w, int x, int y) {                     // (the pixel's centre, even-odd rule)
@@ -71,6 +80,7 @@ static int inWall(const Wall* w, int x, int y) {                     // (the pix
 }
 int CtCenHdSolid(int scene, int x, int y, int px, int py) {
   if (!CtCenHdOn()) return 0;
+  scene = same(scene);
   for (int i = 0; i < g_walls; i++) { const Wall* w = &g_wall[i];
     if (w->open || w->scene != scene || !inWall(w, x, y)) continue;
     int held = 0;                                                    // (the feet's box: 7 pixels to each side, 7 up)
@@ -79,11 +89,11 @@ int CtCenHdSolid(int scene, int x, int y, int px, int py) {
   return 0;
 }
 int CtCenHdOpen(int scene, int x, int y) {
-  if (CtCenHdOn()) for (int i = 0; i < g_walls; i++) if (g_wall[i].open && g_wall[i].scene == scene && inWall(&g_wall[i], x, y)) return 1;
+  if (CtCenHdOn()) for (int i = (scene = same(scene), 0); i < g_walls; i++) if (g_wall[i].open && g_wall[i].scene == scene && inWall(&g_wall[i], x, y)) return 1;
   return 0;
 }
 const int* CtCenHdLight(int scene) {
-  if (CtCenHdOn()) for (int i = 0; i < g_luzes; i++) if (g_luz[i].scene == scene) return g_luz[i].v;
+  if (CtCenHdOn()) for (int i = (scene = same(scene), 0); i < g_luzes; i++) if (g_luz[i].scene == scene) return g_luz[i].v;
   return NULL;
 }
 int CtCenHdOn(void) { if (g_on < 0) { const char* d = getenv("CT_CENARIO_HD"); g_on = d && *d ? load(d) : 0; if (g_on && CtCen25On()) CtViagemLoad(d); } return g_on; }
@@ -128,6 +138,17 @@ static int blockOk(const Area* a, const CtSceneLayers* L, int bx, int by) {
 }
 int CtCenHdFrame(int scene, const CtSceneLayers* L) {
   if (!CtCenHdOn()) return 0;
+#ifdef CEN_FOTO                                 // (a build for whoever makes the rooms: the scene's flat picture and its layers, CT_CEN_FOTO=<name>, on this machine only)
+  { static int shots; const char* to = getenv("CT_CEN_FOTO"); char p[4096]; int W = 0, H = 0;
+    for (int i = 1; i <= 4; i++) if (L->cov[i]) { if (L->w[i] > W) W = L->w[i]; if (L->h[i] > H) H = L->h[i]; }
+    for (int i = 0; to && i <= 4 && shots < 400; i++) { if (i && !L->cov[i]) continue;
+      snprintf(p, sizeof p, "%s_%d.ppm", to, i); FILE* f = fopen(p, "wb"); if (!f) break; fprintf(f, "P6\n%d %d\n255\n", W, H);
+      for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { static const uint8_t none[3] = { 255, 0, 255 }; const size_t q = i ? (size_t)(y % L->h[i]) * L->w[i] + x % L->w[i] : 0;
+        fwrite(!i ? top(L, x, y) : L->cov[i][q] ? L->rgb[i] + q * 3 : none, 3, 1, f); }
+      fclose(f); }
+    shots++; }
+#endif
+  scene = same(scene);
   static uint32_t stamp; static int mainT; static uint8_t back[3];
   if (L->stamp && L->stamp == stamp && L->mainT == mainT && scene == g_scene) return g_any;   // (the same drawing of the layers: nothing to read)
   int here = 0; for (int n = 0; n < g_n; n++) here |= g_a[n].scene == scene;
@@ -158,7 +179,7 @@ int CtCenHdFrame(int scene, const CtSceneLayers* L) {
   return g_any;
 }
 int CtCenHdPieces(int scene, int cx, int cy, int* x, int* y, int* w) {
-  if (scene != g_scene) return 0;
+  if (same(scene) != g_scene) return 0;
   for (int i = 0; i < g_nu; i++) { const Area* a = &g_a[g_use[i]];
     if (cx < a->x || cy < a->y || cx >= a->x + a->w || cy >= a->y + a->h) continue;
     if (!a->set || a->hit * 10 < a->bw * a->bh * 9) return 0;
@@ -180,6 +201,7 @@ int CtCenHdRowAt(CtCenHdRow* r, int w, int y, int sy, int k) {
 static void near1(int scene) { for (int i = 0; i < g_n; i++) if (g_a[i].scene == scene && g_a[i].set) CtCen25Want(g_a[i].set); }
 void CtCenHdNear(int scene) {
   if (!CtCenHdOn() || !CtCen25On()) return;
+  scene = same(scene);
   if (scene == 1 || scene == 2) near1(3 - scene);                    // (Crono's house: the other floor is a few steps away)
   near1(scene);                                                      // (asked for last: read first)
 }

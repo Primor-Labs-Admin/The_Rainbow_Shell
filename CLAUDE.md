@@ -1,3 +1,5 @@
 # CLAUDE.md — The Rainbow Shell
 
 Leia [AGENTS.md](AGENTS.md) e [docs/CONTINUIDADE_OFICIAL.md](docs/CONTINUIDADE_OFICIAL.md) antes de iniciar. São as instruções vigentes de continuidade. **Único repositório oficial: Primor-Labs-Admin/The_Rainbow_Shell.** O ctport foi descontinuado por decisão do produtor de 29/12/2026. Nunca envie dados, commits, branches, PRs, releases ou artefatos ao repositório antigo. Não dependa dele para executar o projeto. Referências históricas estão no repositório oficial (ver documentação de continuidade). Confirme HEAD, branch, URLs de fetch/push, CI, versão e pendências; trabalhe na branch autorizada e preserve main, releases, modo Original, interfaces e saves. Não confunda evidências históricas com homologação da versão corrente. Não envie material privado ou comercial.
+
+**Economia de recursos (obrigatório desde 01/01/2027):** antes de criar ou mudar arte, salas 3D, sons ou pacote, leia e siga [docs/ECONOMIA_DE_RECURSOS.md](docs/ECONOMIA_DE_RECURSOS.md). Salas são feitas em 3D e entregues como imagem pronta.

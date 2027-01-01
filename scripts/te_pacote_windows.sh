@@ -91,6 +91,8 @@ cp "$deps/runtime/COPYRIGHT.Godot.txt" "$deps/runtime/LICENSE.Godot.txt" "$R/run
 # ---- Abalone (a interface) com os recursos já importados ----
 cp -a "$repo/abalone/project" "$R/abalone/project"
 rm -rf "$R/abalone/project/.godot"
+# Cinemáticas desligadas (`cinematicas := false` em importar_rom.gd): os vídeos não vão no pacote. No repositório eles ficam.
+if grep -q '^var cinematicas := false' "$repo/abalone/project/importar_rom.gd"; then rm -f "$R/abalone/project/video/"*.ogv; fi
 find "$R/abalone/project" \( -name 'test_*.gd' -o -name '__pycache__' \) -prune -exec rm -rf {} +
 HOME="$(mktemp -d)" "$deps/runtime/godot" --headless --path "$R/abalone/project" --import >/dev/null 2>&1 || true
 [[ -d "$R/abalone/project/.godot/imported" ]] || { echo "importação dos recursos do Abalone falhou"; exit 3; }
@@ -126,6 +128,7 @@ fi
 cp "$R/runtime/LICENSE.Godot.txt" "$R/runtime/COPYRIGHT.Godot.txt" "$R/LICENCAS/"
 cp "$repo/motor/LICENSE" "$R/LICENCAS/LICENSE.motor.txt"
 cp "$repo/motor/snes/LICENSE.LakeSnes.txt" "$R/LICENCAS/"
+cp "$repo/motor/webp/LICENSE.libwebp.txt" "$R/LICENCAS/"
 cp "$repo/scripts/te_pacote_raiz/LICENSE.SDL2.txt" "$R/LICENCAS/"
 cp "$R/kit/setup/python/LICENSE.txt" "$R/LICENCAS/LICENSE.Python.txt"
 # Fonte da interface: cópia original e licença SIL OFL 1.1 no índice central.
