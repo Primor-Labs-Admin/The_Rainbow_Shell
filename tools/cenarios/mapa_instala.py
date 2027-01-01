@@ -113,7 +113,7 @@ def principal(partes, rom, saida, *mais):
     s, pal = chips(open(rom, "rb").read())
     os.makedirs(saida, exist_ok=True)
     for f in os.listdir(saida):                      # (só o que este programa gera)
-        if re.fullmatch(r"([me]\d+_\d+|[df]\d+)_(terreno|objetos|agua)\.webp|([me]\d+_\d+|[df]\d+)_marcas\.txt|mini\d?\.webp|nuvens\.webp|mapa\.txt", f):
+        if re.fullmatch(r"([me]\d+_\d+|[df]\d+)_(terreno|objetos|agua)\.(webp|png)|([me]\d+_\d+|[df]\d+)_marcas\.txt|mini\d?\.webp|nuvens\.webp|mapa\.txt", f):
             os.remove(os.path.join(saida, f))
     linhas = ["# Dobra Viva: o mapa do mundo, ano 1000, desenhado no Blender (tools/cenarios/mapa.py)"]
     base = None
@@ -144,6 +144,11 @@ def principal(partes, rom, saida, *mais):
             else:
                 Image.fromarray(obj, "RGBA").save(os.path.join(saida, n + "objetos.webp"), lossless=True)
             Image.fromarray(np.dstack([ag] * 3), "RGB").save(os.path.join(saida, n + "agua.webp"), lossless=True, method=4)
+            for q in ("objetos", "agua"):                # (o lançador recusa imagem de até 64 bytes: a vazia e pequena vai em PNG)
+                c = os.path.join(saida, n + q + ".webp")
+                if os.path.getsize(c) <= 64:
+                    Image.open(c).save(c[:-4] + "png")
+                    os.remove(c)
             w, h = ter.shape[1] // (16 * K), ter.shape[0] // (16 * K)
             with open(os.path.join(saida, n + "marcas.txt"), "w") as f:
                 f.write("marcas %d %d\n" % (w, h) + "\n".join(" ".join("%08x" % v for v in l) for l in m[y // 16:y // 16 + h, x // 16:x // 16 + w]) + "\n")

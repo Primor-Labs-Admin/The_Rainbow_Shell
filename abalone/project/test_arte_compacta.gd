@@ -14,6 +14,8 @@ func _init():
 	ck(Mods.arquivo_irmao("y.png",tem) == "y.png" and Mods.arquivo_irmao("nada.png",tem) == "nada.png","havendo .png vale ele; sem nenhum, o pedido")
 	ck(not Mods.audio_mp3_cabecalho("lixo".repeat(99).to_ascii_buffer()),"MP3 falso: recusado")
 	ck(not Mods.personagens_hd_png("RIFFxxxxWAVE".repeat(9).to_ascii_buffer()),"WebP falso: recusado")
+	ck(mapa_com(64) == "","mapa do mundo com 64 regiões, 4 minimapas e nuvens: aceito")
+	ck(mapa_com(76) == "mapa/mapa.txt","mapa do mundo com linhas demais: recusado")
 	var raiz := OS.get_environment("TRS_ARTE")
 	if raiz.begins_with("/tmp/"):
 		um(raiz,"dobra_viva","/mundo_25d/mapa/",".webp",func(s): return Mods.mundo_25d_instalado(raiz,s) != "","Dobra Viva")
@@ -33,3 +35,10 @@ func um(raiz: String, id: String, pasta: String, fim: String, vale: Callable, no
 			DirAccess.rename_absolute(c+".fora",c)
 			return
 	ck(false,nome+": nenhum arquivo "+fim)
+# Uma pasta inventada do Dobra Viva, com n regiões no mapa do mundo.
+func mapa_com(n: int) -> String:
+	var png := PackedByteArray([137,80,78,71,13,10,26,10])
+	png.resize(80)
+	var mapa := "mini a.png\n".repeat(4)+"nuvens a.png a395845f\n"+"regiao F1 0 0 a.png a.png a.txt a.png\n".repeat(n)
+	var textos := {"salas/cenario.txt":"area 1 0 0 a.txt a.png\nrelevo a.png relevo_a.txt\n","mapa/mapa.txt":mapa,"personagens_mapa/mundo.txt":"escala 4\nfolha a.png\ncelula 1 1 1 1\n"}
+	return Mods.mundo_25d_problema(func(c): return textos[c].to_ascii_buffer() if textos.has(c) else png if c.ends_with(".png") else "marcas 1 1\n0123456789abcdef\n".to_ascii_buffer())
