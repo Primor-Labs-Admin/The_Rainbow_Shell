@@ -666,6 +666,34 @@ def guardia():
     torreao(277.9, 174.3, 1.7, 26, 34.6, 8.6, b, True)
 
 
+def magus():
+    """O castelo do Magus (ano 600): portão com duas agulhas, salão de empena, muro dos fundos e o canto direito desmoronado."""
+    b = G0 + .3
+    p = lambda *q: [(x, y + b) for x, y in q]                # (pontos dados pelo pé do muro no mapa)
+    muralha(p((1221, 671), (1231, 665), (1248.4, 665), (1259, 671)), b - 2, b + 9.5, "velha", "velha", 1.0, False)
+    muralha(p((1221, 671), (1221.4, 682)), b - 2, b + 7.5, "velha", "velha", 1.0, False)
+    muralha(p((1221.4, 682.4), (1230.3, 685.2)), b - 2, b + 8, "velha", "velha", 1.1, False)
+    muralha(p((1230.3, 685.4), (1248.6, 685.4)), b - 2, b + 8.6, "velha", "velha", 1.3, False)
+    for x, y, r, hw, hr in ((1231, 666.5, 1.9, 12.6, 5.5), (1248.4, 666.5, 1.9, 12.4, 5.5), (1220.9, 673, 2.2, 12.4, 6.4), (1259, 673, 2.2, 12.6, 8.4), (1221.4, 684.2, 2.2, 10.6, 8.6), (1230.3, 687, 2.0, 10.8, 8.2), (1248.6, 687, 2.0, 10.8, 8.2)):
+        torre(x * 6, y * 6, r * 6, hw * 6, hr * 6, "ceu", b, 14, 0, "velha", "velha")
+    d = 685.4 + b + 1.3
+    for k, (l, a) in enumerate(((2.9, 5.6), (2.1, 4.6))):       # o portão
+        solido("velha" if not k else "negro", [(1239.6 + l * math.cos(q), d, b + a * math.sin(q)) for q in np.linspace(0, math.pi, 13)], [(1239.6 + l * math.cos(q), d + .5 + .15 * k, b + a * math.sin(q)) for q in np.linspace(0, math.pi, 13)])
+    casa(1235.2 * 6, 652.3 * 6, 46, 90, 72, 60, 38, "ceu", b, False, "velha")
+    casa(1245 * 6, 659.6 * 6, 30, 90, 34, 54, 26, "ceu", b, False, "velha")
+    muralha(p((1250.4, 685), (1253.6, 682.8)), b - 2, b + 5.6, "velha", "velha", 1.0, False)
+    muralha(p((1253.6, 682.8), (1256.4, 680.6)), b - 2, b + 2.8, "velha", "velha", 1.0, False)
+    muralha(p((1259.6, 673.5), (1260.6, 677)), b - 2, b + 4.2, "velha", "velha", 1.0, False)
+    q = np.random.default_rng(7)
+    for _ in range(38):                                      # o entulho do canto caído
+        e, l = q.uniform(0, 1), q.uniform(.35, 1.0)
+        x, y = 1253 + 8 * e + q.normal() * 1.1, 683 - 6.5 * e + q.normal() * 1.3
+        caixa("velha", giro(x, y + b, q.uniform(0, 90)), -l, l, -l * .7, l * .7, b - .8, b + l * q.uniform(.7, 1.5))
+    for _ in range(26):
+        x, y = q.uniform(1223, 1258), q.uniform(674, 682)
+        solido("hera", [(*k, b - .6) for k in anel(x, y + b, q.uniform(.8, 1.8), 7)], [(*k, b + q.uniform(.5, 1.1)) for k in anel(x, y + b, .5, 7)])
+
+
 def medina():
     """O castelo em ruínas de Medina: quatro muros, torres nos cantos, o salão no meio e hera por cima."""
     b, cx = G0 + .3, 1240.0
@@ -810,11 +838,11 @@ LISTA = ([(364, 270, arco, (VX, VY)), (924, 350, arco, (VX + 560, VY + 80, CHORA
 if ANO == "600":
     TRUCE6 = {"azul": "telha6", "verde": "vinho"}
     DORINO6 = {"azul": "malva", "verde": "vinho"}
-    MEDINA6 = {"anil": "carmim", "azul": "carmim", "agulha": "agulha6", "ceu": "carmim", "uva": "vinho"}
+    MAGUS6 = {"anil": "carmim", "azul": "carmim", "agulha": "agulha6", "ceu": "carmim", "uva": "vinho"}
     LISTA = [(364, 270, arco, (VX, VY, TRUCE6)), (414, 325, porto, (VX, VY, TRUCE6)), (280, 180, guardia, (0, 0, {"anil": "carmim", "agulha": "agulha6"})), (200, 257, catedral, (0, 0, TRUCE6)),
              (284, 542, arco, (VX - 80, VY + 272, DORINO6)), (334, 581, porto, (VX - 80, VY + 256, DORINO6)), (327, 845, arco, (VX - 40, VY + 592, TRUCE6, True)), (446, 885, porto, (VX + 32, VY + 560, TRUCE6)),
              (416, 817, duas, (VX - 16, VY + 560, TRUCE6)), (1168, 785, duas, (VX + 736, VY + 528, TRUCE6)), (1182, 853, porto, (VX + 768, VY + 528, TRUCE6)), (1137, 822, poco, (VX + 753, VY + 528)),
-             (407, 657, sozinha, (307, 556, TRUCE6)), (1110, 787, sozinha, (1010, 686, TRUCE6)), (1032, 246, piramide, (32, 0)), (1240, 668, medina, (0, 0, MEDINA6))]
+             (407, 657, sozinha, (307, 556, TRUCE6)), (1110, 787, sozinha, (1010, 686, TRUCE6)), (1032, 246, piramide, (32, 0)), (1240, 668, magus, (0, 0, MAGUS6))]
 for x, y, f, a in LISTA:
     if perto(x, y, 110):
         copia(f, *a)
@@ -953,6 +981,7 @@ def fbm(x, y, sem, oit=4, crista=False):
 
 
 SERRA = None
+GRUTAS = ((535, 669, 51), (711, 528, 52)) if ANO == "600" else ()
 
 
 def montanha(xp, yp, esq, dir_, yb, sem):
@@ -977,6 +1006,9 @@ def montanha(xp, yp, esq, dir_, yb, sem):
     h += (.7 * fbm(x / 3.4, d / 3.4, sem + 3, 3) + 1.1 * fbm(x / 5, d / 8, sem + 7, 4, True)) * np.clip(h / 6, 0, 1)
     h = np.clip(h, 0, hm + .6)
     h[(cai <= 0) | (u >= 1)] = 0
+    for gx, gy, _ in GRUTAS:                              # (o lugar da boca da caverna e do túnel)
+        h[(np.abs(x - gx) < 7.5) & (d > gy + G0 - 10)] = 0
+        h[(np.abs(x - gx) < 16) & (d > gy + G0 - 1)] = 0
     ny, nx = h.shape
     ys, xi = np.mgrid[0:ny - 1, 0:nx - 1]
     i = (ys * nx + xi).ravel()
@@ -999,6 +1031,37 @@ if ANO == "600":
 for q in SERRAS:
     if perto((q[2] + q[3]) / 2, (q[1] + q[4]) / 2, 100):
         montanha(*q)
+
+
+def gruta(x, y, sem, tapada):
+    """A boca da caverna no pé da montanha (ano 600): um arco de rocha com o túnel escuro; x é o meio e y a soleira no mapa. Tapada: um pedregulho na entrada."""
+    b, f = G0 - .6, y + G0
+    na, ns = 41, 23
+    a, t = np.meshgrid(np.linspace(0, math.pi, na), np.linspace(0, 1, ns))
+    # do fundo do túnel à beirada da boca, e dela por fora até sumir dentro da montanha
+    dentro = np.clip(t / .35, 0, 1)
+    fora = np.clip((t - .35) / .65, 0, 1)
+    gordo = np.sin(np.clip(fora * 1.6, 0, 1) * math.pi / 2)
+    ru, rh = 4.9 + 5.6 * gordo, 7.2 + 4.4 * gordo
+    d = f - 9 * (1 - dentro) - 15 * fora ** 1.5 + .8 * np.sin(np.clip(fora * 4, 0, 1) * math.pi)
+    nz = .9 * fbm(a * 2.2 + sem, t * 5, sem, 4, True) * np.clip(fora * 4, .15, 1)
+    X, Hh = x + np.cos(a) * (ru + nz), np.sin(a) ** .8 * (rh + nz)
+    i = (np.mgrid[0:ns - 1, 0:na - 1][0] * na + np.mgrid[0:ns - 1, 0:na - 1][1]).ravel()
+    o = objeto("obj_gruta", np.stack([X, -(d + .5 * nz), b + Hh], -1).reshape(-1, 3).tolist(), np.stack([i, i + 1, i + na + 1, i + na], -1).tolist(), SERRA, True)
+    o.data.attributes.new("sulco", "FLOAT", "POINT").data.foreach_set("value", np.clip(1 - dentro * 1.2, 0, 1).astype(np.float32).ravel())
+    o.data.attributes.new("verde", "FLOAT", "POINT").data.foreach_set("value", np.clip((1.6 - Hh) / 2 * (fora > .15), 0, 1).astype(np.float32).ravel())
+    p = [(x + 5.6 * math.cos(q), f - 5, b + 8 * math.sin(q)) for q in np.linspace(0, math.pi, 15)]
+    objeto("obj_breu", [(u, -v, w) for u, v, w in p], [tuple(range(15))], MA["negro"])
+    q = [(x - 4.8, f - 5, G0 + .15), (x + 4.8, f - 5, G0 + .15), (x + 4.4, f - 1.2, G0 + .15), (x - 4.4, f - 1.2, G0 + .15)]
+    objeto("obj_soleira", [(u, -v, w) for u, v, w in q], [(0, 1, 2, 3)], MA["negro"])
+    if tapada:
+        for k, (u, v, w, r) in enumerate(((0, .6, 3.6, 5.0), (-4.2, 1.6, 1.3, 2.0), (4.0, 1.8, 1.1, 1.7))):
+            me = pedra(40 + k)
+            me.materials.clear()
+            me.materials.append(SERRA)
+            o = bpy.data.objects.new("obj_tampa%d" % k, me)
+            o.location, o.scale = (x + u, -(f + v) * R2, (G0 + w - .4) * R2), (r, r * .8, r * 1.05)
+            S.collection.objects.link(o)
 
 
 # ---------- árvores, pedras e capim: o lugar de cada um é sorteado no mapa inteiro, para os pedaços combinarem
@@ -1135,7 +1198,7 @@ def sorte(nome, k, n):
 p = T.p
 livre = np.ones(p["mar"].shape, bool)                 # onde há peça, não nasce nada
 for x, y, f, a in LISTA:
-    w, h = {"arco": (34, 40), "porto": (48, 50), "duas": (20, 18), "feira": (20, 17), "disco": (17, 14), "tanque": (18, 17), "poco": (9, 8), "guardia": (42, 48), "medina": (26, 24), "piramide": (11, 9), "lapide": (8, 8), "catedral": (18, 18), "sozinha": (16, 13)}[f.__name__]
+    w, h = {"arco": (34, 40), "porto": (48, 50), "duas": (20, 18), "feira": (20, 17), "disco": (17, 14), "tanque": (18, 17), "poco": (9, 8), "guardia": (42, 48), "medina": (26, 24), "magus": (24, 23), "piramide": (11, 9), "lapide": (8, 8), "catedral": (18, 18), "sozinha": (16, 13)}[f.__name__]
     livre[max(0, y - h):y + h, max(0, x - w):x + w] = False
 miolo_mata = C.N.distance_transform_edt(p["mata"]) >= 2.2
 PINHAL = p.get("pinhal", np.zeros_like(livre))
@@ -1165,6 +1228,9 @@ for k, (x, y) in enumerate(p["pinho"]):
         for me in (PI[k % 3], TR):
             solto("planta_p%d%s" % (k, me.name[:2]), me, x, y, h, (.86,) * 3)
 PE = [pedra(k) for k in range(9)]
+for x, y, k in GRUTAS:                                 # (GRUTA=0: a do sul ainda tapada, no começo da história)
+    if perto(x, y, 60):
+        gruta(x, y, k, k == 51 and os.environ.get("GRUTA") == "0")
 for k, (x, y) in enumerate(sorteio(p["penha"] & (T.gr > .06), 1.3, 6)):
     if perto(x, y, 12):
         r = sorte("pedra", k, 7)

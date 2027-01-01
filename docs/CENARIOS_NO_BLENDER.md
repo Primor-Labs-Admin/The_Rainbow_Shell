@@ -124,5 +124,6 @@ O relevo da pedra anda na direção da câmera (`empurra`): muda a forma e a som
 depois `mapa_le.py FOTO600 ONDE600.npz CONF.png FOTO1000`, `mapa.py` com `ANO=600` e `mapa_instala.py ... --epoca 600 PARTES ONDE600.npz --epoca-depois 600 PARTES2 ESTADO`.
 - As cores da ROM parada enganam: no jogo os telhados de 600 são de barro e vinho, os de Dorino, cinza-arroxeados, e os do castelo, vermelhos.
 - PARTES2 guarda o que a história muda: a ponte Zenan consertada (`PONTE=1`, pedaço 224 432 48 96) e o deserto em volta da casa da Fiona (pedaço 352 608 112 96, com o
-  ONDE lido de `mapa_estado.py ROM PASTA ESTADO 1 0`). ESTADO é o mapa na memória do jogo (`CT_MAPA_ESTADO`, regravado de tempos em tempos: a história o muda depois do primeiro quadro).
+  ONDE lido de `mapa_estado.py ROM PASTA ESTADO 1 0`) e a gruta do sul ainda tapada, que é o começo da história (`GRUTA=0`, pedaço 512 640 48 48).
+  Como cada pedaço só olha as marcas do seu lugar, um ESTADO só pode juntar momentos diferentes da história. ESTADO é o mapa na memória do jogo (`CT_MAPA_ESTADO`, regravado de tempos em tempos: a história o muda depois do primeiro quadro).
 - O motor aceita 64 regiões: 24 do ano 1000, 24 do ano 600 e as que a história muda.
