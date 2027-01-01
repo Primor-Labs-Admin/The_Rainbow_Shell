@@ -128,7 +128,7 @@ static func vestir_dialogo(d, sim: bool) -> void:
 		b.custom_minimum_size.x = 460.0 if sim else 220.0
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if sim else Control.SIZE_FILL
 	d._dica.alignment = BoxContainer.ALIGNMENT_CENTER if sim else BoxContainer.ALIGNMENT_BEGIN
-	(d._dica.get_child(3) as Label).text = "↑ ↓" if sim else "← →"
+	if not d._dica.has_meta("fixa"): (d._dica.get_child(3) as Label).text = "↑ ↓" if sim else "← →"
 
 static func botoes_lado_a_lado(d) -> void:
 	d._linha.vertical = false

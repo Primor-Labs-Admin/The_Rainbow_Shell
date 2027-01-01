@@ -3,6 +3,7 @@
 // (CT_ORQUESTRA, sound/orquestra.h), musica_NN_orquestra.wav (a segunda saída, instrumentos trocados por gravações).
 // Liga com CT_MUSICA_EXTRAI=PASTA CT_MUSICA_IDS=2A,0C [CT_MUSICA_SEGUNDOS=60]. Só lê o chip: o jogo não muda.
 #include "musica_extrai.h"
+#include "sound/external_playback.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +36,9 @@ int CtMusicaExtrai(CtAudio* a, uint8_t* mem7E, const char* pasta, CtOrquestra* o
   int seg = getenv("CT_MUSICA_SEGUNDOS") ? atoi(getenv("CT_MUSICA_SEGUNDOS")) : 60;
   if (seg < 1 || seg > 600) seg = 60;
   if (orq && !CtOrquestraAttach(orq, a)) { fprintf(stderr, "musica-extrai: a orquestra não ligou\n"); return 0; }
+  CtPlayback* pb = NULL;   // mod de músicas inteiras (sound/trilha.h): a segunda saída toca com elas
+  if (!orq && CtPlaybackTrilha(&pb, getenv("CT_MODS_DIR"), getenv("CT_ORQ_MOD")) && !CtPlaybackAttach(pb, a)) return 0;
+  const int dois = orq || pb;
   long nq = (long)seg * 60;
   int16_t* chip = malloc((size_t)nq * POR_QUADRO * 2 * sizeof *chip);
   int16_t* alt = malloc((size_t)nq * POR_QUADRO * 2 * sizeof *alt);
@@ -61,7 +65,7 @@ int CtMusicaExtrai(CtAudio* a, uint8_t* mem7E, const char* pasta, CtOrquestra* o
     char path[1200];
     snprintf(path, sizeof path, "%s/musica_%02lX_chip.wav", pasta, id);
     if (!gravaWav(path, chip, n)) { fprintf(stderr, "musica-extrai: falhou %s\n", path); continue; }
-    if (orq) {
+    if (dois) {
       snprintf(path, sizeof path, "%s/musica_%02lX_orquestra.wav", pasta, id);
       if (!gravaWav(path, alt, n)) { fprintf(stderr, "musica-extrai: falhou %s\n", path); continue; }
     }

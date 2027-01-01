@@ -9,7 +9,7 @@
 //     anda HERO DIR CELL N T                      N cells in a row (from CELL), T game frames each, around while it walks
 //     ocioso HERO CELL                            2 cells in a row (from CELL): the pose the game turns to when nobody has
 //                                                 pressed anything for 240 frames, in the game's own steps; optional
-//     quadro ANIM CELL                            the Epoch and its shadow: the cell for the animation step the game holds at
+//     quadro ANIM CELL                            the Epoch and its shadow, the ferry: the cell for the animation step the game holds at
 //                                                 C3:ANIM (hex: the address of its `04` step)
 // `celula` holds for the lines after it (each sheet may have its own). A hero is replaced only when all four directions have
 // both lines, and a step of the Epoch only when it is listed; the others keep the game's own pixels. The game state
@@ -18,7 +18,7 @@
 #define CT_SPRITE_MUNDO_H
 #include <stdint.h>
 #define CT_SPRMUNDO_SCALE 4
-#define CT_SPRMUNDO_MAX 5                          // the party's three, the Epoch and its shadow
+#define CT_SPRMUNDO_MAX 8                          // the party's three, the Epoch and its shadow, the ferry
 typedef struct CtSprMundoArt { const uint8_t* rgba; int stride, w, h, ox, oy; } CtSprMundoArt;   // stride in pixels; w, h: game pixels
 typedef struct CtSprMundoObj {
   int key, pri, math, ord, x, y;                   // the object (world.h's key), its OBJ priority, 1 = its palette takes the

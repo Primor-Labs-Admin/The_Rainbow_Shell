@@ -570,6 +570,7 @@ typedef struct {
   uint8_t* layRgb[6]; uint8_t* layCov[6]; int layW[6], layH[6], layDirty;   // CtFieldSceneLayers, built on demand
   int bakedO[4];                           // the layer offsets the last bake drew at (l2ox l2oy l3ox l3oy then)
   unsigned bakeGen;                        // bakes so far, whole or a window's (CtFieldSceneBakeGen)
+  uint32_t layStamp;                       // the drawing's own number (CtSceneLayers.stamp)
   uint64_t layKey;                         // what CtFieldSceneLayers' pictures were drawn from (layersKey)
   uint8_t* bakeMotCov;                     // ...and the layer the pixel's picture comes from: the main screen's, else the
                                            //   sub screen's where only it shows (motion.h: what the pixel moves with)
@@ -1421,7 +1422,9 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
                  L->nchips, palc, ordPri[i], ordBit[i], NULL, L->tprio, L->tpw, L->tph, 0, 0, L->mapRing, L->held);
     }
     sd->layDirty = 0;
+    static uint32_t drawn; if (!++drawn) drawn = 1; sd->layStamp = drawn;
   }
+  o->stamp = sd->layStamp;
   for (int i = 0; i < 6; i++) { o->rgb[i] = sd->layRgb[i]; o->cov[i] = sd->layCov[i]; o->w[i] = sd->layW[i]; o->h[i] = sd->layH[i]; }
   o->mainT = main_t; o->subT = sub_t; o->blendEn = blend_en; o->subOp = sub_op; o->half = half; o->backEn = back_en;
   o->objMain = sd->scrOn ? sd->scrObjM != 0 : (sceneScreen(sd) & 0x08) != 0;

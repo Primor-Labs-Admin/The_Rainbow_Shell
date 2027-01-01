@@ -92,6 +92,14 @@ for m in "${mods[@]}"; do
 done
 install -m644 "$repo/scripts/te_pacote_raiz/mods-LEIA-ME.txt" "$R/mods/LEIA-ME.txt"
 mkdir -p "$R/mods/.installed"
+# 1.1.9: módulos grandes já instalados (Dobra Viva, Sprites em HD): TRS_PRONTOS = pasta com um módulo por pasta
+if [[ -n "${TRS_PRONTOS:-}" ]]; then
+  for m in dobra_viva sprites_hd; do
+    [[ -f "$TRS_PRONTOS/$m/mod.json" ]] || { echo "falta $TRS_PRONTOS/$m"; exit 3; }
+    cp -r "$TRS_PRONTOS/$m" "$R/mods/.installed/$m"
+  done
+  find "$R/mods/.installed" -type d -exec chmod 755 {} + ; find "$R/mods/.installed" -type f -exec chmod 644 {} +
+fi
 
 # Licenças em um só lugar
 cp "$R/runtime/LICENSE.Godot.txt" "$R/runtime/COPYRIGHT.Godot.txt" "$R/LICENCAS/"
@@ -106,7 +114,7 @@ cp "$repo/docs/MADREPEROLA_USO.md" "$R/MADREPEROLA.txt"
 
 # Versão
 {
-  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.1.7}" "$(date -u +%Y-%m-%d)"
+  printf 'The Rainbow Shell %s — pacote montado em %s\n' "${TRS_VERSAO:-1.1.9}" "$(date -u +%Y-%m-%d)"
   printf 'Commit: %s (alterações locais não commitadas: %s)\n' "$rev" "$dirty"
   printf 'Godot: %s\n' "$("$R/runtime/godot" --version)"
   printf 'Motor sha256: %s\n' "$(sha256sum "$R/motor/TheRainbowShell-motor" | cut -d' ' -f1)"

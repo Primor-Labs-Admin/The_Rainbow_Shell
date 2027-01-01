@@ -151,6 +151,8 @@ var inicio := false                        # menu aberto como tela inicial (ao a
 const CASA := [
 	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie a aventura, carregue uma partida ou prepare o jogo."},
 	{"id":"geral","nome":"Configurações","icone":"tela","desc":"Tela, efeitos, som, controles, salvamentos e mods."},
+	{"id":"hd_world","nome":"Dobra Viva","icone":"tela","desc":"Prévia dos cenários e personagens redesenhados. Por enquanto, só a região de Truce em 1000 A.D."},
+	{"id":"chamado","nome":"Enviar chamado","icone":"estado","desc":"Relate um bug, dê uma sugestão ou peça uma inclusão. O texto vai direto para o canal, sem sair daqui."},
 	{"id":"sair","nome":"Sair","icone":"sair","desc":"Fecha o programa."},
 	{"id":"update_download","nome":"Baixar atualização","icone":"rom","desc":""},
 ]
@@ -486,6 +488,10 @@ func _casa_ativar(i: int) -> void:
 			host._home_play()
 		"geral":
 			ir_aba(CASA[i]["id"])
+		"hd_world":
+			host._home_hd_world()
+		"chamado":
+			host._menu_ativar("chamado_abrir")
 		"sair":
 			host._menu_ativar("sair")
 		"update_download":
@@ -595,7 +601,7 @@ func _montar_casa() -> void:
 	casa.add_child(casa_secao)
 	for i in CASA.size():
 		var cx := PanelContainer.new()
-		cx.position = Vector2(0, 448 if i==3 else 210 + i * 82)
+		cx.position = Vector2(0, 186 + i * 53)
 		cx.custom_minimum_size = Vector2(372, 56)
 		var st := _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
 		st.content_margin_top = 4
@@ -666,6 +672,32 @@ static func letra_tema(tema: String) -> Font:
 	return _letras[tema]
 
 
+
+## Abalone: onde começa e que largura tem cada opção da linha. Passo fixo; se a letra maior ou uma opção a mais
+## não couber nele, as opções seguem a largura de cada texto e dividem a sobra, sem encostar nem sair da tela.
+func _casa_faixa() -> Array:
+	var n := _casa_count()
+	var passo := 232.0 if n < CASA.size() else 200.0
+	var larg := []
+	var soma := 0.0
+	var cabe := true
+	for i in casa_nos.size():
+		var t: float = casa_nos[i]["rotulo"].get_combined_minimum_size().x
+		larg.append(t)
+		if i < n:
+			soma += t
+			cabe = cabe and t + 46.0 <= passo
+	var r := []
+	var x := 56.0
+	var vao := clampf((1180.0 - soma) / maxf(n - 1, 1), 16.0, 72.0)
+	for i in casa_nos.size():
+		if cabe:
+			r.append(Vector2(56.0 + i * passo, passo - 8.0))
+		else:
+			r.append(Vector2(x, larg[i] + minf(vao, 46.0) - 2.0))
+			x += larg[i] + vao
+	return r
+
 ## A tela inicial tem uma disposição por interface: Madrepérola (e Rebirth) = coluna à esquerda e quadro embaixo;
 ## Abalone = sem painéis, as opções numa linha ao pé da arte; Time Egg = um só instrumento, com tudo na mesma placa.
 func _layout_casa() -> void:
@@ -684,6 +716,7 @@ func _layout_casa() -> void:
 	casa_coluna.position = Vector2(56, 126) if egg else Vector2(0, 120)
 	casa_coluna.size = Vector2(430, 528) if egg else Vector2(372, 390)
 	casa_secao.position = Vector2(88, 150) if egg else Vector2(34, 144)
+	var faixa := _casa_faixa() if ab else []
 	for i in casa_nos.size():
 		var cx: PanelContainer = casa_nos[i]["caixa"]
 		var hb: HBoxContainer = cx.get_child(0)
@@ -691,14 +724,14 @@ func _layout_casa() -> void:
 		casa_nos[i]["icone"].self_modulate.a = 0.0 if tema_visual == "rebirth" else 1.0   # lá o cenário os desenha
 		hb.alignment = BoxContainer.ALIGNMENT_BEGIN
 		if ab:
-			cx.position = Vector2(56 + i * 262, 546)
-			cx.custom_minimum_size = Vector2(246, 44)
+			cx.position = Vector2(faixa[i].x, 546)
+			cx.custom_minimum_size = Vector2(faixa[i].y, 44)
 		elif egg:
-			cx.position = Vector2(76, 184 + i * 58)
-			cx.custom_minimum_size = Vector2(390, 50)
+			cx.position = Vector2(76, 182 + i * 41)
+			cx.custom_minimum_size = Vector2(390, 40)
 		else:
-			cx.position = Vector2(0, 448 if i == 3 else 210 + i * 82)
-			cx.custom_minimum_size = Vector2(372, 56)
+			cx.position = Vector2(0, 186 + i * 53)
+			cx.custom_minimum_size = Vector2(372, 50)
 		cx.size = cx.custom_minimum_size
 	var x := 68.0 if ab else (92.0 if egg else 440.0)
 	var w := 1000.0 if ab else (358.0 if egg else 770.0)
@@ -976,11 +1009,11 @@ func atualizar() -> void:
 			no["icone"].sel = sel
 			no["icone"].queue_redraw()
 		casa_nos[0]["rotulo"].text = "Retomar partida" if host._game_running() else "Jogar"
-		casa_nos[2]["rotulo"].text = "Sair da partida" if host._game_running() else "Sair"
-		casa_nos[3]["rotulo"].text = tr("Baixar atualização")
+		casa_nos[4]["rotulo"].text = "Sair da partida" if host._game_running() else "Sair"
+		casa_nos[5]["rotulo"].text = tr("Baixar atualização")
 		casa_titulo.text = casa_nos[casa_cursor]["rotulo"].text
-		casa_desc.text = "Volte à partida aberta sem reiniciar." if casa_cursor == 0 and host._game_running() else ("Encerre somente após confirmar; salve antes de sair." if casa_cursor==2 and host._game_running() else CASA[casa_cursor]["desc"])
-		if casa_cursor==3: casa_desc.text=host._update_description()
+		casa_desc.text = "Volte à partida aberta sem reiniciar." if casa_cursor == 0 and host._game_running() else ("Encerre somente após confirmar; salve antes de sair." if casa_cursor==4 and host._game_running() else CASA[casa_cursor]["desc"])
+		if casa_cursor==5: casa_desc.text=host._update_description()
 		casa_modo.text = tr(host._menu_modo_texto()).to_upper()
 		casa_pend.text = host._menu_pendente()
 		situacao.text = host._menu_situacao()
@@ -1357,6 +1390,7 @@ func aplicar_acessibilidade(reduzir: bool, escala: float) -> void:
 			lista.modulate.a = 1.0
 	if palco != null:
 		_escalar_rotulos(palco)
+	_layout_casa.call_deferred()            # no fim do quadro, quando os textos já têm a medida nova
 	assinatura = ""                         # refaz as linhas com o tamanho novo no proximo atualizar()
 
 

@@ -41,7 +41,10 @@ var inbox_entries: Array = []
 const SOURCE_RECEIPT := ".trs-source-sha256"
 # 27/12: Vozes 6cdd36d9 (R14.16) = e671d442 plus voz_crono/en/t7.mp3: Confuse now says its own name in English.
 # 27/12: Vozes 67becd9b (R14.17) = 6cdd36d9 plus clearer English: Crono's Slash, and the X-Strike and Antipode 1-3 unisons.
+# 31/12: Vozes b0044ba1 = 9e2329d9 sem a orquestra antiga (de outro autor).
 const VOZES_ANTERIORES := [
+	"3dd049d3a3a3fc0808275587512e419812362a5d56f72b4f8fd1536d0cb84b0c",   # só no pacote de teste
+	"9e2329d9a91fc26aef98e2ac37a90c7369a0781d19e9cc68595a5ad4985e4bcd",
 	"6cdd36d9e70b84ce132ab85784de4eb20b2cda609eed71ec3480d4d4c0b05420",
 	"642bae7d387d0c26ccf54ece52ccfc301bf7409674ebfef6a5fc11bf8dd41bac",
 	"24a3ebf65dfce0828b6e38ee72669ac27de14c5cad3bc6552c42fbe978f4e3ec",
@@ -125,12 +128,14 @@ const IDIOMA_ANTERIORES := [
 const PLAY_BUNDLED := {
 	"Extensoes.trsmod": "209624fdbb1ce608b6a8098ade187e054e350f5a8c8a2907e612224b033095d4",
 	"Idioma.trsmod": "032b93ce8903330b9b37b1d6ab28abdf6f8cce76fe28c8e7192a76a50790e176",
-	"Vozes.trsmod": "9e2329d9a91fc26aef98e2ac37a90c7369a0781d19e9cc68595a5ad4985e4bcd",
+	"Vozes.trsmod": "b0044ba146ef1a69370b1c2abd7aa8d72dda2a13fdd0eace8b8e4857587e72ab",
 	"Widescreen.trsmod": "9cc31655975de0ce6631e3e3d208b26910ca89169af41ff2e2686106d45b0d18",
 }
 
 # 23/12: pacotes opcionais que podem vir na pasta mods junto dos quatro (hash fixado, como os outros). Nunca impedem a
 # instalação dos quatro; instalam e já vêm ligados ("Todos os ataques e dor" nas vozes dos inimigos e chefes).
+# 1.1.9: Dobra Viva e Sprites em HD já vêm prontos em mods/.installed (passam do limite de um .trsmod).
+const PRONTOS := ["dobra_viva","sprites_hd"]
 const PLAY_OPCIONAIS := {
 	"Inimigos.trsmod": "7f2ec6dd7e6e72ae4c39f33a074cf9947064a4df040eb0e256427f7e1fe16233",
 }
@@ -317,6 +322,7 @@ func _ready() -> void:
 	_display_apply()
 	_play_first_run()
 	_play_update()
+	if _ligar_prontos(): _save_choices()   # quem atualiza da 1.1.8 também vê a prévia
 	_srm_prepare()
 	_release_updates_setup()
 
@@ -520,7 +526,7 @@ func _play_first_run() -> void:
 		return
 	var d := DirAccess.open(root)
 	# Instalação "vazia": nenhum módulo instalado (sobra de abertura anterior, como .choices.json, não conta).
-	if d == null or not d.get_directories().is_empty():
+	if d == null or Array(d.get_directories()).any(func(x): return not x in PRONTOS):
 		return
 	for f in d.get_files():
 		if f != ".choices.json" or d.is_link(f):
@@ -567,6 +573,7 @@ func _play_first_run() -> void:
 	choices["efeitos_video"] = "original"
 	choices["janelas_transparentes"] = "medio"
 	converter.map_history=true
+	_ligar_prontos()
 	_save_choices()
 	_msg("Recursos iniciais instalados: português, vozes, sons novos de batalha, tela ampla e perfil visual. Ajuste-os nas configurações.")
 
@@ -581,6 +588,15 @@ func _play_prev_hashes(name_: String) -> Array:
 	elif name_ == "Idioma.trsmod": prev = IDIOMA_ANTERIORES
 	elif name_ == "Inimigos.trsmod": prev = INIMIGOS_ANTERIORES
 	return prev
+
+# Dobra Viva e Sprites em HD começam ligados; a escolha de quem joga, depois de feita, fica como está.
+func _ligar_prontos() -> bool:
+	var mudou := false
+	for m in mods:
+		if m["id"] in PRONTOS and not choices.has(m["id"]):
+			choices[m["id"]] = "ligado"
+			mudou = true
+	return mudou
 
 func _play_update_precisa(d: DirAccess) -> bool:
 	var atuais := PLAY_BUNDLED.values() + PLAY_OPCIONAIS.values()
@@ -604,6 +620,10 @@ func _play_update() -> void:
 	if not _play_update_precisa(d):
 		return
 	# A refresh forgets the choices of modules whose old package left the folder: the file on disk still has them.
+	# A orquestra antiga saiu do pacote de vozes na 1.1.9: sai também de quem atualiza.
+	if not d.is_link("orquestra") and _source_receipt("orquestra") in VOZES_ANTERIORES:
+		Mods._apagar(root.path_join("orquestra"))
+		choices.erase("orquestra")
 	var kept := choices.duplicate()
 	if d.file_exists(".choices.json") and not d.is_link(".choices.json"):
 		var v = JSON.parse_string(FileAccess.get_file_as_string(_choice_path()))
@@ -650,7 +670,7 @@ func _play_update() -> void:
 				if kept.has(id) and d.dir_exists(id):
 					choices[id] = kept[id]
 			_save_choices()
-			_msg("Pacote atualizado: "+name_+". Suas escolhas foram mantidas; recursos novos começam desligados.")
+			_msg("Pacote atualizado: "+name_+". Suas escolhas foram mantidas. A Dobra Viva e os Sprites em HD vêm ligados: desligue em Dobra Viva, se preferir.")
 
 func _prepare_inbox() -> bool:
 	if not Mods.native_root_safe(inbox.get_base_dir()):
@@ -837,7 +857,7 @@ func _refresh_mods() -> void:
 			hashes[digest] = true
 	mods = []
 	for m in scan["mods"]:
-		if hashes.has(_source_receipt(m["id"])):
+		if hashes.has(_source_receipt(m["id"])) or m["id"] in PRONTOS:
 			if m["id"] == "magias_rapidas":   # 27/12: no longer experimental; the published package still says so
 				m["name"] = String(m["name"]).replace(" (experimental)","")
 				for opt in m["options"]: opt["name"] = String(opt["name"]).replace(" experimental","")
@@ -1279,6 +1299,7 @@ func _menu_linhas_base(tab: String) -> Array:
 			rows.append(_line("info","A ROM não se instala aqui","","info","A preparação da ROM acontece ao escolher Jogar. Esta aba cuida só dos mods."))
 		"sobre":
 			rows.append(_line("info","The Rainbow Shell",release_updates.installed if release_updates!=null and not release_updates.installed.is_empty() else "DEV09","info","Produção e direção criativa: Capivara Elétrica. Canal: @CapivaraEletricaLab. Projeto independente; Chrono Trigger pertence aos seus titulares."))
+			rows.append(_line("chamado_abrir","Enviar chamado","","acao","Relate um bug, dê uma sugestão ou peça uma inclusão. O texto vai direto para o canal, sem sair daqui."))
 			rows.append(_line("update_check","Verificar atualizações",_update_status(),"acao","Consulta opcional ao GitHub oficial. Nenhuma conexão é necessária para jogar."))
 			if _update_available(): rows.append(_line("update_download","Baixar atualização",release_updates.latest,"acao",_update_description()))
 			rows.append(_line("info","Vídeos","Canal AiGamime","info","Os vídeos de abertura do jogo (a partir desta versão) são do canal AiGamime no YouTube (youtube.com/@AIGamime), usados com autorização do autor. Os créditos dos próximos vídeos também são dele."))
@@ -1524,7 +1545,7 @@ func _sync_menu_music() -> void:
 # 22/12: "Sons novos" junta os mods golpes_novos (sons de golpes e tecnicas) e orquestra (instrumentos) numa linha so.
 # Sem um dos dois instalados, cada um continua com a sua linha. Para desfazer, apague a funcao _sons_novos_ativo e os usos.
 func _sons_novos_ativo() -> bool:
-	return not Mods._achar(mods,"golpes_novos").is_empty() and not Mods._achar(mods,"orquestra").is_empty()
+	return false   # 31/12: cada um com a sua linha (Aprimoramento de FX e Instrumentos)
 
 func _sons_novos_estado() -> int:
 	var g := Mods.ativo(Mods._achar(mods,"golpes_novos"),choices)
@@ -1543,6 +1564,9 @@ func _append_audio_rows(rows: Array) -> void:
 			continue
 		audio_found = true
 		var audio_opt: Dictionary = Mods.chosen(m,choices)
+		if m["id"] == "golpes_novos" and m["name"] == "Aprimoramento de FX":
+			rows.append(_line("mod:golpes_novos","Aprimoramento de FX",String(audio_opt["name"]),"escolha","Efeitos sonoros de golpes, técnicas e campo recriados com menos chiado e mais nitidez. Desligado: o som do chip do jogo. Durante a partida: pause com Home ou F1, mude aqui e retome; vale na hora."))
+			continue
 		rows.append(_line("mod:"+String(m["id"]),"Áudio: "+String(m["name"]),String(audio_opt["name"]),"escolha","Trilhas e efeitos externos. Apenas um pacote de áudio ativo; vozes de combate independentes."))
 	if not audio_found:
 		rows.append(_line("audio_info","Trilhas alternativas","Original","info","Importe um pacote de áudio compatível para escolher trilhas alternativas."))
@@ -1589,7 +1613,7 @@ func _append_extras(rows: Array, group: int, titulo: String = "") -> void:
 func _grouped_options() -> Array:
 	var out: Array=[]
 	for m in _advanced_mods():
-		if m["id"] == "efeitos_video" or not _option_for(m,"profundidade").is_empty() or not _option_for(m,"retratos").is_empty():
+		if m["id"] == "efeitos_video" or not _option_for(m,"profundidade").is_empty() or not _option_for(m,"retratos").is_empty() or not _option_for(m,"cenario_hd").is_empty() or not _option_for(m,"mundo_25d").is_empty():   # HD-World: tem página própria no menu principal
 			continue
 		# 21/12: cada ajuste de mod vai para a aba do seu assunto (3 = Geral, para o que não se encaixa em outra).
 		var category:=3
@@ -1612,7 +1636,11 @@ func _grouped_options() -> Array:
 
 func _configuracao_recomendada() -> void:
 	# Explicit player action; never silently remove a selection.
+	var cenas := {}   # Dobra Viva e Sprites em HD têm botão próprio na tela inicial: o perfil recomendado não os desliga
+	for id in ["dobra_viva","sprites_hd"]:
+		if choices.has(id): cenas[id] = choices[id]
 	choices.clear()
+	choices.merge(cenas)
 	native_effect="original"; native_wide="16:9"; native_depth="off"; native_voxel=false
 	converter.mmpx = false
 	filtro_abalone = ""
@@ -1621,7 +1649,7 @@ func _configuracao_recomendada() -> void:
 	_wide_set(true)
 	# R65: 2.5D remains off by default. 1.0.2: the new battle hits, cursor and full time bar (golpes_novos, in Vozes)
 	# are on, like the voices; "Original" in Som brings back the chip's own sounds.
-	# 1.0.7: the orchestra (orquestra, in Vozes) is on too; "Instrumentos: Original" in Som brings back the chip's instruments.
+	# 1.0.7: the orchestra (orquestra, in Orquestra) is on too; "Instrumentos: Original" in Som brings back the chip's instruments.
 	# 1.1.0: the new portraits and figures (retratos_novos, in Extensoes) are on too; the row in Imagem turns them off.
 	var profile := {"golpes_novos": "on", "orquestra": "on", "retratos_novos": "ligado"}
 	for m in mods:
@@ -1732,6 +1760,8 @@ func _menu_mudar(id: String, delta: int) -> void:
 		_save_choices()
 		_msg("Modo de jogo: Original." if game_mode=="original" else "Modo de jogo: Rainbow Shell.")
 		return
+	if game_mode=="original" and id in ["mod:dobra_viva","mod:sprites_hd"]:
+		game_mode = "rainbow_shell"
 	if game_mode=="original" and id not in ["display_mode","display_ratio","display_vsync","interface_language","acess_efeitos","acess_texto","option_group","ctrl_dispositivo","browser_page","pacote"]:
 		_msg("Recurso desativado no modo Original.")
 		return
@@ -1954,6 +1984,12 @@ func _menu_mudar(id: String, delta: int) -> void:
 		_msg("Corrija: "+String(after.values()[0]))
 	else:
 		_msg("Escolhas atualizadas. Valem ao iniciar o jogo." + _regras_msg)
+		# Aprimoramento de FX com a partida pausada: o motor lê o marcador ao retomar e troca na hora.
+		if id == "mod:golpes_novos" and converter.embedded and _game_running():
+			var fx_on := Mods.ativo(Mods._achar(mods,"golpes_novos"),choices)
+			DirAccess.remove_absolute(converter.session_dir.path_join("fx-off" if fx_on else "fx-on"))
+			if _embed_marker("fx-on" if fx_on else "fx-off"):
+				_msg("Aprimoramento de FX ligado. Vale ao retomar a partida." if fx_on else "Aprimoramento de FX desligado. Vale ao retomar a partida.")
 	_regras_msg = ""
 
 func _choose(kind: String) -> void:
@@ -2701,6 +2737,46 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	else:
 		_launch_error(converter.erro_jogo,active,boot_pick,boot_sha)
 
+# Chamados do público (31/12/2026): a janela (chamado.gd) abre da tela inicial, da aba Sobre e da pausa.
+func _chamado_sistema() -> String:
+	var sistema: String = OS.get_name()
+	if sistema=="Linux" and OS.get_distribution_name().to_lower().contains("steamos"): return "Steam Deck"
+	return sistema if sistema in ["Windows","Linux","Android"] else "Não sei"
+
+func _chamado_abrir() -> void:
+	if modal_abalone!=null or embed_dialog!=null: return
+	if embed_keys.is_empty(): _embed_load_bindings()
+	var d = load("res://chamado.gd").new()
+	d.estilo_aplicar=func(node: Control, id: String, scale_: int): PainelAbalone.aplicar_start(node,id,scale_)
+	d.preparar(release_updates.installed if release_updates!=null else "",_chamado_sistema(),func(s: String) -> String: return InterfaceLanguage.compose(s))
+	d.aplicar_tema(tema_visual,acess_escala)
+	modal_abalone=d
+	add_child(d)
+	d.confirmed.connect(d.enviar)
+	d.custom_action.connect(func(_a: String):
+		d.guardar()
+		if OS.shell_open(d.link())!=OK: d.avisar("Não foi possível abrir o navegador."))
+	d.canceled.connect(func():
+		d.guardar()
+		_chamado_fechar(d))
+	d.enviado.connect(func():
+		_chamado_fechar(d)
+		var ok := _modal_novo()
+		if ok==null: return
+		ok.title=InterfaceLanguage.compose("Chamado recebido")
+		ok.dialog_text=InterfaceLanguage.compose("Obrigado por ajudar! Seu chamado já está na lista do canal.")
+		ok.ok_button_text=InterfaceLanguage.compose("Fechar")
+		ok.sem_voltar=true
+		ok.confirmed.connect(func(): _chamado_fechar(ok))
+		ok.canceled.connect(func(): _chamado_fechar(ok))
+		ok.popup_centered())
+	d.popup_centered()
+	d._ir(0)
+
+func _chamado_fechar(d: Control) -> void:
+	_modal_fechar(d)
+	if start_pause_panel.visible: start_pause_buttons[7].grab_focus()
+
 func _menu_ativar(id: String) -> void:
 	if id=="sair" and _game_running() and converter.embedded:
 		_embed_confirm_exit(false)
@@ -2710,6 +2786,9 @@ func _menu_ativar(id: String) -> void:
 		return
 	if id == "continuar" and _game_running():
 		_resume_game()
+		return
+	if id=="chamado_abrir":   # antes do _busy(): também vale com a partida pausada
+		_chamado_abrir()
 		return
 	if _busy():
 		_msg("Conclua a operação ou feche o jogo.")
@@ -2721,6 +2800,8 @@ func _menu_ativar(id: String) -> void:
 	if id=="update_download":
 		if _update_available(): _update_modal_open()
 		return
+	if id=="play_back" and play_mode=="hd_world":
+		_play_reset(); menu._mostrar_casa(true); return
 	if id=="play_back":
 		_play_back(); _msg("Seleção cancelada."); return
 	if id=="load_state":
@@ -2998,6 +3079,30 @@ func _rsave_run(args: Array) -> Dictionary:
 	var rc:=OS.execute(Converter.python(),command,output,true)
 	return {"ok":rc==0,"text":str(output[0]).strip_edges() if not output.is_empty() else "Falha na operação Rainbow."}
 
+# HD-World (menu principal): cenários redesenhados, em desenvolvimento. A página só liga e desliga o módulo instalado.
+func _home_hd_world() -> void:
+	if converting or preparing: return
+	if _game_running():
+		_msg("Encerre a partida para mudar a Dobra Viva."); return
+	_play_reset()
+	play_mode="hd_world"
+	menu.abrir_jogar(false)
+
+func _hd_world_rows() -> Array:
+	var rows: Array=[]
+	var aviso := "Prévia: por enquanto só a região de Truce em 1000 A.D. (casas, Feira do Milênio e parte do mapa). O resto do jogo continua no original."
+	for m in mods:
+		if not _option_for(m,"mundo_25d").is_empty():
+			rows.append(_line("mod:"+String(m["id"]),"Dobra Viva","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Casas de Truce, Feira do Milênio, portal do tempo e parte do mapa de 1000 A.D. remodelados em 3D. Pede mais da placa de vídeo.\nVale na próxima partida."))
+			break
+	for m in mods:
+		if not _option_for(m,"personagens_hd").is_empty():
+			rows.append(_line("mod:"+String(m["id"]),"Sprites em HD","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Personagens redesenhados em alta definição: Crono, Marle, Lucca, Frog e moradores de Truce e da Feira. Quem ainda não foi redesenhado aparece no original.\nVale na próxima partida."))
+			break
+	rows.append(_line("hd_world_aviso","Em desenvolvimento","","info",aviso+" Pode haver falhas: se algo parecer errado, desligue aqui. Suas partidas não mudam."))
+	rows.append(_line("play_back","Voltar","","acao","Retorna ao menu principal."))
+	return rows
+
 func _play_reset() -> void:
 	save_settings_flow=false
 	browser_kind = ""
@@ -3008,6 +3113,8 @@ func _play_back() -> bool:
 	if not browser_kind.is_empty():
 		browser_kind=""; return true
 	if play_mode=="main": return false
+	if play_mode=="hd_world":
+		_play_reset(); return false   # volta ao menu principal
 	if save_settings_flow and play_mode in ["srm_files","rsave_export"]:
 		menu.ir_aba("estados")
 		return true
@@ -3052,6 +3159,8 @@ func _play_rows() -> Array:
 		var progress: Array=[]
 		for step in converter.etapas(): progress.append("%s — %s" % [InterfaceLanguage.compose(String(step["nome"])),InterfaceLanguage.compose(String(step["estado"]))])
 		return [_line("preparing","Preparando o jogo","","info","\n".join(progress))]
+	if play_mode=="hd_world":
+		return _hd_world_rows()
 	if play_mode=="main" and not play_ready:
 		return [_line("importar_rom","Abrir ROM","","acao",_rom_guidance())]
 	var rows: Array=[]
@@ -4153,7 +4262,7 @@ func _start_pause_build() -> void:
 	list.add_child(fio_titulo)
 	# "Menu do Rainbow Shell" (índice 5, no fim para não mudar os outros): o mesmo que o Home. No Windows a Xbox Game Bar
 	# toma o botão central do controle e o Home nunca chega ao jogo; por aqui qualquer controle abre o menu do Abalone.
-	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell","Carregar estado"]:
+	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell","Carregar estado","Enviar chamado"]:
 		var button := Button.new()
 		button.text=label
 		button.custom_minimum_size=Vector2(0,48)
@@ -4170,7 +4279,8 @@ func _start_pause_build() -> void:
 		if not live_original and _embed_marker("f9"): _resume_game())
 	start_pause_buttons[5].pressed.connect(_start_pause_abrir_menu)
 	start_pause_buttons[6].pressed.connect(_estado_carregar_escolher)
-	var icones := [7,5,9,10,11,12,8]                  # os do tema Rebirth, na ordem dos botões
+	start_pause_buttons[7].pressed.connect(_chamado_abrir)
+	var icones := [7,5,9,10,11,12,8,3]                  # os do tema Rebirth, na ordem dos botões
 	for i in icones.size(): start_pause_buttons[i].set_meta("icone",icones[i])
 	title.set_meta("medalha",true)
 	title.add_child(PainelAbalone.Janela.Cena.new(start_pause_panel,start_pause_buttons))
@@ -4238,7 +4348,7 @@ func _start_pause_input(event: InputEvent) -> bool:
 		return true
 	if _start_pause_action(event,"up") or _start_pause_action(event,"down"):
 		var available: Array[Button]=[]
-		for idx_ in [0,1,6,2,3,4,5]:
+		for idx_ in [0,1,6,2,3,4,5,7]:
 			var b:=start_pause_buttons[idx_]
 			if not b.disabled: available.append(b)
 		var idx:=0

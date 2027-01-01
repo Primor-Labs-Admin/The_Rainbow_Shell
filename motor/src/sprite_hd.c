@@ -1,22 +1,25 @@
 // sprite_hd.c -- see sprite_hd.h.
 #include "sprite_hd.h"
 #include "scene.h"
+#include "cenario_hd.h"
 #include "sprite_png.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { HD_SPR = 7, HD_FRAMES = 512 };
+enum { HD_SPR = 512, HD_FRAMES = 512 };                     // (heroes 0-6 and every other field character)
 static CtSprHdFrame g_hd[HD_SPR][HD_FRAMES];
 static int g_hdOn = -1;
 static const CtAssets* g_hdAssets;
+
+static struct { int id; uint32_t tick; } g_shown[128];       // (field objects: when the whole frame was last on screen in its art)
 
 static int hdLoad(const char* dir) {
   char path[4096], line[256], name[128];
   if (snprintf(path, sizeof path, "%s/hd.txt", dir) >= (int)sizeof path) return 0;
   FILE* f = fopen(path, "r");
   if (!f) { fprintf(stderr, "[sprites-hd] RECUSADO: %s nao abre\n", path); return 0; }
-  int scale = 0, w = 0, h = 0, ox = 0, oy = 0, sw = 0, sh = 0, n = 0, bad = 0, ln = 0; uint8_t* sheet = NULL;
+  int scale = 0, w = 0, h = 0, ox = 0, oy = 0, sw = 0, sh = 0, n = 0, bad = 0, ln = 0; uint8_t* sheet = NULL; uint8_t *arm = NULL, *armC = NULL;
   while (!bad && fgets(line, sizeof line, f)) {
     int a, b, c, d, n1 = 1, t1 = 1, lp = 0; ln++;
     if (line[0] == '#' || line[strspn(line, " \t\r\n")] == 0) continue;
@@ -26,7 +29,13 @@ static int hdLoad(const char* dir) {
     } else if (sscanf(line, "folha %127s", name) == 1) {
       bad = strchr(name, '/') || strchr(name, '\\') || strstr(name, "..") || !scale || !w ||
             snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path ||
-            !(sheet = NULL, CtPngReadRgba(path, &sw, &sh, &sheet)) || sw % (w * scale) || sh % (h * scale);
+            !(sheet = NULL, arm = armC = NULL, CtPngReadRgba(path, &sw, &sh, &sheet)) || sw % (w * scale) || sh % (h * scale);
+    } else if (!strncmp(line, "arma ", 5)) {
+      int v[9], aw = 0, ah = 0; arm = NULL;
+      bad = !sheet || sscanf(line, "arma %127s %d %d %d %d %d %d %d %d %d", name, v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7, v + 8) != 10 ||
+            strchr(name, '/') || strchr(name, '\\') || strstr(name, "..") || snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path ||
+            !CtPngReadRgba(path, &aw, &ah, &arm) || aw != sw || ah != sh || !(armC = (uint8_t*)malloc(9));
+      for (int i = 0; !bad && i < 9; i++) { bad = v[i] < 0 || v[i] > 255; armC[i] = (uint8_t)v[i]; }
     } else if (sscanf(line, "quadro %d %d %d", &a, &b, &c) == 3 ||
                sscanf(line, "anima %d %d %d %d %d %d", &a, &b, &c, &n1, &t1, &lp) == 6) {
       int cols = sheet ? sw / (w * scale) : 0, rows = sheet ? sh / (h * scale) : 0;
@@ -35,6 +44,7 @@ static int hdLoad(const char* dir) {
         CtSprHdFrame* q = &g_hd[a][b];
         if (!q->rgba) n++;
         q->rgba = sheet + ((size_t)(c / cols) * h * scale * sw + (size_t)(c % cols) * w * scale) * 4;
+        q->arm = arm ? arm + (q->rgba - sheet) : NULL; q->armC = armC;
         q->n = n1; q->t = t1; q->loop = lp != 0; q->cell = c; q->cols = cols;
         q->stride = sw; q->w = w; q->h = h; q->ox = ox; q->oy = oy;
       }
@@ -94,10 +104,52 @@ static const CtSprHdFrame* stepOf(const CtSprHdFrame* fr, const CtMotFrame* m, i
   const int c = fr->cell + (int)k, h = CT_SPRHD_SCALE * fr->h, w = CT_SPRHD_SCALE * fr->w;
   const uint8_t* sheet = fr->rgba - ((size_t)(fr->cell / fr->cols) * h * fr->stride + (size_t)(fr->cell % fr->cols) * w) * 4;
   out[key] = *fr; out[key].rgba = sheet + ((size_t)(c / fr->cols) * h * fr->stride + (size_t)(c % fr->cols) * w) * 4;
+  if (fr->arm) out[key].arm = fr->arm + (out[key].rgba - fr->rgba);
   static int dbg = -1; if (dbg < 0) dbg = getenv("CT_SPRITES_HD_LOG") != NULL;
   if (dbg) fprintf(stderr, "[sprites-hd] passo tick %u obj %d quadro %d celula %d\n", m->tick, key, m->sprFr[i], c);
   return &out[key];
 }
+
+// (the last cells made: a fight shows few at once, and a colour stays as long as the weapon does)
+const CtSprHdFrame* CtSprHdArm(const CtSprHdFrame* fr, const uint8_t c[9]) {
+  static struct { const uint8_t* src; uint8_t c[9]; uint32_t used; size_t cap; uint8_t* px; CtSprHdFrame fr; } k[24]; static uint32_t now;
+  if (!fr || !fr->arm || !memcmp(c, fr->armC, 9)) return fr;
+  int at = 0; now++;
+  for (int i = 0; i < 24; i++) { if (k[i].src == fr->rgba && !memcmp(k[i].c, c, 9)) { k[i].used = now; return &k[i].fr; } if (k[i].used < k[at].used) at = i; }
+  const int w = fr->w * CT_SPRHD_SCALE, h = fr->h * CT_SPRHD_SCALE; const size_t need = (size_t)w * h * 4;
+  if (k[at].cap < need) { free(k[at].px); k[at].px = (uint8_t*)malloc(need); k[at].cap = k[at].px ? need : 0; k[at].src = NULL; if (!k[at].px) return fr; }
+  for (int y = 0; y < h; y++) { const uint8_t *s = fr->rgba + (size_t)y * fr->stride * 4, *a = fr->arm + (size_t)y * fr->stride * 4; uint8_t* o = k[at].px + (size_t)y * w * 4;
+    memcpy(o, s, (size_t)w * 4);
+    for (int x = 0; x < w; x++, o += 4, a += 4) { if (!(a[0] | a[1] | a[2])) continue;
+      for (int j = 0; j < 3; j++) { int v = o[j] * 255; for (int i = 0; i < 3; i++) v += a[i] * (c[i * 3 + j] - fr->armC[i * 3 + j]);
+        v = v < 0 ? 0 : (v + 127) / 255; o[j] = (uint8_t)(v > 255 ? 255 : v); } } }
+  k[at].src = fr->rgba; memcpy(k[at].c, c, 9); k[at].used = now;
+  k[at].fr = *fr; k[at].fr.rgba = k[at].px; k[at].fr.stride = w; k[at].fr.arm = NULL;
+  return &k[at].fr;
+}
+// The three colours the game gives this party member's weapon. While a flash or a shade is over the whole palette they are
+// the last ones seen without it: the art takes that tint as a whole (CtSprHdObj.gain).
+static const uint8_t* armOf(const CtMotFrame* m, int i, const Orig* o) {
+  static uint8_t seen[8][9]; static uint8_t ok[8];
+  const int s = m->sprId[i]; const uint16_t* p = m->sprPal[i]; if (s < 0 || s >= 8) return NULL;
+  if (p[0]) { int same = 1, any = 0; uint8_t c[48];
+    for (int j = 1; j < 16; j++) for (int e = 0; e < 3; e++) { const int v = p[j] >> e * 5 & 31; c[j * 3 + e] = (uint8_t)(v << 3 | v >> 2); }
+    for (int j = 3; j < 39; j++) { const int d = c[j] - o->pal[j]; same &= d < 9 && d > -9; }
+    for (int j = 39; j < 48; j++) any |= c[j];
+    if (same && any) { memcpy(seen[s], c + 39, 9); ok[s] = 1; } }
+  return ok[s] ? seen[s] : NULL;
+}
+
+// A big character's new pose reaches the screen in pieces over a few frames (Gato's arms): most of it is the frame's, the rest
+// still the pose before. Whoever stood in its art keeps it meanwhile -- a moment, never for good.
+static int halfWay(const CtMotFrame* m, int i, long hit, long miss) {
+  const int key = m->sprKey[i]; if (key < 0 || key >= 128) return 0;
+  return g_shown[key].id == m->sprId[i] && m->tick - g_shown[key].tick <= 30 && miss * 3 <= hit;
+}
+
+// A jump on the field puts the loose shadow some lines under the frame's own place for it (Frog's): what is off the frame is
+// then one small patch of a single colour, and as much of the frame is missing.
+static int looseShadow(const Orig* o, long hit, long miss, int flat) { return flat && miss <= 64 && miss * 4 <= hit && hit + miss <= o->n; }
 
 int CtSprHdObjects(const CtMotFrame* m, CtSprHdObj* out, int max, uint8_t* of) {
   int n = 0;
@@ -111,19 +163,26 @@ int CtSprHdObjects(const CtMotFrame* m, CtSprHdObj* out, int max, uint8_t* of) {
     if (!o) continue;
     CtSprHdObj* q = &out[n];
     memset(q, 0, sizeof *q);
-    q->fr = stepOf(fr, m, i); q->tag = i; q->last = -1; q->x = m->sprX[i] - m->camX + m->hdX; q->y = m->sprY[i] - m->camY - (m->sprKey[i] >= 0x30000);   // (a fight's cells stand at the foot itself, a line up)
+    q->fr = stepOf(fr, m, i); if (q->fr->arm) { const uint8_t* c = armOf(m, i, o); if (c) q->fr = CtSprHdArm(q->fr, c); } q->tag = i; q->last = -1; q->x = m->sprX[i] - m->camX + m->hdX; q->y = m->sprY[i] - m->camY - (m->sprKey[i] >= 0x30000);   // (a fight's cells stand at the foot itself, a line up)
     uint8_t mine[CT_MOT_MAXSPR] = {0};
     for (int j = i; j < m->nspr; j++) if (m->sprKey[j] == m->sprKey[i] && m->sprId[j] == m->sprId[i] && m->sprFr[j] == m->sprFr[i]) mine[j] = 1;
     // the pixels the game put down, against the original frame at the anchor (one line below the OAM's Y: field.c spritePixels)
     const int bw = o->box[2] - o->box[0] + 1, bh = o->box[3] - o->box[1] + 1;
     const int x0 = q->x - CT_SPR_OX + o->box[0], y0 = q->y - CT_SPR_OY + 1 + o->box[1];
-    long hit = 0, miss = 0, a[3] = {0}, b[3] = {0};
+    int mflat = 1; uint8_t mc[3] = {0};
+    long nflat = 0, hit = 0, miss = 0, a[3] = {0}, b[3] = {0};
     for (int k = 0; k < m->nspx; k++) {
       const int t = (m->spx[k].own & 0x7F) - CT_MOT_SPR;
       if (t < 0 || t >= CT_MOT_MAXSPR || !mine[t]) continue;
       const int x = m->spx[k].x - x0, y = m->spx[k].y - y0;
       const int v = (unsigned)x < (unsigned)bw && (unsigned)y < (unsigned)bh ? o->idx[y * bw + x] : 0;
-      if (v) hit++; else miss++;
+      if (v) hit++; else { const uint8_t c[3] = { m->spx[k].r, m->spx[k].g, m->spx[k].b };
+        if (!miss++) memcpy(mc, c, 3); mflat &= !memcmp(mc, c, 3); }
+      if (!m->spx[k].hole && nflat >= 0) {               // (one colour for all of it, or not)
+        const uint8_t c[3] = { m->spx[k].r, m->spx[k].g, m->spx[k].b };
+        if (!nflat) memcpy(q->flatC, c, 3);
+        nflat = memcmp(q->flatC, c, 3) ? -1 : nflat + 1;
+      }
       q->last = k;
       if ((unsigned)m->spx[k].y < CT_MOT_H) q->row[m->spx[k].y] = m->spx[k].hole ? 3 : (m->spx[k].own & CT_MOT_FRONT) ? 2 : 1;
       // (a colour the sheet leaves black is one the game fills in: the weapon's, by the weapon carried)
@@ -134,8 +193,11 @@ int CtSprHdObjects(const CtMotFrame* m, CtSprHdObj* out, int max, uint8_t* of) {
     if (dbg) fprintf(stderr, "[sprites-hd] obj %d spr %d quadro %d em %d,%d: %ld iguais, %ld fora, %d no original\n",
                      m->sprKey[i], m->sprId[i], m->sprFr[i], q->x, q->y, hit, miss, o->n);
     // (a fight names the frame itself: its tiles may be a picture behind it, and the screen's edge cut it)
-    if (m->sprKey[i] >= 0x30000 ? q->last < 0 : hit < 12 || miss * 20 > hit) continue;           // another picture than the frame's: the game's own pixels stay
+    if (m->sprKey[i] >= 0x30000 ? q->last < 0 : (hit < 12 || miss * 20 > hit) && !looseShadow(o, hit, miss, mflat) && !halfWay(m, i, hit, miss)) continue;           // another picture than the frame's: the game's own pixels stay
+    if (m->sprKey[i] >= 0 && m->sprKey[i] < 128 && miss * 20 <= hit) { g_shown[m->sprKey[i]].id = m->sprId[i]; g_shown[m->sprKey[i]].tick = m->tick; }
+    q->flat = nflat > 64;
     for (int c = 0; c < 3; c++) { long g = b[c] ? (a[c] * 256 + b[c] / 2) / b[c] : 256; q->gain[c] = g > 248 && g < 264 ? 256 : g > 1024 ? 1024 : (int)g; }
+    { const int* z = CtCenHdLight(m->scene); q->sat = z ? z[0] : 256; for (int c = 0; z && c < 3; c++) q->gain[c] = q->gain[c] * z[c + 1] >> 8; }
     // the art reaches past the original's lines: they take the nearest line's place in depth
     { int y, first = -1, lastv = 0;
       for (y = 0; y < CT_MOT_H; y++) { if (q->row[y]) { if (first < 0) first = y; lastv = q->row[y]; } else if (first >= 0) q->row[y] = (int8_t)lastv; }

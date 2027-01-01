@@ -54,11 +54,11 @@ set(CT_SRC_ENGINE src/scene.c src/lz.c src/assets.c src/sprite_png.c src/ct_vm.c
                   src/debug_sections.c)
 # The host's presentation: the options, the picture (SDL_Renderer / OpenGL / Vulkan), the frames between, the
 # widescreen and its art.
-set(CT_SRC_HOST src/settings.c src/present.c src/present_vk.c src/motion.c src/vis25d.c src/fieldnative.c src/sprite_hd.c src/sprite_mundo.c src/widext.c
+set(CT_SRC_HOST src/settings.c src/present.c src/present_vk.c src/motion.c src/vis25d.c src/fieldnative.c src/sprite_hd.c src/sprite_mundo.c src/cenario_hd.c src/cenario_25d.c src/cenario_gpu.c src/viagem_3d.c src/mapa_25d.c src/widext.c
                 src/scene_art.c src/menu_wide.c src/menu_wide_builtin.c)
 # The sound machine in C (src/audio.c; disasm/notes/audio_spc_driver.md).
 set(CT_SRC_SOUND src/audio.c src/sound/driver.c src/sound/lockstep.c src/sound/machine.c src/sound/coro.c
-                 src/sound/timing.c src/sound/timing_build.c src/sound/mixer.c src/sound/mixer_dsp.c src/sound/external_pcm.c src/sound/external_playback.c src/sound/orquestra.c)
+                 src/sound/timing.c src/sound/timing_build.c src/sound/mixer.c src/sound/mixer_dsp.c src/sound/external_pcm.c src/sound/external_playback.c src/sound/orquestra.c src/sound/trilha.c)
 # The rule's CPU infra, the ROM reader and checks, the oracle-state loader.
 set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c src/ct_mods.c src/ct_lake_state.c)
 # The link order is the order below (it lays out the image): the files between the lists (move.c, title_intro.c,
@@ -69,7 +69,7 @@ set(CT_FIELD_SRC src/field.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/m
                  src/touchpad.c ${SNES_SRC} src/voz.c src/idioma.c src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c src/efeitos_extrai.c src/musica_extrai.c)   # voz.c e idioma.c (The Rainbow Shell) por último: não movem o resto da imagem
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp below, Android's -fopenmp (android/CMakeLists.cmake).
-set(CT_OMP_SRC src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c)
+set(CT_OMP_SRC src/viagem_3d.c src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.
@@ -122,6 +122,7 @@ function(ct_mingw_posix tgt)
     endif()
     target_link_libraries(${tgt} dbghelp comdlg32 shell32)
     target_link_options(${tgt} PRIVATE -static-libgcc -static)
+    target_link_libraries(${tgt} winpthread)   # clock_gettime dos cenarios 2.5D: o MinGW do Ubuntu nao a liga sozinho
   endif()
 endfunction()
 

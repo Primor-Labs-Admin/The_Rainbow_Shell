@@ -3,6 +3,7 @@
 #include "ct_path_abs.h"
 #include "external_playback.h"
 #include "external_pcm.h"
+#include "trilha.h"
 #include "../ct_mod_selection.h"
 #include "../settings.h"
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
@@ -30,7 +31,7 @@ typedef struct Voice { Track* t; size_t pos; unsigned pan, fade; size_t tail, re
 #define CUT_FADE (32040u*3u/100u)
 struct CtPlayback {
   Track music[255], effects[2][256]; Voice fx[2], cut[2]; int song; size_t pos, age;
-  Track* outgoing; size_t outgoingPos; int musicPlaying;
+  Track* outgoing; size_t outgoingPos; int musicPlaying; CtTrilha* trilha;
 };
 static int regular(const char* p,size_t max) {
   struct stat s; return !lstat(p,&s) && S_ISREG(s.st_mode) && s.st_size>0 && (uint64_t)s.st_size<=max;
@@ -67,7 +68,7 @@ void CtPlaybackFree(CtPlayback* p){
   if(!p)return;
   for(int i=0;i<255;i++)CtExternalPcmFree(&p->music[i].pcm);
   for(int j=0;j<2;j++)for(int i=0;i<256;i++)CtExternalPcmFree(&p->effects[j][i].pcm);
-  free(p);
+  CtTrilhaFree(p->trilha);free(p);
 }
 CtPlayback* CtPlaybackLoad(const char* root,const char* sel){
   if(!sel||!*sel)return NULL;
@@ -101,6 +102,16 @@ CtPlayback* CtPlaybackLoad(const char* root,const char* sel){
   if(!ok||!count){CtPlaybackFree(p);fprintf(stderr,"[audio mod] invalid profile; original audio\n");return NULL;}
   return p;
 }
+int CtPlaybackTrilha(CtPlayback** p,const char* root,const char* sel){
+  if(!p||!sel||!*sel||!root||!CT_PATH_IS_ABS(root)||strlen(root)>800||!CtModSelectionValid(sel)||strchr(sel,','))return 0;
+  const char* eq=strchr(sel,'=');if(!eq)return 0;
+  char dir[1024];int n=snprintf(dir,sizeof dir,"%s/%.*s",root,(int)(eq-sel),sel);
+  if(n<0||n>=(int)sizeof dir-16||!directory(root)||!directory(dir))return 0;
+  strcat(dir,"/orquestra");if(!directory(dir))return 0;
+  int outro=0;CtTrilha* t=CtTrilhaLoad(dir,&outro);if(!t)return 0;
+  if(!*p){*p=calloc(1,sizeof **p);if(!*p){CtTrilhaFree(t);return 0;}(*p)->song=-1;}
+  CtTrilhaFree((*p)->trilha);(*p)->trilha=t;return 1;
+}
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
 /* Canonical identity of the accepted, decoded stereo PCM and effective
  * per-track settings, not paths, WAV metadata, playback position or history.
@@ -121,15 +132,30 @@ int CtPlaybackEffectiveDigest(const CtPlayback* p,uint8_t out[32]){
       for(size_t i=0;i<bytes/2;i++){uint16_t v=(uint16_t)t->pcm.samples[i];le[2*i]=(uint8_t)v;le[2*i+1]=(uint8_t)(v>>8);}
       CtTeSha256(le,bytes,e+20);free(le);}
   }
-  if(p&&!count){free(manifest);return 0;}CtTeStatePut32(manifest+8,count);CtTeSha256(manifest,12+52*count,out);free(manifest);return 1;
+  if(p&&!count){free(manifest);return p->trilha!=NULL;}   // só a trilha: como sem pacote (ela nunca entrou no resumo)
+  CtTeStatePut32(manifest+8,count);CtTeSha256(manifest,12+52*count,out);free(manifest);return 1;
 }
 #endif
+/* "Aprimoramento de FX" (the launcher's Som page, with the game paused). Without a host's word the effects play, as they always did. */
+static int g_fx=1,g_fxTem=0;
+int CtPlaybackFx(int set){
+  if(set==-2)g_fxTem=0;else if(set>=0){g_fxTem=1;g_fx=set!=0;}
+  return g_fxTem?g_fx:-1;
+}
+int CtPlaybackEfeitos(CtPlayback** p,const char* root,const char* sel){
+  if(!p)return 0;
+  if(*p)for(int j=0;j<2;j++)for(int i=0;i<256;i++)if((*p)->effects[j][i].pcm.samples)return 1;
+  CtPlayback* q=CtPlaybackLoad(root,sel);if(!q)return 0;
+  if(!*p){*p=q;return 1;}
+  memcpy((*p)->effects,q->effects,sizeof q->effects);memset(q->effects,0,sizeof q->effects);   // the samples change hands
+  CtPlaybackFree(q);return 1;
+}
 static void event(void* ctx,int pair,unsigned id,uint8_t pan,int set,uint64_t sample){
   (void)sample;CtPlayback* p=ctx;if(pair<0||pair>1)return;
   Voice* v=&p->fx[pair];
   if(v->t&&v->t->repeat){p->cut[pair]=*v;p->cut[pair].release=CUT_FADE;}
   v->t=NULL;v->pos=0;v->pan=pan;v->fade=255;v->tail=0;
-  if(set>=0&&set<2&&id<256&&p->effects[set][id].pcm.samples)v->t=&p->effects[set][id];
+  if(g_fx&&set>=0&&set<2&&id<256&&p->effects[set][id].pcm.samples)v->t=&p->effects[set][id];
 }
 static void before(void* ctx,const uint8_t* ram,uint8_t* music,uint8_t* drop){
   CtPlayback* p=ctx;int song=ram[0x80];
@@ -149,7 +175,13 @@ static void before(void* ctx,const uint8_t* ram,uint8_t* music,uint8_t* drop){
   if(*music&&!p->musicPlaying)p->age=0;
   p->musicPlaying=*music;
   if(!*music)p->outgoing=NULL;
+  if(p->trilha&&CtTrilhaAntes(p->trilha,ram))*music=1;
   *drop=0;
+  // Switched off in the middle of an effect: a short fade, and the chip has its voices back at once.
+  if(!g_fx)for(int j=0;j<2;j++)if(p->fx[j].t){
+    if(p->fx[j].pos<p->fx[j].t->pcm.frames){p->cut[j]=p->fx[j];p->cut[j].release=CUT_FADE;}
+    p->fx[j].t=NULL;
+  }
   // Silence the chip's pair only while the driver holds it: in the tail the music may take the voices back.
   for(int j=0;j<2;j++){Voice* v=&p->fx[j];unsigned mask=j?0x30:0xc0;
     if(v->t&&v->pos<v->t->pcm.frames&&(ram[0x86]&mask))*drop|=(uint8_t)mask;}
@@ -176,6 +208,7 @@ static void after(void* ctx,const uint8_t* ram,int16_t* lr){
       p->pos++;
     }
   }
+  if(p->trilha)CtTrilhaDepois(p->trilha,ram,CtSettingsGet()->musicExternalVolume,sum);
   for(int j=0;j<2;j++){
     Voice* v=&p->fx[j];unsigned mask=j?0x30:0xc0;
     if(!v->t||v->pos>=v->t->pcm.frames)continue;
@@ -193,7 +226,7 @@ static void after(void* ctx,const uint8_t* ram,int16_t* lr){
     unsigned pan[2]={255-v->pan,v->pan};unsigned fade=v->fade;
     for(int c=0;c<2;c++)sum[c]+=(int)((int64_t)v->t->pcm.samples[v->pos*2+c]*v->t->gain*CtSettingsGet()->effectsExternalVolume*(pan[c]>128?128:pan[c])*fade*(int64_t)v->release/(10000LL*128*255*CUT_FADE));
     v->release--;
-    if(++v->pos>=v->t->pcm.frames)v->pos=v->t->loop;
+    if(++v->pos>=v->t->pcm.frames){if(v->t->repeat)v->pos=v->t->loop;else v->t=NULL;}
   }
   lr[0]=clip(sum[0]);lr[1]=clip(sum[1]);
 }
@@ -201,6 +234,7 @@ int CtPlaybackAttach(CtPlayback* p,CtAudio* a){
   if(!p||!a)return 0;
   if(CtAudioExternalActive(a))return 1;
   p->song=-1;p->pos=0;p->age=0;p->outgoing=NULL;p->musicPlaying=0;memset(p->fx,0,sizeof p->fx);memset(p->cut,0,sizeof p->cut);
+  CtTrilhaZera(p->trilha);
   if(!CtAudioExternalBegin(a,NULL,event,p))return 0;
   if(!CtAudioExternalHooks(a,before,after,p)){CtAudioExternalEnd(a);return 0;}
   return 1;
