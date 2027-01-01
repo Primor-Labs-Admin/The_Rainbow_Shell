@@ -57,6 +57,15 @@ func _init() -> void:
 	ck(Mods.personagens_hd_instalados(raiz, "anda=ligado") != "", "quadro animado aceito")
 	modulo(raiz, "torto", TXT + "anima 0 22 0 2 4\n", png)
 	ck(Mods.personagens_hd_instalados(raiz, "torto=ligado") == "", "quadro animado incompleto recusado")
+	modulo(raiz, "volta", TXT + "celula 24 64 12 52\nfolha a.png\nquadro 1 0 0\n", png)
+	ck(Mods.personagens_hd_instalados(raiz, "volta=ligado") != "", "mesma folha com outra celula aceita")
+	var folhas := "escala 4\ncelula 48 64 24 52\n"
+	for i in 100: folhas += "folha f%d.png\n" % i
+	ck(Mods.personagens_hd_folhas(folhas.to_utf8_buffer()).size() == 100, "cem folhas aceitas")
+	var salas := ""
+	for i in 96: salas += "area %d 0 0 m%d.txt a%d.png\n" % [i, i, i]
+	ck(Mods.cenario_hd_arquivos(salas.to_utf8_buffer()).size() == 192, "96 salas aceitas, como no motor")
+	ck(Mods.cenario_hd_arquivos((salas + "area 97 0 0 m.txt a.png\n").to_utf8_buffer()).is_empty(), "97 salas recusadas")
 	var plano: Dictionary = Bridge.planejar([bom], {"bom": "ligado"}, raiz, OS.get_environment("TRS_DADOS"))
 	ck(plano.get("env", {}).get("CT_SPRITES_HD", "") == raiz.path_join("bom/personagens_hd").simplify_path(), "ligado: pasta vai ao motor " + str(plano.get("erro", "")))
 	plano = Bridge.planejar([bom], {"bom": "original"}, raiz, OS.get_environment("TRS_DADOS"))

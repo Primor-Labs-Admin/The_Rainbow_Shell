@@ -621,12 +621,11 @@ static func personagens_hd_folhas(txt: PackedByteArray) -> PackedStringArray:
 	for l in txt.get_string_from_utf8().split("\n"):
 		var r := folha.search(l)
 		if r != null:
-			if out.has(r.get_string(1)):
-				return PackedStringArray()
-			out.append(r.get_string(1))
+			if not out.has(r.get_string(1)):   # (a mesma folha pode voltar com outra célula, como no motor)
+				out.append(r.get_string(1))
 		elif outra.search(l) == null:
 			return PackedStringArray()
-	return out if out.size() <= 64 else PackedStringArray()
+	return out if out.size() <= 256 else PackedStringArray()
 
 static func personagens_hd_png(b: PackedByteArray) -> bool:
 	return b.size() > 64 and b.size() <= 33554432 and b.slice(0,8) == PackedByteArray([137,80,78,71,13,10,26,10])
@@ -706,7 +705,7 @@ static func cenario_hd_arquivos(txt: PackedByteArray) -> PackedStringArray:
 			return PackedStringArray()
 		elif l.begins_with("solido") or l.begins_with("livre"):
 			paredes += 1
-	return out if areas <= 32 and paredes <= 256 else PackedStringArray()   # (os limites do motor)
+	return out if areas <= 96 and paredes <= 256 else PackedStringArray()   # (os limites do motor)
 
 static func cenario_hd_arquivo_valido(nome: String, b: PackedByteArray) -> bool:
 	if nome.ends_with(".png"):   # (o atlas de uma sala 3D passa dos 32 MB das figuras)
