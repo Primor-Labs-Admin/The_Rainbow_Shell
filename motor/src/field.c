@@ -13015,14 +13015,14 @@ static int fieldIntroVideo(SDL_AudioDeviceID dev){(void)dev;return 0;}
 // 30/12: a cinematic of the host (the launcher plays res://video/<name>.ogv, see launcher_nativo.gd _intro_tick). Marle's
 // vanishing at the Telepod (loc 008): the video plays when the dialogue box named by TRS_CINE_MARLE="table:index" closes,
 // right before the script makes her vanish (default 0x3CBA00:100, see below). TRS_CINE_TRACE=1 prints every dialogue box opened (loc, table, index) so the
-// point can be read off a play-through. Only with the launcher's TRS_CINE_VIDEO=1 (not tied to the AiGamime videos option).
+// point can be read off a play-through. Only with the launcher's TRS_CINE_VIDEO=1.
 // Measured on the ROM: scene 8's script (B8 -> $FC:BA00, dialogue table file address 0x3CBA00) says string 99 TABAN "All systems on!",
 // 100 LUCCA "Begin energy transfer!", 101 MARLE "What's happening? My pendant...it's..." and she vanishes in the gate. The video
 // plays when box 100 closes, so the gate opens right after it (box 101 is the next). TRS_CINE_MARLE="table:index" and
 // TRS_CINE_LOC (hex) override, for tests.
 // 31/12: more than one cinematic. Each entry: the marker's content (the launcher picks the file by it), the location, the dialogue
 // table (file address) and the box index whose CLOSING starts the video. "marle" (Telepod vanishing): box 101, the last line
-// before she turns into sparks (the clip, AiGamime, ends there and the game goes on with the sparks and the pendant falling).
+// before she turns into sparks (the clip ends there and the game goes on with the sparks and the pendant falling).
 // "choque" (Crono bumps into Marle at the fair, loc 1B7, the script's first box after the crash: string 36 GIRL "Hey!!"): the video plays
 // when that box OPENS (onOpen), so it covers the crash itself; measured on the ROM, see docs/ABERTURA_VIDEO.md.
 // Overrides for tests: TRS_CINE_MARLE / TRS_CINE_CHOQUE = "table:index", TRS_CINE_LOC (hex, marle only), TRS_CINE_LOC_CHOQUE (hex).

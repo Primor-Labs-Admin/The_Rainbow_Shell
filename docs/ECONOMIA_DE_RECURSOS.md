@@ -12,7 +12,7 @@
 5. **Economia não muda o jogo:** regras, colisão, saves e modo Original iguais. Se o visual piorar de modo visível, a sala volta
    ao 3D e o produtor decide.
 
-Cinemáticas seguem desligadas e fora do pacote até segunda ordem do produtor (`cinematicas := false`).
+O único vídeo do projeto é a abertura do jogo novo (`introducao.ogv`).
 
 ## O que já foi feito
 

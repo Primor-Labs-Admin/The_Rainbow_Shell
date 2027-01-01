@@ -75,20 +75,6 @@ Consulted for names and data layouts, checked against the ROM before use; no tex
 [`motor/CREDITS.md`](motor/CREDITS.md): CTViewer (MIT), Temporal Flux notes, ctrando (MIT), Eternal Nightmare,
 Data Crystal / TCRF, Chrono Compendium, ChronoRET (MIT), ct_disassembly (CC0), and the method of snesrev/zelda3.
 
-## Videos · Vídeos
-
-The opening videos shipped from this version on are by the **AiGamime** YouTube channel
-([youtube.com/@AIGamime](https://www.youtube.com/@AIGamime)), used here with the author's permission, and credited to him.
-The player can turn them off (Settings > General > "Vídeos do canal AiGamime"). The files are
-`abalone/project/video/abertura.ogv` (new game), `abalone/project/video/demonstracao.ogv` (idle title screen),
-`abalone/project/video/choque_marle.ogv` (Crono bumps into Marle at the Fair) and `abalone/project/video/marle_sumico.ogv` (Marle vanishes at the Telepod).
-
-Os vídeos de abertura entregues a partir desta versão são do canal **AiGamime** no YouTube
-([youtube.com/@AIGamime](https://www.youtube.com/@AIGamime)), usados aqui com autorização do autor e com os créditos
-dados a ele. O jogador pode desligá-los (Configurações > Geral > "Vídeos do canal AiGamime"). Os arquivos são
-`abalone/project/video/abertura.ogv` (jogo novo), `abalone/project/video/demonstracao.ogv` (tela de título parada),
-`abalone/project/video/choque_marle.ogv` (Crono esbarra na Marle na Feira) e `abalone/project/video/marle_sumico.ogv` (Marle some no Telepod).
-
 ## Production · Produção
 
 Executive production and creative direction · Produção executiva e direção criativa: **Capivara Elétrica**
