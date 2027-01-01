@@ -7,6 +7,7 @@ Com o último argumento, a distância não é gravada de novo: usa a do outro ce
 area: a sala é só este pedaço do mapa (T e D continuam os do mapa inteiro); o vazio em volta dela fica escuro.
 igual: as outras cenas com o mesmo mapa (linha `igual` do cenario.txt: nada é guardado de novo).
 saida=X,D/X,D: a beira do chão por onde se sai, no desenho da área (a seta dourada).
+passa=X,Y,L,A/X,Y,L,A: onde o personagem anda por cima do que está nas camadas da frente (ponte, escada): ali nada o cobre.
 porta: o vão da porta desenhado com ela aberta, que entra no ponto PX,PY da imagem; a porta fechada vira um recorte, mostrado
 enquanto o jogo mostra a porta fechada no ponto X,Y da sala.
 tapete=A,B,C: o pano vinho em outra época: vermelho x A, verde x B, azul = vermelho x C.
@@ -114,6 +115,10 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
     cobre = np.zeros(f.shape[:2], bool)
     for i in (3, 4):
         cobre |= (np.asarray(Image.open(foto + "_%d.ppm" % i).convert("RGB"))[corte] != (255, 0, 255)).any(-1)
+    for q in opc.get("passa", "").split("/"):
+        if q:
+            a, b, c_, e = map(int, q.split(","))
+            cobre[max(b - ay, 0):b - ay + e, max(a - ax, 0):a - ax + c_] = False
     cobre = N.gaussian_filter(np.pad(cobre, 160, mode="edge").astype(np.float32), 1.5)
     linha = D + v * dist / (dist * K + v)                     # (a linha do mapa plano de cada linha da imagem)
     coluna = T + (np.arange(z.shape[1])[None] - cx) * plano / (dist * K)

@@ -281,9 +281,6 @@ def onde_copas(z, rnd):
     """Cobre a mancha das folhas, com mata fechada dos lados do mapa: (x, y na figura, raio)."""
     m = np.pad(N.binary_closing(np.pad(z["folhas"], 8, mode="edge"), np.ones((3, 3)), iterations=3)[8:-8, 8:-8], F, mode="edge")
     m[:, :F - 3] = m[:, -F + 3:] = True
-    seco = np.pad(z["classe"] != 2, F, mode="edge")          # (menos onde o rio sai do mapa)
-    m[:F - 3] |= seco[:F - 3]
-    m[-F + 3:] |= seco[-F + 3:]
     livre, L = m.copy(), []
     Y, X = np.mgrid[:m.shape[0], :m.shape[1]]
     borda = N.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]
@@ -313,15 +310,18 @@ def monta(leitura, cena):
     T = [C.tronco("tronco%d" % i, M["casca"], i, 60, 3.6 + .3 * (i % 3), 5) for i in range(4)]
     for x, y, r in onde_copas(z, rnd):
         pe = y + r * 1.15 + rnd.uniform(0, 6)
-        for _ in range(12):                                  # (o pé fica no chão, nunca num paredão)
+        for _ in range(12):                                  # (o pé fica no chão, nunca num paredão nem na água)
             if par(x, pe) < .5:
                 break
             pe += 5
-        h = pe - y
+        h, longe = pe - y, pe - y > r * 1.15 + 16            # (pé longe demais: a árvore é de fora do que se vê, fica só a copa)
+        frente = max(0.0, y + float(alto(x, y)) + r * .75 - pe - float(alto(x, pe)))      # (a copa nunca entra na pedra: vem para a frente dela)
         giro = rnd.uniform(0, 6.28)
+        q = P(x, pe, h) + (0, -frente * R2, frente * R2)
         for m in V[rnd.integers(4) + (4 if r > 21 else 0)]:
-            poe(m, tuple(P(x, pe, h)), (rnd.normal() * .12, rnd.normal() * .12, giro), (r * 1.12, r * 1.12, r * 1.05))
-        poe(T[rnd.integers(4)], tuple(P(x, pe)), (0, 0, giro), (r / 24, r / 24, max(h - r * .75, 6) * R2 / 60))
+            poe(m, tuple(q), (rnd.normal() * .12, rnd.normal() * .12, giro), (r * 1.12, r * 1.12, r * 1.05))
+        if not longe:
+            poe(T[rnd.integers(4)], tuple(P(x, pe)), (0, 0, giro), (r / 24, r / 24, max(h - r * .75, 6) * R2 / 60))
 
     c = z["chao"].astype(int)
     amarelo = (c[..., 0] > 190) & (c[..., 1] > 140) & (c[..., 2] < 110)

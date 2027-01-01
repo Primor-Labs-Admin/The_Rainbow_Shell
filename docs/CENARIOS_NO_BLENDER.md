@@ -112,7 +112,13 @@ Configurações (`.minimapa`, ligado de fábrica). No modo Original e na recuper
 2. `blender -b --factory-startup -P RODA.py -- canion.py 113 LEITURA.npz SAIDA.exr 32` (`NUCLEOS=8` usa mais processador).
 3. `instala.py C113.exr FOTO113 SALAS 113 clareira_600 128 129 1600 4 -280 -175 1,1,1,1.08,1`.
 
+O 112 leva também `area=0,0,512,512 passa=300,40,96,50/448,125,16,95/128,285,16,95`: na ponte e nas escadas o personagem anda por cima de peças
+que o jogo guarda nas camadas da frente. Os baús só existem fechados: abertos, o jogo volta ao desenho antigo naquele pedacinho.
+
 O relevo da pedra anda na direção da câmera (`empurra`): muda a forma e a sombra, nunca o lugar do ponto na figura.
+
+**A vila de Truce** (`tools/cenarios/vila.py`): as cenas 114 a 118 são o mesmo mapa, com 13 cômodos; desenhados uma vez, valem para as cinco.
+`vila.py PLANTA exr/PLANTA.exr 32` dentro do Blender, e depois `vila.py grava FOTO114 SALAS` com o Python comum. Usa as peças de castelo.py.
 
 **O mapa do mundo**: `mapa_le.py FOTO600 ONDE600.npz CONF.png FOTO1000`, depois `mapa.py` com `ANO=600`, e `mapa_instala.py ... --epoca 600 PARTES ONDE600.npz`.
 As cores da ROM parada enganam: no jogo os telhados de 600 são de barro e vinho, e os do castelo, vermelhos. Prontas só as peças da região de Truce
