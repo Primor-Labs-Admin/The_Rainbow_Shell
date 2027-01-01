@@ -101,3 +101,32 @@ O mundo inteiro é renderizado uma vez e guardado como imagens 2D com altura: 25
 ### Minimapa
 Fica no canto superior esquerdo, sempre visível no mapa. `CT_MINIMAPA=1` liga no início; com a partida aberta, o lançador manda `mini-on` / `mini-off`. Opção na caixa do Start e em
 Configurações (`.minimapa`, ligado de fábrica). No modo Original e na recuperação ele não aparece.
+
+# O ano 600, na ordem da história
+
+**O cânion de Truce** (`tools/cenarios/canion.py`): a clareira do portal (cena 113) e a descida (cena 112). O terreno não é desenhado à mão:
+
+1. `relevo_le.py FOTO LEITURA.npz CONF.png [512 512]` separa chão, paredão e água e acha a altura de cada ponto (no paredão ela cai 1 por pixel;
+   no chão não muda; na beira de trás há um degrau que a figura não mostra). Onde a folhagem esconde a beira, risque-a em `CORTES`.
+   O mapa 112 tem 512 x 1024, mas só a metade de cima é mapa: a de baixo guarda peças das camadas.
+2. `blender -b --factory-startup -P RODA.py -- canion.py 113 LEITURA.npz SAIDA.exr 32` (`NUCLEOS=8` usa mais processador).
+3. `instala.py C113.exr FOTO113 SALAS 113 clareira_600 128 129 1600 4 -280 -175 1,1,1,1.08,1 chao=LEITURA113.npz`.
+   `chao=` tira de cima do personagem a grama das beiradas: no jogo ela só cobre quem está no andar de baixo.
+
+O 112 leva também `troca=` e `porta=` (separadas por +) para os dois baús: `BAUS=abertos` desenha as tampas viradas, só nos pedaços 440,280 a 980,780 e
+1380,1060 a 1560,1240 da imagem; os pontos do mapa que dizem se estão fechados são 104,88 e 280,248, cada um com `,tampa` no fim. Abertos em jogo e conferidos.
+O 112 leva também `area=0,0,512,512 passa=300,40,96,50/448,125,16,95/128,285,16,95`: na ponte e nas escadas o personagem anda por cima de peças
+que o jogo guarda nas camadas da frente. Os baús só existem fechados: abertos, o jogo volta ao desenho antigo naquele pedacinho.
+
+O relevo da pedra anda na direção da câmera (`empurra`): muda a forma e a sombra, nunca o lugar do ponto na figura.
+
+**A vila de Truce** (`tools/cenarios/vila.py`): as cenas 114 a 118 são o mesmo mapa, com 13 cômodos, e mais 12 cenas das outras vilas de 600 também: desenhado uma vez, vale para as 17.
+`vila.py PLANTA exr/PLANTA.exr 32` dentro do Blender, e depois `vila.py grava FOTO114 SALAS` com o Python comum. Usa as peças de castelo.py.
+
+**O mapa do mundo**: as fotos saem de `mapa_estado.py ROM PASTA - 1 0` (o mundo de 600 com as cores do ano 1000, que é como `mapa_le.py` sabe ler);
+depois `mapa_le.py FOTO600 ONDE600.npz CONF.png FOTO1000`, `mapa.py` com `ANO=600` e `mapa_instala.py ... --epoca 600 PARTES ONDE600.npz --epoca-depois 600 PARTES2 ESTADO`.
+- As cores da ROM parada enganam: no jogo os telhados de 600 são de barro e vinho, os de Dorino, cinza-arroxeados, e os do castelo, vermelhos.
+- PARTES2 guarda o que a história muda: a ponte Zenan consertada (`PONTE=1`, pedaço 224 432 48 96) e o deserto em volta da casa da Fiona (pedaço 352 608 112 96, com o
+  ONDE lido de `mapa_estado.py ROM PASTA ESTADO 1 0`) e a gruta do sul ainda tapada, que é o começo da história (`GRUTA=0`, pedaço 512 640 48 48).
+  Como cada pedaço só olha as marcas do seu lugar, um ESTADO só pode juntar momentos diferentes da história. ESTADO é o mapa na memória do jogo (`CT_MAPA_ESTADO`, regravado de tempos em tempos: a história o muda depois do primeiro quadro).
+- O motor aceita 64 regiões: 24 do ano 1000, 24 do ano 600 e as que a história muda.

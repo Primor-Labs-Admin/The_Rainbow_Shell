@@ -1,4 +1,6 @@
-"""Lê a foto do mapa do mundo (ano 1000) e grava ONDE fica cada coisa: mapa_le.py FOTO SAIDA.npz [conferencia.png]
+"""Lê a foto do mapa do mundo (ano 1000) e grava ONDE fica cada coisa: mapa_le.py FOTO SAIDA.npz [conferencia.png] [MODELO]
+
+MODELO: a foto do ano 1000, de onde saem os recortes das peças que se repetem, para ler o mapa de outra época.
 
 FOTO tem B.png (a camada do chão por cima) e D.png (a das coisas altas por cima), 1536 x 1024, tiradas da ROM de quem faz. São imagens
 do jogo: não vão para o Git nem para o pacote. O que sai daqui são contornos e lugares; nenhuma cor do jogo passa adiante.
@@ -37,8 +39,8 @@ def maiores(m, minimo, borda=None):
     return fica[r]
 
 
-def acha(L, x, y, w, h, limite, maximo=400):
-    t = L[y:y + h, x:x + w]
+def acha(L, x, y, w, h, limite, modelo, maximo=400):
+    t = modelo[y:y + h, x:x + w]
     t = t - t.mean()
     um = np.ones_like(t)
     s, s2 = fftconvolve(L, um, "valid"), fftconvolve(L * L, um, "valid")
@@ -53,7 +55,7 @@ def acha(L, x, y, w, h, limite, maximo=400):
     return r
 
 
-def principal(foto, saida, conf=None):
+def principal(foto, saida, conf=None, modelo=None):
     B, D = (np.asarray(Image.open(os.path.join(foto, n + ".png")).convert("RGB")).astype(int) for n in "BD")
     some = e(D, FUNDO + RASO)                                                # (a camada do chão guarda peças de eventos sob o mar)
     some = np.kron(some.reshape(H // 16, 16, W // 16, 16).all((1, 3)), np.ones((16, 16), bool))
@@ -96,20 +98,25 @@ def principal(foto, saida, conf=None):
     mata = N.binary_closing(e(D, MATA), iterations=2)
     mata = maiores(N.binary_opening(mata, iterations=4), 300)
     mata = (N.gaussian_filter(mata.astype(float), 2) > .47) & alto
+    # os bosques do ano 600 em volta de um poço escuro: o poço, e o pinhal que o cerca
+    fosso = maiores(N.binary_opening(e(D, [(16, 24, 33)]), iterations=4), 900)
+    r, _ = N.label(mata)
+    pinhal = mata & np.isin(r, np.unique(r[fosso & mata])[1 if (fosso & mata & (r == 0)).any() else 0:]) if fosso.any() else fosso
     L = D.mean(-1)
+    MO = np.asarray(Image.open(os.path.join(modelo, "D.png")).convert("RGB")).astype(int).mean(-1) if modelo else L
     pec = {}
     for k, (x, y, w, h, lim) in PECAS.items():
-        pec[k] = np.array([(a - x, b - y) for a, b in acha(L, x, y, w, h, lim)])
+        pec[k] = np.array([(a - x, b - y) for a, b in acha(L, x, y, w, h, lim, MO)])
     pin = pec.pop("pinho") + (396, 243)
     pin = np.array([(x + 3, y + 13) for x, y in pin if not N.binary_erosion(mata, iterations=2)[min(y + 8, H - 1), min(x + 3, W - 1)] and alto[min(y + 12, H - 1), min(x + 3, W - 1)]])
-    np.savez_compressed(saida, mar=mar, raso=raso, lago=lago, alto=alto, praia=praia, penha=penha, deserto=des, trilha=trilha, mata=mata, serra=serra, pinho=pin, **{"p_" + k: v for k, v in pec.items()})
+    np.savez_compressed(saida, mar=mar, raso=raso, lago=lago, alto=alto, praia=praia, penha=penha, deserto=des, trilha=trilha, mata=mata, serra=serra, pinho=pin, **({"fosso": fosso, "pinhal": pinhal} if fosso.any() else {}), **{"p_" + k: v for k, v in pec.items()})
     for k, v in pec.items():
         print(k, v.tolist())
     print("pinheiros", len(pin), {k: int(v.sum()) for k, v in dict(mar=mar, alto=alto, praia=praia, penha=penha, deserto=des, trilha=trilha, mata=mata, serra=serra, lago=lago).items()})
     if conf:
         c = np.zeros((H, W, 3), np.uint8)
         for m, q in ((mar, (20, 30, 60)), (raso, (20, 70, 110)), (alto, (90, 160, 80)), (praia, (230, 210, 160)), (penha, (130, 80, 60)), (des, (210, 160, 90)), (lago, (60, 130, 200)), (mata, (20, 90, 40)),
-                     (trilha, (255, 240, 120)), (serra, (160, 60, 30))):
+                     (trilha, (255, 240, 120)), (serra, (160, 60, 30)), (pinhal, (10, 60, 50)), (fosso, (0, 0, 0))):
             c[m] = q
         im = Image.fromarray(c)
         d = ImageDraw.Draw(im)
