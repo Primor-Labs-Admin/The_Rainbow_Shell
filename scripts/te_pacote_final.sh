@@ -59,8 +59,6 @@ chmod 755 "$R/runtime/godot-portatil"
 # Abalone (lançador) + recibo
 cp -a "$repo/abalone/project" "$R/abalone/project"
 rm -rf "$R/abalone/project/.godot"
-# Cinemáticas desligadas (`cinematicas := false` em importar_rom.gd): os vídeos delas não vão no pacote, só a abertura do jogo novo (introducao.ogv). No repositório eles ficam.
-if grep -q '^var cinematicas := false' "$repo/abalone/project/importar_rom.gd"; then find "$R/abalone/project/video" -name '*.ogv' ! -name introducao.ogv -delete; fi
 find "$R/abalone/project" -name 'test_*.gd' -delete
 HOME="$(mktemp -d)" "$godot_dir/godot" --headless --path "$R/abalone/project" --import >/dev/null 2>&1 || true
 [[ -d "$R/abalone/project/.godot/imported" ]] || { echo "importação dos recursos do Abalone falhou"; exit 3; }

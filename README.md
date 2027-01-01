@@ -253,9 +253,6 @@ contributors (MIT license): its C engine is the starting point of our `motor/`. 
 **Rebirth theme.** The Rebirth interface (dialogue, battle, menus and map) was designed and written by
 [Iúri Gustavo](https://github.com/iurigustavo) (pull request #79), and adapted to the current code.
 
-**AIGamime's videos.** The videos from the [AIGamime](https://www.youtube.com/@AIGamime) channel used in the game (the
-idle title-screen demonstration, the bump between Crono and Marle at the Fair and Marle's vanishing at the Telepod) are his, used with his permission. All credit goes to AIGamime. They are switched off for now: the game shows its original scenes.
-
 The Rainbow Shell's own code is under the [MIT license](LICENSE) (Copyright (c) 2026 Capivara Elétrica). The engine
 keeps the MIT license and copyright notice of the project it came from ([`motor/LICENSE`](motor/LICENSE)). Every
 third-party piece, what it is used for and its license: [`AVISOS_DE_TERCEIROS.md`](AVISOS_DE_TERCEIROS.md) and
@@ -497,9 +494,6 @@ contributors (licença MIT): o motor em C dele é o ponto de partida do nosso `m
 
 **Tema Rebirth.** A interface Rebirth (diálogo, luta, menus e mapa) foi desenhada e escrita por
 [Iúri Gustavo](https://github.com/iurigustavo) (pull request #79) e adaptada ao código atual.
-
-**Vídeos do AIGamime.** Os vídeos do canal [AIGamime](https://www.youtube.com/@AIGamime) usados no jogo (a
-demonstração da tela de título parada, o choque de Crono e Marle na Feira e o sumiço da Marle no Telepod) são dele, usados com a autorização dele. Todo o crédito é do AIGamime. Estão desligados por enquanto: o jogo mostra as cenas originais.
 
 O código do The Rainbow Shell está sob a [licença MIT](LICENSE) (Copyright (c) 2026 Capivara Elétrica). O motor mantém a
 licença MIT e o aviso de copyright do projeto de onde veio ([`motor/LICENSE`](motor/LICENSE)). Cada peça de terceiros,

@@ -780,24 +780,7 @@ func run() -> void:
 	ck(not h.converter.nomes_originais, "nomes originais: desliga")
 	h.converter.nomes_originais = no_anterior
 	h.converter.interface_language = idioma_anterior
-	# 30/12: "Vídeos do canal AiGamime" em Geral, padrão ligado, gravado em .videos_aigamime; o vídeo toca ao receber o marcador do motor
-	var iv_anterior: bool = h.converter.videos_aigamime
-	ck(ResourceLoader.exists(h.converter.INTRO_VIDEO), "vídeos AiGamime: o recurso res://video/abertura.ogv existe")
-	ck(not h.converter.cinematicas, "cinemáticas: desligadas até segunda ordem")
-	ck(not h._menu_linhas("geral").any(func(l): return l["id"] == "videos_aigamime"), "cinemáticas desligadas: sem linha em Geral")
-	h.converter.cinematicas = true
-	ck(h._menu_linhas("geral").any(func(l): return l["id"] == "videos_aigamime"), "vídeos AiGamime: linha volta a Geral quando religados")
-	h.converter.cinematicas = false
-	h.converter.videos_aigamime = true
-	h._menu_mudar("videos_aigamime", 1)
-	ck(not h.converter.videos_aigamime, "vídeos AiGamime: desliga")
-	h.converter.videos_aigamime = true
-	h._load_choices()
-	ck(not h.converter.videos_aigamime, "vídeos AiGamime: relê preferência")
-	h._menu_mudar("videos_aigamime", 1)
-	ck(h.converter.videos_aigamime, "vídeos AiGamime: religa")
-	h.converter.videos_aigamime = iv_anterior
-	h._save_choices()
+	# a abertura do jogo novo toca ao receber o marcador do motor
 	var iv_sessao_antes: String = h.converter.session_dir
 	var iv_sessao: String = iv_sessao_antes
 	if iv_sessao.is_empty():
@@ -805,23 +788,19 @@ func run() -> void:
 		DirAccess.make_dir_recursive_absolute(iv_sessao)
 		h.converter.session_dir = iv_sessao
 	if true:
-		ck(not h._intro_tick(), "vídeos AiGamime: sem marcador, nada toca")
+		ck(not h._intro_tick(), "abertura em vídeo: sem marcador, nada toca")
 		h._embed_marker("intro-video")
-		ck(h._intro_tick() and h.intro_player != null, "vídeos AiGamime: o marcador do motor inicia o vídeo")
-		ck(not FileAccess.file_exists(iv_sessao.path_join("intro-video")), "vídeos AiGamime: o marcador é consumido")
-		ck(h.intro_player != null and h.intro_player.stream != null, "vídeos AiGamime: fluxo Theora carregado")
+		ck(h._intro_tick() and h.intro_player != null, "abertura em vídeo: o marcador do motor inicia o vídeo")
+		ck(not FileAccess.file_exists(iv_sessao.path_join("intro-video")), "abertura em vídeo: o marcador é consumido")
+		ck(h.intro_player != null and h.intro_player.stream != null, "abertura em vídeo: fluxo Theora carregado")
 		ck(h.intro_player != null and h.intro_player.stream.resource_path == h.converter.ABERTURA and h.converter.ABERTURA == "res://video/introducao.ogv", "jogo novo: o vídeo é a introdução do produtor")
 		h._intro_fim()
-		ck(h.intro_player == null and FileAccess.file_exists(iv_sessao.path_join("intro-video-done")), "vídeos AiGamime: ao terminar ou pular, responde intro-video-done")
+		ck(h.intro_player == null and FileAccess.file_exists(iv_sessao.path_join("intro-video-done")), "abertura em vídeo: ao terminar ou pular, responde intro-video-done")
 		DirAccess.remove_absolute(iv_sessao.path_join("intro-video-done"))
-		# 30/12: marcador "demo" (tela de título parada): toca res://video/demonstracao.ogv
-		ck(ResourceLoader.exists(h.converter.DEMO_VIDEO), "vídeos AiGamime: o recurso res://video/demonstracao.ogv existe")
 		var fm := FileAccess.open(iv_sessao.path_join("intro-video"), FileAccess.WRITE)
 		fm.store_string("demo")
 		fm.close()
-		ck(h._intro_tick() and h.intro_player != null and h.intro_player.stream != null, "vídeos AiGamime: o marcador demo inicia o vídeo da demonstração")
-		ck(h.intro_player != null and h.intro_player.stream.resource_path == h.converter.DEMO_VIDEO, "vídeos AiGamime: o marcador demo usa demonstracao.ogv")
-		h._intro_fim()
+		ck(not h._intro_tick() and h.intro_player == null and FileAccess.file_exists(iv_sessao.path_join("intro-video-done")), "abertura em vídeo: pedido de vídeo que não existe é respondido na hora")
 		DirAccess.remove_absolute(iv_sessao.path_join("intro-video-done"))
 		if iv_sessao != iv_sessao_antes:
 			DirAccess.remove_absolute(iv_sessao)
