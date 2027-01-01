@@ -40,7 +40,15 @@ never modified and nothing is sent anywhere.
 
 ## Official repository and continuity
 
-Development and distribution now share this single repository. The old ctport repository is retired; no agent may publish or synchronize anything there. See [continuity policy](docs/CONTINUIDADE_OFICIAL.md). The current published release is [v1.1.7](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.1.7). Older release sections are historical records, not current instructions.
+Development and distribution now share this single repository. The old ctport repository is retired; no agent may publish or synchronize anything there. See [continuity policy](docs/CONTINUIDADE_OFICIAL.md). The current published release is [v1.1.9](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.1.9). Older release sections are historical records, not current instructions.
+
+## Version 1.1.9 — what is new
+
+- **Dobra Viva (preview).** The Millennial Fair, the houses of Truce, Crono's and Lucca's homes, the inn, the market, the time gate and part of the 1000 A.D. map rebuilt in 3D. Outside Truce the original look stays, with the exception of a few rooms that share the same floor plan.
+- **HD sprites (preview).** The party and many townsfolk redrawn, following the original sprite frame by frame. Characters not redrawn yet appear in the original art.
+- Two independent switches on the *Dobra Viva* page of the title menu. Both come turned on and are heavier on the graphics card; the choice applies to the next game and saves are not touched.
+- **Send a report.** Bugs and ideas can be sent from the title screen or the pause menu, with no name or e-mail.
+- The old orchestra left the package: the game plays its original music.
 
 ## Version 1.1.7 — what is new
 
@@ -287,7 +295,15 @@ alterada e nada é enviado para a internet.
 
 ### Repositório oficial e continuidade
 
-Desenvolvimento e distribuição usam este único repositório. O antigo ctport foi descontinuado; nenhum agente deve enviar ou sincronizar qualquer coisa nele. Consulte a [política de continuidade](docs/CONTINUIDADE_OFICIAL.md). Release atual: [v1.1.7](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.1.7). As seções de versões anteriores são registros históricos, não instruções vigentes.
+Desenvolvimento e distribuição usam este único repositório. O antigo ctport foi descontinuado; nenhum agente deve enviar ou sincronizar qualquer coisa nele. Consulte a [política de continuidade](docs/CONTINUIDADE_OFICIAL.md). Release atual: [v1.1.9](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.1.9). As seções de versões anteriores são registros históricos, não instruções vigentes.
+
+### Versão 1.1.9 — o que tem de novo
+
+- **Dobra Viva (prévia).** A Feira do Milênio, as casas da vila de Truce, a casa do Crono, a da Lucca, a pousada, o mercado, o portal do tempo e parte do mapa de 1000 A.D. reconstruídos em 3D. Fora de Truce fica o visual original, com exceção de algumas salas que usam a mesma planta.
+- **Sprites em HD (prévia).** O grupo e muitos moradores redesenhados, seguindo o sprite original quadro a quadro. Quem ainda não foi redesenhado aparece com a arte original.
+- Duas chaves independentes na página *Dobra Viva* da tela inicial. As duas vêm ligadas e pedem mais da placa de vídeo; a escolha vale na próxima partida e os saves não mudam.
+- **Enviar chamado.** Bugs e ideias podem ser enviados da tela inicial ou da pausa, sem nome nem e-mail.
+- A orquestra antiga saiu do pacote: o jogo toca a música original.
 
 ### Versão 1.1.7 — o que tem de novo
 
