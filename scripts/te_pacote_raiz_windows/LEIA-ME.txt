@@ -45,6 +45,9 @@ ENVIAR CHAMADO
 
 SE ALGO DER ERRADO
    Registro da abertura: %LOCALAPPDATA%\the-rainbow-shell\inicializacao.log
+   Registro da preparação da ROM: %APPDATA%\the-rainbow-shell\extracao-falhou.log
+   Preparação parada com o erro 0xc0000142: o Windows ficou sem recursos para abrir mais um programa. Reinicie o
+   computador, feche os outros programas e prepare de novo. O jogo já tenta de novo sozinho antes de desistir.
    Registro do motor do jogo: %LOCALAPPDATA%\the-rainbow-shell\motor.log
    Registro dos mods no jogo: %APPDATA%\the-rainbow-shell\dados\mods-motor.log
    Se o antivírus apagar ou bloquear algum arquivo, o JOGAR avisa: libere a pasta do jogo e extraia o ZIP de novo.
