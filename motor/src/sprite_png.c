@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sprite_png.h"
+#ifdef CT_ARTE_COMPACTA
+#include "src/webp/decode.h"   // (motor/webp: libwebp, só o decodificador)
+#endif
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "ct_te_state_store.h"
 #endif
@@ -156,8 +159,37 @@ out:
   free(id); free(d); return ok;
 }
 
+// The Rainbow Shell: a mod's art may come as WebP. The text files keep saying X.png; without an X.png, X.webp is read.
+static int irmao(const char* path, char* o, size_t cap) {
+  const size_t n = strlen(path); if (n < 5 || n + 2 > cap || strcmp(path + n - 4, ".png")) return 0;
+  memcpy(o, path, n - 4); strcpy(o + n - 4, ".webp"); return 1;
+}
+int CtArteTem(const char* path) {
+  char p[4200]; FILE* f = fopen(path, "rb");
+#ifdef CT_ARTE_COMPACTA
+  if (!f && irmao(path, p, sizeof p)) f = fopen(p, "rb");
+#else
+  (void)p; (void)irmao;
+#endif
+  if (!f) return 0;
+  fclose(f); return 1;
+}
+#ifdef CT_ARTE_COMPACTA
+static int webpRgba(const uint8_t* d, size_t n, int* W, int* H, uint8_t** out) {
+  int w = 0, h = 0;
+  if (!WebPGetInfo(d, n, &w, &h) || w <= 0 || h <= 0 || w > 8192 || h > 16384 || (size_t)w * (size_t)h > 67108864) return 0;
+  const size_t len = (size_t)w * 4 * (size_t)h; uint8_t* px = (uint8_t*)malloc(len); if (!px) return 0;
+  if (!WebPDecodeRGBAInto(d, n, px, len, w * 4)) { free(px); return 0; }
+  *W = w; *H = h; *out = px; return 1;
+}
+#endif
+
 int CtPngReadRgba(const char* path, int* W, int* H, uint8_t** out) {
   size_t n = 0; uint8_t* d = slurp(path, &n);
+#ifdef CT_ARTE_COMPACTA
+  char alt[4200]; if (!d && irmao(path, alt, sizeof alt)) d = slurp(alt, &n);
+  if (d && n > 12 && !memcmp(d, "RIFF", 4) && !memcmp(d + 8, "WEBP", 4)) { const int r = webpRgba(d, n, W, H, out); free(d); return r; }
+#endif
   if (!d) return 0;
   static const uint8_t SIG[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
   int ok = 0, w = 0, h = 0, good = 0; size_t p = 8, idn = 0; uint8_t* id = (uint8_t*)malloc(n); uint8_t* px = NULL;

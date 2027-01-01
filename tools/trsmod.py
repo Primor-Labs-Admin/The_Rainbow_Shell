@@ -21,7 +21,7 @@ import tempfile
 import zipfile
 
 FORMATO = "trsmod/1"
-EXT_OK = {"json", "png", "mp3", "ogg", "wav", "txt", "md", "ctme"}
+EXT_OK = {"json", "png", "webp", "mp3", "ogg", "wav", "txt", "md", "ctme"}
 EXT_PROIBIDA = {"sfc", "smc", "srm", "state", "ctmd", "dat"}
 MAX_ARQS = 2000
 MAX_BYTES = 256 * 1024 * 1024

@@ -25,6 +25,7 @@ or endorsed by Square Enix or Nintendo.
 | Component | Where | Used for | License |
 |---|---|---|---|
 | [LakeSnes](https://github.com/elzo-d/LakeSnes) by angelo_wf (elzo-d) and contributors | `snes/` | The SNES core inside the *oracle* (`ct.exe`) that runs your ROM to grade the port; its SPC700/DSP are the reference the port's own sound machine was built and graded against (`CT_AUDIO_SPC=ref`) | MIT ([snes/LICENSE.LakeSnes.txt](snes/LICENSE.LakeSnes.txt)) |
+| [libwebp](https://github.com/webmproject/libwebp) 1.5.0 by Google and contributors, decoder only | `webp/` | Reads the mods' art in WebP (`src/sprite_png.c`) | BSD 3-Clause ([webp/LICENSE.libwebp.txt](webp/LICENSE.libwebp.txt)) |
 
 ## Algorithms implemented from published descriptions
 

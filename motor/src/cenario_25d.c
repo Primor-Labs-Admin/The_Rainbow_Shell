@@ -99,7 +99,7 @@ int CtCen25Load(const char* path, const char* dir) {
   FILE* f = fopen(path, "r"); if (!f) return 0;
   while (!piece && fgets(ln, sizeof ln, f)) {
     if (!strncmp(ln, "semluz", 6)) g_dark[s] = 1;
-    else if (sscanf(ln, "atlas %159s", a) == 1 && !strpbrk(a, "/\\:") && !strstr(a, "..")) { snprintf(p, sizeof p, "%s/%s", dir, a); FILE* i = fopen(p, "rb"); if (i) { atlas = 1; fclose(i); } }
+    else if (sscanf(ln, "atlas %159s", a) == 1 && !strpbrk(a, "/\\:") && !strstr(a, "..")) { snprintf(p, sizeof p, "%s/%s", dir, a); atlas |= CtArteTem(p); }
     else piece = !strncmp(ln, "quadro ", 7); }
   fclose(f); if (!atlas || !piece) return 0;
   const char* e = getenv("CT_CEN_CONFERE"); if (e && *e == '1') { const int ok = parse(s, path, dir); drop(s); if (!ok) return 0; }

@@ -25,7 +25,8 @@ int CtSpritesRegistryDigest(const CtAssets* a,uint8_t out[32]);
 #endif
 // Decode an indexed PNG (bit depth 1/2/4/8): *idx = w*h indices (malloc'd), pal = up to 256 RGB, *npal its count.
 // Returns 1 on success.
-int CtPngReadRgba(const char* path, int* w, int* h, uint8_t** rgba);   // 8-bit RGBA, not interlaced: w*h*4 bytes (malloc'd)
+int CtPngReadRgba(const char* path, int* w, int* h, uint8_t** rgba);   // 8-bit RGBA, not interlaced: w*h*4 bytes (malloc'd); or WebP (X.webp where X.png is not there)
+int CtArteTem(const char* path);   // that file, or its .webp, is there
 int CtPngReadIndexed(const char* path, int* w, int* h, uint8_t** idx, uint8_t pal[768], int* npal);
 
 #endif

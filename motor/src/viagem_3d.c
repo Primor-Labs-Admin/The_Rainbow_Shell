@@ -10,7 +10,7 @@ enum { FR = 128, PN = 320, PC = 16, TW = 1044, TH = 448, TC = 4, TS = 4, TF = FR
 CtGwarpLook g_viagem;
 static char g_dir[1024]; static uint8_t *g_p, *g_t[TS]; static SDL_atomic_t g_pOk, g_tOk, g_tBusy; static Uint32 g_tUsed; static int g_tFail;
 static uint8_t* sheet(const char* name, int fw, int fh, int cols, int n) {   // the frames one after the other, RGB
-  char p[1200]; int w = 0, h = 0; uint8_t* a = NULL; snprintf(p, sizeof p, "%s/%s", g_dir, name); FILE* f = fopen(p, "rb"); if (!f) return NULL; fclose(f);
+  char p[1200]; int w = 0, h = 0; uint8_t* a = NULL; snprintf(p, sizeof p, "%s/%s", g_dir, name); if (!CtArteTem(p)) return NULL;
   uint8_t* o = NULL; const int rows = (n + cols - 1) / cols;
   if (CtPngReadRgba(p, &w, &h, &a) && w == fw * cols && h == fh * rows && (o = (uint8_t*)malloc((size_t)n * fw * fh * 3)))
     for (int i = 0; i < n; i++) for (int y = 0; y < fh; y++) { const uint8_t* s = a + (((size_t)(i / cols) * fh + y) * w + (size_t)(i % cols) * fw) * 4; uint8_t* d = o + ((size_t)i * fh + y) * fw * 3;
@@ -19,7 +19,7 @@ static uint8_t* sheet(const char* name, int fw, int fh, int cols, int n) {   // 
 }
 static uint8_t* g_orb; static SDL_atomic_t g_orbOk;            // (the closed gate, a small sphere: 64 frames of 128 x 128 RGBA, 8 a row)
 static void readOrb(void) {
-  char p[1200]; int w = 0, h = 0; uint8_t* a = NULL; snprintf(p, sizeof p, "%s/esfera_3d.png", g_dir); FILE* f = fopen(p, "rb"); if (!f) return; fclose(f);
+  char p[1200]; int w = 0, h = 0; uint8_t* a = NULL; snprintf(p, sizeof p, "%s/esfera_3d.png", g_dir); if (!CtArteTem(p)) return;
   uint8_t* o = NULL; if (CtPngReadRgba(p, &w, &h, &a) && w == 1024 && h == 1024 && (o = (uint8_t*)malloc((size_t)w * h * 4)))
     for (int i = 0; i < 64; i++) for (int y = 0; y < 128; y++) memcpy(o + ((size_t)i * 128 + y) * 512, a + (((size_t)(i / 8) * 128 + y) * 1024 + (size_t)(i % 8) * 128) * 4, 512);
   free(a); if (!o) { fprintf(stderr, "[viagem-3d] RECUSADA: esfera_3d.png\n"); return; } g_orb = o; SDL_AtomicSet(&g_orbOk, 1);

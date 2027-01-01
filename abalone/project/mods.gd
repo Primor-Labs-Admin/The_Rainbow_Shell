@@ -418,6 +418,21 @@ static func audio_arquivos(raw: PackedByteArray) -> Array[String]:
 static func audio_wav_cabecalho(raw: PackedByteArray) -> bool:
 	return raw.size() >= 44 and raw.size() <= 33554432 and raw.slice(0,4).get_string_from_ascii() == "RIFF" and raw.slice(8,12).get_string_from_ascii() == "WAVE" and raw.decode_u32(4) == raw.size()-8
 
+# Pacotes menores (docs/PACOTE_COMPACTO.md): os textos do mod citam X.png / X.wav; sem esse arquivo vale X.webp / X.mp3,
+# como no motor (sprite_png.c, external_playback.c). Devolve o nome que existe, ou o pedido.
+static func arquivo_irmao(f: String, existe: Callable) -> String:
+	if existe.call(f):
+		return f
+	var outro := ""
+	if f.ends_with(".png"):
+		outro = f.trim_suffix(".png")+".webp"
+	elif f.ends_with(".wav"):
+		outro = f.trim_suffix(".wav")+".mp3"
+	return outro if outro != "" and existe.call(outro) else f
+
+static func audio_mp3_cabecalho(b: PackedByteArray) -> bool:
+	return b.size() > 128 and b.size() <= 33554432 and (b.slice(0,3) == "ID3".to_ascii_buffer() or (b[0] == 0xFF and (b[1] & 0xE0) == 0xE0))
+
 static func audio_instalado(root: String, selected: String) -> bool:
 	var parts := selected.split("=")
 	if parts.size() != 2 or not _id_ok(parts[0]):
@@ -440,7 +455,8 @@ static func audio_instalado(root: String, selected: String) -> bool:
 			var files := audio_arquivos(map_file.get_buffer(map_file.get_length()))
 			if files.is_empty():
 				return false
-			for f in files:
+			for citado in files:
+				var f := arquivo_irmao(citado, func(n): return FileAccess.file_exists(root.path_join(parts[0]+"/"+n)))
 				if not AudioMapa.arquivo_seguro(root,parts[0]+"/"+f):
 					return false
 				if f.ends_with(".wav"):
@@ -450,6 +466,8 @@ static func audio_instalado(root: String, selected: String) -> bool:
 					var h := wav.get_buffer(12)
 					if h.size() != 12 or h.slice(0,4).get_string_from_ascii() != "RIFF" or h.slice(8,12).get_string_from_ascii() != "WAVE" or h.decode_u32(4) != wav.get_length()-8:
 						return false
+				elif f.ends_with(".mp3") and not audio_mp3_cabecalho(FileAccess.get_file_as_bytes(root.path_join(parts[0]+"/"+f))):
+					return false
 			return true
 	return false
 
@@ -628,7 +646,7 @@ static func personagens_hd_folhas(txt: PackedByteArray) -> PackedStringArray:
 	return out if out.size() <= 256 else PackedStringArray()
 
 static func personagens_hd_png(b: PackedByteArray) -> bool:
-	return b.size() > 64 and b.size() <= 33554432 and b.slice(0,8) == PackedByteArray([137,80,78,71,13,10,26,10])
+	return b.size() > 64 and b.size() <= 33554432 and (b.slice(0,8) == PackedByteArray([137,80,78,71,13,10,26,10]) or (b.slice(0,4) == "RIFF".to_ascii_buffer() and b.slice(8,12) == "WEBP".to_ascii_buffer()))
 
 static func personagens_hd_opcoes(root: String, id: String) -> PackedStringArray:
 	var out := PackedStringArray()
@@ -654,7 +672,8 @@ static func personagens_hd_instalados(root: String, selected: String) -> String:
 			if not AudioMapa.arquivo_seguro(root,base+"hd.txt"):
 				return ""
 			var folhas := personagens_hd_folhas(FileAccess.get_file_as_bytes(root.path_join(base+"hd.txt")))
-			for f in folhas:
+			for citado in folhas:
+				var f := arquivo_irmao(citado, func(n): return FileAccess.file_exists(root.path_join(base+n)))
 				if not AudioMapa.arquivo_seguro(root,base+f) or not personagens_hd_png(FileAccess.get_file_as_bytes(root.path_join(base+f))):
 					return ""
 			return "" if folhas.is_empty() else root.path_join(base).simplify_path()
@@ -708,7 +727,7 @@ static func cenario_hd_arquivos(txt: PackedByteArray) -> PackedStringArray:
 	return out if areas <= 96 and paredes <= 256 else PackedStringArray()   # (os limites do motor)
 
 static func cenario_hd_arquivo_valido(nome: String, b: PackedByteArray) -> bool:
-	if nome.ends_with(".png"):   # (o atlas de uma sala 3D passa dos 32 MB das figuras)
+	if nome.ends_with(".png") or nome.ends_with(".webp"):   # (o atlas de uma sala 3D passa dos 32 MB das figuras)
 		return b.size() <= 134217728 and personagens_hd_png(b.slice(0, 128))
 	if b.size() < 20 or b.size() > (33554432 if b.slice(0,7) == "# pecas".to_ascii_buffer() else 1048576):
 		return false
@@ -735,7 +754,8 @@ static func cenario_hd_instalado(root: String, selected: String) -> String:
 	if not AudioMapa.arquivo_seguro(root,base+"cenario.txt"):
 		return ""
 	var arquivos := cenario_hd_arquivos(FileAccess.get_file_as_bytes(root.path_join(base+"cenario.txt")))
-	for f in arquivos:
+	for citado in arquivos:
+		var f := arquivo_irmao(citado, func(n): return FileAccess.file_exists(root.path_join(base+n)))
 		if not AudioMapa.arquivo_seguro(root,base+f) or not cenario_hd_arquivo_valido(f,FileAccess.get_file_as_bytes(root.path_join(base+f))):
 			return ""
 	return "" if arquivos.is_empty() else root.path_join(base).simplify_path()
@@ -785,7 +805,9 @@ static func mundo_25d_instalado(root: String, selected: String) -> String:
 	for o in m["options"]:
 		if o["id"] == parts[1] and o.get("mundo_25d") == "mundo_25d":
 			var base: String = String(parts[0])+"/mundo_25d/"
-			var ler := func(n: String) -> PackedByteArray: return FileAccess.get_file_as_bytes(root.path_join(base+n)) if AudioMapa.arquivo_seguro(root,base+n) else PackedByteArray()
+			var ler := func(citado: String) -> PackedByteArray:
+				var n := arquivo_irmao(citado, func(x): return FileAccess.file_exists(root.path_join(base+x)))
+				return FileAccess.get_file_as_bytes(root.path_join(base+n)) if AudioMapa.arquivo_seguro(root,base+n) else PackedByteArray()
 			return root.path_join(base).simplify_path() if mundo_25d_problema(ler) == "" else ""
 	return ""
 
@@ -1504,7 +1526,7 @@ static func parse_choices(s: String) -> Dictionary:
 # ---- pacotes .trsmod (docs/MODS_SEPARADOS.md): instalar, conferir, remover ---------------------------------
 # Um .trsmod e um ZIP com uma pasta por mod (pasta = id do mod) e um pacote.json opcional. As regras sao as mesmas de
 # tools/trsmod.py conferir. A ROM (se vier) so e lida: confere orig_sha256 e recusa troca igual aos bytes da ROM.
-const PACOTE_EXT_OK := ["json", "png", "mp3", "ogg", "wav", "txt", "md", "ctme", "ctix", "rgba"]
+const PACOTE_EXT_OK := ["json", "png", "webp", "mp3", "ogg", "wav", "txt", "md", "ctme", "ctix", "rgba"]
 const PACOTE_EXT_PROIBIDA := ["sfc", "smc", "srm", "state", "ctmd", "dat"]
 const PACOTE_MAX_ARQS := 2000
 const PACOTE_MAX_BYTES := 256 * 1024 * 1024
@@ -1632,9 +1654,10 @@ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteAr
 				if files.is_empty():
 					r["erros"].append("%s: mapa de áudio inválido" % p)
 				else:
-					for f in files:
+					for citado in files:
+						var f := arquivo_irmao(citado, func(n): return r["arquivos"].has(String(p)+"/"+n))
 						var key := String(p)+"/"+f
-						if not r["arquivos"].has(key) or (f.ends_with(".wav") and not audio_wav_cabecalho(r["arquivos"][key])):
+						if not r["arquivos"].has(key) or (f.ends_with(".wav") and not audio_wav_cabecalho(r["arquivos"][key])) or (f.ends_with(".mp3") and not audio_mp3_cabecalho(r["arquivos"][key])):
 							r["erros"].append("%s: WAV ausente ou inválido: %s" % [p,f])
 			if o.has("instrumentos"):
 				var orq := orquestra_arquivos(r["arquivos"].get(String(p)+"/orquestra/orquestra.txt",PackedByteArray()))
@@ -1655,18 +1678,18 @@ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteAr
 				if folhas.is_empty():
 					r["erros"].append("%s: lista dos personagens em HD inválida" % p)
 				for f in folhas:
-					if not personagens_hd_png(r["arquivos"].get(String(p)+"/personagens_hd/"+f,PackedByteArray())):
+					if not personagens_hd_png(r["arquivos"].get(String(p)+"/personagens_hd/"+arquivo_irmao(f,func(n): return r["arquivos"].has(String(p)+"/personagens_hd/"+n)),PackedByteArray())):
 						r["erros"].append("%s: folha ausente ou inválida: %s" % [p,f])
 			if o.has("cenario_hd"):
 				var cenas := cenario_hd_arquivos(r["arquivos"].get(String(p)+"/cenario_hd/cenario.txt",PackedByteArray()))
 				if cenas.is_empty():
 					r["erros"].append("%s: lista dos cenários em HD inválida" % p)
 				for f in cenas:
-					if not cenario_hd_arquivo_valido(f,r["arquivos"].get(String(p)+"/cenario_hd/"+f,PackedByteArray())):
+					if not cenario_hd_arquivo_valido(f,r["arquivos"].get(String(p)+"/cenario_hd/"+arquivo_irmao(f,func(n): return r["arquivos"].has(String(p)+"/cenario_hd/"+n)),PackedByteArray())):
 						r["erros"].append("%s: cenário ausente ou inválido: %s" % [p,f])
 			if o.has("mundo_25d"):
 				var arqs_25d: Dictionary = r["arquivos"]
-				var falha_25d := mundo_25d_problema(func(n: String) -> PackedByteArray: return arqs_25d.get(String(p)+"/mundo_25d/"+n,PackedByteArray()))
+				var falha_25d := mundo_25d_problema(func(n: String) -> PackedByteArray: return arqs_25d.get(String(p)+"/mundo_25d/"+arquivo_irmao(n,func(x): return arqs_25d.has(String(p)+"/mundo_25d/"+x)),PackedByteArray()))
 				if falha_25d != "":
 					r["erros"].append("%s: mundo em 2.5D, arquivo ausente ou inválido: %s" % [p,falha_25d])
 			if o.has("layout_menu"):

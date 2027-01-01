@@ -6,6 +6,9 @@
 #include "trilha.h"
 #include "../ct_mod_selection.h"
 #include "../settings.h"
+#ifdef CT_ARTE_COMPACTA
+#include "../dr_mp3.h"
+#endif
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #include "../ct_te_state_store.h"
 #endif
@@ -50,13 +53,32 @@ static int hexid(const char* s,unsigned* out) {
   unsigned v=0;for(int i=0;i<2;i++){char c=s[i];int n=c>='0'&&c<='9'?c-'0':c>='A'&&c<='F'?c-'A'+10:-1;if(n<0)return 0;v=v*16+(unsigned)n;}
   *out=v;return 1;
 }
+#ifdef CT_ARTE_COMPACTA
+/* The same sound as MP3 (X.mp3 where X.wav is not there): its samples are the WAV's, one for one, at the chip's 32040 Hz
+   (MP3 has no such rate: the file says 32000 and only the label differs). tools/compacta_pacote.py makes them. */
+static int mp3Pcm(const uint8_t* b,size_t n,CtExternalPcm* out) {
+  drmp3_config c;drmp3_uint64 fr=0;int16_t* in=drmp3_open_memory_and_read_pcm_frames_s16(b,n,&c,&fr,NULL);
+  if(!in)return 0;
+  if(c.sampleRate!=32000||c.channels<1||c.channels>2||!fr||fr>32040u*300u){free(in);return 0;}
+  if(c.channels==1){int16_t* s=malloc((size_t)fr*4);if(s)for(size_t i=0;i<(size_t)fr;i++)s[2*i]=s[2*i+1]=in[i];free(in);if(!s)return 0;in=s;}
+  out->samples=in;out->frames=(size_t)fr;return 1;
+}
+#endif
 static int loadTrack(Track* t,const char* path,size_t* used) {
+  int mp3=0;(void)mp3;
+#ifdef CT_ARTE_COMPACTA
+  char alt[1100];const size_t pl=strlen(path);FILE* w=fopen(path,"rb");
+  if(w)fclose(w);else if(pl>4&&pl<sizeof alt){memcpy(alt,path,pl-3);strcpy(alt+pl-3,"mp3");path=alt;mp3=1;}
+#endif
   if(!regular(path,32u*1024u*1024u))return 0;
   FILE* f=fopen(path,"rb");if(!f)return 0;
   if(fseek(f,0,SEEK_END)){fclose(f);return 0;}
   long n=ftell(f);if(n<44||n>32L*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return 0;}
   uint8_t* b=malloc((size_t)n);if(!b){fclose(f);return 0;}
   int ok=fread(b,1,(size_t)n,f)==(size_t)n;fclose(f);
+#ifdef CT_ARTE_COMPACTA
+  if(ok&&mp3)ok=mp3Pcm(b,(size_t)n,&t->pcm);else
+#endif
   if(ok)ok=CtExternalPcmWav(b,(size_t)n,&t->pcm);
   free(b);
   if(!ok)return 0;
