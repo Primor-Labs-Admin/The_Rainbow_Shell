@@ -672,6 +672,32 @@ static func letra_tema(tema: String) -> Font:
 	return _letras[tema]
 
 
+
+## Abalone: onde começa e que largura tem cada opção da linha. Passo fixo; se a letra maior ou uma opção a mais
+## não couber nele, as opções seguem a largura de cada texto e dividem a sobra, sem encostar nem sair da tela.
+func _casa_faixa() -> Array:
+	var n := _casa_count()
+	var passo := 232.0 if n < CASA.size() else 200.0
+	var larg := []
+	var soma := 0.0
+	var cabe := true
+	for i in casa_nos.size():
+		var t: float = casa_nos[i]["rotulo"].get_combined_minimum_size().x
+		larg.append(t)
+		if i < n:
+			soma += t
+			cabe = cabe and t + 46.0 <= passo
+	var r := []
+	var x := 56.0
+	var vao := clampf((1180.0 - soma) / maxf(n - 1, 1), 16.0, 72.0)
+	for i in casa_nos.size():
+		if cabe:
+			r.append(Vector2(56.0 + i * passo, passo - 8.0))
+		else:
+			r.append(Vector2(x, larg[i] + minf(vao, 46.0) - 2.0))
+			x += larg[i] + vao
+	return r
+
 ## A tela inicial tem uma disposição por interface: Madrepérola (e Rebirth) = coluna à esquerda e quadro embaixo;
 ## Abalone = sem painéis, as opções numa linha ao pé da arte; Time Egg = um só instrumento, com tudo na mesma placa.
 func _layout_casa() -> void:
@@ -690,6 +716,7 @@ func _layout_casa() -> void:
 	casa_coluna.position = Vector2(56, 126) if egg else Vector2(0, 120)
 	casa_coluna.size = Vector2(430, 528) if egg else Vector2(372, 390)
 	casa_secao.position = Vector2(88, 150) if egg else Vector2(34, 144)
+	var faixa := _casa_faixa() if ab else []
 	for i in casa_nos.size():
 		var cx: PanelContainer = casa_nos[i]["caixa"]
 		var hb: HBoxContainer = cx.get_child(0)
@@ -697,9 +724,8 @@ func _layout_casa() -> void:
 		casa_nos[i]["icone"].self_modulate.a = 0.0 if tema_visual == "rebirth" else 1.0   # lá o cenário os desenha
 		hb.alignment = BoxContainer.ALIGNMENT_BEGIN
 		if ab:
-			var passo := 232 if _casa_count() < CASA.size() else 200
-			cx.position = Vector2(56 + i * passo, 546)
-			cx.custom_minimum_size = Vector2(passo - 8, 44)
+			cx.position = Vector2(faixa[i].x, 546)
+			cx.custom_minimum_size = Vector2(faixa[i].y, 44)
 		elif egg:
 			cx.position = Vector2(76, 182 + i * 41)
 			cx.custom_minimum_size = Vector2(390, 40)
@@ -1364,6 +1390,7 @@ func aplicar_acessibilidade(reduzir: bool, escala: float) -> void:
 			lista.modulate.a = 1.0
 	if palco != null:
 		_escalar_rotulos(palco)
+	_layout_casa.call_deferred()            # no fim do quadro, quando os textos já têm a medida nova
 	assinatura = ""                         # refaz as linhas com o tamanho novo no proximo atualizar()
 
 

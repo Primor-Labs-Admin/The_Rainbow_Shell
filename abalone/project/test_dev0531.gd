@@ -16,7 +16,7 @@ func run():
 	if DisplayServer.get_name()!="headless":
 		await create_timer(0.4).timeout
 		ck(root.mode in [Window.MODE_EXCLUSIVE_FULLSCREEN,Window.MODE_FULLSCREEN],"actual startup fullscreen")
-	ck(m._casa_count()==3 and not m.casa_nos[3].caixa.visible,"home preserved")
+	ck(m._casa_count()==5 and not m.casa_nos[5].caixa.visible,"home preserved")
 	m.casa_cursor=1;m.acao("accept")
 	m.ir_aba("opcoes")   # 21/12: Configurações abre em Geral; janela e VSync ficam em Tela
 	var ids: Array = m.linhas.map(func(r):return r.id)

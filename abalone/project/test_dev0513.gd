@@ -13,8 +13,8 @@ func run():
 	if not path.begins_with("/tmp/trs0513-") or DirAccess.dir_exists_absolute(path): quit(2);return
 	var h=load("res://launcher.tscn").instantiate();root.add_child(h);await process_frame
 	var m=h.menu
-	ck(m.na_casa and m._casa_count()==3 and not m.casa_nos[3].caixa.visible,"exact three entries")
-	ck(m.casa_nos.filter(func(r):return r.caixa.visible).map(func(r):return r.rotulo.text)==["Jogar","Configurações","Sair"],"labels")
+	ck(m.na_casa and m._casa_count()==5 and not m.casa_nos[5].caixa.visible,"exact five entries")
+	ck(m.casa_nos.filter(func(r):return r.caixa.visible).map(func(r):return r.rotulo.text)==["Jogar","Configurações","Dobra Viva","Enviar chamado","Sair"],"labels")
 	ck(m.estudio_logo.is_visible_in_tree(),"brand preserved")
 	if DisplayServer.get_name()!="headless":
 		await create_timer(0.4).timeout; await RenderingServer.frame_post_draw
@@ -75,9 +75,9 @@ func run():
 	await process_frame
 	for resolution in [Vector2i(960,720),Vector2i(1280,720),Vector2i(1280,800),Vector2i(1680,720)]:
 		root.size=resolution; await process_frame
-		ck(m._casa_count()==3 and not m.casa_nos[3].caixa.visible and m.estudio_logo.is_visible_in_tree(),"home ratio "+str(resolution))
+		ck(m._casa_count()==5 and not m.casa_nos[5].caixa.visible and m.estudio_logo.is_visible_in_tree(),"home ratio "+str(resolution))
 	m.aplicar_acessibilidade(true,1.25); await process_frame
-	for i in range(1,3):
+	for i in range(1,5):
 		ck(not m.casa_nos[i].caixa.get_rect().intersects(m.casa_nos[i-1].caixa.get_rect()),"125 percent no overlap")
 	m.definir_cena_visivel(true);ck(not m.estudio_logo.visible,"logo hidden during pause")
 	print("DEV05.13 navigation: ",checks," checks passed");quit(0)
