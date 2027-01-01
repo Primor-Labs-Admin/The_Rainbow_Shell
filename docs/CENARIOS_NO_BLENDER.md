@@ -71,7 +71,13 @@ tapete(96, 160, 352, 207)
 - **Conferido em 01/01/2027** (máquina sem placa de vídeo): onde o personagem some, 81 a 96% dos lugares iguais ao original (corredor: 74%,
   diferenças pequenas); porta do corredor abrindo e sendo atravessada; 13 salas antigas idênticas ponto a ponto com o motor novo.
   **Não conferido:** lutas dentro do castelo, as outras portas abrindo, todas as saídas andando, e o Windows com estas salas.
-- **Ficaram como no original:** 24 (salão de madeira), 27 (tribunal), 28 (ponte), 30 (cela) e o castelo do Magus (65 a 73, 343), que usam
+- **A cela** (30) usa o recorte da porta para o baú: `porta` é onde ele fica, `ver` é o ponto do mapa que diz se está fechado.
+  **Não conferido:** o baú abrindo em jogo, e a guilhotina que o mapa guarda no canto (ladrilhos copiados por um evento): enquanto ela não
+  tiver desenho próprio, não entregue a cela num pacote.
+- **Só a sala em que se está é desenhada.** Quem está parado na sala vizinha também não aparece (`CtCenHdElsewhere`); o grupo, a luta e quem
+  anda fora de qualquer sala continuam aparecendo.
+- **Gravar tudo:** `castelo_grava.py` passa ao `instala.py` os números de cada planta.
+- **Ficaram como no original:** 24 (salão de madeira), 27 (tribunal), 28 (ponte) e o castelo do Magus (65 a 73, 343), que usam
   outras peças.
 - Limites do motor subiram para isto: 192 áreas e 128 salas (o lançador confere o mesmo limite).
 

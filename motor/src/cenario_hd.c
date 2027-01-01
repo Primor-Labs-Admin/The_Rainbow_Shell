@@ -187,6 +187,13 @@ int CtCenHdPieces(int scene, int cx, int cy, int* x, int* y, int* w) {
     *x = a->x; *y = a->y; *w = a->w; return a->set; }
   return 0;
 }
+int CtCenHdElsewhere(int ax, int ay, int x, int y) {
+  int other = 0;
+  for (int i = 0; i < g_nu; i++) { const Area* a = &g_a[g_use[i]];
+    if (a->x == ax && a->y == ay) { if (x >= a->x - BLK && y >= a->y - BLK && x < a->x + a->w + BLK && y < a->y + a->h + BLK) return 0; }   // (at the edge of the room shown: in it)
+    else if (a->set && a->hit * 10 >= a->bw * a->bh * 9 && x >= a->x && y >= a->y && x < a->x + a->w && y < a->y + a->h) other = 1; }
+  return other;
+}
 const char* CtCenHdArtAt(int x, int y) { return (unsigned)x < MAPW && (unsigned)y < MAPH && g_who[y][x] ? g_a[g_who[y][x] - 1].art_ : NULL; }
 int CtCenHdRowAt(CtCenHdRow* r, int w, int y, int sy, int k) {
   if ((unsigned)y >= MAPH || w > MAPW || k < 1 || k > 16 || !g_row[y]) return 0;

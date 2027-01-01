@@ -424,6 +424,9 @@ static uint8_t* room; static float* roomZ; static int roomOk;
       if (a) { static const int8_t all[CT_MOT_H] = { [0 ... CT_MOT_H - 1] = 1 }; o->t = (Tex){ a, 128, 128, 128, NULL, all, 0, 1 << 20, 256 }; orb = 1; x0 = midx - 10.4; x1 = midx + 10.4; y0 = foot - 7.5 - 10.4; y1 = y0 + 20.8; } }
     else { const CtSprHdObj* h = &hdo[i - m->nspr]; const CtSprHdFrame* f = h->fr; tag = h->tag; x0 = h->x - f->ox; y0 = h->y - f->oy + 1; x1 = x0 + f->w; y1 = y0 + f->h; foot = h->y + 1; midx = h->x;
       o->t = (Tex){ f->rgba, f->w * CT_SPRHD_SCALE, f->h * CT_SPRHD_SCALE, f->stride, h->gain, h->row, (int)y0, CT_SPRHD_SCALE, h->sat, h->flat ? h->flatC : NULL }; }
+    // (the next room is not drawn: nor is who stands in it, but for the party and a fight's own)
+    if (!g_over && m->sprKey[tag] < CT_MOT_KEYCMB) { int id = -1; for (int j = 0; j < m->nspr; j++) if (m->sprKey[j] == m->sprKey[tag] && m->sprId[j] >= 0) id = m->sprId[j];
+      if (id >= 7 && CtCenHdElsewhere(areaX, areaY, (int)floor(midx + camX), (int)floor(foot - 1 + camY))) continue; }
     const double sh = sx[CT_MOT_SPR + tag] / (double)k + camX - areaX, sv = sy[CT_MOT_SPR + tag] / (double)k + camY - areaY, e = o->t.w / (x1 - x0);
     // a fight's number stands where the combatant it belongs to stands, at its own height, and nothing covers it
     const int num = m->sprKey[tag] - CT_MOT_KEYNUM; o->over = num >= 0 && num < CT_MOT_NCMB;

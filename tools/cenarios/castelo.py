@@ -316,6 +316,8 @@ def materiais():
         brasa=brasa("brasa", (1.0, .20, .03), 2.6),
         ladrilho=chao_tijolo("ladrilho", (.17, .085, .055), (.34, .19, .125)),
         terra=pedra("terra", (.05, .028, .018), (.17, .085, .05), grao=.5),
+        fria=pedra("fria", (.085, .095, .10), (.25, .27, .27), grao=.22, forca=.7, musgo=(.13, .16, .15)),
+        ferrugem=liso("ferrugem", (.17, .10, .07), .42, .7, grao=.25, varia=.7, forca=.3),
         dia=brasa("dia", (1.0, .97, .86), 3.2),
     )
 
@@ -1273,7 +1275,90 @@ def galeria():
     tapete(96, 160, 352, 207)
 
 
+def bau(x0, d1, w=16.0):
+    """Baú de madeira com cintas de ferro; aberto quando a planta é desenhada com a "porta" aberta."""
+    F = lambda u, p, h: mapa(x0 + u, d1 - 1 + p / R2, h)
+    f = 11.0
+    bloco(M["mogno"], F, .8, w - .8, -f, 0, 0, 2 if ABERTA else 7.5, .4)
+    if ABERTA:
+        bloco(M["fundo"], F, 2, w - 2, -f + 1.2, -1.2, 2, 3, 0)
+        for p0, p1 in ((-f, -f + 1.2), (-1.2, 0)):
+            bloco(M["porta"], F, .8, w - .8, p0, p1, 2, 7.5, .3)
+        for u in (.8, w - 2):
+            bloco(M["porta"], F, u, u + 1.2, -f, 0, 2, 7.5, .3)
+    c = (-f, 7.5) if ABERTA else (-f / 2, 7.5)
+    n, v, q = 9, [], []
+    for i in range(n + 1):                                                    # a tampa em meia-volta (aberta: virada para trás)
+        a = math.pi * i / n
+        p, h = -math.cos(a) * f / 2, math.sin(a) * 5
+        if ABERTA:
+            p, h = -h - .5, p + f / 2
+        v += [F(u, c[0] + p, c[1] + h) for u in (.6, w - .6)]
+    for i in range(n):
+        q.append([2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2])
+    em(M["porta"]).junta(v, q + [list(range(0, 2 * n + 2, 2)), list(range(1, 2 * n + 2, 2))], 1.0)
+    for u in (1.6, w / 2 - 1, w - 3.6):                                       # as cintas
+        bloco(M["ouro"], F, u, u + 2, -.2, .5, 0, 7.5, .2)
+        if not ABERTA:
+            tubo(M["ouro"], [F(u + 1, c[0] - math.cos(math.pi * i / n) * (f / 2 + .2), c[1] + math.sin(math.pi * i / n) * 5.2) for i in range(n + 1)], .8)
+    if not ABERTA:
+        bloco(M["ouro"], F, w / 2 - 1.8, w / 2 + 1.8, .2, 1.2, 5, 9, .4)
+
+
+def grilhoes(x, d, x1, d1):
+    """Bola de ferro com a corrente e as duas argolas."""
+    F = lambda u, p, h: mapa(x + u, d + p / R2, h)
+    volta(M["ferrugem"], F, 0, 0, [(5 - 5.0 * math.cos(math.pi * i / 12), max(.05, 6.8 * math.sin(math.pi * i / 12))) for i in range(13)], 24, 1.0)
+    for (a, b) in ((x1, d1 - 12), (x1 - 3, d1)):
+        for i in range(8):                                                    # elos, um deitado e um de pé
+            t = (i + .5) / 8
+            px, pd = x + 6 + (a - x - 9) * t, d + (b - d) * t + math.sin(t * 6) * 1.2
+            tubo(M["aco"], [mapa(px + math.cos(k * math.pi / 5) * 1.5, pd + (0 if i % 2 else math.sin(k * math.pi / 5) * .9), .9 + (math.sin(k * math.pi / 5) * .9 if i % 2 else 0)) for k in range(11)], .38, 6)
+        tubo(M["aco"], [mapa(a + math.cos(k * math.pi / 9) * 3.1, b + math.sin(k * math.pi / 9) * 2.5, 1.1) for k in range(19)], .8, 7)
+
+
+def rachadura(F, u, h, s=1.0):
+    """Reboco caído: o escuro por trás das pedras."""
+    for a, b, c, e in ((-2, 2.5, 3, 8), (0, 3, -1, 3), (-3.5, -1, 6, 9), (1, 3.4, -5, -2), (2, 4, 1, 4.5)):
+        bloco(M["fundo"], F, u + a * s, u + b * s, 0, 1.5, h + c * s, h + e * s, .9, treme=.5)
+
+
+def cela():
+    """Cena 30: a cela da torre (parede de pedra bruta, bola de ferro, corda e baú)."""
+    chao("fundo", *ret(62, 90, 194, 190), h=-1.5)
+    for d in range(92, 188, 8):                                               # lajes brutas, desencontradas
+        u, fim = (62, 194) if d < 180 else (86, 122)
+        if d % 16:
+            bloco(M["fria"], CHAO, u, u + 7.6, (d + .25) * R2, (d + 7.75) * R2, -2, 0, .7, treme=.25)
+            u += 8
+        while u < fim - 1:
+            l = min(RND.choice((8, 16, 16, 16)), fim - u)
+            bloco(M["fria"], CHAO, u + .2, u + l - .2, (d + .25) * R2, (d + 7.75) * R2, -2, 0, .7, treme=.25)
+            u += l
+    F = Parede(63, 94, 193, 94)
+    bloco(M["fundo"], F, 0, F.larg, -8, -5, 0, 56, 0)
+    pedras(M["fria"], F, 0, F.larg, 7, 49, -1, fiada=7.5)
+    bloco(M["topo"], F, 0, F.larg, -7, 1, 49, 56, .6)
+    u = 0
+    while u < F.larg - 1:                                                     # rodapé e beira de cima
+        l = min(RND.uniform(12, 20), F.larg - u)
+        bloco(M["fria"], F, u + .2, u + l - .2, -4, 3.2, 0, 4.2, .9)
+        bloco(M["fria"], F, u + .2, u + l - .2, -4, 1.6, 4.2, 7.5, .7)
+        bloco(M["fria"], F, u + .2, u + l - .2, -5, 1.8, 46.5, 50, .8)
+        u += l
+    rachadura(F, 61, 37)
+    rachadura(F, 123, 34, .7)
+    tubo(M["ferro"], [F(104.5, -1, 38), F(104.5, 2.5, 38.6)], .9)             # a corda no prego
+    for k, (rx, rh) in enumerate(((6.3, 9.0), (5.0, 7.6), (6.0, 8.2))):
+        tubo(M["couro"], [F(104.5 + math.sin(a * math.pi / 12) * rx, 1.6 + k * .5, 38 - rh + math.cos(a * math.pi / 12) * rh) for a in range(25)], .85, 7)
+    tubo(M["couro"], [F(99, 2.4, 27), F(98, 2.4, 22), F(98.6, 2.4, 17.5)], .85, 7)
+    bloco(M["ferro"], F, 107, 109.6, 1.4, 2.8, 16, 23, .5)
+    grilhoes(88, 108, 105, 117)
+    bau(176, 112)
+
+
 PLANTAS = {
+    "cela": dict(porta=(184, 112), ver=(180, 108), cena=30, area=(40, 24, 176, 176), frio=True, monta=cela),
     "salao": dict(porta=(504, 672), cena=21, igual="38,79", ano600=(120, "206"), area=(112, 32, 784, 864), monta=entrada),
     "jantar": dict(cena=22, igual="23,25", ano600=(121, "122,123,124"), area=(16, 32, 304, 464), monta=jantar),
     "dormitorio": dict(cena=22, igual="23,25", ano600=(121, "122,123,124"), area=(352, 32, 352, 416), monta=dormitorio),
@@ -1297,7 +1382,7 @@ PLANTAS = {
 }
 # a beira do chão por onde se sai (no mapa do jogo ela avança 8 pontos ali): o motor põe a seta dourada
 SAIDAS = {"salao": [(504, 869), (504, 548)], "patamar_o": [(168, 805)], "patamar_l": [(856, 805)], "quarto_rei": [(344, 805)], "quarto_rainha": [(680, 805)],
-          "passagem_a": [(568, 417)], "passagem_b": [(840, 993)], "deposito_rei": [(840, 308)], "escadaria": [(840, 625)], "guarita": [(88, 197)]}
+          "passagem_a": [(568, 417)], "passagem_b": [(840, 993)], "deposito_rei": [(840, 308)], "escadaria": [(840, 625)], "guarita": [(88, 197)], "cela": [(104, 184)]}
 DIST = 5000
 
 
