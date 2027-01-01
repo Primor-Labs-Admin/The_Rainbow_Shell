@@ -92,7 +92,7 @@ cp "$deps/runtime/COPYRIGHT.Godot.txt" "$deps/runtime/LICENSE.Godot.txt" "$R/run
 cp -a "$repo/abalone/project" "$R/abalone/project"
 rm -rf "$R/abalone/project/.godot"
 # Cinemáticas desligadas (`cinematicas := false` em importar_rom.gd): os vídeos não vão no pacote. No repositório eles ficam.
-if grep -q '^var cinematicas := false' "$repo/abalone/project/importar_rom.gd"; then rm -f "$R/abalone/project/video/"*.ogv; fi
+if grep -q '^var cinematicas := false' "$repo/abalone/project/importar_rom.gd"; then find "$R/abalone/project/video" -name '*.ogv' ! -name introducao.ogv -delete; fi
 find "$R/abalone/project" \( -name 'test_*.gd' -o -name '__pycache__' \) -prune -exec rm -rf {} +
 HOME="$(mktemp -d)" "$deps/runtime/godot" --headless --path "$R/abalone/project" --import >/dev/null 2>&1 || true
 [[ -d "$R/abalone/project/.godot/imported" ]] || { echo "importação dos recursos do Abalone falhou"; exit 3; }
