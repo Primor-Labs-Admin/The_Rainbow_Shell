@@ -1,4 +1,4 @@
-"""As casas de Truce no ano 600 (docs/CENARIOS_NO_BLENDER.md): os 13 cômodos do mapa das cenas 114 a 118, com as peças do castelo.
+"""As casas de Truce no ano 600 (docs/CENARIOS_NO_BLENDER.md): os 13 cômodos do mapa que 17 cenas dividem (114 a 118 em Truce, e as casas das outras vilas), com as peças do castelo.
 
     blender -b --factory-startup -P RODA.py -- vila.py PLANTA SAIDA.exr [amostras]
     python vila.py grava FOTO114 PASTA_DAS_SALAS [PLANTA...]        põe no jogo o que está em exr/PLANTA.exr
@@ -487,7 +487,7 @@ def loja_d():
     espadas(855, 112)
     S.bau(928, 112)
     balcao(832, 960, 143, 80, 80)
-    sobre(16, ("louca", 839, 82), ("vela", 840, 118))
+    sobre(16, ("louca", 840, 87), ("vela", 840, 118))
     S.bau(816, 126)
     espadas(823, 158)
     cesto(856, 160)
@@ -732,7 +732,7 @@ def grava(foto, pasta, *quais):
             a, b = map(int, PLANTAS[n]["saida"].split(","))
             q = ["saida=%d,%d" % (a - x, b - y)]
         subprocess.run([sys.executable, "-B", os.path.join(os.path.dirname(os.path.abspath(__file__)), "instala.py"), "exr/%s.exr" % n, foto, pasta, "114", "vila600_" + n]
-                       + ["%g" % k for k in (x + w / 2, y + h / 2, S.DIST, S.K, l[0], l[1])] + ["1.06,1,.94,1.16,1", "area=%d,%d,%d,%d" % (x, y, w, h), "igual=115,116,117,118"] + q, check=True)
+                       + ["%g" % k for k in (x + w / 2, y + h / 2, S.DIST, S.K, l[0], l[1])] + ["1.06,1,.94,1.16,1", "area=%d,%d,%d,%d" % (x, y, w, h), "igual=115,116,117,118,136,137,139,152,153,154,157,158,185,186,187,190"] + q, check=True)
 
 
 def principal(a):

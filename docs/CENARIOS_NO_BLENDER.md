@@ -117,7 +117,7 @@ que o jogo guarda nas camadas da frente. Os baús só existem fechados: abertos,
 
 O relevo da pedra anda na direção da câmera (`empurra`): muda a forma e a sombra, nunca o lugar do ponto na figura.
 
-**A vila de Truce** (`tools/cenarios/vila.py`): as cenas 114 a 118 são o mesmo mapa, com 13 cômodos; desenhados uma vez, valem para as cinco.
+**A vila de Truce** (`tools/cenarios/vila.py`): as cenas 114 a 118 são o mesmo mapa, com 13 cômodos, e mais 12 cenas das outras vilas de 600 também: desenhado uma vez, vale para as 17.
 `vila.py PLANTA exr/PLANTA.exr 32` dentro do Blender, e depois `vila.py grava FOTO114 SALAS` com o Python comum. Usa as peças de castelo.py.
 
 **O mapa do mundo**: `mapa_le.py FOTO600 ONDE600.npz CONF.png FOTO1000`, depois `mapa.py` com `ANO=600`, e `mapa_instala.py ... --epoca 600 PARTES ONDE600.npz`.

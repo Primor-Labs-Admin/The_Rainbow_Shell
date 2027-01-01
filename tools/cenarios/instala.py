@@ -171,6 +171,8 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
                    recorte[1] if recorte else ""))
     c = open(p("cenario.txt"), encoding="utf-8").read()
     iguais = opc.get("igual", "").replace(",", " ")
+    if iguais:                                       # (uma linha só por cena: com duas o motor recusa a lista inteira)
+        c = "".join(l + "\n" for l in c.splitlines() if not l.startswith("igual %s " % cena) or l == "igual %s %s" % (cena, iguais))
     for l in ["area %s %d %d %s.txt %s.png" % (cena, ax, ay, nome, nome), "relevo %s.png relevo_%s.txt" % (nome, nome)] + (["igual %s %s" % (cena, iguais)] if iguais else []):
         if l not in c.splitlines():
             c += l + "\n"
