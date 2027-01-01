@@ -4376,8 +4376,25 @@ func _start_pause_aplicar_tema() -> void:
 		start_pause_panel.set_meta("start_appearance",appearance)
 		start_pause_panel.custom_minimum_size.x=440 if rebirth else 540
 		start_pause_panel.grow_horizontal=Control.GROW_DIRECTION_END if rebirth else Control.GROW_DIRECTION_BOTH
-		start_pause_panel.reset_size()
-		start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT if rebirth else Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE,24 if rebirth else 0)
+
+## Com a letra em 125% as oito opções passavam da altura da tela: o que sobra sai do vão entre as linhas e, se não bastar,
+## da altura de cada botão (nunca menos que o texto dele).
+func _start_pause_caber() -> void:
+	var lista := start_pause_panel.get_child(0) as VBoxContainer
+	lista.add_theme_constant_override("separation",8)
+	for b in start_pause_buttons: b.custom_minimum_size.y=48
+	var livre := get_viewport_rect().size.y-16.0
+	var sobra := start_pause_panel.get_combined_minimum_size().y-livre
+	if sobra>0.0:
+		var vaos := maxi(lista.get_child_count()-1,1)
+		var vao := clampi(8-ceili(sobra/vaos),3,8)
+		lista.add_theme_constant_override("separation",vao)
+		sobra-=(8-vao)*vaos
+		if sobra>0.0:
+			for b in start_pause_buttons: b.custom_minimum_size.y=48.0-ceilf(sobra/start_pause_buttons.size())
+	start_pause_panel.reset_size()
+	var rebirth := tema_visual=="rebirth"
+	start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT if rebirth else Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE,24 if rebirth else 0)
 
 # O mapinha do canto, no mapa-múndi: vale na hora com a partida aberta, e fica guardado para as próximas.
 func _minimapa_alternar() -> void:
@@ -4404,6 +4421,7 @@ func _start_pause_show() -> void:
 	start_pause_buttons[3].disabled=pending_recovery
 	start_pause_buttons[6].disabled=pending_recovery or estado_pedido_incerto or _estados_disponiveis().is_empty()
 	start_pause_note.text=InterfaceLanguage.compose(ESTADO_NOTA if not pending_recovery else "Sessão de recuperação: Salvar fica para a partida normal.")
+	_start_pause_caber()
 	start_pause_buttons[0].grab_focus()
 
 # Com a partida pausada (painel PAUSA ou diário abertos), abre o menu do Abalone por cima dela: o mesmo caminho do Home.

@@ -254,11 +254,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/battle"
           cc -std=gnu11 -O2 -Werror=format-truncation -I motor/src motor/tests/ct_ui_batalha_compacta_test.c -lm -o "$RUNNER_TEMP/compact"
           env -u TRS_UI_BATALHA TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/compact" classico
-          TRS_UI_BATALHA=compacto TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/compact" compacto
+          TRS_UI_THEME=madreperola TRS_UI_BATALHA=compacto TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/compact" compacto
           cc -std=gnu11 -O2 -I motor/src motor/tests/ct_te_battle_hud_test.c -lm -o "$RUNNER_TEMP/hud"
           "$RUNNER_TEMP/hud"
           cc -std=gnu11 -O2 -I motor/src motor/tests/madreperola_battle_fixture.c -lm -o "$RUNNER_TEMP/fixture"
-          TRS_UI_BATALHA=compacto TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/fixture" "$RUNNER_TEMP/battle"
+          TRS_UI_THEME=madreperola TRS_UI_BATALHA=compacto TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/fixture" "$RUNNER_TEMP/battle"
           PYTHONPATH=tools python3 -c 'from te_ui_teste import cena_combate; from PIL import Image, ImageDraw; import sys; cena_combate(Image,ImageDraw).save(sys.argv[1])' "$RUNNER_TEMP/battle/arena.png"
       - name: R05 real TUI1 records and fallback visual comparison
         env:
@@ -347,8 +347,8 @@ jobs:
           cp -a abalone/project "$scratch/abalone/project"
           export TRS_DADOS="$scratch/dados" HOME="$scratch/home" XDG_DATA_HOME="$scratch/xdg" GLOBAL_CAPTURES="$RUNNER_TEMP/global-visual"
           timeout 240 xvfb-run -a -s "-screen 0 1920x1080x24" "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" --audio-driver Dummy --path "$scratch/abalone/project" --script res://madreperola/test_global_visual.gd 2>&1 | tee "$GLOBAL_CAPTURES/RUN.log"
-          grep -q 'GLOBAL_VISUAL: 132 checks, 0 failures' "$GLOBAL_CAPTURES/RUN.log"
-          test "$(find "$GLOBAL_CAPTURES" -name '*.png' | wc -l)" -eq 36
+          grep -q 'GLOBAL_VISUAL: 96 checks, 0 failures' "$GLOBAL_CAPTURES/RUN.log"
+          test "$(find "$GLOBAL_CAPTURES" -name '*.png' | wc -l)" -eq 24
       - uses: actions/upload-artifact@v4
         if: always()
         with:

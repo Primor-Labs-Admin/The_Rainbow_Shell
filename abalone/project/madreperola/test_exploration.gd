@@ -56,7 +56,7 @@ func _run() -> void:
 			ck(ui.madre_exploracao(),"scope "+page)
 			var b: Image=await shot()
 			ck(a.get_size()==dims and b.get_size()==dims,"dimensions "+page)
-			ck(ui.atual==before,"records unchanged "+page)
+			ck(intacto(ui.atual, before),"records unchanged "+page)
 			if page=="bare":
 				ck(a.get_data()==b.get_data(),"no overlay when no records")
 			else:
@@ -82,3 +82,11 @@ func _run() -> void:
 	await process_frame
 	print("MADRE_R06 checks=",checks," failures=",failures)
 	quit(0 if checks>=120 and failures==0 else 1)
+
+## Tudo o que foi lido do motor continua igual. O desenho pode acrescentar medidas dele ao registro; mudar o que veio, não.
+func intacto(agora, lido) -> bool:
+	if lido is Dictionary:
+		return agora is Dictionary and lido.keys().all(func(k): return agora.has(k) and intacto(agora[k], lido[k]))
+	if lido is Array:
+		return agora is Array and agora.size() == lido.size() and range(lido.size()).all(func(i): return intacto(agora[i], lido[i]))
+	return agora == lido
