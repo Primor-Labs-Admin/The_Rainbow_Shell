@@ -122,6 +122,7 @@ function(ct_mingw_posix tgt)
     endif()
     target_link_libraries(${tgt} dbghelp comdlg32 shell32)
     target_link_options(${tgt} PRIVATE -static-libgcc -static)
+    target_link_libraries(${tgt} winpthread)   # clock_gettime dos cenarios 2.5D: o MinGW do Ubuntu nao a liga sozinho
   endif()
 endfunction()
 
