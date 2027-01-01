@@ -298,7 +298,5 @@ def monta(foto, placas, leste):
 if __name__ == "__main__":
     cena, a = CENAS[sys.argv[1]], sys.argv[2:]
     monta(a[0], cena["placas"], cena["leste"])
-    with open(a[1] + ".pes", "w") as f:                      # (instala.py: quem encosta no tronco passa na frente dele)
-        f.writelines("%.1f %.1f\n" % t for t in le(a[0])["troncos"])
     print("medidas", *C.camera(*cena["cam"], cena["dist"], K, *cena["lado"]), flush=True)
     C.grava(a[1], int(a[2]) if len(a) > 2 else 48, tuple(map(float, a[3:7])) if len(a) > 6 else None)

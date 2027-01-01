@@ -56,17 +56,16 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, tom="", fundo=""):
     v = np.arange(z.shape[0])[:, None] - cy
     plano = dist - v * dist / (dist * K + v)
     z = np.where(np.abs(plano - z) < 2 * 4.5, plano, np.round(N.median_filter(z, 3) / 2) * 2)
-    if os.path.exists(exr + ".pes"):
-        # no jogo quem está colado no pé da árvore aparece inteiro: o tronco conta como 42 pixels mais ao fundo
-        alto = (plano - z) / 2
-        fundo_ = D + dist - z - alto
-        lado = T + (np.arange(z.shape[1])[None] - cx) * z / (dist * K)
-        tronco = np.zeros(z.shape, bool)
-        for l in open(exr + ".pes"):
-            x, pe = map(float, l.split())
-            v0, v1 = (max(0, int(cy + (pe - D + k) * K * 1.05) + j) for k, j in ((-70, -60), (20, 60)))
-            tronco[v0:v1] |= (np.abs(lado[v0:v1] - x) < 20) & (np.abs(fundo_[v0:v1] - pe) < 22) & (alto[v0:v1] > 4.5) & (alto[v0:v1] < 48)
-        z = np.where(tronco, z + 2 * 42, z)
+    # só cobre o personagem o que também cobre no jogo (camadas 3 e 4 da foto): o resto conta como chão, e ninguém some atrás
+    # de tronco ou folha que no original fica atrás dele
+    cobre = np.zeros(f.shape[:2], bool)
+    for i in (3, 4):
+        cobre |= (np.asarray(Image.open(foto + "_%d.ppm" % i).convert("RGB")) != (255, 0, 255)).any(-1)
+    cobre = N.gaussian_filter(np.pad(cobre, 160, mode="edge").astype(np.float32), 1.5)
+    linha = D + v * dist / (dist * K + v)                     # (a linha do mapa plano de cada linha da imagem)
+    coluna = T + (np.arange(z.shape[1])[None] - cx) * plano / (dist * K)
+    livre = N.map_coordinates(cobre, [np.broadcast_to(linha + 160, z.shape), coluna + 160], order=1, mode="nearest") < .5
+    z = np.where(livre, np.maximum(z, plano), z)
     d = np.where((z > 0) & (z < dist * 2.5), 1 / np.maximum(z, 1), 0)
     topo = float(d.max())
     d = np.where(d > 0, np.maximum(1, np.round(d / topo * 65535)), 0).astype(np.uint16)

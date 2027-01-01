@@ -31,16 +31,17 @@ que o motor lê (`imagem`, em `cenario_25d.h`). Não há peças 3D para converte
   descolaria do mapa.
 - A copa é desenhada onde o jogo a mostra, mas fica no alto, por cima do pé do tronco: é isso que põe o personagem atrás da
   copa e na frente do tronco.
-- O tronco conta como 42 pixels mais ao fundo (`SAIDA.exr.pes`, gravado por `floresta.py`): no jogo quem encosta no pé da
-  árvore aparece inteiro.
+- Só cobre o personagem o que também cobre no jogo: `instala.py` lê isso nas camadas 3 e 4 da foto e trata o resto como chão.
+  Assim ninguém some atrás de um tronco ou de uma folha que, no original, fica atrás dele.
+- Nas fotos de teste, espere o quadro 300: antes de a sala carregar, o motor mostra o mapa simples, sem profundidade.
 
 ## Medido em 01/01/2027 (processador, sem placa de vídeo, com a máquina ocupada)
 
 | | Arquivos | Grama e trilha em que o Crono aparece como no original (até 15% de diferença) |
 |---|---|---|
-| Floresta, ano 1000 (cena 19) | ~8,4 MB | 82% de 1219 lugares |
+| Floresta, ano 1000 (cena 19) | ~8,1 MB | 90% de 1219 lugares |
 | Floresta, ano 600 (cena 119) | ~5,6 MB (usa a distância da cena 19) | mesma distância da cena 19 |
-| Clareira do portal (cena 20) | ~2,2 MB | 88% de 86 lugares |
+| Clareira do portal (cena 20) | ~2,2 MB | 87% de 86 lugares |
 
-Nos lugares que sobram o contorno da copa ou do tronco é outro. Na cena 19 ficaram 17 lugares em que ele aparece no original e
-quase some aqui; 8 são a fileira de cima do mapa. Falta: flores e arbustos com a cor própria do ano 600.
+Nos lugares que sobram ele quase sempre aparece MAIS do que no original (o contorno da copa é outro). Nenhum lugar dentro da área
+visível em que ele aparecia passou a escondê-lo (contado; cenas 19 e 20). Falta: flores e arbustos com a cor própria do ano 600.
