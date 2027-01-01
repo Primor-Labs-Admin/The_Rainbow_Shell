@@ -11,12 +11,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-enum { SETS = 64, KEEP = 6, QUADS = 200000, STANDS = 16, CONDS = 96, HANGS = 4 };
+enum { SETS = 64, KEEP = 6, QUADS = 200000, STANDS = 16, CONDS = 96, HANGS = 4, EXITS = 4 };
 typedef struct { double x, d, h, u, v; } Vert;
 typedef struct { const uint8_t* px; int w, h, stride; const int* gain; const int8_t* row; int row0, rowE, sat; const uint8_t* flat; } Tex;   // (row: a sprite's hidden lines)
 typedef struct { Vert v[4]; int lum, cond; } Quad;               // (cond: from 1, the line `quando` it stands under)
 typedef struct { const int16_t* px; int w, h; } Light;
-static struct { Quad* q; int n, cap, w, h, ns, nc, dark; double st[STANDS][9], hang[HANGS][2]; int nh; struct { int x, y; char art[64]; } c[CONDS]; uint8_t* px; uint8_t* sol; int solW, solH; float solPos[3]; uint8_t* vol; int volW, volH, volN; float volP[7]; } g_set[SETS]; static int g_sets, g_on = -1;
+static struct { Quad* q; int n, cap, w, h, ns, nc, dark; double st[STANDS][9], hang[HANGS][2], exit[EXITS][2]; int nh, ne; struct { int x, y; char art[64]; } c[CONDS]; uint8_t* px; uint8_t* sol; int solW, solH; float solPos[3]; uint8_t* vol; int volW, volH, volN; float volP[7]; } g_set[SETS]; static int g_sets, g_on = -1;
 static double g_dist = 520, g_turn = 9, g_yaw; static int g_yawScene = -1; static uint32_t g_yawTick;
 
 int CtCen25On(void) {
@@ -35,7 +35,7 @@ static void drop(int s) {
 }
 static int parse(int s, const char* path, const char* dir) {
   FILE* f = fopen(path, "r"); if (!f) return 0;
-  char ln[1024], a[160], p[4096]; int bad = 0, cond = 0; g_set[s].n = g_set[s].ns = g_set[s].nh = g_set[s].nc = g_set[s].dark = 0; g_set[s].px = NULL; g_set[s].sol = NULL; g_set[s].vol = NULL;
+  char ln[1024], a[160], p[4096]; int bad = 0, cond = 0; g_set[s].n = g_set[s].ns = g_set[s].nh = g_set[s].ne = g_set[s].nc = g_set[s].dark = 0; g_set[s].px = NULL; g_set[s].sol = NULL; g_set[s].vol = NULL;
   while (!bad && fgets(ln, sizeof ln, f)) {
     if (ln[0] == '#' || !ln[strspn(ln, " \t\r\n")]) continue;
     if (sscanf(ln, "atlas %159s", a) == 1) { bad = g_set[s].px || strpbrk(a, "/\\:") || strstr(a, "..");
@@ -55,6 +55,8 @@ static int parse(int s, const char* path, const char* dir) {
       const int i = g_set[s].nc++; g_set[s].c[i].x = g_set[s].c[i].y = 0; strcpy(g_set[s].c[i].art, "@deitado"); cond = i + 1; continue; }
     if (!strncmp(ln, "quando ", 7)) { int x, y; if (g_set[s].nc >= CONDS || sscanf(ln + 7, "%d %d %63s", &x, &y, a) != 3) { bad = 1; break; }
       const int i = g_set[s].nc++; g_set[s].c[i].x = x; g_set[s].c[i].y = y; snprintf(g_set[s].c[i].art, sizeof g_set[s].c[i].art, "%.63s", a); cond = i + 1; continue; }
+    if (!strncmp(ln, "saida ", 6)) { const int e = g_set[s].ne; double* t = g_set[s].exit[e < EXITS ? e : 0];   // (a way out at the room's near edge: an arrow on the floor)
+      bad = e >= EXITS || sscanf(ln + 6, "%lf %lf", t, t + 1) != 2; g_set[s].ne++; continue; }
     if (!strncmp(ln, "pendura ", 8)) { const int e = g_set[s].nh; double* t = g_set[s].hang[e < HANGS ? e : 0];   // (an object of the game that hangs from a piece: a bell)
       bad = e >= HANGS || sscanf(ln + 8, "%lf %lf", t, t + 1) != 2; g_set[s].nh++; continue; }
     const int cob = !strncmp(ln, "coberta ", 8);
@@ -203,6 +205,17 @@ static const uint8_t* relit(int s, int slot, const Tex* t, double x0, double top
       const double amb = (.72 + .34 * v[1]) * g_set[s].volP[6], sun = v[0] * (.20 + .60 * open / 4); static const double warm[3] = { 1.0, .78, .42 };
       for (int c = 0; c < 3; c++) { const double k = p[c] * (amb + sun * warm[c]) + (open && v[0] > 0 ? sun * warm[c] * 16 : 0); o[c] = (uint8_t)(k > 255 ? 255 : k); } } }
   return out;
+}
+// The arrow on the floor before a way out (`saida`): two chevrons pointing out, in a soft light that comes and goes.
+enum { ARROWW = 112, ARROWH = 80 };
+static const uint8_t* arrow(uint32_t tick) {
+  static uint8_t px[ARROWW * ARROWH * 4]; const double beat = tick * (2 * M_PI / 96);
+  for (int y = 0; y < ARROWH; y++) for (int x = 0; x < ARROWW; x++) { const double ax = fabs(x + .5 - ARROWW / 2.0); double a = 0, rim = 0;
+    for (int i = 0; i < 2; i++) { const double at = y + .5 - (20 + i * 30) + (ax - 46) * .5 + 13, d = fabs(at) - 8, e = ax - 46, o = fmax(d, e), k = .62 + .38 * sin(beat - i * 1.3);   // (how far outside the chevron; the near one lights up after)
+      a = fmax(a, fmin(1, fmax(0, .5 - o / 2)) * k); rim = fmax(rim, fmin(1, fmax(0, 1 - o / 5)) * k); }
+    uint8_t* q = px + ((size_t)y * ARROWW + x) * 4; const double t = rim > 0 ? a / rim : 0;     // (gold, on a dark edge: seen on a light rug too)
+    q[0] = (uint8_t)(60 + 195 * t); q[1] = (uint8_t)(34 + 184 * t); q[2] = (uint8_t)(10 + 110 * t); q[3] = (uint8_t)(fmax(a * 215, rim * 120)); }
+  return px;
 }
 // The shade that figure throws on the floor where the sun would fall: its shape, laid away from the window.
 static const uint8_t* shade(int s, int slot, const Tex* t, double x0, double top, double d, double e) {
@@ -403,6 +416,11 @@ static uint8_t* room; static float* roomZ; static int roomOk;
         z->t = (Tex){ sh_, t0_.w, t0_.h, t0_.w, one, all, 0, 1 << 20, 256, NULL }; z->d = -1e6; z->over = 0; z->under = 1;
         const Vert u[4] = { { X0, d, up + .1, 0, (foot - y0) * e }, { X1, d, up + .1, t0_.w, (foot - y0) * e }, { X1 + tx, d + td, up + .1, t0_.w, 0 }, { X0 + tx, d + td, up + .1, 0, 0 } };
         for (int l = 0; l < 4; l++) z->p[0][l] = z->p[1][l] = project(&c, &u[l]); for (int l = 0; l < 4; l++) z->p[1][l] = z->p[0][0]; } } }
+  static int marks = -1; if (marks < 0) { const char* e = getenv("CT_SAIDAS"); marks = !(e && !strcmp(e, "0")); }   // (CT_SAIDAS=0: without the arrows)
+  for (int i = 0; marks && !g_over && i < g_set[s].ne && nb < CT_MOT_MAXSPR - 1; i++) { static const int8_t all[CT_MOT_H] = { [0 ... CT_MOT_H - 1] = 1 }; static const int one[3] = { 256, 256, 256 };
+    const double x = g_set[s].exit[i][0], d = g_set[s].exit[i][1]; Body* o = &b[nb++]; *o = (Body){ .t = { arrow(m->tick), ARROWW, ARROWH, ARROWW, one, all, 0, 1 << 20, 256, NULL }, .d = -2e6, .under = 1, .key = -1 };
+    const Vert u[4] = { { x - 14, d, .3, 0, ARROWH }, { x + 14, d, .3, ARROWW, ARROWH }, { x + 14, d - 20, .3, ARROWW, 0 }, { x - 14, d - 20, .3, 0, 0 } };
+    for (int l = 0; l < 4; l++) { o->p[0][l] = project(&c, &u[l]); o->p[1][l] = project(&c, &u[0]); } }
   double reach = 0; if (g_gate.rgb && nb < CT_MOT_MAXSPR && gateTex(&b[nb].t, w, m, swirl, &reach)) { Body* o = &b[nb]; const double half = reach > 0 ? reach : o->t.w / 8.0, gcx = reach > 0 ? g_gate.cx : floor(g_gate.cx), gcy = reach > 0 ? g_gate.cy : floor(g_gate.cy), x0 = gcx - half + gateX, x1 = x0 + 2 * half, top = gateD - (gcy - half) - gateY + .15, bot = top - 2 * half;
     const Vert u[4] = { { x0, gateD, bot, 0, o->t.h }, { x1, gateD, bot, o->t.w, o->t.h }, { x1, gateD, top, o->t.w, 0 }, { x0, gateD, top, 0, 0 } };
     for (int l = 0; l < 4; l++) o->p[0][l] = o->p[1][l] = project(&c, &u[l]);

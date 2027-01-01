@@ -132,7 +132,7 @@ jobs:
       - name: Godot 4.4.1 and virtual display
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri fonts-dejavu-core python3-pil build-essential
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri fonts-dejavu-core python3-pil build-essential libsdl2-dev
           curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
           echo "d6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  $RUNNER_TEMP/godot.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
@@ -157,6 +157,7 @@ jobs:
           # motor: the host's requests, records 5 (30-4D) and 6, the typed description (CtUiTypedLine) with its control
           cc -std=c11 -O2 -Wall -I motor/src motor/tests/ct_som_ritmo_test.c -lm -o "$RUNNER_TEMP/som-ritmo" && "$RUNNER_TEMP/som-ritmo"
           cc -std=gnu11 -O2 -DCT_ARTE_COMPACTA -I motor/src -I motor/webp motor/tests/ct_arte_compacta_test.c motor/webp/src/*/*.c -lm -o "$RUNNER_TEMP/arte" && "$RUNNER_TEMP/arte" "$(mktemp -d)"
+          cc -std=gnu11 -O2 -DCT_ARTE_COMPACTA -I motor/src -I motor/webp $(sdl2-config --cflags) motor/tests/ct_sala_saida_test.c motor/src/{cenario_hd,cenario_25d,cenario_gpu,mapa_25d,sprite_png,sprite_hd,viagem_3d,vis25d}.c motor/webp/src/*/*.c $(sdl2-config --libs) -lm -ldl -o "$RUNNER_TEMP/saida" && "$RUNNER_TEMP/saida" "$(mktemp -d)"
           cc -std=gnu11 -O2 -Werror=format-truncation -I motor/src motor/tests/ct_ui_menu_novo_test.c motor/src/ct_ui_m.c -lm -o "$RUNNER_TEMP/menu-novo"
           env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 TRS_UI_ICONES=1 TRS_UI_RETRATOS=1 "$RUNNER_TEMP/menu-novo" ligado
           env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/menu-novo" pedido_nao

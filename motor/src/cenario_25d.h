@@ -15,6 +15,8 @@
 //     rampa X0 D0 X1 D1 H0 H1                      the same along the depth: H0 at D0, H1 at D1 (a stair climbed away from us)
 //     pendura OBJECT D                             the scene's object number OBJECT hangs at depth D (a bell in its arch), not on
 //                                                  the floor under it
+//     saida X D                                    a way out at the room's near edge, before which an arrow lies on the floor (X: its
+//                                                  middle, D: the floor's edge there); CT_SAIDAS=0 leaves them out
 //     quando X Y ART.png                           the pieces from here on only while the frame shows ART.png at the area's
 //                                                  pixel X,Y (a flag's or the water's other pictures); `sempre` ends it
 //     luzvol ART X0 D0 STEP HSTEP N DX DD K        the window's sun in the air of the room: ART holds N floors of the area, one under
