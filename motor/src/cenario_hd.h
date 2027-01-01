@@ -1,6 +1,7 @@
 // cenario_hd.h -- a mod (HD-World): a room's own art in place of the map layers' pixels, at 4x, and its own walls.
 //
 // CT_CENARIO_HD=<folder> with cenario.txt:
+//     igual SCENE OTHER...                  the other scenes have the very same map: they use SCENE's areas
 //     area SCENE X Y MARKS.txt ART.png      the map place (game pixels); the art (1, 2 or 4 pixels a game pixel) and the
 //                                           marks of the picture it was drawn for: "marcas W H" and one FNV-1a (64 bits,
 //                                           hex) per 8x8 block, over the RGB of its pixels the art covers. The marks say
@@ -20,7 +21,7 @@ int CtCenHdOn(void);
 int CtCenHdFrame(int scene, const CtSceneLayers* L);     // the blocks of this frame; 0 = nothing of this scene to draw
 // The art for one output row: map row y (of a layer w wide) at sub row sy of k (k <= 16); 0 = no art in it. Then the
 // colour for map pixel x, sub pixel sx, or NULL (the game's own). The row's part is worked out once, not at every pixel.
-enum { CT_CEN_AREAS = 96 };
+enum { CT_CEN_AREAS = 192 };
 typedef struct {
   const uint8_t* who;                          // the area of each map pixel in this row, from 1 (0: none)
   const uint8_t* art[CT_CEN_AREAS + 1]; int x0[CT_CEN_AREAS + 1], step[CT_CEN_AREAS + 1];   // that area's row of the art

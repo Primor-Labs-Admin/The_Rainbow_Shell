@@ -693,6 +693,10 @@ static func cenario_hd_arquivos(txt: PackedByteArray) -> PackedStringArray:
 	relevo.compile("^relevo [a-z0-9_]{1,40}\\.png ([a-z0-9_]{1,40})\\.txt$")   # (as peças com profundidade e o atlas delas, de mesmo nome)
 	var luz := RegEx.new()
 	luz.compile("^luz ([0-9]{1,3}) ([0-9]{3}) ([0-9]{3}) ([0-9]{3}) ([0-9]{3})$")   # (a luz da sala nos personagens)
+	var igual := RegEx.new()
+	igual.compile("^igual [0-9]{1,3}( [0-9]{1,3}){1,24}$")   # (cenas com o mesmo mapa de outra)
+	var iguais := {}
+	var donas := {}
 	var luzes := {}
 	var areas := 0
 	var paredes := 0
@@ -712,6 +716,17 @@ static func cenario_hd_arquivos(txt: PackedByteArray) -> PackedStringArray:
 					return PackedStringArray()
 				if not out.has(nome):
 					out.append(nome)
+		elif igual.search(l) != null:
+			var c := l.split(" ")
+			if iguais.has(int(c[1])):
+				return PackedStringArray()
+			donas[int(c[1])] = true
+			for i in range(2, c.size()):
+				if c[i] == c[1] or iguais.has(int(c[i])) or donas.has(int(c[i])):
+					return PackedStringArray()
+				iguais[int(c[i])] = true
+			if iguais.size() > 192:
+				return PackedStringArray()
 		elif luz.search(l) != null:
 			var z := luz.search(l)
 			if luzes.has(z.get_string(1)):
@@ -724,7 +739,7 @@ static func cenario_hd_arquivos(txt: PackedByteArray) -> PackedStringArray:
 			return PackedStringArray()
 		elif l.begins_with("solido") or l.begins_with("livre"):
 			paredes += 1
-	return out if areas <= 96 and paredes <= 256 else PackedStringArray()   # (os limites do motor)
+	return out if areas <= 192 and paredes <= 256 else PackedStringArray()   # (os limites do motor)
 
 static func cenario_hd_arquivo_valido(nome: String, b: PackedByteArray) -> bool:
 	if nome.ends_with(".png") or nome.ends_with(".webp"):   # (o atlas de uma sala 3D passa dos 32 MB das figuras)

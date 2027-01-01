@@ -23,6 +23,7 @@ Cinemáticas seguem desligadas e fora do pacote até segunda ordem do produtor (
 | Personagens que sumiam e setas de saída | 18 salas acertadas | `SALAS_SUMICOS_E_SAIDAS.md` |
 | 26 das 26 salas em imagem | nas 15 primeiras: carga 193 -> 31 ms, memória 28 -> 8 MB por sala (médias); pasta das salas 261 -> 60 MB | `SALAS_EM_IMAGEM_PROVA.md` |
 | Floresta de Guardia (cenas 19, 20 e 119) no Blender, já como imagem | ~16 MB; memória de pico no nível de uma sala comum (1.053 contra 1.006 MB do processo todo) | `CENARIOS_NO_BLENDER.md` |
+| Castelo de Guardia (20 salas, 22 cenas, dois anos) no Blender, já como imagem | ~12 MB; memória de pico 1.020 a 1.059 MB (processo todo), no nível da floresta | `CENARIOS_NO_BLENDER.md` |
 
 Medidas feitas sem placa de vídeo. O produtor aprovou o processo; o teste dele com as 15 salas numa placa real ainda não foi relatado.
 

@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-enum { SETS = 64, KEEP = 6, QUADS = 200000, STANDS = 16, CONDS = 96, HANGS = 4, EXITS = 4 };
+enum { SETS = 128, KEEP = 6, QUADS = 200000, STANDS = 16, CONDS = 96, HANGS = 4, EXITS = 4 };
 typedef struct { double x, d, h, u, v; } Vert;
 typedef struct { const uint8_t* px; int w, h, stride; const int* gain; const int8_t* row; int row0, rowE, sat; const uint8_t* flat; } Tex;   // (row: a sprite's hidden lines)
 typedef struct { Vert v[4]; int lum, cond; } Quad;               // (cond: from 1, the line `quando` it stands under)
