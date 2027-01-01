@@ -13,6 +13,7 @@ Se o anexo falhar, o texto também não vai e continua na janela. Se só o texto
 
 ## Ligar o recebedor
 A linha Anexo fica escondida, e o som não é guardado, enquanto `RECEBEDOR`, em `abalone/project/chamado.gd`, estiver vazio.
+Ligado em 01/01/2027, na conta do canal. Para trocar de recebedor:
 
 1. Em script.google.com, com a conta do canal: Novo projeto, colar `recebedor_anexos.gs`, salvar.
 2. Escolher a função `preparar`, Executar e autorizar. A pasta "Anexos dos chamados" aparece no Drive.
