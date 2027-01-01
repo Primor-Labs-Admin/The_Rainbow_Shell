@@ -26,7 +26,7 @@ const AJUSTES := ["geral","opcoes","visual","interface","combate","audio","contr
 const CASA_DA_OPCAO := {
 	"game_mode":"geral","recommended":"geral","tema_visual":"geral","interface_language":"geral","nomes_originais":"geral","crono_falante":"geral",
 	"display_mode":"opcoes","display_ratio":"opcoes","display_vsync":"opcoes","display_pular":"opcoes","video_style":"opcoes","video_crop":"opcoes",
-	"ui_abalone":"interface","texto_veloc":"interface","menu_batalha":"interface","map_history":"interface",
+	"ui_abalone":"interface","texto_veloc":"interface","menu_batalha":"interface","map_history":"interface","minimapa":"interface",
 	"mapa_hd":"visual",
 	"cursor_segue":"combate","ataque_auto":"combate","barra_inimigo":"combate","balanceamento":"combate",
 	"vozes":"audio","menu_music":"audio","gain:music":"audio","gain:effects":"audio","gain:voice":"audio",

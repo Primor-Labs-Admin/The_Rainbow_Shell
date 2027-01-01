@@ -196,6 +196,10 @@ int CtVmScrollFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t
 // like CtVmItemFamily. The carry varies across the family, so it comes back in `out`. Returns 1 if `script[ip]` is in
 // the family.
 void CtVmC2Epilogue(uint8_t* ram, const uint8_t* rom, int romLen);   // C2/834D: weapon rows, triple techs, relics
+// FF/FAED, New Game+: over a game just wiped (C2/956E), what the cart carries from a saved one (its 0xA00 bytes at `save`): the bag and the
+// sheets, the names and the gold, $7F01E0; then everyone back in the first gear (`charBase`, the baked $CC:0000) and the items of `prop`
+// ($7700) bit 4, the story's, out of the bag. $7F01CF = 10 tells the scripts.
+void CtNewGamePlus(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* save, const uint8_t* charBase, const uint8_t* prop);
 void CtVmC2LoadTail(uint8_t* ram, const uint8_t* rom, int romLen, int x, int y);   // C0/56CB `LDA #0B / JSL C2/8004`: the gate's leaf 11 = the epilogue
 int CtVmPartyGateFamily(uint8_t* ram, const uint8_t* rom, int romLen,
                         const uint8_t* script, int ip, CtHRet* out);

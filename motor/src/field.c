@@ -606,10 +606,11 @@ static void owArtLatch(World* w) {
   if (!CtSprMundoOn() || !w->wram) return;
   for (int i = 0; i < w->wideShowN && w->artShowN < CT_SPRMUNDO_MAX; i++) {
     const CtWorldPiece* P = &w->wideShow[i]; uint8_t B[64];
-    if (P->key < 0 || P->key >= 64) continue;
+    if (P->key < 0) continue;
     int dup = 0; for (int k = 0; k < w->artShowN; k++) dup |= w->artShow[k].key == P->key;
     if (dup) continue;
-    CtWorldOamBlock(P->key, B);
+    const uint8_t* fly = NULL; for (int k = 0; k < OW_GHOST_FLY; k++) if (g_owGhostFly[k].on && (g_owGhostFly[k].own ? P->key == 256 + k : P->key == g_owGhostFly[k].key)) fly = g_owGhostFly[k].blk;
+    if (fly) memcpy(B, fly, sizeof B); else if (P->key >= 64) continue; else CtWorldOamBlock(P->key, B);   // (the gulls past the 256 columns)
     const int cls = B[0] | (B[1] << 8);
     CtSprMundoArt art;
     if (cls == 0x3404 || cls == 0x3AE2) {
@@ -619,7 +620,9 @@ static void owArtLatch(World* w) {
                            B[OWOBJ_ANIMBK] == 0xC3 ? B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8) : 0, tick);
     } else {
       if (B[OWOBJ_ANIMBK] != 0xC3) continue;
-      art = CtSprMundoFrame(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)); if (!art.rgba) continue;
+      art = CtSprMundoFrame(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8), tick);
+      if (!art.rgba) { static int log = -1; static uint8_t said[8192]; const int an = B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8); if (log < 0) log = getenv("CT_MAPA_LOG") != NULL;
+        if (log && !(said[an >> 3] >> (an & 7) & 1)) { said[an >> 3] |= (uint8_t)(1 << (an & 7)); fprintf(stderr, "[sprites-mundo] sem arte: quadro %x classe %x em %d,%d peca %d,%d %04x\n", an, cls, P->ox, P->oy, P->x, P->y, P->word); } continue; }
     }
     CtSprMundoObj* q = &w->artShow[w->artShowN++];
     q->key = P->key; q->pri = (P->word >> 12) & 3; q->math = ((P->word >> 9) & 7) >= 4; q->ord = i; q->x = P->ox; q->y = P->oy;
@@ -715,27 +718,32 @@ static void owMapaPonto(const World* w, int x, int y, int soma[3]) {
   for (int k = 0; k < 3; k++) soma[k] += w->pal[ci][k] >> meio;
 }
 static int g_mapTerreno;   // the serial the host may read, 0 = none
+static uint8_t g_mapRgb[OW_MAPA_W * OW_MAPA_H * 3]; static int g_mapRgbOk;   // the same ground for the picture's own minimap
+static uint16_t owMapa25Chip(const void* ctx, int bg, int col, int row);
 static void owMapaTerreno(const World* w) {
-  static uint8_t rgb[OW_MAPA_W * OW_MAPA_H * 3]; static uint32_t feito, fazendo; static int linha = -1, serie, espera, mundo = -1;
-  if (mundo != w->world) { mundo = w->world; g_mapTerreno = 0; linha = -1; espera = 0; }   // never one world's ground under another's areas
+  uint8_t* const rgb = g_mapRgb; static uint32_t feito, fazendo; static int linha = -1, serie, espera, mundo = -1;
+  if (mundo != w->world) { mundo = w->world; g_mapTerreno = g_mapRgbOk = 0; linha = -1; espera = 0; }   // never one world's ground under another's areas
   if (linha < 0) {
     if (--espera > 0) return;
     espera = 60;
     uint32_t h = 2166136261u ^ (uint32_t)(w->world + 1);
     for (int i = 0x3000; i < 0x7000; i++) h = (h ^ w->wram[i]) * 16777619u;   // the block tables and both grids
-    if (g_mapTerreno && h == feito) return;
+    if ((g_mapTerreno || (g_mapRgbOk && CtTeUiTema() != 'R')) && h == feito) return;
     if (h != feito) g_mapTerreno = 0;                        // the blocks changed: not this ground any more
     fazendo = h; linha = 0;
   }
   for (int n = 0; n < OW_MAPA_FAIXA; n++, linha++) for (int c = 0; c < OW_MAPA_W; c++) {
+    const uint8_t* m = CtMapa25Mini(0xF0 + w->world, c >> 2, linha >> 2, owMapa25Chip, w->wram);   // (the map's redrawn art, where there is one)
+    if (m) { memcpy(rgb + (linha * OW_MAPA_W + c) * 3, m + ((linha & 3) * CT_MAPA_MINI_W + (c & 3)) * 4, 3); continue; }
     int s[3] = { 0, 0, 0 };
     for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) owMapaPonto(w, c * 4 + i, linha * 4 + j, s);
     for (int k = 0; k < 3; k++) rgb[(linha * OW_MAPA_W + c) * 3 + k] = (uint8_t)(s[k] >> 4);
   }
   if (linha < OW_MAPA_H) return;
-  linha = -1; serie = serie % 255 + 1;
+  linha = -1; feito = fazendo; g_mapRgbOk = 1; if (CtTeUiTema() != 'R') return;
+  serie = serie % 255 + 1;
   const uint8_t cab[12] = { 'T', 'W', 'M', '1', OW_MAPA_W & 255, OW_MAPA_W >> 8, OW_MAPA_H & 255, OW_MAPA_H >> 8, (uint8_t)serie, 0, 0, 0 };
-  if (CtEmbedWrite("world-map", "world-map.tmp", cab, sizeof cab, rgb, sizeof rgb)) { feito = fazendo; g_mapTerreno = serie; }
+  if (CtEmbedWrite("world-map", "world-map.tmp", cab, sizeof cab, rgb, sizeof g_mapRgb)) { feito = fazendo; g_mapTerreno = serie; }
 }
 
 static void worldPalRefresh(World* w, int from, int to) {
@@ -2730,6 +2738,7 @@ static int owWrapD(int d, int n) { d %= n; if (d > n / 2) d -= n; if (d < -n / 2
 static uint16_t owMapa25Chip(const void* ctx, int bg, int col, int row) { return CtWorldMapChip((const uint8_t*)ctx, bg, (col % 192 + 192) % 192, (row % 128 + 128) % 128); }
 static uint8_t* owMapa25(const CtMotFrame* cur, const OwNat* N, int w1, int k, double camX, double camY, const int* sx, const int* sy, int tmain) {
   const int loc = cur->scene & 0xFFFF; if (!CtMapa25Has(loc)) return NULL;
+  CtMapa25Near(loc, camX, camY, w1);
   const World* w = N->w; const uint8_t* ram = w->wram;
   static uint8_t* pic; static size_t picCap; const size_t need = (size_t)w1 * k * CAMH * k * 3;
   if (picCap < need) { free(pic); pic = (uint8_t*)malloc(need); picCap = pic ? need : 0; if (!pic) return NULL; }
@@ -2749,7 +2758,7 @@ static uint8_t* owMapa25(const CtMotFrame* cur, const OwNat* N, int w1, int k, d
           if (v && rank > best) { best = rank; ci = ((c[bg] >> 10) & 7) * 16 + v; } }
         uint8_t* o = g + ((size_t)(py0 + y) * gw + px0 + x) * 4; memcpy(o, w->pal[ci], 3); o[3] = 255; } } }
   // the objects: the party's art, and the game's own sprites put together again, each at its feet
-  static uint8_t own[OW_NAT_MAX * 8]; CtMapaBody b[64]; int nb = 0; size_t at = 0;
+  static uint8_t own[OW_NAT_MAX * 8]; CtMapaBody b[48 + CT_SPRMUNDO_MAX]; int nb = 0; size_t at = 0;
   if (tmain & 0x10) {
     for (int i = 0; i < cur->nspr && nb < 48; i++) { const int tag = CT_MOT_SPR + i; int x0 = 9999, y0 = 9999, x1 = -9999, y1 = -9999, pri = 0;
       for (int n = 0; n < N->n; n++) if (N->s[n].tag == tag) { const OwNatSpx* q = &N->s[n]; if (q->x < x0) x0 = q->x; if (q->x >= x1) x1 = q->x + 1; if (q->y < y0) y0 = q->y; if (q->y >= y1) y1 = q->y + 1; if (q->pri > pri) pri = q->pri; }
@@ -2791,6 +2800,18 @@ static OwPlano* owPlano(const CtMotFrame* cur, const OwNat* N, int w1, int k, lo
     if (!m) P.cov[at] |= 0x80; }
   return any ? &P : NULL;
 }
+// The clouds in redrawn art (mapa_25d.h): only while BG3 holds the very clouds the art was made for. The hash: FNV-1a over the 512 x 256
+// points of BG3, 1 where a priority tile has a colour.
+static struct { const uint8_t* px; int w, h; } g_owNuv;
+static uint32_t owNuvensHash(const World* w, uint8_t* out) { uint32_t h = 2166136261u;
+  for (int y = 0; y < 256; y++) for (int x = 0; x < 512; x++) { int pr, pb; const int v = worldBg3Px(w, x, y, &pr, &pb), m = v && pr; if (out) out[y * 512 + x] = (uint8_t)(m ? pb + v : 0); h = (h ^ (uint32_t)m) * 16777619u; }
+  return h; }
+static void owNuvens(const World* w) {
+  static uint32_t was; static int wait; if (--wait > 0) return; wait = 20;
+  uint32_t h = 2166136261u; for (int i = 0xE000; i < 0x10000; i += 4) { uint32_t v; memcpy(&v, w->vram + i, 4); h = (h ^ v) * 16777619u; }
+  if (h == was) return; was = h; g_owNuv.px = CtMapa25Nuvens(owNuvensHash(w, NULL), &g_owNuv.w, &g_owNuv.h);
+  const char* e = getenv("CT_NUVENS_ESTADO"); if (e && *e) { static uint8_t m[512 * 256]; fprintf(stderr, "[nuvens] %08x\n", owNuvensHash(w, m)); FILE* f = fopen(e, "wb"); if (f) { fwrite(m, 1, sizeof m, f); fclose(f); } } }
+static inline const uint8_t* owNuvPx(long ax, long ay, int k) { const long x = ax * 4 / k, y = ay * 4 / k; return g_owNuv.px + ((size_t)(y & (g_owNuv.h - 1)) * g_owNuv.w + (x & (g_owNuv.w - 1))) * 4; }
 // The picture's rows, 16 at a time, on the scenery's pool (vis25d.h): what they read of the frame, all set before the first.
 typedef struct { const CtMotFrame* cur; const uint8_t* fb; uint8_t* out; const OwNat* N; const World* w; const CtWorldCam* cs; const uint8_t* near1; const uint8_t* nearRow; const uint8_t* mapa; const OwPlano* plano; const uint8_t* sci; const uint8_t* spr; const uint8_t* art; const uint8_t* artAt; const int* fix; long c1x; long c1y; long c2x; long c2y; long c3x; long c3y; int w1; int k; int W; int H; int X0k; int cgadsub; int tmain; int mathBg3; int mathHalf; int mathSub; int mathFix; int clip; int prevent; int bg3On; int whole; int artOn; int bright; int reto; } OwLinhas;
 static void owLinhas(void* ctx, int b0, int b1) {
@@ -2821,7 +2842,9 @@ static void owLinhas(void* ctx, int b0, int b1) {
       for (int x1 = 0; x1 < w1; ) { int e1 = x1; const int fixo = ownRow[x1] == CT_MOT_FIXED; while (e1 < w1 && (ownRow[e1] == CT_MOT_FIXED) == fixo) e1++;
         if (fixo) for (int x = x1; x < e1; x++) { uint8_t* d = o + (size_t)x * k * 3; for (int i = 0; i < k; i++, d += 3) { d[0] = fbRow[x * 3]; d[1] = fbRow[x * 3 + 1]; d[2] = fbRow[x * 3 + 2]; } }
         else { memcpy(o + (size_t)x1 * k * 3, m + (size_t)x1 * k * 3, (size_t)(e1 - x1) * k * 3);
-          if (bg3On) for (int X = x1 * k; X < e1 * k; X++) { const long a = owFdiv(c3x + X - X0k, k); if (a != ax) { ax = a; ap = ab = 0; av = worldBg3Px(w, (int)a + wave, wy3, &ap, &ab); }
+          if (bg3On && g_owNuv.px) { uint8_t* d = o + (size_t)x1 * k * 3; const long ny = c3y + Y + (long)OW_BG_VLINE * k, nx = c3x - X0k + (long)wave * k + ((long)g_owNuv.w << 8);
+            for (int X = x1 * k; X < e1 * k; X++, d += 3) { const uint8_t* q = owNuvPx(nx + X, ny, k); const int a = q[3]; if (a) for (int ch = 0; ch < 3; ch++) d[ch] = (uint8_t)((q[ch] * a + d[ch] * (255 - a)) / 255); } }
+          else if (bg3On) for (int X = x1 * k; X < e1 * k; X++) { const long a = owFdiv(c3x + X - X0k, k); if (a != ax) { ax = a; ap = ab = 0; av = worldBg3Px(w, (int)a + wave, wy3, &ap, &ab); }
             if (!av || !ap) continue;
             uint8_t* d = o + (size_t)X * 3; const uint8_t* q = w->pal[ab + av]; if (!mathBg3) { memcpy(d, q, 3); continue; }
             for (int ch = 0; ch < 3; ch++) { int o5 = mathSub ? (q[ch] >> 3) - (d[ch] >> 3) : (q[ch] >> 3) + (d[ch] >> 3); if (mathHalf) o5 >>= 1; if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0; d[ch] = (uint8_t)((o5 << 3) | (o5 >> 2)); } } }
@@ -2893,7 +2916,9 @@ static void owLinhas(void* ctx, int b0, int b1) {
         for (int ch = 0; ch < 3; ch++) c[ch] = (uint8_t)((a[ch] * a[3] + c[ch] * (255 - a[3])) / 255);
         if (a[3] > 127) ml = artAt[si] & 4 ? 4 : 6;    // (the party's palettes, 4-6, take the colour math; the Epoch's, 0, does not)
       }
-      if (v3 && pr3) {                                 // the clouds, over everything
+      if (mapa && bg3On && g_owNuv.px) { const uint8_t* q = owNuvPx(c3x + X - X0k + (long)wave * k + ((long)g_owNuv.w << 8), c3y + Y + (long)OW_BG_VLINE * k, k);
+        for (int ch = 0; ch < 3; ch++) c[ch] = (uint8_t)((q[ch] * q[3] + c[ch] * (255 - q[3])) / 255); }
+      else if (v3 && pr3) {                            // the clouds, over everything
         ml = 2;
         if (!mathBg3 || mathFix) memcpy(c, w->pal[pb3 + v3], 3);
         else for (int ch = 0; ch < 3; ch++) {
@@ -2973,6 +2998,7 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
   // The frame as drawn (not one between two): away from the party's art every pixel is the composed frame's own, k times.
   // Only the boxes round the members -- their art's cell and the game's own figure under it -- are composed again.
   static uint8_t* near1; static size_t nearCap; int whole = 1; uint8_t nearRow[CAMH];
+  owNuvens(w);
   const uint8_t* const mapa = owMapa25(cur, N, w1, k, c1x / (double)k - N->X0, c1y / (double)k, sx, sy, tmain);
   const OwPlano* const plano = !mapa && c2x == c1x && c2y == c1y ? owPlano(cur, N, w1, k, c1x, c1y, tmain) : NULL;
   if (cur == prev && t == 256 && !mapa && !plano) {
@@ -3478,6 +3504,8 @@ static void hostDepthCheck(const CtMotFrame* m, const uint8_t* fb, int w, int k,
 static const uint8_t* g_hostLastUp; static int g_hostLastUpW, g_hostLastUpH;   // what went to the screen last (F5's picture)
 static int g_capturePngRequested=0;
 static int g_mapMode=1,g_mapVisible=0;
+static int g_mini=-1;                              // the little map in the corner: CT_MINIMAPA=1, then "mini-on" / "mini-off" from the host
+static int miniOn(void){if(g_mini<0){const char*e=getenv("CT_MINIMAPA");g_mini=e&&!strcmp(e,"1");}return g_mini;}
 enum { PARADO_MIN = 30 };                          // frames standing still before the party shows (half a second)
 static int g_parado=0;                             // the frames the player has had control with no direction held
 static unsigned g_mapPx,g_mapPy;
@@ -3530,7 +3558,8 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
   if(g_mapVisible && g_mapMode && CtTeUiTema()!='R' && w>0 && h>0 && w<=8192 && h<=8192){
     size_t n=(size_t)w*h*3;
     if(g_mapPicCap<n){uint8_t* next=realloc(g_mapPic,n);if(next){g_mapPic=next;g_mapPicCap=n;}}
-    if(CtTeMinimapDraw(pic,g_mapPic,g_mapPicCap,w,h,g_mapMask,g_mapPx,g_mapPy,g_mapMode))pic=g_mapPic;
+    if(g_mapMode==1?CtTeMinimapMundo(pic,g_mapPic,g_mapPicCap,w,h,g_mapRgbOk?g_mapRgb:NULL,g_mapPx,g_mapPy,CtTeMinimapTheme()):
+       CtTeMinimapDraw(pic,g_mapPic,g_mapPicCap,w,h,g_mapMask,g_mapPx,g_mapPy,g_mapMode))pic=g_mapPic;
   }
   hostCapturePng(pic,w,h);
   // Own the next filtered buffer, rather than retaining a renderer's borrowed pointer.
@@ -15723,7 +15752,8 @@ int main(int argc, char** argv) {
           if(CtEmbedWrite("pause-kind","pause-kind.tmp","S",1,NULL,0)) abaloneReq=1;
         }
       }
-      if(CtEmbedTake("f7")&&fieldTeMapPersist())g_mapMode=(g_mapMode+1)%3;
+      if(CtEmbedTake("f7")&&(fieldTeMapPersist()||miniOn()))g_mapMode=(g_mapMode+1)%3;
+      { int on=CtEmbedTake("mini-on"),off=CtEmbedTake("mini-off"); if(on!=off){g_mini=on!=0;g_mapMode=1;} }
       if(CtEmbedTake("f6"))checkpointQuickReq=1;
       { int fxOn=CtEmbedTake("fx-on"),fxOff=CtEmbedTake("fx-off");   // Aprimoramento de FX, changed in the launcher's Som page while paused
         if(fxOn!=fxOff&&CtPlaybackFx(-1)>=0)fprintf(stderr,"[fx] %s\n",CtPlaybackFx(fxOn)?"on":"off"); }
@@ -15769,7 +15799,7 @@ int main(int argc, char** argv) {
         int k = e.key.keysym.sym;
         if (k == SDLK_F10 && g_hostInteractive && getenv("TRS_ABALONE_SESSION")) {g_photoRequested=1;continue;}
         if (k == SDLK_F12 && g_hostInteractive && getenv("TRS_ABALONE_SESSION")) {g_capturePngRequested=1;continue;}
-        if (k == SDLK_F7 && g_hostInteractive && fieldTeMapPersist()) {g_mapMode=(g_mapMode+1)%3;continue;}
+        if (k == SDLK_F7 && g_hostInteractive && (fieldTeMapPersist()||miniOn())) {g_mapMode=(g_mapMode+1)%3;continue;}
         if (k == SDLK_F6 && g_hostInteractive && getenv("TRS_ABALONE_SESSION")) { checkpointQuickReq=1; continue; }
         if (k == SDLK_HOME && g_hostInteractive && getenv("TRS_ABALONE_SESSION")) { abaloneReq = 1; continue; }
         if (k == SDLK_F1 && CtOverlayAvailable()) { optionsReq = 1; continue; }
@@ -17901,11 +17931,13 @@ int main(int argc, char** argv) {
           shown = g_wide; shownW = owWideW;
         }
         if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, owBri);
-        if(g_hostInteractive&&!selftest&&fieldTeMapPersist()&&!menuPhase&&!battlePhase&&!fade&&!pendKind&&
+        if(g_hostInteractive&&!selftest&&(fieldTeMapPersist()||miniOn())&&!menuPhase&&!battlePhase&&!fade&&!pendKind&&
            wd.wram&&wd.wram[0x027C]==1&&wd.mv.posX<2048&&wd.mv.posY<2048){
           g_mapPx=wd.mv.posX;g_mapPy=wd.mv.posY;
-          g_mapVisible=CtTeDiscoveryMask(&g_teMapHistory,(unsigned)wd.world,g_mapMask,sizeof g_mapMask);
-          if(g_mapVisible&&CtUiOn()&&CtTeUiTema()=='R')owMapaTerreno(&wd);
+          // the little one shows the whole world, as the game's own map does; the large one, the areas seen (all, with no history kept)
+          if(g_mapMode==1||!fieldTeMapPersist()){memset(g_mapMask,1,sizeof g_mapMask);g_mapVisible=g_mapMode==2||miniOn();}
+          else g_mapVisible=CtTeDiscoveryMask(&g_teMapHistory,(unsigned)wd.world,g_mapMask,sizeof g_mapMask);
+          if(miniOn()||(g_mapVisible&&CtUiOn()&&CtTeUiTema()=='R'))owMapaTerreno(&wd);
         }
         if (g_owCeuOk) { g_owCeuPar[2] = (uint8_t)owBri; CtPresentSetCamada(pr, g_owCeuPx, g_owCeuPar, shownW, CAMH); }
         g_owCeu = 0;
@@ -18591,6 +18623,7 @@ int main(int argc, char** argv) {
               if (selftest) printf("loader: %s row %d -> %d\n", uE ? "Up" : "Down", was, ldrCur);
             }
             /* Only at the loader's own ready substate; consume once. */
+            int ldrMais = -1;                                // the save a New Game+ takes from
             int ldrEstado = 0;                               // this A loads the pause's state, not a battery slot
             if (abaloneBootPick != -2) {
               if (abaloneBootPick == CT_TE_BOOT_ESTADO) { ldrCur = 0; ldrEstado = 1; }
@@ -18602,6 +18635,7 @@ int main(int argc, char** argv) {
                   fprintf(stderr,"[boot-pick] selection changed before load; refusing\n"); return 74;
                 }
                 ldrCur = abaloneBootPick%3;
+                { const char* mais = getenv("TRS_NOVO_JOGO_MAIS"); if (mais && !strcmp(mais, "1")) { ldrMais = ldrCur; ldrCur = CT_MENU_SAVE_SLOTS; } }
               } else ldrCur = CT_MENU_SAVE_SLOTS;
               abaloneBootPick = -2; aE = 1;
             }
@@ -18635,6 +18669,12 @@ int main(int argc, char** argv) {
                 // E666 `LDA $30:7FE1 / STA $299E` -- the snapshot half of the playthrough counter (FF/FA6F compares
                 // it). The blank-cart route (C2/8000's short circuit) does not take it; it zeroes $30:7FE1/7FE2.
                 s7[0x299E] = fieldSram()[0x1FE1];            // E666/E66A
+                if (ldrMais >= 0) {                          // E6C5, New Game+: the host asked for it and for the slot (TRS_NOVO_JOGO_MAIS; the
+                  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);   //   cart's own prompt waits on $30:7FE2, the cleared-game mark)
+                  s7[0x0414] = (uint8_t)ldrMais;             // E6D5
+                  CtNewGamePlus(s7, rom, (int)rl, fieldSram() + CtMenuSaveSlotBase(ldrMais), ctCharBase, CtMenuItemProps());   // E6D8 JSL FF/FAED
+                  fprintf(stderr, "[novo-jogo-mais] jogo %d: niveis, tecnicas e itens levados para a nova partida\n", g_sramPage * 3 + ldrMais + 1);
+                }
                 fieldLoaderStereo(s7);                       // E683 -> E694 (the cheat arm E673 is not ported)
                 s7[0x0100] = 0; s7[0x0101] = 0;              // the reboot re-enters scene 0 (a wipe does not clear
                 ldrPendSlot = -1;                            //   $0100, C0/0066's X)

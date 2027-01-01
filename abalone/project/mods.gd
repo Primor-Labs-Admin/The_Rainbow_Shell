@@ -785,8 +785,8 @@ static func mundo_25d_problema(ler: Callable) -> String:
 	for f in salas:
 		if not cenario_hd_arquivo_valido(f,ler.call("salas/"+f)):
 			return "salas/"+f
-	for par in [["mapa/","mapa.txt","^regiao [0-9A-F]{2} [0-9]{1,4} [0-9]{1,4} ([a-z0-9_]{1,40}\\.png) ([a-z0-9_]{1,40}\\.png) ([a-z0-9_]{1,40}\\.txt)(?: ([a-z0-9_]{1,40}\\.png))?$","^(#.*|cor [0-9]{1,3} [0-9]{1,3} [0-9]{1,3} [0-9]{1,3})?$"],
-			["personagens_mapa/","mundo.txt","^folha ([a-z0-9_]{1,40}\\.png)$","^(#.*|escala 4|celula( [0-9]{1,3}){4}|quadro [0-9a-f]{1,4} [0-9]{1,3}|(ocioso|parado|anda)( [0-9]{1,3}){2,5})?$"]]:
+	for par in [["mapa/","mapa.txt","^(?:regiao [0-9A-F]{2} [0-9]{1,4} [0-9]{1,4} ([a-z0-9_]{1,40}\\.png) ([a-z0-9_]{1,40}\\.png) ([a-z0-9_]{1,40}\\.txt)(?: ([a-z0-9_]{1,40}\\.png))?|mini ([a-z0-9_]{1,40}\\.png)|nuvens ([a-z0-9_]{1,40}\\.png) [0-9a-f]{8})$","^(#.*|cor [0-9]{1,3} [0-9]{1,3} [0-9]{1,3} [0-9]{1,3})?$"],
+			["personagens_mapa/","mundo.txt","^folha ([a-z0-9_]{1,40}\\.png)$","^(#.*|escala 4|celula( [0-9]{1,3}){4}|quadro [0-9a-f]{1,4} [0-9]{1,3}( [0-9]{1,2} [0-9]{1,3})?|(ocioso|parado|anda)( [0-9]{1,3}){2,5})?$"]]:
 		var txt: PackedByteArray = ler.call(par[0]+par[1])
 		var cita := RegEx.new()
 		cita.compile(par[2])
@@ -806,7 +806,7 @@ static func mundo_25d_problema(ler: Callable) -> String:
 				var f := r.get_string(i)
 				if f != "" and (f == par[1] or not cenario_hd_arquivo_valido(f,ler.call(par[0]+f))):
 					return par[0]+f
-		if citados < 1 or citados > 16:
+		if citados < 1 or citados > 32:
 			return par[0]+par[1]
 	return ""
 

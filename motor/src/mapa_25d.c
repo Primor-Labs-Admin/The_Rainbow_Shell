@@ -8,10 +8,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-enum { MAXR = 16, SH = 224, BAND = 56, CH = 32, WW = 1536, WH = 1024 };
-typedef struct { int loc, x, y, w, h, e; uint8_t *ter, *obj, *agua; uint32_t* mark; uint8_t* ok; int hmax; uint8_t *tr, *or_; } Reg;   // (tr, or_: ranges())
+#include <SDL.h>
+enum { MAXR = 32, MAXP = 16, SH = 224, BAND = 56, CH = 32, WW = 1536, WH = 1024 };
+typedef struct { int loc, x, y, w, h, e; uint8_t *ter, *obj, *agua; uint32_t* mark; uint8_t* ok; int hmax; uint8_t *tr, *or_;
+  int bw, bh, dist, mini; SDL_atomic_t st; char file[3][512]; void *mt, *mo; int over, whole; } Reg;   // (tr, or_: ranges(); bw, bh: its blocks; st: FORA...; obj NULL: nothing stands there)
+enum { FORA, PEDIDA, LENDO, LIDA, NA_TELA, RUIM };   // a region's art: out, asked for, being read, read, in use, refused
 typedef struct { int loc, x, y, w, h; uint8_t* art; uint32_t* mark; } Plano;
-static Plano g_p[MAXR]; static int g_np;
+static Plano g_p[MAXP]; static int g_np;
 static Reg g_r[MAXR]; static int g_n, g_on = -1; static double g_dist = 520; static uint8_t g_cor[256][3], g_corOn[256];
 
 // each run of CH points: the least and the most of its alphas and of those around it, so a band skips what cannot reach it
@@ -23,38 +26,78 @@ static uint8_t* ranges(const uint8_t* c, int w, int h) {
   return o;
 }
 static int plain(const char* s) { return s[0] && !strstr(s, "..") && !strpbrk(s, "/\\:"); }
+static struct { uint8_t* px; int w, h; } g_mini[4], g_nuv; static int g_nMini; static uint32_t g_nuvDe;   // the world at a quarter of its size; the clouds
+static inline int st_(const Reg* r) { return SDL_AtomicGet((SDL_atomic_t*)&r->st); }
+static int exists(const char* p) {                    // (X.png may come as X.webp: sprite_png.c)
+  FILE* f = fopen(p, "rb"); char o[4096]; const size_t n = strlen(p); if (!f && n > 4 && n < sizeof o - 2) { memcpy(o, p, n - 4); strcpy(o + n - 4, ".webp"); f = fopen(o, "rb"); }
+  if (f) fclose(f); return f != NULL;
+}
+// ---- the art comes as one walks: only the regions round the camera are in memory ----
+static void let(Reg* r) { free(r->ter); free(r->obj); free(r->agua); free(r->tr); free(r->or_); r->ter = r->obj = r->agua = r->tr = r->or_ = NULL; CtGpuMapForget(r->mt); CtGpuMapForget(r->mo); r->mt = r->mo = NULL; }
+static int fetch(Reg* r) {
+  int w2 = 0, h2 = 0, bad = !CtPngReadRgba(r->file[0], &r->w, &r->h, &r->ter);
+  if (!bad) { r->e = r->w / (16 * r->bw); bad = (r->e != 2 && r->e != 4) || r->w != 16 * r->bw * r->e || r->h != 16 * r->bh * r->e; }   // (the art's points a map pixel)
+  if (!bad) bad = !CtPngReadRgba(r->file[1], &w2, &h2, &r->obj) || w2 != r->w || h2 != r->h;
+  if (!bad && r->file[2][0]) { bad = !CtPngReadRgba(r->file[2], &w2, &h2, &r->agua) || w2 != r->w || h2 != r->h;
+    if (!bad) { const size_t n = (size_t)w2 * h2; for (size_t i = 0; i < n; i++) r->agua[i] = r->agua[i * 4]; uint8_t* m = realloc(r->agua, n); if (m) r->agua = m; } }   // (a byte a point)
+  if (bad) return 0;
+  const size_t n = (size_t)r->w * r->h; int any = 0; r->hmax = 0;
+  for (size_t i = 0; i < n; i++) { const int a = r->ter[i * 4 + 3], b = r->obj[i * 4 + 3]; if (a > r->hmax) r->hmax = a; if (b > r->hmax) r->hmax = b; any |= b; }
+  if (!any) { free(r->obj); r->obj = NULL; }
+  r->tr = ranges(r->ter, r->w, r->h); if (any) r->or_ = ranges(r->obj, r->w, r->h); if (!r->tr || (any && !r->or_)) return 0;
+  CtGpuSheet t = { .c = r->ter, .w = r->w, .h = r->h, .e = r->e, .hmax = r->hmax }; r->mt = CtGpuMapBuild(&t); if (any) { t.c = r->obj; t.sub = 1; r->mo = CtGpuMapBuild(&t); }
+  return 1;
+}
+static SDL_sem* g_ask;
+static int SDLCALL reader(void* v) { (void)v;
+  for (;;) { SDL_SemWait(g_ask); Reg* b = NULL;
+    for (int i = 0; i < g_n; i++) if (SDL_AtomicGet(&g_r[i].st) == PEDIDA && (!b || g_r[i].dist < b->dist)) b = &g_r[i];   // (the nearest first)
+    if (!b) continue; if (!SDL_AtomicCAS(&b->st, PEDIDA, LENDO)) { SDL_SemPost(g_ask); continue; }
+    const int ok = fetch(b); if (!ok) { let(b); fprintf(stderr, "[mapa-25d] RECUSADO: %s\n", b->file[0]); } SDL_AtomicSet(&b->st, ok ? LIDA : RUIM); }
+  return 0;
+}
+// Called between two pictures. How far each region is from what the picture shows decides: near, it is read ahead; far, it goes.
+static void around(int loc, double cx, double cy, int w) {
+  enum { ANTES = 72, LONGE = 176 }; static int threads, wait = -1; if (wait < 0) wait = getenv("CT_MAPA_ESPERA") != NULL;
+  if (!threads) { threads = 1; g_ask = SDL_CreateSemaphore(0); for (int i = 0; g_ask && i < 2; i++) { SDL_Thread* t = SDL_CreateThread(reader, "mapa", NULL); if (t) { SDL_DetachThread(t); threads = 2; } } }
+  for (int pass = 0; pass < 2; pass++) { int late = 0;
+    for (int i = 0; i < g_n; i++) { Reg* r = &g_r[i]; const double hw = r->bw * 8, hh = r->bh * 8; double x = r->x + hw - cx, y = r->y + hh - cy; x -= WW * floor(x / WW + .5); y -= WH * floor(y / WH + .5);
+      const double dx = fabs(x) - hw - w * .62, dy = fabs(y) - hh - SH * .62; const int d = r->loc != loc ? 1 << 20 : (int)fmax(0, fmax(dx, dy)); int st = SDL_AtomicGet(&r->st); r->dist = d;
+      if (st == LIDA) { CtGpuMapAdd(r->mt); CtGpuMapAdd(r->mo); r->mt = r->mo = NULL; memset(r->ok, 0, (size_t)r->bw * r->bh); SDL_AtomicSet(&r->st, st = NA_TELA); }
+      if (st == NA_TELA && d > LONGE) { CtGpuMapDrop(r->ter); if (r->obj) CtGpuMapDrop(r->obj); let(r); SDL_AtomicSet(&r->st, FORA); }
+      else if (st == PEDIDA && d > ANTES) SDL_AtomicCAS(&r->st, PEDIDA, FORA);
+      else if (st == FORA && d <= ANTES) { if (threads < 2) SDL_AtomicSet(&r->st, fetch(r) ? LIDA : (let(r), RUIM)); else { SDL_AtomicSet(&r->st, PEDIDA); SDL_SemPost(g_ask); } late = 1; }
+      else if (st == PEDIDA || st == LENDO) late = 1; }
+    if (!wait || !late) break; for (int i = 0; i < g_n; i++) while (SDL_AtomicGet(&g_r[i].st) == PEDIDA || SDL_AtomicGet(&g_r[i].st) == LENDO) SDL_Delay(1); }
+}
 static int load(const char* dir) {
   char p[4096], ln[1024], a[160], b[160], m[160], c[160]; int bad = 0, no = 0;
   snprintf(p, sizeof p, "%s/mapa.txt", dir); FILE* f = fopen(p, "r"); if (!f) { fprintf(stderr, "[mapa-25d] RECUSADO: %s\n", p); return 0; }
   while (!bad && fgets(ln, sizeof ln, f)) { no++; if (ln[0] == '#' || !ln[strspn(ln, " \t\r\n")]) continue;
+    if (!strncmp(ln, "mini ", 5)) { bad = g_nMini >= 4 || sscanf(ln, "mini %159s", a) != 1 || !plain(a) || snprintf(p, sizeof p, "%s/%s", dir, a) >= (int)sizeof p || !CtPngReadRgba(p, &g_mini[g_nMini].w, &g_mini[g_nMini].h, &g_mini[g_nMini].px) || g_mini[g_nMini].w != WW / 4 || g_mini[g_nMini].h != WH / 4; if (bad) break; g_nMini++; continue; }
+    if (!strncmp(ln, "nuvens ", 7)) { bad = g_nuv.px || sscanf(ln, "nuvens %159s %x", a, &g_nuvDe) != 2 || !plain(a) || snprintf(p, sizeof p, "%s/%s", dir, a) >= (int)sizeof p || !CtPngReadRgba(p, &g_nuv.w, &g_nuv.h, &g_nuv.px) || g_nuv.w % 1024 || g_nuv.h != 1024; if (bad) break; continue; }
     if (!strncmp(ln, "cor ", 4)) { int i, u, v, w; bad = sscanf(ln, "cor %d %d %d %d", &i, &u, &v, &w) != 4 || i < 1 || i > 255 || (unsigned)u > 255 || (unsigned)v > 255 || (unsigned)w > 255;
       if (!bad) { g_cor[i][0] = u; g_cor[i][1] = v; g_cor[i][2] = w; g_corOn[i] = 1; } continue; }
-    if (!strncmp(ln, "plano ", 6)) { Plano* r = &g_p[g_np < MAXR ? g_np : 0]; int mw = 0, mh = 0; enum { B = 16 * CT_MAPA_PLANO };
-      bad = g_np >= MAXR || sscanf(ln, "plano %x %d %d %159s %159s", &r->loc, &r->x, &r->y, a, m) != 5 || !plain(a) || !plain(m) || r->x < 0 || r->y < 0 || r->x % 16 || r->y % 16; if (bad) break;
+    if (!strncmp(ln, "plano ", 6)) { Plano* r = &g_p[g_np < MAXP ? g_np : 0]; int mw = 0, mh = 0; enum { B = 16 * CT_MAPA_PLANO };
+      bad = g_np >= MAXP || sscanf(ln, "plano %x %d %d %159s %159s", &r->loc, &r->x, &r->y, a, m) != 5 || !plain(a) || !plain(m) || r->x < 0 || r->y < 0 || r->x % 16 || r->y % 16; if (bad) break;
       snprintf(p, sizeof p, "%s/%s", dir, a); bad = !CtPngReadRgba(p, &r->w, &r->h, &r->art) || r->w % B || r->h % B || r->x + r->w / CT_MAPA_PLANO > WW || r->y + r->h / CT_MAPA_PLANO > WH; if (bad) break;
       snprintf(p, sizeof p, "%s/%s", dir, m); FILE* q = fopen(p, "r"); const int n = (r->w / B) * (r->h / B); r->mark = malloc(n * sizeof *r->mark);
       bad = !q || !r->mark || fscanf(q, "marcas %d %d", &mw, &mh) != 2 || mw != r->w / B || mh != r->h / B;
       for (int i = 0; !bad && i < n; i++) { unsigned v; bad = fscanf(q, "%x", &v) != 1; if (!bad) r->mark[i] = v; }
       if (q) fclose(q); if (bad) break; g_np++; continue; }
     if (g_n >= MAXR) { bad = 1; break; }
-    Reg* r = &g_r[g_n]; int w2 = 0, h2 = 0, mw = 0, mh = 0;
+    Reg* r = &g_r[g_n]; int mw = 0, mh = 0;
     c[0] = 0; const int got = sscanf(ln, "regiao %x %d %d %159s %159s %159s %159s", &r->loc, &r->x, &r->y, a, b, m, c);
     bad = got < 6 || (got == 7 && !plain(c)) || !plain(a) || !plain(b) || !plain(m) || r->x < 0 || r->y < 0 || r->x % 16 || r->y % 16;
     if (bad) break;
-    snprintf(p, sizeof p, "%s/%s", dir, a); bad = !CtPngReadRgba(p, &r->w, &r->h, &r->ter);
-    if (!bad) { snprintf(p, sizeof p, "%s/%s", dir, b); bad = !CtPngReadRgba(p, &w2, &h2, &r->obj) || w2 != r->w || h2 != r->h; }
-    if (!bad && c[0]) { snprintf(p, sizeof p, "%s/%s", dir, c); bad = !CtPngReadRgba(p, &w2, &h2, &r->agua) || w2 != r->w || h2 != r->h;
-      if (!bad) { const size_t n = (size_t)w2 * h2; for (size_t i = 0; i < n; i++) r->agua[i] = r->agua[i * 4]; uint8_t* m = realloc(r->agua, n); if (m) r->agua = m; } }   // (a byte a point)
+    const char* name[3] = { a, b, c }; for (int i = 0; i < 3 && !bad; i++) if (name[i][0]) bad = snprintf(r->file[i], sizeof r->file[i], "%s/%s", dir, name[i]) >= (int)sizeof r->file[i] || !exists(r->file[i]);
     if (bad) break;
     snprintf(p, sizeof p, "%s/%s", dir, m); FILE* q = fopen(p, "r");
-    bad = !q || fscanf(q, "marcas %d %d", &mw, &mh) != 2 || mw < 1 || mh < 1 || mw > WW / 16 || mh > WH / 16;
-    if (!bad) { r->e = r->w / (16 * mw); bad = (r->e != 2 && r->e != 4) || r->w != 16 * mw * r->e || r->h != 16 * mh * r->e || r->x + mw * 16 > WW || r->y + mh * 16 > WH; }   // (the art's points a map pixel)
-    const int n = bad ? 0 : mw * mh; if (n) { r->mark = malloc(n * sizeof *r->mark); r->ok = calloc(n, 1); bad = !r->mark || !r->ok; }
+    bad = !q || fscanf(q, "marcas %d %d", &mw, &mh) != 2 || mw < 1 || mh < 1 || mw > WW / 16 || mh > WH / 16 || r->x + mw * 16 > WW || r->y + mh * 16 > WH;
+    r->bw = mw; r->bh = mh; r->mini = g_nMini - 1; const int n = bad ? 0 : mw * mh; if (n) { r->mark = malloc(n * sizeof *r->mark); r->ok = calloc(n, 1); bad = !r->mark || !r->ok; }
     for (int i = 0; !bad && i < n; i++) { unsigned v; bad = fscanf(q, "%x", &v) != 1; if (!bad) r->mark[i] = v; }
     if (q) fclose(q);
-    r->hmax = 0; for (size_t i = 0; !bad && i < (size_t)r->w * r->h; i++) { if (r->ter[i * 4 + 3] > r->hmax) r->hmax = r->ter[i * 4 + 3]; if (r->obj[i * 4 + 3] > r->hmax) r->hmax = r->obj[i * 4 + 3]; }
-    if (!bad) { r->tr = ranges(r->ter, r->w, r->h); r->or_ = ranges(r->obj, r->w, r->h); bad = !r->tr || !r->or_; if (bad) break;
-      CtGpuSheet t = { .c = r->ter, .w = r->w, .h = r->h, .e = r->e, .hmax = r->hmax }; CtGpuMapPrepare(&t); t.c = r->obj; t.sub = 1; CtGpuMapPrepare(&t); }
+    for (int i = 0; i < g_n; i++) { const Reg* q = &g_r[i]; r->over |= q->loc == r->loc && r->x < q->x + q->bw * 16 && q->x < r->x + mw * 16 && r->y < q->y + q->bh * 16 && q->y < r->y + mh * 16; }
     g_n++; }
   fclose(f);
   if (bad || (!g_n && !g_np)) { fprintf(stderr, "[mapa-25d] RECUSADO: %s, linha %d\n", dir, no); g_n = g_np = 0; return 0; }
@@ -62,6 +105,7 @@ static int load(const char* dir) {
 }
 int CtMapa25On(void) { if (g_on < 0) { const char* d = getenv("CT_MAPA_25D"); g_on = d && *d ? load(d) : 0; } return g_on; }
 int CtMapa25Has(int loc) { if (CtMapa25On()) for (int i = 0; i < g_n; i++) if (g_r[i].loc == loc) return 1; return 0; }
+void CtMapa25Near(int loc, double camX, double camY, int w) { for (int i = 0; i < g_n; i++) g_r[i].whole = -1; around(loc, camX + w / 2.0, camY + SH / 2.0, w); }
 static uint32_t mark(CtMapaChip chip, const void* ctx, int bx, int by) {
   uint32_t v = 2166136261u; for (int bg = 0; bg < 2; bg++) for (int j = 0; j < 4; j++) v = (v ^ chip(ctx, bg, bx * 2 + (j & 1), by * 2 + (j >> 1))) * 16777619u; return v; }
 int CtMapaPlanoHas(int loc) { if (CtMapa25On()) for (int i = 0; i < g_np; i++) if (g_p[i].loc == loc) return 1; return 0; }
@@ -73,12 +117,34 @@ const uint8_t* CtMapaPlanoBlock(int loc, int bx, int by, CtMapaChip chip, const 
     *stride = r->w; return r->art + ((size_t)y * B * r->w + x * B) * 4; }
   return NULL;
 }
-void CtMapaCorDelta(const uint8_t (*pal)[3], int16_t d[256][3]) { for (int i = 0; i < 256; i++) for (int c = 0; c < 3; c++) d[i][c] = (int16_t)(g_corOn[i] ? pal[i][c] - g_cor[i][c] : 0); }
+void CtMapaCorDelta(const uint8_t (*pal)[3], int16_t d[256][3]) { for (int i = 0; i < 256; i++) for (int c = 0; c < 3; c++) d[i][c] = (int16_t)(g_corOn[i] ? pal[i][c] - g_cor[i][c] : 0);
+  for (int i = 0; i < 64; i++) { const int b = 36 + i / 32 * 4, n = i % 32 / 8, f = i % 8; if (g_corOn[b] && !g_corOn[128 + i]) for (int c = 0; c < 3; c++) d[128 + i][c] = (int16_t)((d[b + n][c] * (8 - f) + d[b + (n + 1) % 4][c] * f) / 8); } }   // (between two of the sea's colours)
+const uint8_t* CtMapa25Mini(int loc, int bx, int by, CtMapaChip chip, const void* ctx) {
+  if (!g_nMini || !CtMapa25On()) return NULL;
+  uint32_t v = 0; int seen = 0;
+  for (int i = 0; i < g_n; i++) { const Reg* r = &g_r[i]; const int x = bx - r->x / 16, y = by - r->y / 16;
+    if (r->loc != loc || r->mini < 0 || x < 0 || y < 0 || x >= r->bw || y >= r->bh) continue;
+    if (!seen) { seen = 1; v = mark(chip, ctx, bx, by); }
+    if (v == r->mark[y * r->bw + x]) return g_mini[r->mini].px + ((size_t)by * 4 * (WW / 4) + bx * 4) * 4; }
+  return NULL;
+}
+const uint8_t* CtMapa25Nuvens(uint32_t hash, int* w, int* h) { if (!CtMapa25On() || !g_nuv.px || hash != g_nuvDe) return NULL; *w = g_nuv.w; *h = g_nuv.h; return g_nuv.px; }
 int CtMapa25Block(int loc, int bx, int by, CtMapaChip chip, const void* ctx) {
-  for (int i = 0; i < g_n; i++) { Reg* r = &g_r[i]; const int x = bx - r->x / 16, y = by - r->y / 16, bw = r->w / (16 * r->e);
-    if (r->loc != loc || x < 0 || y < 0 || x >= bw || y >= r->h / (16 * r->e)) continue;
-    return r->ok[y * bw + x] = mark(chip, ctx, bx, by) == r->mark[y * bw + x]; }
-  return 0;
+  int got = 0, seen = 0; uint32_t v = 0; static const char* out = (const char*)1; if (out == (const char*)1) out = getenv("CT_MAPA_ESTADO");
+  for (int i = 0; i < g_n; i++) { Reg* r = &g_r[i]; const int x = bx - r->x / 16, y = by - r->y / 16, bw = r->bw;
+    if (r->loc != loc || x < 0 || y < 0 || x >= bw || y >= r->bh) continue;
+    if (!seen) { seen = 1; v = mark(chip, ctx, bx, by); }
+    if (out) { FILE* f = fopen(out, "wb"); out = NULL;      // the world as the game has it now, 192 x 128 words a layer (tools/cenarios/mapa_estado.py)
+      for (int bg = 0; f && bg < 2; bg++) for (int j = 0; j < WH / 8; j++) for (int q = 0; q < WW / 8; q++) { const uint16_t c = chip(ctx, bg, q, j); fputc(c & 255, f); fputc(c >> 8, f); } if (f) fclose(f); }
+    const int mine = !got && SDL_AtomicGet(&r->st) == NA_TELA && v == r->mark[y * bw + x];   // (not here yet: the game's own ground)
+    r->ok[y * bw + x] = (uint8_t)mine; got |= mine; }       // regions over one another: the place before and after an event, the first that fits
+  for (int i = g_n - 1; got && i > 0; i--) { Reg* r = &g_r[i]; const int x = bx - r->x / 16, y = by - r->y / 16;   // ... but one laid over others that fits
+    if (!r->over || r->loc != loc || x < 0 || y < 0 || x >= r->bw || y >= r->bh || SDL_AtomicGet(&r->st) != NA_TELA) continue;   // to the last block goes
+    if (r->whole < 0) { r->whole = 1; for (int k = 0; r->whole && k < r->bw * r->bh; k++) r->whole = mark(chip, ctx, r->x / 16 + k % r->bw, r->y / 16 + k / r->bw) == r->mark[k]; }   // whole,
+    if (!r->whole) continue;                                                                       // with the crowns and shadows that leave the changed blocks
+    for (int k = 0; k < i; k++) { Reg* q = &g_r[k]; const int a = bx - q->x / 16, b = by - q->y / 16; if (q->loc == loc && a >= 0 && b >= 0 && a < q->bw && b < q->bh) q->ok[b * q->bw + a] = 0; }
+    r->ok[y * r->bw + x] = 1; break; }
+  return got;
 }
 
 // a sheet of points: colour and height; e points a map pixel, its corner at (x0,y0) from the camera's centre
@@ -187,9 +253,9 @@ int CtMapa25Draw(int loc, const CtMapaChao* g, double camX, double camY, const C
   s[ns++] = (Sheet){ g->rgba, g->w, g->h, 1, -1, 0, g->x - tx, g->y - ty, NULL, 0, NULL, NULL, NULL, 4, g->some };
   static int16_t mv[256][3]; CtMapaCorDelta(pal, mv);
   for (int i = 0; i < nb; i++) { bh[i] = 0; int j = i; for (; j > 0 && b[ord[j - 1]].foot + b[ord[j - 1]].over * 999 > b[i].foot + b[i].over * 999; j--) ord[j] = ord[j - 1]; ord[j] = i; }
-  for (int i = 0; i < g_n; i++) { const Reg* r = &g_r[i]; if (r->loc != loc) continue;
+  for (int i = 0; i < g_n; i++) { const Reg* r = &g_r[i]; if (r->loc != loc || st_(r) != NA_TELA) continue;
     const int E = r->e; double x0 = r->x + r->w / (2.0 * E) - tx, y0 = r->y + r->h / (2.0 * E) - ty; x0 -= WW * floor(x0 / WW + .5); y0 -= WH * floor(y0 / WH + .5); x0 -= r->w / (2.0 * E); y0 -= r->h / (2.0 * E);   // (the world goes round)
-    const Sheet t = { r->ter, r->w, r->h, E, 0, r->hmax, x0, y0, r->ok, r->w / (16 * E), r->agua, (const int16_t (*)[3])mv, r->tr, E == 4 ? 6 : 5 }; s[ns++] = t; s[ns] = t; s[ns].c = r->obj; s[ns].ag = NULL; s[ns].rg = r->or_; s[ns++].sub = 1;
+    const Sheet t = { r->ter, r->w, r->h, E, 0, r->hmax, x0, y0, r->ok, r->w / (16 * E), r->agua, (const int16_t (*)[3])mv, r->tr, E == 4 ? 6 : 5 }; s[ns++] = t; if (r->obj) { s[ns] = t; s[ns].c = r->obj; s[ns].ag = NULL; s[ns].rg = r->or_; s[ns++].sub = 1; }
     for (int n = 0; n < nb; n++) { const int u = (int)floor((b[n].midx - w / 2.0 - x0) * E), v = (int)floor((b[n].foot - SH / 2.0 - y0) * E); if (!b[n].over && there(&t, u, v)) bh[n] = hOf(&t, (size_t)v * r->w + u); } }
   // the card draws it (cenario_gpu.h); without one, or if it fails, the bands below do
   static int g_card = 1, seen; static double took[2]; CtGpuSheet gs[1 + MAXR * 2]; CtGpuFig gb[64]; int any = !g->some; for (int i = 0; g->some && !any && i < (g->w >> 4) * (g->h >> 4); i++) any = g->some[i];

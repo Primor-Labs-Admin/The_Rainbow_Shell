@@ -29,11 +29,11 @@ static int load(const char* dir) {
       bad = strchr(name, '/') || strchr(name, '\\') || strstr(name, "..") || !scale || !w ||
             snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path ||
             !CtPngReadRgba(path, &sw, &sh, &sheet) || sw % (w * scale) || sh % (h * scale);
-    } else if (sscanf(line, "quadro %x %d", (unsigned*)&a, &b) == 2) {
+    } else if ((c = sscanf(line, "quadro %x %d %d %d", (unsigned*)&a, &b, &n, &t)) >= 2) {
       int cells = sheet ? (sw / (w * scale)) * (sh / (h * scale)) : 0;
-      bad = !sheet || a < 0 || a > 0xFFFF || b < 0 || b >= cells || g_frames >= FRAMES;
+      bad = !sheet || c == 3 || n < 1 || n > 64 || t < 1 || t > 600 || a < 0 || a > 0xFFFF || b < 0 || b > cells - n || g_frames >= FRAMES;
       for (int i = 0; i < g_frames && !bad; i++) bad = g_frame[i].anim == a;
-      if (!bad) { g_frame[g_frames].anim = a; g_frame[g_frames++].c = (Clip){ sheet, sw, sw / (w * scale), w, h, ox, oy, b, 1, 1 }; }
+      if (!bad) { g_frame[g_frames].anim = a; g_frame[g_frames++].c = (Clip){ sheet, sw, sw / (w * scale), w, h, ox, oy, b, n, t }; }
     } else if (sscanf(line, "ocioso %d %d", &a, &b) == 2) {
       int cells = sheet ? (sw / (w * scale)) * (sh / (h * scale)) : 0;
       bad = !sheet || a < 0 || a >= HEROES || b < 0 || b > cells - 2;
@@ -71,8 +71,8 @@ static CtSprMundoArt artOf(const Clip* c, int cell) {
   a.rgba = c->sheet + ((size_t)(cell / c->cols) * c->h * CT_SPRMUNDO_SCALE * c->sw + (size_t)(cell % c->cols) * c->w * CT_SPRMUNDO_SCALE) * 4;
   return a;
 }
-CtSprMundoArt CtSprMundoFrame(int anim) {
-  if (CtSprMundoOn()) for (int i = 0; i < g_frames; i++) if (g_frame[i].anim == anim) return artOf(&g_frame[i].c, g_frame[i].c.cell);
+CtSprMundoArt CtSprMundoFrame(int anim, uint32_t tick) {
+  if (CtSprMundoOn()) for (int i = 0; i < g_frames; i++) if (g_frame[i].anim == anim) { const Clip* c = &g_frame[i].c; return artOf(c, c->cell + (int)(tick / (uint32_t)c->t % (uint32_t)c->n)); }
   return (CtSprMundoArt){ 0 };
 }
 
