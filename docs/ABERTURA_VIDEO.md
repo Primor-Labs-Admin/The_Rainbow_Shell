@@ -1,5 +1,18 @@
 # Introdução em vídeo (jogo novo)
 
+## Abertura em uso (desde 01/01/2027)
+
+`abalone/project/video/introducao.ogv`: 36 s, 1280x720, 24 qps, Theora + Vorbis, 27 MB. Vídeo do produtor (`The_Rainbow_Shell_Introducao_v4`):
+o mar, a Feira, a floresta, a casa e o Crono dormindo, com fade no fim.
+
+- **Quando toca:** em um jogo novo, depois do nome do Crono e antes de a mãe o chamar. O sobrevoo original do mapa saiu.
+- **Pular:** qualquer tecla, botão ou clique.
+- **Não vale** no modo Original nem na recuperação: ali fica a abertura original.
+- **Independe de `cinematicas`** e vai no pacote (`scripts/te_pacote_final.sh`). Sem o arquivo, o jogo segue direto para a mãe.
+- **Refazer:** `ffmpeg -i origem.mp4 -vf scale=1280:720:flags=lanczos -af "loudnorm=I=-18:TP=-2:LRA=11" -c:v libtheora -q:v 4 -g 48 -c:a libvorbis -ar 48000 -q:a 5 introducao.ogv`
+
+## Vídeos do canal AiGamime
+
 > **DESLIGADO em 01/01/2027, até segunda ordem do produtor.** Nenhum dos quatro vídeos toca (abertura, demonstração da tela de
 > título, choque de Crono e Marle, sumiço da Marle): valem as cenas originais do jogo, e a opção sai de Configurações > Geral.
 > Para religar: `cinematicas := true` em `abalone/project/importar_rom.gd`. Os arquivos, o código do motor e a preferência de

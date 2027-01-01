@@ -9,7 +9,7 @@ golpes em WAV e 30 MB vídeos hoje desligados. Não havia ROM, save nem arquivo 
 |---|---|---|---|
 | Imagens (198) | 622,7 MB | 86,3 MB | WebP no lugar do PNG |
 | Sons de golpes (317 de 379) | 53,2 MB | 10,6 MB | MP3 de 192 kbps |
-| Vídeos | 30 MB | 0 | fora do pacote enquanto `cinematicas := false`; no repositório ficam |
+| Vídeos | 30 MB | 27 MB | só a abertura do jogo novo (`introducao.ogv`); os outros ficam fora do pacote enquanto `cinematicas := false` |
 
 - **Salas 3D, portal e viagem:** WebP qualidade 95. Nos 20 atlas das casas, também metade da largura e da altura: eles tinham de
   9,6 a 17 pontos por pixel do jogo, e uma tela 1080p mostra 4,8. Em 4K a madeira e o tapete perdem um pouco do grão.

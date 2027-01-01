@@ -4097,7 +4097,7 @@ func _embed_frame() -> void:
 	embed_loading.hide()
 
 # 30/12: o motor, no jogo novo, publica "intro-video" e espera "intro-video-done" (field.c fieldIntroVideo). Aqui o vídeo
-# res://video/abertura.ogv toca por cima da janela, com a proporção própria; qualquer tecla, botão ou clique pula.
+# res://video/introducao.ogv toca por cima da janela, com a proporção própria; qualquer tecla, botão ou clique pula.
 func _intro_tick() -> bool:
 	if intro_player != null:
 		_intro_ajustar()
@@ -4110,7 +4110,7 @@ func _intro_tick() -> bool:
 	marcador = null
 	DirAccess.remove_absolute(sd.path_join("intro-video"))
 	# "demo": a tela inicial ficou parada e o motor pede o vídeo no lugar da demonstração original; "1": abertura do jogo novo.
-	var arquivo: String = converter.DEMO_VIDEO if tipo == "demo" else (converter.CINE_MARLE if tipo == "marle" else (converter.CINE_CHOQUE if tipo == "choque" else converter.INTRO_VIDEO))
+	var arquivo: String = converter.DEMO_VIDEO if tipo == "demo" else (converter.CINE_MARLE if tipo == "marle" else (converter.CINE_CHOQUE if tipo == "choque" else converter.ABERTURA))
 	var stream: VideoStream = load(arquivo) as VideoStream if ResourceLoader.exists(arquivo) else null
 	if stream == null:
 		_embed_marker("intro-video-done")
