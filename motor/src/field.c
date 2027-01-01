@@ -62,9 +62,13 @@
 #include "vis25d.h"
 #include "vis25d_captura.h"
 #include "vis25d_paralelo.h"
+#include "mapa_25d.h"
+#include "cenario_25d.h"
+#include "viagem_3d.h"
 #include "ct_te_native_visual.h"
 #include "motion.h"      // internal scale and frames between (mods)
 #include "sprite_hd.h"   // whole HD frames for the field's characters (a mod)
+#include "cenario_hd.h"  // a room's own art and walls (a mod)
 #include "sprite_mundo.h"   // the party's figures on the overworld from new art (a mod)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
 #include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
@@ -604,7 +608,8 @@ static void owArtLatch(World* w) {
     if (cls == 0x3404 || cls == 0x3AE2) {
       const int slot = cls == 0x3404 ? 0 : B[0x24]; if (slot > 2) continue;
       const int hero = w->wram[0x2980 + slot]; if (!CtSprMundoHas(hero)) continue;
-      art = CtSprMundoStep(P->key, hero, B[0x28] & 3, B[0x28] >> 7, tick);
+      art = CtSprMundoStep(P->key, hero, B[0x28] & 3, B[0x28] >> 7,
+                           B[OWOBJ_ANIMBK] == 0xC3 ? B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8) : 0, tick);
     } else {
       if (B[OWOBJ_ANIMBK] != 0xC3) continue;
       art = CtSprMundoFrame(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)); if (!art.rgba) continue;
@@ -2713,10 +2718,205 @@ static void uiOwNames(const World* w, CtAssets* as, int viewX) {
 // window, the placard's move, what the assembly changed) from the frame. 0 = cannot (the caller reprojects).
 static long owFdiv(long a, long b) { long q = a / b; if ((a % b) && ((a < 0) != (b < 0))) q--; return q; }
 static int owWrapD(int d, int n) { d %= n; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; }
+// (mapa_25d.h) the overworld in blocks: the map and the objects as one picture; the clouds, the brightness and the window
+// come after, in owRasterNative's own loop.
+static uint16_t owMapa25Chip(const void* ctx, int bg, int col, int row) { return CtWorldMapChip((const uint8_t*)ctx, bg, (col % 192 + 192) % 192, (row % 128 + 128) % 128); }
+static uint8_t* owMapa25(const CtMotFrame* cur, const OwNat* N, int w1, int k, double camX, double camY, const int* sx, const int* sy, int tmain) {
+  const int loc = cur->scene & 0xFFFF; if (!CtMapa25Has(loc)) return NULL;
+  const World* w = N->w; const uint8_t* ram = w->wram;
+  static uint8_t* pic; static size_t picCap; const size_t need = (size_t)w1 * k * CAMH * k * 3;
+  if (picCap < need) { free(pic); pic = (uint8_t*)malloc(need); picCap = pic ? need : 0; if (!pic) return NULL; }
+  // the game's own ground round the camera, the blocks the art holds left out
+  enum { GW = 960, GH = 336 }; static uint8_t g[GW * GH * 4], some[GW / 16 * (GH / 16)];
+  const int mx = w1 / 3 + 16, gx = ((int)floor(camX) - mx) & ~15, gy = ((int)floor(camY) - 64) & ~15; int gw = (w1 + 2 * mx + 31) & ~15; if (gw > GW) gw = GW;
+  for (int by = 0; by < GH / 16; by++) for (int bx = 0; bx < gw / 16; bx++) {
+    const int wbx = (((gx >> 4) + bx) % 96 + 96) % 96, wby = (((gy >> 4) + by) % 64 + 64) % 64, held = CtMapa25Block(loc, wbx, wby, owMapa25Chip, ram);
+    some[by * (gw / 16) + bx] = (uint8_t)!held;
+    if (held) { for (int y = 0; y < 16; y++) memset(g + ((size_t)(by * 16 + y) * gw + bx * 16) * 4, 0, 16 * 4); continue; }   // (the card draws the whole sheet: nothing of an older frame may stay)
+    for (int q = 0; q < 4; q++) { const int px0 = bx * 16 + (q & 1) * 8, py0 = by * 16 + (q >> 1) * 8;
+      const uint16_t c[2] = { CtWorldMapChip(ram, 0, wbx * 2 + (q & 1), wby * 2 + (q >> 1)), CtWorldMapChip(ram, 1, wbx * 2 + (q & 1), wby * 2 + (q >> 1)) };
+      for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { int ci = 0, best = 0;
+        for (int bg = 0; bg < 2; bg++) { if (!(tmain & (1 << bg))) continue;
+          const int tx = c[bg] & 0x4000 ? 7 - x : x, ty = c[bg] & 0x8000 ? 7 - y : y, bi = ((c[bg] & 0x3FF) + 512) * 32 + ty * 2, kk = 7 - tx, rank = (c[bg] & 0x2000 ? 3 : 1) + (bg == 0);
+          const int v = ((w->vram[bi] >> kk) & 1) | (((w->vram[bi + 1] >> kk) & 1) << 1) | (((w->vram[bi + 16] >> kk) & 1) << 2) | (((w->vram[bi + 17] >> kk) & 1) << 3);
+          if (v && rank > best) { best = rank; ci = ((c[bg] >> 10) & 7) * 16 + v; } }
+        uint8_t* o = g + ((size_t)(py0 + y) * gw + px0 + x) * 4; memcpy(o, w->pal[ci], 3); o[3] = 255; } } }
+  // the objects: the party's art, and the game's own sprites put together again, each at its feet
+  static uint8_t own[OW_NAT_MAX * 8]; CtMapaBody b[64]; int nb = 0; size_t at = 0;
+  if (tmain & 0x10) {
+    for (int i = 0; i < cur->nspr && nb < 48; i++) { const int tag = CT_MOT_SPR + i; int x0 = 9999, y0 = 9999, x1 = -9999, y1 = -9999, pri = 0;
+      for (int n = 0; n < N->n; n++) if (N->s[n].tag == tag) { const OwNatSpx* q = &N->s[n]; if (q->x < x0) x0 = q->x; if (q->x >= x1) x1 = q->x + 1; if (q->y < y0) y0 = q->y; if (q->y >= y1) y1 = q->y + 1; if (q->pri > pri) pri = q->pri; }
+      if (x1 <= x0 || at + (size_t)(x1 - x0) * (y1 - y0) * 4 > sizeof own) continue;
+      uint8_t* p = own + at; const size_t sz = (size_t)(x1 - x0) * (y1 - y0) * 4; at += sz; memset(p, 0, sz);
+      for (int n = 0; n < N->n; n++) if (N->s[n].tag == tag) { uint8_t* o = p + ((size_t)(N->s[n].y - y0) * (x1 - x0) + N->s[n].x - x0) * 4; memcpy(o, w->pal[N->s[n].ci], 3); o[3] = 255; }
+      double foot = cur->sprY[i] - cur->camY + 1; if (foot < y0) foot = y0; if (foot > y1) foot = y1;
+      b[nb++] = (CtMapaBody){ p, x1 - x0, y1 - y0, x1 - x0, x0 + sx[tag] / (double)k, y0 + sy[tag] / (double)k, foot + sy[tag] / (double)k, (x0 + x1) / 2.0 + sx[tag] / (double)k, 1, pri == 3, y1 + sy[tag] / (double)k };
+      if (pri == 3 && y0 == 192 && y1 == 208 && x1 - x0 == 38) b[nb - 1].over = 2; }   // (the era's plate, parked on the screen: not a thing of the map)
+    for (int n = 0; n < N->artN; n++) { const CtSprMundoObj* q = &N->art[n]; const CtSprMundoArt* A = &q->art; int tag = 0; for (int i = 0; i < cur->nspr; i++) if (cur->sprKey[i] == q->key) tag = CT_MOT_SPR + i;
+      const double dx = tag ? sx[tag] / (double)k : 0, dy = tag ? sy[tag] / (double)k : 0, X = q->x + N->X0 + dx, Y = q->y + dy;
+      int low = A->h * CT_SPRMUNDO_SCALE; for (int any = 0; low > 0 && !any; low -= !any) for (int c = 0; c < A->w * CT_SPRMUNDO_SCALE && !any; c++) any = A->rgba[((size_t)(low - 1) * A->stride + c) * 4 + 3] > 127;
+      b[nb++] = (CtMapaBody){ A->rgba, A->w * CT_SPRMUNDO_SCALE, A->h * CT_SPRMUNDO_SCALE, A->stride, X - A->ox, Y - A->oy, Y, X, CT_SPRMUNDO_SCALE, q->pri == 3, Y - A->oy + low / (double)CT_SPRMUNDO_SCALE }; } }
+  const CtMapaChao gr = { gx, gy, gw, GH, g, some };
+  return CtMapa25Draw(loc, &gr, camX, camY, b, nb, (const uint8_t (*)[3])w->pal, w1, k, pic) ? pic : NULL;
+}
+// (mapa_25d.h) the flat map in redrawn art: what the ground is at each map pixel the picture shows, once a frame -- the art of
+// its block, which layers stand before the sprites, and how far the game moved its colour (the sea), softened between pixels.
+typedef struct { int x0, y0, w, h; const uint8_t* blk[80 * 20]; int stride[80 * 20], bw; uint8_t* cov; int16_t (*mv)[3]; } OwPlano;   // cov bit 7: the colours round it stand still
+static OwPlano* owPlano(const CtMotFrame* cur, const OwNat* N, int w1, int k, long c1x, long c1y, int tmain) {
+  static OwPlano P; static size_t cap; const int loc = cur->scene & 0xFFFF; const World* w = N->w; const uint8_t* ram = w->wram; if (!CtMapaPlanoHas(loc)) return NULL;
+  P.x0 = ((int)owFdiv(c1x, k) - N->X0 - 2) & ~15; P.y0 = ((int)owFdiv(c1y, k) + OW_BG_VLINE - 2) & ~15; P.bw = (w1 + 36 + 15) / 16; P.w = P.bw * 16; P.h = 16 * 16; if (P.bw > 80) return NULL;
+  const size_t n = (size_t)P.w * P.h; if (cap < n) { free(P.cov); free(P.mv); P.cov = (uint8_t*)malloc(n); P.mv = (int16_t (*)[3])malloc(n * sizeof *P.mv); cap = P.cov && P.mv ? n : 0; if (!cap) return NULL; }
+  int16_t d[256][3]; CtMapaCorDelta((const uint8_t (*)[3])w->pal, d); int any = 0;
+  for (int by = 0; by < P.h / 16; by++) for (int bx = 0; bx < P.bw; bx++) {
+    const int i = by * P.bw + bx, wbx = (((P.x0 >> 4) + bx) % 96 + 96) % 96, wby = (((P.y0 >> 4) + by) % 64 + 64) % 64;
+    P.blk[i] = CtMapaPlanoBlock(loc, wbx, wby, owMapa25Chip, ram, &P.stride[i]); any |= P.blk[i] != NULL;
+    for (int q = 0; q < 4; q++) { const uint16_t c[2] = { CtWorldMapChip(ram, 0, wbx * 2 + (q & 1), wby * 2 + (q >> 1)), CtWorldMapChip(ram, 1, wbx * 2 + (q & 1), wby * 2 + (q >> 1)) };
+      for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { int ci = 0, best = 0, cov = 0;
+        for (int bg = 0; bg < 2; bg++) { if (!(tmain & (1 << bg))) continue;
+          const int tx = c[bg] & 0x4000 ? 7 - x : x, ty = c[bg] & 0x8000 ? 7 - y : y, bi = ((c[bg] & 0x3FF) + 512) * 32 + ty * 2, kk = 7 - tx, hi = (c[bg] & 0x2000) != 0, rank = (hi ? 3 : 1) + (bg == 0);
+          const int v = ((w->vram[bi] >> kk) & 1) | (((w->vram[bi + 1] >> kk) & 1) << 1) | (((w->vram[bi + 16] >> kk) & 1) << 2) | (((w->vram[bi + 17] >> kk) & 1) << 3);
+          if (v) { cov |= hi ? 1 << bg : 4 << bg; if (rank > best) { best = rank; ci = ((c[bg] >> 10) & 7) * 16 + v; } } }
+        const size_t at = (size_t)(by * 16 + (q >> 1) * 8 + y) * P.w + bx * 16 + (q & 1) * 8 + x; P.cov[at] = (uint8_t)cov; memcpy(P.mv[at], d[ci], sizeof d[ci]); } } }
+  { static int log = -1; if (log < 0) log = getenv("CT_CENARIO_HD_LOG") != NULL;
+    if (log && N->artN > 0) { static int ux, uy; const int mx = N->art[0].x + (int)owFdiv(c1x, k), my = N->art[0].y + (int)owFdiv(c1y, k); if (mx != ux || my != uy) fprintf(stderr, "[mapa-plano] em %d %d\n", ux = mx, uy = my); } }
+  for (int y = 1; y < P.h - 1; y++) for (int x = 1; x < P.w - 1; x++) { const size_t at = (size_t)y * P.w + x; int m = 0;
+    for (int j = -1; j < 2 && !m; j++) for (int i = -1; i < 2; i++) { const int16_t* v = P.mv[at + j * P.w + i]; m |= v[0] | v[1] | v[2]; }
+    if (!m) P.cov[at] |= 0x80; }
+  return any ? &P : NULL;
+}
+// The picture's rows, 16 at a time, on the scenery's pool (vis25d.h): what they read of the frame, all set before the first.
+typedef struct { const CtMotFrame* cur; const uint8_t* fb; uint8_t* out; const OwNat* N; const World* w; const CtWorldCam* cs; const uint8_t* near1; const uint8_t* nearRow; const uint8_t* mapa; const OwPlano* plano; const uint8_t* sci; const uint8_t* spr; const uint8_t* art; const uint8_t* artAt; const int* fix; long c1x; long c1y; long c2x; long c2y; long c3x; long c3y; int w1; int k; int W; int H; int X0k; int cgadsub; int tmain; int mathBg3; int mathHalf; int mathSub; int mathFix; int clip; int prevent; int bg3On; int whole; int artOn; int bright; int reto; } OwLinhas;
+static void owLinhas(void* ctx, int b0, int b1) {
+  const OwLinhas* const L = (const OwLinhas*)ctx;
+  const CtMotFrame* const cur = L->cur; const uint8_t* const fb = L->fb; uint8_t* const out = L->out; const OwNat* const N = L->N;
+  const World* const w = L->w; const CtWorldCam* const cs = L->cs; const uint8_t* const near1 = L->near1; const uint8_t* const nearRow = L->nearRow;
+  const uint8_t* const mapa = L->mapa; const OwPlano* const plano = L->plano; const uint8_t* const sci = L->sci; const uint8_t* const spr = L->spr;
+  const uint8_t* const art = L->art; const uint8_t* const artAt = L->artAt; const int* const fix = L->fix; long const c1x = L->c1x;
+  long const c1y = L->c1y; long const c2x = L->c2x; long const c2y = L->c2y; long const c3x = L->c3x; long const c3y = L->c3y; int const w1 = L->w1;
+  int const k = L->k; int const W = L->W; int const H = L->H; int const X0k = L->X0k; int const cgadsub = L->cgadsub; int const tmain = L->tmain;
+  int const mathBg3 = L->mathBg3; int const mathHalf = L->mathHalf; int const mathSub = L->mathSub; int const mathFix = L->mathFix;
+  int const clip = L->clip; int const prevent = L->prevent; int const bg3On = L->bg3On; int const whole = L->whole; int const artOn = L->artOn;
+  int const bright = L->bright; int const reto = L->reto;
+  for (int Y = b0 * 16; Y < b1 * 16 && Y < H; Y++) {
+    const int y1 = Y / k;
+    const uint8_t* ownRow = cur->own + (size_t)y1 * w1; const uint8_t* fbRow = fb + (size_t)y1 * w1 * 3;
+    uint8_t* o = out + (size_t)Y * W * 3;
+    if (!whole && !nearRow[y1]) {                    // (a row of the frame's own; its copies follow it in the same chunk)
+      if (Y % k && 16 % k == 0) { memcpy(o, o - (size_t)W * 3, (size_t)W * 3); continue; }
+      for (int x = 0; x < w1; x++) { const uint8_t* f = fbRow + x * 3; for (int i = 0; i < k; i++, o += 3) { o[0] = f[0]; o[1] = f[1]; o[2] = f[2]; } }
+      continue;
+    }
+    const int wy1 = (int)owFdiv(c1y + Y, k) + OW_BG_VLINE, wy2 = (int)owFdiv(c2y + Y, k) + OW_BG_VLINE;
+    const int wy3 = (int)owFdiv(c3y + Y, k) + OW_BG_VLINE, wave = (cs->bg3hLineOn ? cs->bg3hLine[y1 < 240 ? y1 : 239] : cs->bg3h) - cs->bg3h;   // (rows' words: the capture's, below)
+    long ax = LONG_MIN; int av = 0, ap = 0, ab = 0;    // (the clouds' last pixel: k columns ask for the same one)
+    if (mapa && !mathFix && bright >= 15) {              // (the map in blocks is the ground and the objects: the clouds over it, and the frame's own)
+      const uint8_t* const m = mapa + (size_t)Y * W * 3;
+      for (int x1 = 0; x1 < w1; ) { int e1 = x1; const int fixo = ownRow[x1] == CT_MOT_FIXED; while (e1 < w1 && (ownRow[e1] == CT_MOT_FIXED) == fixo) e1++;
+        if (fixo) for (int x = x1; x < e1; x++) { uint8_t* d = o + (size_t)x * k * 3; for (int i = 0; i < k; i++, d += 3) { d[0] = fbRow[x * 3]; d[1] = fbRow[x * 3 + 1]; d[2] = fbRow[x * 3 + 2]; } }
+        else { memcpy(o + (size_t)x1 * k * 3, m + (size_t)x1 * k * 3, (size_t)(e1 - x1) * k * 3);
+          if (bg3On) for (int X = x1 * k; X < e1 * k; X++) { const long a = owFdiv(c3x + X - X0k, k); if (a != ax) { ax = a; ap = ab = 0; av = worldBg3Px(w, (int)a + wave, wy3, &ap, &ab); }
+            if (!av || !ap) continue;
+            uint8_t* d = o + (size_t)X * 3; const uint8_t* q = w->pal[ab + av]; if (!mathBg3) { memcpy(d, q, 3); continue; }
+            for (int ch = 0; ch < 3; ch++) { int o5 = mathSub ? (q[ch] >> 3) - (d[ch] >> 3) : (q[ch] >> 3) + (d[ch] >> 3); if (mathHalf) o5 >>= 1; if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0; d[ch] = (uint8_t)((o5 << 3) | (o5 >> 2)); } } }
+        x1 = e1; }
+      continue; }
+    for (int X = 0; X < W; X++, o += 3) {
+      const int x1 = X / k;
+      if (ownRow[x1] == CT_MOT_FIXED || (!whole && !near1[(size_t)y1 * w1 + x1])) {   // (the frame's own pixel, its k columns at once)
+        const uint8_t r0 = fbRow[x1 * 3], g0 = fbRow[x1 * 3 + 1], b0 = fbRow[x1 * 3 + 2];
+        for (int i = 0; i < k; i++) { o[i * 3] = r0; o[i * 3 + 1] = g0; o[i * 3 + 2] = b0; }
+        X += k - 1; o += (size_t)(k - 1) * 3; continue;    // (x1's first column: every x1 is entered at X = x1 * k)
+      }
+      if (reto && !(X & 3) && X + 3 < W) {                         // (plain ground, no cloud, no one: its four columns at once)
+        const int mx = (int)(owFdiv(c1x - X0k, k) + x1) - plano->x0, my = (int)owFdiv(c1y + Y, k) + OW_BG_VLINE - plano->y0, ry = (int)(c1y + Y - owFdiv(c1y + Y, k) * k); const size_t z = (size_t)Y * W + X;
+        if (mx >= 1 && my >= 1 && mx < plano->w - 1 && my < plano->h - 1 && !memcmp(sci + z, "\0\0\0\0", 4) && !(artOn && (art[z * 4 + 3] | art[z * 4 + 7] | art[z * 4 + 11] | art[z * 4 + 15]))) {
+          const int bi = (my >> 4) * plano->bw + (mx >> 4); const uint8_t* q = plano->blk[bi]; const size_t at = (size_t)my * plano->w + mx;
+          if (q) { q += ((size_t)((my & 15) * 4 + ry) * plano->stride[bi] + (mx & 15) * 4) * 4;
+            if (bg3On) { ax = owFdiv(c3x + X - X0k, k); ap = ab = 0; av = worldBg3Px(w, (int)ax + wave, wy3, &ap, &ab); }
+            if (!(bg3On && av && ap) && q[3] > 127 && q[7] > 127 && q[11] > 127 && q[15] > 127) {
+              if (plano->cov[at] & 0x80) for (int i = 0; i < 4; i++) { o[i * 3] = q[i * 4]; o[i * 3 + 1] = q[i * 4 + 1]; o[i * 3 + 2] = q[i * 4 + 2]; }
+              else { const int fy = ry * 64 + 32 - 128, v = fy & 255; const int16_t (*m)[3] = (const int16_t (*)[3])plano->mv + (fy < 0 ? at - plano->w : at); const int pw = plano->w;   // (as below)
+                for (int ch = 0; ch < 3; ch++) { const int L = m[-1][ch] * (256 - v) + m[pw - 1][ch] * v, M = m[0][ch] * (256 - v) + m[pw][ch] * v, R = m[1][ch] * (256 - v) + m[pw + 1][ch] * v, g[4] = { L * 96 + M * 160, L * 32 + M * 224, M * 224 + R * 32, M * 160 + R * 96 };
+                  for (int i = 0; i < 4; i++) { const int c = q[i * 4 + ch] + (g[i] >> 16); o[i * 3 + ch] = (uint8_t)(c < 0 ? 0 : c > 255 ? 255 : c); } } }
+              X += 3; o += 9; continue; } } } }
+      int p0 = -1, p1 = -1, p0bg = 5, p1bg = 5, cov = 0; const uint8_t* pa = NULL; const int16_t (*pm)[3] = NULL; int fx = 0, fy = 0;
+      if (plano) { const long qx = c1x + X - X0k, qy = c1y + Y + (long)OW_BG_VLINE * k; const int mx = (int)owFdiv(qx, k) - plano->x0, my = (int)owFdiv(qy, k) - plano->y0;
+        if (mx >= 1 && my >= 1 && mx < plano->w - 1 && my < plano->h - 1) { const int bi = (my >> 4) * plano->bw + (mx >> 4), rx = (int)(qx - owFdiv(qx, k) * k), ry = (int)(qy - owFdiv(qy, k) * k);
+          if (plano->blk[bi]) { pa = plano->blk[bi] + ((size_t)((my & 15) * CT_MAPA_PLANO + ry * CT_MAPA_PLANO / k) * plano->stride[bi] + (mx & 15) * CT_MAPA_PLANO + rx * CT_MAPA_PLANO / k) * 4;
+            if (pa[3] < 128) pa = NULL;
+            else { cov = plano->cov[(size_t)my * plano->w + mx] & 0x7F; p0 = 0; p0bg = 0; fx = (2 * rx + 1) * 128 / k - 128; fy = (2 * ry + 1) * 128 / k - 128;   // (from the pixel's middle, in 1/256)
+              pm = (const int16_t (*)[3])plano->mv + (size_t)(fy < 0 ? my - 1 : my) * plano->w + (fx < 0 ? mx - 1 : mx); fx &= 255; fy &= 255; } } } }
+      for (int bg = 0; bg < 2 && !pa; bg++) {
+        if (!(tmain & (1 << bg))) continue;
+        int wx = (int)owFdiv((bg ? c2x : c1x) + X - X0k, k), wy = bg ? wy2 : wy1;
+        uint16_t chip = CtWorldStreamChip(N->stm, bg, wx, wy);
+        int tl = chip & 0x3FF, pb = ((chip >> 10) & 7) * 16, tx = wx & 7, ty = wy & 7;
+        if (chip & 0x4000) tx = 7 - tx;
+        if (chip & 0x8000) ty = 7 - ty;
+        int bi = (tl + 512) * 32 + ty * 2, kk = 7 - tx;
+        uint8_t v4 = (uint8_t)(((w->vram[bi] >> kk) & 1) | (((w->vram[bi + 1] >> kk) & 1) << 1) |
+                               (((w->vram[bi + 16] >> kk) & 1) << 2) | (((w->vram[bi + 17] >> kk) & 1) << 3));
+        if (!v4) continue;
+        cov |= (chip & 0x2000) ? (1 << bg) : (4 << bg);
+        if (chip & 0x2000) { if (p1 < 0) { p1 = pb + v4; p1bg = bg; } }
+        else if (p0 < 0) { p0 = pb + v4; p0bg = bg; }
+      }
+      int ci = p1 >= 0 ? p1 : p0, ml = p1 >= 0 ? p1bg : p0 >= 0 ? p0bg : 5;
+      int v3 = 0, pr3 = 0, pb3 = 0;
+      if (bg3On) { const long a = owFdiv(c3x + X - X0k, k); if (a != ax) { ax = a; ap = ab = 0; av = worldBg3Px(w, (int)a + wave, wy3, &ap, &ab); } v3 = av; pr3 = ap; pb3 = ab; }
+      uint8_t c[3];
+      if (ci < 0 && v3) {
+        ci = pb3 + v3; ml = 2;
+        if (mathBg3 && !mathFix)
+          for (int ch = 0; ch < 3; ch++) { int o5 = w->pal[ci][ch] >> 3; if (mathHalf) o5 >>= 1; c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2)); }
+        else memcpy(c, w->pal[ci], 3);
+      } else { if (ci < 0) ci = 0; memcpy(c, w->pal[ci], 3); }
+      if (pa) { const int pw = plano->w; for (int ch = 0; ch < 3; ch++) { const int u = pm[0][ch] * (256 - fx) + pm[1][ch] * fx, v = pm[pw][ch] * (256 - fx) + pm[pw + 1][ch] * fx, q = pa[ch] + ((u * (256 - fy) + v * fy) >> 16); c[ch] = (uint8_t)(q < 0 ? 0 : q > 255 ? 255 : q); } }
+      const size_t si = (size_t)Y * W + X;
+      if (mapa) { memcpy(c, mapa + si * 3, 3); ml = 0; }
+      else if (sci[si]) {
+        int pri = spr[si];
+        if (!((pri == 2 && (cov & 0x03)) || (pri < 2 && (cov & 0x0F)))) {
+          memcpy(c, w->pal[sci[si]], 3); ml = (((sci[si] - 0x80) >> 4) & 7) >= 4 ? 4 : 6;
+        }
+      }
+      const int artPri = artOn ? artAt[si] & 3 : 0;
+      if (!mapa && artOn && art[si * 4 + 3] && !((artPri == 2 && (cov & 0x03)) || (artPri < 2 && (cov & 0x0F)))) {
+        const uint8_t* a = art + si * 4;
+        for (int ch = 0; ch < 3; ch++) c[ch] = (uint8_t)((a[ch] * a[3] + c[ch] * (255 - a[3])) / 255);
+        if (a[3] > 127) ml = artAt[si] & 4 ? 4 : 6;    // (the party's palettes, 4-6, take the colour math; the Epoch's, 0, does not)
+      }
+      if (v3 && pr3) {                                 // the clouds, over everything
+        ml = 2;
+        if (!mathBg3 || mathFix) memcpy(c, w->pal[pb3 + v3], 3);
+        else for (int ch = 0; ch < 3; ch++) {
+          int m5 = w->pal[pb3 + v3][ch] >> 3, s5 = c[ch] >> 3, o5 = mathSub ? m5 - s5 : m5 + s5;
+          if (mathHalf) o5 >>= 1;
+          if (o5 > 31) o5 = 31;
+          if (o5 < 0) o5 = 0;
+          c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
+        }
+      }
+      if (mathFix) {
+        if (clip == 3) c[0] = c[1] = c[2] = 0;
+        if (ml < 6 && (cgadsub & (1 << ml)) && prevent != 3)
+          for (int ch = 0; ch < 3; ch++) {
+            int o5 = c[ch] >> 3; o5 = mathSub ? o5 - fix[ch] : o5 + fix[ch];
+            if (mathHalf) o5 >>= 1;
+            if (o5 > 31) o5 = 31;
+            if (o5 < 0) o5 = 0;
+            c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
+          }
+      }
+      for (int ch = 0; ch < 3; ch++) o[ch] = bright >= 15 ? c[ch] : bright <= 0 ? 0 : (uint8_t)(c[ch] * bright / 15);
+    }
+  }
+}
 static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w1, int t, int k, uint8_t* out) {
   const OwNat* N = (const OwNat*)cur->owNative;
   if (!N || !N->w || !N->w->wram || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w1 ||
       prev->w != w1 || N->W != w1 || k < 1) return 0;
+  struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
   const World* w = N->w; const CtWorldCam* cs = &N->cs;
   int dcx = owWrapD(cur->camX - prev->camX, 1536), dcy = owWrapD(cur->camY - prev->camY, 1024);
   if (abs(dcx) > 32 || abs(dcy) > 32) return 0;
@@ -2766,7 +2966,9 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
   // The frame as drawn (not one between two): away from the party's art every pixel is the composed frame's own, k times.
   // Only the boxes round the members -- their art's cell and the game's own figure under it -- are composed again.
   static uint8_t* near1; static size_t nearCap; int whole = 1; uint8_t nearRow[CAMH];
-  if (cur == prev && t == 256) {
+  const uint8_t* const mapa = owMapa25(cur, N, w1, k, c1x / (double)k - N->X0, c1y / (double)k, sx, sy, tmain);
+  const OwPlano* const plano = !mapa && c2x == c1x && c2y == c1y ? owPlano(cur, N, w1, k, c1x, c1y, tmain) : NULL;
+  if (cur == prev && t == 256 && !mapa && !plano) {
     const size_t n1 = (size_t)w1 * CAMH;
     if (nearCap < n1) { free(near1); near1 = (uint8_t*)malloc(n1); nearCap = near1 ? n1 : 0; }
     if (nearCap) {
@@ -2790,9 +2992,10 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
     sN = (sci && spr) ? (size_t)W * H : 0;
   }
   if (!sN) return 0;
-  if (whole) memset(sci, 0, (size_t)W * H);
+  if (mapa) ;                                          // (they stand in it already)
+  else if (whole) memset(sci, 0, (size_t)W * H);
   else for (int y = 0; y < CAMH; y++) if (nearRow[y]) memset(sci + (size_t)y * k * W, 0, (size_t)W * k);   // (the rows read below)
-  if (tmain & 0x10)
+  if ((tmain & 0x10) && !mapa)
     for (int n = 0; n < N->n; n++) {
       const OwNatSpx* q = &N->s[n];
       if (!whole && ((unsigned)q->y >= (unsigned)CAMH || !nearRow[q->y])) continue;
@@ -2807,7 +3010,7 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
     }
   // (sprite_mundo.h) the party members' art over it, the one behind first; alpha 0 = none. A sprite of a higher priority, or
   // one before it in the OAM at the same priority, stays in front.
-  static uint8_t* art; static uint8_t* artAt; static size_t artCap; const int artOn = N->artN > 0 && (tmain & 0x10);
+  static uint8_t* art; static uint8_t* artAt; static size_t artCap; const int artOn = N->artN > 0 && (tmain & 0x10) && !mapa;
   if (artOn) {
     if (artCap < (size_t)W * H * 4) {
       free(art); free(artAt); art = (uint8_t*)malloc((size_t)W * H * 4); artAt = (uint8_t*)malloc((size_t)W * H);   // artAt: its object's priority, bit 2 the math
@@ -2832,90 +3035,10 @@ static int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const u
     }
   }
   const int bright = cur->bright;
-  int Y;
-  #pragma omp parallel for schedule(dynamic, 16)
-  for (Y = 0; Y < H; Y++) {
-    const int y1 = Y / k;
-    const uint8_t* ownRow = cur->own + (size_t)y1 * w1; const uint8_t* fbRow = fb + (size_t)y1 * w1 * 3;
-    uint8_t* o = out + (size_t)Y * W * 3;
-    if (!whole && !nearRow[y1]) {                    // (a row of the frame's own; its copies follow it in the same chunk)
-      if (Y % k && 16 % k == 0) { memcpy(o, o - (size_t)W * 3, (size_t)W * 3); continue; }
-      for (int x = 0; x < w1; x++) { const uint8_t* f = fbRow + x * 3; for (int i = 0; i < k; i++, o += 3) { o[0] = f[0]; o[1] = f[1]; o[2] = f[2]; } }
-      continue;
-    }
-    const int wy1 = (int)owFdiv(c1y + Y, k) + OW_BG_VLINE, wy2 = (int)owFdiv(c2y + Y, k) + OW_BG_VLINE;
-    const int wy3 = (int)owFdiv(c3y + Y, k) + OW_BG_VLINE, wave = (cs->bg3hLineOn ? cs->bg3hLine[y1 < 240 ? y1 : 239] : cs->bg3h) - cs->bg3h;   // (rows' words: the capture's, below)
-    for (int X = 0; X < W; X++, o += 3) {
-      const int x1 = X / k;
-      if (ownRow[x1] == CT_MOT_FIXED || (!whole && !near1[(size_t)y1 * w1 + x1])) {   // (the frame's own pixel, its k columns at once)
-        const uint8_t r0 = fbRow[x1 * 3], g0 = fbRow[x1 * 3 + 1], b0 = fbRow[x1 * 3 + 2];
-        for (int i = 0; i < k; i++) { o[i * 3] = r0; o[i * 3 + 1] = g0; o[i * 3 + 2] = b0; }
-        X += k - 1; o += (size_t)(k - 1) * 3; continue;    // (x1's first column: every x1 is entered at X = x1 * k)
-      }
-      int p0 = -1, p1 = -1, p0bg = 5, p1bg = 5, cov = 0;
-      for (int bg = 0; bg < 2; bg++) {
-        if (!(tmain & (1 << bg))) continue;
-        int wx = (int)owFdiv((bg ? c2x : c1x) + X - X0k, k), wy = bg ? wy2 : wy1;
-        uint16_t chip = CtWorldStreamChip(N->stm, bg, wx, wy);
-        int tl = chip & 0x3FF, pb = ((chip >> 10) & 7) * 16, tx = wx & 7, ty = wy & 7;
-        if (chip & 0x4000) tx = 7 - tx;
-        if (chip & 0x8000) ty = 7 - ty;
-        int bi = (tl + 512) * 32 + ty * 2, kk = 7 - tx;
-        uint8_t v4 = (uint8_t)(((w->vram[bi] >> kk) & 1) | (((w->vram[bi + 1] >> kk) & 1) << 1) |
-                               (((w->vram[bi + 16] >> kk) & 1) << 2) | (((w->vram[bi + 17] >> kk) & 1) << 3));
-        if (!v4) continue;
-        cov |= (chip & 0x2000) ? (1 << bg) : (4 << bg);
-        if (chip & 0x2000) { if (p1 < 0) { p1 = pb + v4; p1bg = bg; } }
-        else if (p0 < 0) { p0 = pb + v4; p0bg = bg; }
-      }
-      int ci = p1 >= 0 ? p1 : p0, ml = p1 >= 0 ? p1bg : p0 >= 0 ? p0bg : 5;
-      int v3 = 0, pr3 = 0, pb3 = 0;
-      if (bg3On) v3 = worldBg3Px(w, (int)owFdiv(c3x + X - X0k, k) + wave, wy3, &pr3, &pb3);
-      uint8_t c[3];
-      if (ci < 0 && v3) {
-        ci = pb3 + v3; ml = 2;
-        if (mathBg3 && !mathFix)
-          for (int ch = 0; ch < 3; ch++) { int o5 = w->pal[ci][ch] >> 3; if (mathHalf) o5 >>= 1; c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2)); }
-        else memcpy(c, w->pal[ci], 3);
-      } else { if (ci < 0) ci = 0; memcpy(c, w->pal[ci], 3); }
-      const size_t si = (size_t)Y * W + X;
-      if (sci[si]) {
-        int pri = spr[si];
-        if (!((pri == 2 && (cov & 0x03)) || (pri < 2 && (cov & 0x0F)))) {
-          memcpy(c, w->pal[sci[si]], 3); ml = (((sci[si] - 0x80) >> 4) & 7) >= 4 ? 4 : 6;
-        }
-      }
-      const int artPri = artOn ? artAt[si] & 3 : 0;
-      if (artOn && art[si * 4 + 3] && !((artPri == 2 && (cov & 0x03)) || (artPri < 2 && (cov & 0x0F)))) {
-        const uint8_t* a = art + si * 4;
-        for (int ch = 0; ch < 3; ch++) c[ch] = (uint8_t)((a[ch] * a[3] + c[ch] * (255 - a[3])) / 255);
-        if (a[3] > 127) ml = artAt[si] & 4 ? 4 : 6;    // (the party's palettes, 4-6, take the colour math; the Epoch's, 0, does not)
-      }
-      if (v3 && pr3) {                                 // the clouds, over everything
-        ml = 2;
-        if (!mathBg3 || mathFix) memcpy(c, w->pal[pb3 + v3], 3);
-        else for (int ch = 0; ch < 3; ch++) {
-          int m5 = w->pal[pb3 + v3][ch] >> 3, s5 = c[ch] >> 3, o5 = mathSub ? m5 - s5 : m5 + s5;
-          if (mathHalf) o5 >>= 1;
-          if (o5 > 31) o5 = 31;
-          if (o5 < 0) o5 = 0;
-          c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-        }
-      }
-      if (mathFix) {
-        if (clip == 3) c[0] = c[1] = c[2] = 0;
-        if (ml < 6 && (cgadsub & (1 << ml)) && prevent != 3)
-          for (int ch = 0; ch < 3; ch++) {
-            int o5 = c[ch] >> 3; o5 = mathSub ? o5 - fix[ch] : o5 + fix[ch];
-            if (mathHalf) o5 >>= 1;
-            if (o5 > 31) o5 = 31;
-            if (o5 < 0) o5 = 0;
-            c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-          }
-      }
-      for (int ch = 0; ch < 3; ch++) o[ch] = bright >= 15 ? c[ch] : bright <= 0 ? 0 : (uint8_t)(c[ch] * bright / 15);
-    }
-  }
+  const int reto = plano && k == 4 && CT_MAPA_PLANO == 4 && !((c1x - X0k) % k) && !((c3x - X0k) % k) && !mathFix && bright >= 15;
+  { OwLinhas L = { cur, fb, out, N, w, cs, near1, nearRow, mapa, plano, sci, spr, art, artAt, fix, c1x, c1y, c2x, c2y, c3x, c3y, w1, k, W, H, X0k, cgadsub, tmain, mathBg3, mathHalf, mathSub, mathFix, clip, prevent, bg3On, whole, artOn, bright, reto }; Ct25dRun(owLinhas, &L, (H + 15) / 16); }
+  if (plano && getenv("CT_CENARIO_HD_LOG")) { static int n; static double ms; struct timespec t1; clock_gettime(CLOCK_MONOTONIC, &t1); ms += (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
+    if (++n == 100) { fprintf(stderr, "[mapa-plano] %.2f ms por quadro\n", ms / n); n = 0; ms = 0; } }
   return 1;
 }
 
@@ -3031,6 +3154,20 @@ static int fieldTileFetch(uint8_t* ram, uint8_t* b0, uint8_t* b1, uint8_t* b2) {
   *b2 = (uint8_t)((zb & 0x0F) | ((zb & 0x10) << 1) | (zb & 0x40) | ((mv & 0x02) << 3));
   return 0;
 }
+// The player's own step with the HD-World mod on (cenario_hd.h): the game's tile, and the mod's walls over it. Only the
+// step's feelers read this one: the arrival, the scripts and the other characters keep fieldTileFetch.
+static int g_fcPx, g_fcPy;        // the lead's feet, map pixels, before the step
+static int fieldTileFetchCen(uint8_t* ram, uint8_t* b0, uint8_t* b1, uint8_t* b2) {
+  if (fieldTileFetch(ram, b0, b1, b2)) return 1;
+  const uint8_t* d = ram + 0x1D00;
+  const int x = (d[0x67] & d[0x1E]) << 4 | d[0x66] >> 4, y = (d[0x69] & d[0x1F]) << 4 | d[0x68] >> 4;
+  const int scene = g_fcWram ? (g_fcWram[0x100] | g_fcWram[0x101] << 8) & 0x1FF : -1;
+  if (g_fcWram && CtCenHdOpen(scene, x, y)) { *b0 = 0; *b2 = (uint8_t)((*b2 & ~0x3F) | (g_fcWram[0x155] & 3 ? g_fcWram[0x155] & 3 : 1)); }   // no shape, the player's own plane
+  if (g_fcWram && CtCenHdSolid(scene, x, y, g_fcPx, g_fcPy)) {
+    *b0 = 1 << 2; *b2 &= (uint8_t)~0x38;      // shape 1, a full block on no plane; the tile's flags ($5A) stay
+  }
+  return 0;
+}
 // C0/9DDE, the location-arrival tile evaluation: on every location load the ROM reads the tile from $0102 (C0/9AC8),
 // pins the sub-tile probe at $66=$80 / $68=$FF (centre X, foot Y), runs the shape decode C0/9AD3 and copies $5E into
 // $1D34 (9E20/9E22), so a tile mode such as a ladder's does not survive a door. Its other outputs, the plane $0155 and
@@ -3077,7 +3214,8 @@ static int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz
     return 0;
   }
   g_fc = c; g_fcWram = vm ? CtSceneMem7E(vm) : NULL;
-  CtCollisionSetTileFetch(fieldTileFetch);
+  CtCollisionSetTileFetch(CtCenHdOn() ? fieldTileFetchCen : fieldTileFetch);
+  g_fcPx = (int)*px; g_fcPy = (int)*py;
   // With a scene, C0/9923 reads the scene's own object tables: the count $7F2000, $0F00,X / $1100,X / $1B01,X, the
   // party's $0197 / $0199 / $019B (its skips, and `CPX $019B`'s carry into the dy SBC) and the words $1800,X / $1880,X
   // -- the VM's WRAM holds every one of them. The world map (no scene) keeps a lone player at slot 2.
@@ -3220,7 +3358,7 @@ static uint8_t g_bwBand[CAMH];                    // (the rows whose wide arena 
 static int g_wideBeyond;                          // (this frame's fieldBeyondLayers past the room's edge, for the native drawer)
 static int g_wideCut, g_wideCutL, g_wideCutR;     // (...and where it ends on each side: CtSceneLayers.cut)
 static uint8_t g_seqWide[FIELD_WMAX * CAMH * 3];  // a translated stage's picture, wide (its PPU's side columns); 0 = none
-static int g_seqWideW;
+static int g_seqWideW, g_gwWideW;   // (g_gwWideW: the gate warp's)
 static uint8_t g_motPic[FIELD_WMAX * CAMH * 3];  // the picture as the compositor left it, before the overlays
 // The picture's width under the option: 224 lines at the aspect, with the pixel the picture options give (square, or the
 // 4:3 television's 7:6). 256 = off, and always headless.
@@ -3409,12 +3547,31 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
 static const CtTitleIntro* g_hostTi;
 static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
 static const uint8_t *g_voxBig, *g_voxSmall; static int g_voxBigW, g_voxBigH, g_voxSmallW;
+// The gate warp's picture at the HD rooms' size: its rays are one pixel wide on the cartridge; here the same pixels as a continuous
+// surface (a cubic B-spline over the light they give), so the tunnel goes with the rooms on both ends of the journey.
+static int g_hostGate;                                        // this frame's picture is the gate warp's
+static void hostGateBig(const uint8_t* fb, int w, uint8_t* out) {
+  enum { K = 4, UM = 4095 }; static uint16_t in[256]; static uint8_t back[UM + 1]; static int wt[K][4]; static uint16_t* row; static size_t rowN; const int W = w * K;
+  if (!in[255]) { for (int i = 0; i < 256; i++) in[i] = (uint16_t)(pow(i / 255.0, 1.6) * UM + .5); for (int i = 0; i <= UM; i++) back[i] = (uint8_t)(pow(i / (double)UM, 1 / 1.6) * 255 + .5);
+    for (int q = 0; q < K; q++) { const double f = (q + .5) / K - .5, u = f < 0 ? f + 1 : f; const double b[4] = { (1 - u) * (1 - u) * (1 - u) / 6, (3 * u * u * u - 6 * u * u + 4) / 6, (-3 * u * u * u + 3 * u * u + 3 * u + 1) / 6, u * u * u / 6 };
+      int sum = 0; for (int i = 0; i < 4; i++) sum += wt[q][i] = (int)(b[i] * 256 + .5); wt[q][1] += 256 - sum; } }
+  if (rowN < (size_t)W * CAMH * 3) { free(row); row = (uint16_t*)malloc((size_t)W * CAMH * 3 * sizeof *row); rowN = row ? (size_t)W * CAMH * 3 : 0; }
+  if (!row) { for (int y = 0; y < CAMH * K; y++) for (int x = 0; x < W; x++) memcpy(out + ((size_t)y * W + x) * 3, fb + ((size_t)(y / K) * w + x / K) * 3, 3); return; }
+  int y;
+  #pragma omp parallel for schedule(static)
+  for (y = 0; y < CAMH; y++) for (int x = 0; x < W; x++) { const int q = x % K, x0 = x / K - (q < K / 2) - 1; const int* b = wt[q];
+    for (int c = 0; c < 3; c++) { int v = 128; for (int i = 0; i < 4; i++) { const int X = x0 + i < 0 ? 0 : x0 + i >= w ? w - 1 : x0 + i; v += in[fb[((size_t)y * w + X) * 3 + c]] * b[i]; } row[((size_t)y * W + x) * 3 + c] = (uint16_t)(v >> 8); } }
+  #pragma omp parallel for schedule(static)
+  for (y = 0; y < CAMH * K; y++) { const int q = y % K, y0 = y / K - (q < K / 2) - 1; const int* b = wt[q]; const uint16_t* r[4];
+    for (int i = 0; i < 4; i++) r[i] = row + (size_t)(y0 + i < 0 ? 0 : y0 + i >= CAMH ? CAMH - 1 : y0 + i) * W * 3;
+    uint8_t* o = out + (size_t)y * W * 3; for (int x = 0; x < W * 3; x++) { const int v = (r[0][x] * b[0] + r[1][x] * b[1] + r[2][x] * b[2] + r[3][x] * b[3] + 128) >> 8; o[x] = back[v > UM ? UM : v]; } }
+}
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
   if (g_voxBig && fb == g_voxSmall && w == g_voxSmallW) { hostUpload(pr, g_voxBig, g_voxBigW, g_voxBigH); return; }   // TE-16 V5
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
   if (k < 1) k = 1; if (k > 4) k = 4;
-  const int hd = g_hostInteractive && !Ct25dOn(NULL) && CtSprHdOn();   // (a mod: the characters' HD frames, drawn at 4x)
-  const int mundo = g_hostInteractive && !Ct25dOn(NULL) && !g_hostTi && CtSprMundoOn() && g_motBuf[g_motIdx].valid && g_motBuf[g_motIdx].owNative;
+  const int hd = g_hostInteractive && !Ct25dOn(NULL) && (CtSprHdOn() || CtCenHdOn());   // (a mod: the characters' HD frames, drawn at 4x)
+  const int mundo = g_hostInteractive && !Ct25dOn(NULL) && !g_hostTi && (CtSprMundoOn() || CtMapa25On()) && g_motBuf[g_motIdx].valid && g_motBuf[g_motIdx].owNative;
   if (hd || mundo) k = CT_SPRHD_SCALE;             // (and the overworld's party from art: sprite_mundo.h)
   // TE19: optional palette-preserving 2x filter at the original composed frame.
   // Only when the other presentation transforms are inactive; fallback is unfiltered.
@@ -3474,6 +3631,7 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
   size_t n = (size_t)w * k * CAMH * k * 3;
   if (g_hostPicN < n) { free(g_hostPic); g_hostPic = (uint8_t*)malloc(n); g_hostPicN = g_hostPic ? n : 0; }
   if (!g_hostPic) { hostUpload(pr, fb, w, CAMH); return; }
+  if (g_hostGate && hd && k == 4) { if (!CtCen25On() || !CtViagemDraw(w, g_hostPic)) hostGateBig(fb, w, g_hostPic); hostUpload(pr, g_hostPic, w * k, CAMH * k); return; }
   // the frames between: natively where the frame allows it (fieldnative.c), else the reprojection
   // (between two frames, the newest one too: the continuous places trail the drawn ones, so t = 256 is theirs as well --
   //  not interpolating, the frame as drawn)
@@ -5927,6 +6085,9 @@ static int fieldOamRenderOn(void) {
 // first fight poses through the boot (631 px a picture). A battle-boot draw stamps each entry's OBJ priority for the fight's
 // own foreground pass (g_bObjSubPrio -> plot's g_bObjPrioMask) instead of the field's stencil.
 static uint8_t g_bootOam[0x220]; static uint16_t g_bootVram[0x8000]; static int g_bootHave;
+// (sprite_hd.h, a mod) whose piece each entry of the field's last picture is, and where its object stands from it: the
+// fight's boot shows that picture again, and by then the actors are not the field's.
+static struct { int16_t obj, sp, fr, dx, dy; } g_bootTag[128];
 static const uint8_t* g_oamOvOam; static const uint16_t* g_oamOvVram; static const uint8_t* g_oamOvCgram; static int g_oamOvBattle;
 static int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                         const CtStencilSrc* sten, CtMotFrame* mot) {
@@ -6029,11 +6190,18 @@ static int fieldOamDraw(CtScene* vm, uint8_t* fb, uint8_t* front, int viewX, int
       pal[k * 3 + 2] = (uint8_t)((b5 << 3) | (b5 >> 2));
     }
     int obj = -1, winClip = 0;
+    if (!g_oamOvBattle && mot) g_bootTag[e].obj = -1;
     if (!g_oamOvBattle && CtFieldOamTag(e, &obj, NULL, NULL) && obj >= 0 && obj < CtSceneActorCount(vm)) {
       int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
       g_motOwn = CtMotSprite(mot, obj, ax, ay);
       if (mot && g_motOwn >= CT_MOT_SPR) { mot->sprId[g_motOwn - CT_MOT_SPR] = (int16_t)sp; mot->sprFr[g_motOwn - CT_MOT_SPR] = m7[0x0F01 + obj * 2]; }
       winClip = winOn && CtSceneActorColorGated(vm, obj) ? winOn : 0;
+      if (mot) { g_bootTag[e].obj = (int16_t)obj; g_bootTag[e].sp = (int16_t)sp; g_bootTag[e].fr = m7[0x0F01 + obj * 2];
+        g_bootTag[e].dx = (int16_t)(ax - mot->camX - viewX - x);   // (from the 256-wide view, where the boot draws: hdX adds the side)
+        g_bootTag[e].dy = (int16_t)(ay - mot->camY - y); }
+    } else if (g_oamOvBattle && mot && CtSprHdOn() && g_bootTag[e].obj >= 0) {
+      g_motOwn = CtMotSprite(mot, g_bootTag[e].obj, x + g_bootTag[e].dx, y + g_bootTag[e].dy);
+      if (g_motOwn >= CT_MOT_SPR) { mot->sprId[g_motOwn - CT_MOT_SPR] = g_bootTag[e].sp; mot->sprFr[g_motOwn - CT_MOT_SPR] = g_bootTag[e].fr; }
     } else g_motOwn = CtMotSprite(mot, 0x10000 + e, x, y);
     g_bObjPalCur = (attr >> 1) & 7;                        // its palette (the colour window's math)
     int box[4] = { 0, 0, size - 1, size - 1 }, pr = (attr >> 4) & 3;
@@ -9174,7 +9342,7 @@ static void fieldMaskBounds7477(const Field* f, uint8_t* s7c) {
 }
 static int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   memset(f, 0, sizeof *f);
-  f->loc = scene;
+  f->loc = scene; CtCenHdNear(scene);
   f->sd = CtFieldSceneOpen(a, scene, 0);
   // C0/A782-A7A8: the plane builder bumps an already opened chest's metatile as it walks this location's records. It
   // runs before the bake here, as before the map upload there: the bumped id is what the tiles are drawn from.
@@ -10443,7 +10611,23 @@ static int ctAnimengPoseIdx(int facing, int clk) {
 }
 // Blit one GATO pose assembly (idx) at the live foot: gather its tiles, then compose the 12 OBJ cells at
 // (foot + dx, foot + dy) with the palette (CF/EB60; hf=vf=0 in every facing, corpus 1.1/2.4).
+// (sprite_hd.h, a mod) an enemy's body in a fight's record: which sprite (256 + its id) and animation frame it is. The pose
+// index is the frame's own number. Returns the owner to put back.
+static int battleMotEnemy(int id, int pose, int footX, int footY) {
+  const int keep = g_motOwn, t = (keep & 0x7F) - CT_MOT_SPR;
+  if (g_mot && CtSprHdOn() && t >= 0 && t < g_mot->nspr && CtSprHdGet(256 + id, pose)) {
+    const int o = CtMotSprite(g_mot, g_mot->sprKey[t], footX, footY);
+    if (o >= CT_MOT_SPR) { g_mot->sprId[o - CT_MOT_SPR] = (int16_t)(256 + id); g_mot->sprFr[o - CT_MOT_SPR] = (int16_t)pose; g_motOwn = o; }
+  }
+  return keep;
+}
+static void ctAnimengGatoBlitPx(uint8_t* fb, int idx, int footX, int footY, const uint16_t* palw);
 static void ctAnimengGatoBlit(uint8_t* fb, int idx, int footX, int footY, const uint16_t* palw) {
+  const int keep = battleMotEnemy(0x92, idx, footX, footY);
+  ctAnimengGatoBlitPx(fb, idx, footX, footY, palw);
+  g_motOwn = keep;
+}
+static void ctAnimengGatoBlitPx(uint8_t* fb, int idx, int footX, int footY, const uint16_t* palw) {
   static uint8_t win[0xA0][32];
   ctAnimengGather(idx, win);
   if (idx < 0 || idx >= CT_ANIMENG_E3_GATO_N) return;
@@ -10521,7 +10705,8 @@ static void ctAnimengPcBlitOn(uint8_t* fb, int charId, int idx, int lay, int foo
   const int keep = g_motOwn, t = (keep & 0x7F) - CT_MOT_SPR;
   if (g_mot && CtSprHdOn() && t >= 0 && t < g_mot->nspr) {
     const int o = CtMotSprite(g_mot, g_bHdCopy >= 0 ? 0x30100 + charId * 4 + g_bHdCopy : g_mot->sprKey[t], footX, footY);
-    if (o >= CT_MOT_SPR) { g_mot->sprId[o - CT_MOT_SPR] = (int16_t)charId; g_mot->sprFr[o - CT_MOT_SPR] = (int16_t)(g_bHdCrit && CtSprHdGet(charId, lay + CT_SPRHD_CRIT) ? lay + CT_SPRHD_CRIT : lay); g_motOwn = o; }
+    if (o >= CT_MOT_SPR) { g_mot->sprId[o - CT_MOT_SPR] = (int16_t)charId; g_mot->sprFr[o - CT_MOT_SPR] = (int16_t)(g_bHdCrit && CtSprHdGet(charId, lay + CT_SPRHD_CRIT) ? lay + CT_SPRHD_CRIT : lay); g_motOwn = o;
+      if (palw) { memcpy(g_mot->sprPal[o - CT_MOT_SPR], palw, sizeof g_mot->sprPal[0]); g_mot->sprPal[o - CT_MOT_SPR][0] = 1; } }
   }
   ctAnimengPcBlitOnPx(fb, charId, idx, lay, footX, footY, palw);
   g_motOwn = keep;
@@ -11544,7 +11729,7 @@ static void battleFxPopupRender(uint8_t* fb, const CtBattleHost* h, int i) {
     if (!p->active) return;
     int dy = p->rise;                                // CF/E781's steps so far (battle.c battlePopupRise: D1/5E10, or
     int y = p->restY + dy;                            //   D1/5E49 on a row whose $A0DC is set -- the MP restore's)
-    g_motOwn = g_mot ? CtMotSprite(g_mot, 0x31000 + i, p->centerX, y) : CT_MOT_FIXED;   // (the frames between: it rises)
+    g_motOwn = g_mot ? CtMotSprite(g_mot, CT_MOT_KEYNUM + i, p->centerX, y) : CT_MOT_FIXED;   // (the frames between: it rises)
     // battle_miss_evade.md sec. 2: a miss popup (kind 1) draws the 2-tile "MISS" glyph (OBJ tiles 0x19A/0x19B,
     // ctBattleFxMissTile, pal0) instead of digits, with the same anchor, rise arc and 58-frame life.
     if (p->kind == 1) {
@@ -11754,7 +11939,7 @@ static int battleCmbObjPal(const uint8_t* mem, const CtBattleHost* h, int cmb) {
 static int battleMotOwn(const CtBattleHost* h, int c) {
   if (!g_mot) return CT_MOT_FIXED;
   int x = (h && h->mvInited && c >= 0 && c < 11) ? BT_LIVEX(h, c) : 0, y = (h && h->mvInited && c >= 0 && c < 11) ? BT_LIVEY(h, c) : 0;
-  return CtMotSprite(g_mot, 0x30000 + c, x, y);
+  return CtMotSprite(g_mot, CT_MOT_KEYCMB + c, x, y);
 }
 // A combatant's number inside the walk: its pixels carry its own attribute's priority (31 / 39: OBJ priority 3), not its
 // combatant's cells'.
@@ -14449,7 +14634,10 @@ int main(int argc, char** argv) {
     fieldEntryTilemapFill(&f, scene);                    // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them
                                                         //   clamp((arrTile-8)*16, mask), 16-aligned. The
                                                         //   arrival tile = the spawn tile (foot = tile*16+8/+16).
-    fieldPassObjSlots();                                 // C0/2872 JSR C0/6F79
+    // Not over a restored snapshot: its $0B88 table names the objects that already hold an OBJ slot, and freeing it here
+    // hands the same slot to a second object, so the two are drawn with each other's tiles in turn (scene 5's old man
+    // and girl).
+    if (!stateRestored) fieldPassObjSlots();             // C0/2872 JSR C0/6F79
     // C0/2881 -> C0/B0E6, needs both of the above. Not over a restored F5 snapshot: the sweep is a location load's, and the
     // snapshot already holds what it wrote ($0F00, the slots, the animation timers) as the frame it was taken left them.
     if (!stateRestored) CtScenePalSweepEntry(f.vm);
@@ -14694,6 +14882,7 @@ int main(int argc, char** argv) {
   const char* nativeMmpx=getenv("CT_TE_MMPX");
   if(nativeDepth&&!(depthSelected&&*depthSelected)&&!(depthProfile&&*depthProfile)&&
      !(nativeMmpx&&!strcmp(nativeMmpx,"1"))){depthSelected="native";depthProfile=nativeDepth;}
+  if (CtCen25On() || CtMapa25On()) Ct25dPoolStart();                     // (cenario_25d.h: a room in pieces shares its rows out the same way)
   if (!Ct25dSelect(depthSelected,depthProfile) ||
       (Ct25dOn(NULL) && CtSettingsGet()->interpolate)) {
     Ct25dSelect(NULL,NULL);
@@ -14764,6 +14953,7 @@ int main(int argc, char** argv) {
   int audioHz = 48000, audioSamplesPerFrame = 0;
   int16_t* audioBuf = NULL, *audioAlt = NULL, *somSilencio = NULL; int somFolga = 3; long somVazios = 0;
   CtPlayback* audioMods = NULL;
+  int audioFxTentou = 0;
   CtOrquestra* audioOrq = NULL;   // The Rainbow Shell: instrumentos do chip trocados por gravações (CT_ORQUESTRA, orquestra.h)
   CtAudio* audio = NULL;
   // CT_AUDIO_FORCE=1 brings audio up even under --selftest (headless checks are silent by default so CI never depends
@@ -14882,8 +15072,15 @@ int main(int argc, char** argv) {
             if (!audioAlt) { CtPlaybackFree(audioMods); audioMods=NULL; }
             else fprintf(stderr,"[audio mod] external PCM profile loaded; playback not yet verified\n");
           }
+          CtPlaybackFx(-2);                                  // Aprimoramento de FX: on when the session chose it, else ready to be switched
+          { const char* fm = getenv("CT_FX_MOD"), *am = getenv("CT_AUDIO_MOD");
+            if (audioMods && am && !strncmp(am, "golpes_novos=", 13)) CtPlaybackFx(1);
+            else if (!(am && *am) && fm && *fm) CtPlaybackFx(0); }
           { const char* om = getenv("CT_ORQ_MOD"), *od = getenv("CT_ORQUESTRA");   // o mod instalado (Abalone) ou a pasta direta (desenvolvimento)
-            if (om && *om) audioOrq = CtOrquestraLoadMod(getenv("CT_MODS_DIR"), om, audio);
+            if (om && *om && CtPlaybackTrilha(&audioMods, getenv("CT_MODS_DIR"), om)) {   // músicas inteiras (sound/trilha.h)
+              if (!audioAlt) audioAlt = calloc((size_t)audioSamplesPerFrame*2, sizeof *audioAlt);
+              if (!audioAlt) { CtPlaybackFree(audioMods); audioMods = NULL; }
+            } else if (om && *om) audioOrq = CtOrquestraLoadMod(getenv("CT_MODS_DIR"), om, audio);
             else if (od && *od) audioOrq = CtOrquestraLoad(od, audio);
             if (audioOrq && !audioAlt) audioAlt = calloc((size_t)audioSamplesPerFrame*2, sizeof *audioAlt);
             if (audioOrq && !audioAlt) { CtOrquestraFree(audioOrq); audioOrq = NULL; } }
@@ -15476,6 +15673,8 @@ int main(int argc, char** argv) {
       }
       if(CtEmbedTake("f7")&&fieldTeMapPersist())g_mapMode=(g_mapMode+1)%3;
       if(CtEmbedTake("f6"))checkpointQuickReq=1;
+      { int fxOn=CtEmbedTake("fx-on"),fxOff=CtEmbedTake("fx-off");   // Aprimoramento de FX, changed in the launcher's Som page while paused
+        if(fxOn!=fxOff&&CtPlaybackFx(-1)>=0)fprintf(stderr,"[fx] %s\n",CtPlaybackFx(fxOn)?"on":"off"); }
       if(CtEmbedTake("f9"))fastRequest=1;
       if(CtEmbedTake("f10"))g_photoRequested=1;
       if(CtEmbedTake("f12"))g_capturePngRequested=1;
@@ -15743,6 +15942,17 @@ int main(int argc, char** argv) {
           static int ruleSeededFirst = 1;
           if (ruleSeeded && ruleSeededFirst) { ruleSeededFirst = 0; continue; }
           CtAudioSetInstant(audio, hostSoundInstant());   // (the mod: the next frames' uploads cost none)
+          if (audioDev && !audioFxTentou && CtPlaybackFx(-1) == 1) {   // switched on for the first time: the files are read now
+            audioFxTentou = 1;
+            const char* am = getenv("CT_AUDIO_MOD");
+            if (!(am && *am)) {
+              if (!audioAlt) audioAlt = calloc((size_t)audioSamplesPerFrame*2, sizeof *audioAlt);
+              if (!audioAlt || audioOrq || !CtPlaybackEfeitos(&audioMods, getenv("CT_MODS_DIR"), getenv("CT_FX_MOD"))) CtPlaybackFx(-2);
+              else fprintf(stderr, "[audio mod] effects read during play\n");
+            }
+          }
+          { static int fxTroca = -1; if (fxTroca == -1) { const char* e = getenv("CT_FX_TROCA"); fxTroca = e ? atoi(e) : 0; }   // probe: switch every N frames
+            if (fxTroca > 0 && frameNo && frameNo % fxTroca == 0 && CtPlaybackFx(-1) >= 0) fprintf(stderr, "[fx] f%d %d\n", frameNo, CtPlaybackFx(!CtPlaybackFx(-1))); }
           if (audioMods && !CtAudioExternalActive(audio)) CtPlaybackAttach(audioMods,audio);
           if (audioOrq && !CtAudioExternalVozActive(audio)) CtOrquestraAttach(audioOrq,audio);   // (depois do pacote: ele abre a mistura sombra)
           CtAudioFrame(audio);
@@ -17485,7 +17695,7 @@ int main(int argc, char** argv) {
       g_mot = NULL; g_owNatRec = NULL;
       if (owWideW == CAMW) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);
       owMot->valid = wd.wram != NULL && !owLoading;
-      if (owMot->valid && (hostInterp(pr) || CtSprMundoOn() || getenv("CT_NATIVECHECK"))) owMot->owNative = &g_owNat[g_motIdx];
+      if (owMot->valid && (hostInterp(pr) || CtSprMundoOn() || CtMapa25On() || getenv("CT_NATIVECHECK"))) owMot->owNative = &g_owNat[g_motIdx];
       // ---- The era placard (disasm/notes/ow_era_placard.md) ----
       // An ordinary ambient-VM object (class $0F63, attr $31) parked at (8,192) in screen space, whose per-world script
       // does `op 0x30 <era id>`; op 0x30 indexes $C3:E000, whose entry points at a one-op `04 <descriptor> 00` anim
@@ -21197,7 +21407,7 @@ int main(int argc, char** argv) {
             for (int ci = 0; ci < 0x100; ci++)
               g_stagePic.p.cgram[ci] = (uint16_t)(gw[0x2200 + 2 * ci] | (gw[0x2201 + 2 * ci] << 8));
             if (CtGwarpOpen(&g_gwarp, g_gwWram, (uint8_t)gwOp, &g_stagePic, xrb, xrl) == 0) {
-              gwN = &g_gwarp;
+              gwN = &g_gwarp; g_gwWideW = 0; if (CtCenHdOn() && CtCen25On()) CtViagemWant();
               printf("gatewarp: the native program takes over at f%d (JML $FD:%04X)\n", frameNo,
                      gwOp == 0x80 ? 0xFFF1 : gwOp == 0x81 ? 0xFFEB : gwOp == 0x82 ? 0xFFE8 : 0xFFE5);
               gwPhase = 3; gwNState = 0; gwOpenF = frameNo;
@@ -23298,6 +23508,7 @@ int main(int argc, char** argv) {
     CtMotFrame* mot = &g_motBuf[g_motIdx];           // the picture's owners, recorded as it is drawn (motion.h)
     CtMotBegin(mot, wideW); g_mot = mot; g_motOwn = CT_MOT_FIXED; g_motViewX = wideX;
     mot->scene = CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8);
+    if (f.loc > 0) mot->scene = f.loc;                 // (the room on the screen: a script stages the next location in $0100 frames before it leaves this one)
     mot->camX = camx; mot->camY = camy; mot->canvas = f.base; mot->cW = f.W; mot->cH = f.H;
     mot->canvasX0 = camx; mot->canvasY0 = camy;
     if (f.vm && !battlePhase) CtMotEngine(mot, CtSceneMem7E(f.vm), romCamX, romCamY);   // (the engine's fractions)
@@ -24260,15 +24471,15 @@ int main(int argc, char** argv) {
       { static int why = -1, said = -1; if (why < 0) why = getenv("CT_SPRITES_HD_LOG") != NULL;   // (test only: what refuses the native drawer)
         const int w = !mot->valid | (g_bg3RowOn != 0) << 1 | (g_objSubMixed != 0) << 2 | g_colFixMap << 3 | (f.sd && CtFieldSceneRingCells(f.sd, NULL)) << 4;
         if (why && w != said) { said = w; fprintf(stderr, "[sprites-hd] nativo loc=%03X recusa=%02X (1 invalido, 2 bg3 por linha, 4 mistura, 8 cor fixa, 10 anel) TM=%02X TS=%02X math=%02X fix=%d,%d,%d sub=%d\n", f.loc, w, f.vm ? CtSceneMem7E(f.vm)[0x11520] : 0, f.vm ? CtSceneMem7E(f.vm)[0x11521] : 0, g_colWinMath, g_colWinFix[0], g_colWinFix[1], g_colWinFix[2], g_objSubOn); } }
-      if (mot->valid && (!g_bg3RowOn || CtSprHdOn()) && (!g_objSubMixed || CtSprHdOn()) && !g_colFixMap && !CtFieldSceneRingCells(f.sd, NULL) &&
-          (hostInterp(pr) || CtSprHdOn() || getenv("CT_NATIVECHECK")) &&
+      if (mot->valid && (!g_bg3RowOn || CtSprHdOn() || CtCenHdOn()) && (!g_objSubMixed || CtSprHdOn() || CtCenHdOn()) && !g_colFixMap && !CtFieldSceneRingCells(f.sd, NULL) &&
+          (hostInterp(pr) || CtSprHdOn() || CtCenHdOn() || getenv("CT_NATIVECHECK")) &&
           CtFieldSceneLayers(f.sd, &motLayers[g_motIdx])) {
         mot->native = &motLayers[g_motIdx];
         motLayers[g_motIdx].beyond = wideW > CAMW ? g_wideBeyond : 0;
         motLayers[g_motIdx].cut = wideW > CAMW ? g_wideCut : 0;
         motLayers[g_motIdx].cutL = g_wideCutL; motLayers[g_motIdx].cutR = g_wideCutR;
         motLayers[g_motIdx].still = wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = wideX;
-        const int hdMix = g_objSubOn && CtSprHdOn() && wideW <= CT_MOT_W;   // (sprite_hd.h: the art takes the sub pixel's math)
+        const int hdMix = g_objSubOn && (CtSprHdOn() || CtCenHdOn()) && wideW <= CT_MOT_W;   // (sprite_hd.h: the art takes the sub pixel's math)
         if (bg3Plane || g_bgWinOn || g_colWinOn || hdMix || g_bg3RowOn) {     // ...and what is composed over them: the iris, the colour window, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
           fx->viewX = wideX; fx->irisOn = g_bgWinOn; fx->colOn = g_colWinOn; fx->capOn = bg3Plane; fx->mixOn = hdMix; fx->rowOn = g_bg3RowOn;
@@ -24674,6 +24885,11 @@ int main(int argc, char** argv) {
         CtMotBegin(mot, CAMW); memset(mot->own, CT_MOT_BG1, (size_t)CAMW * CAMH);
         mot->scene = 0x20000; mot->camX = mot->camY = 0; mot->canvas = bMotCanvas; mot->cW = CAMW; mot->cH = CAMH;
         mot->canvasX0 = mot->canvasY0 = 0;
+        static CtSceneLayers bCenL;                    // (cenario_hd.h, a mod: the room's art under the fight)
+        if (CtCenHdOn() && f.sd && f.base && CtFieldSceneLayers(f.sd, &bCenL)) {
+          mot->cenL = &bCenL; mot->cenScene = f.loc; mot->cenBase = f.base; mot->cenPrio = f.prio; mot->cenW = f.W; mot->cenH = f.H;
+          for (int y = 0; y < CAMH; y++) { mot->cenX[y] = camx + arenaD[y * 4]; mot->cenY[y] = camy + y + arenaD[y * 4 + 1]; }
+        }
         g_mot = mot;
       }
       // (the combatants as the NMI uploaded them: the last compose's -- until a fight's first upload, the live ones)
@@ -25049,7 +25265,15 @@ int main(int argc, char** argv) {
       // cartridge's under the rule -- then its picture. The frame it reaches `JML $C0:0000` inside the vblank draws nothing:
       // the screen keeps the last picture (g_gwPic). The SPC runs its frame with the field's (CtAudioFrame: it is not a
       // translated stage's bus).
-      if (gwNState == 0) gwNState = CtGwarpFrame(gwN, g_gwWram, &g_stagePic, g_gwPic);
+      if (gwNState == 0) {                                     // (the widescreen: its sides are the program's own, seq_gwarp.c)
+        const int gsw = hostWideW(); const int gwide = gsw > CAMW && gsw <= FIELD_WMAX;
+        static uint8_t gwSide[FIELD_WMAX * CAMH * 3];
+        if (gwide) { g_seqPicWideSkip = 0; g_seqPicWideSkipModes = 0; g_seqPicArt = NULL; g_seqPicWideSide = (gsw - CAMW) / 2; g_seqPicWideOut = gwSide; memset(gwSide, 0, (size_t)gsw * CAMH * 3); }
+        gwNState = CtGwarpFrame(gwN, g_gwWram, &g_stagePic, g_gwPic);
+        stageWideEnd();
+        if (gwNState == 0) { CtGwarpGet(gwN, g_gwWram, &g_stagePic, &g_viagem); CtViagemTint(g_gwPic); }
+        if (gwNState == 0) { g_gwWideW = gwide ? gsw : 0; if (gwide) memcpy(g_seqWide, gwSide, (size_t)gsw * CAMH * 3); }   // (at its end the last picture stays)
+      }
       memcpy(fb, g_gwPic, sizeof g_gwPic);
     }
     g_memmonStage = gwN ? g_gwWram : NULL;
@@ -25234,6 +25458,7 @@ int main(int argc, char** argv) {
     }
 #endif
     presentShot(fb, CAMW, CAMH, frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "field");
+    g_hostGate = gwN != NULL; if (!gwN) CtViagemRest();
     if (gwN || (seqId >= 0 && seqOpen != 0)) mot->valid = 0;   // a stage's own picture replaced the field's
     { const uint8_t* shown = fb; int shownW = CAMW;
       if (wideW > CAMW && !gwN && !(seqId >= 0 && seqOpen != 0)) {   // the widescreen: its sides around the finished view
@@ -25254,6 +25479,11 @@ int main(int argc, char** argv) {
           memcpy(g_wide + ((size_t)y * g_seqWideW + sx0) * 3, fb + (size_t)y * CAMW * 3, (size_t)CAMW * 3);
         }
         shown = g_wide; shownW = g_seqWideW;
+      } else if (gwN && g_gwWideW > CAMW) {                       // the gate warp, wide
+        const int gx0 = (g_gwWideW - CAMW) / 2;
+        memcpy(g_wide, g_seqWide, (size_t)g_gwWideW * CAMH * 3);
+        for (int y = 0; y < CAMH; y++) memcpy(g_wide + ((size_t)y * g_gwWideW + gx0) * 3, fb + (size_t)y * CAMW * 3, (size_t)CAMW * 3);
+        shown = g_wide; shownW = g_gwWideW;
       } else if (g_bwW > CAMW && battlePhase && !gwN && !(seqId >= 0 && seqOpen != 0)) {   // the widescreen battle: the
         const int bbr = (battleInidisp & 0x80) ? 0 : (battleInidisp & 0x0F);                     //   arena's sides round the view
         for (int y = 0; y < CAMH; y++) {
@@ -25310,6 +25540,7 @@ int main(int argc, char** argv) {
             }
           for (int i = 0; i < mot->nspx; i++) mot->spx[i].x = (int16_t)(mot->spx[i].x + g_bwX);
           mot->hdX = g_bwX;
+          for (int y = 0; y < CAMH; y++) mot->cenX[y] -= g_bwX;
           mot->canvas = bwCanvas; mot->cW = g_bwW; mot->cH = CAMH;
         }
       }

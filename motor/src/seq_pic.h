@@ -67,6 +67,15 @@ extern uint8_t* g_seqPicWideOut;
 // screen's pattern, 256 columns along. 0 (every native stage: their sub-screen sprites are text and objects -- the endings'
 // credits and "The End", entry 7's line -- which would appear three times): no sprite past the 256.
 extern int g_seqPicWideSubTexture;
+// The gate warp drawn for the wide picture from its origin (seq_gwarp.c CtGwarpWide): the disc that opens and closes the
+// tunnel as a circle of the whole picture (the cartridge's window ends at radius 127), and the rays of its sprite picture
+// carried on past the 256 columns from the same centre. NULL = the cartridge's picture.
+typedef struct CtSeqPicGate {
+  int r2;                   // the disc's radius squared in the wide picture (0 = no disc)
+  int w, h;                 // the quadrant's size
+  const uint8_t* rays;      // w x h colours (0 none, 1-15), (0, 0) at the centre
+} CtSeqPicGate;
+extern const CtSeqPicGate* g_seqPicGate;
 // A scene's new art past its edge (the scene adjustments, a mod: scene_art.h; never set by a grading harness): while the sides
 // are drawn, a BG layer's pixel (modes 0-4) is asked of g_seqPicArt first, at the layer's own place before it wraps -- mx = x
 // + its H scroll as a signed 10-bit value, my = y + its V scroll (0-1023), the mosaic applied -- and pri the pass's priority.

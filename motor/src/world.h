@@ -98,6 +98,8 @@ void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c);
 // The same maps as a picture-only build (RAM untouched, no cursors) in the widescreen's wider layout
 // (st->view, CT_WORLD_VIEW_W columns round the camera).
 void CtWorldTilemapView(CtWorldStream* st, const uint8_t* ram, const CtWorldCam* c);
+// The whole map's tile word at an 8 x 8 cell, going round (mapa_25d.h).
+uint16_t CtWorldMapChip(const uint8_t* ram, int bg, int col, int row);
 
 // Location entry. 7-byte records at $7E:7E00 (count $1B38, from desc[0x15]): [0] cell col | 0x80 (active),
 // [1] cell row, [2] name id, [3]/[4] dest word (& 0x1FF location, >> 9 facing/flags -> $0104), [5]/[6] dest

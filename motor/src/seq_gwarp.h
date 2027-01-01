@@ -33,5 +33,13 @@ int CtGwarpOpen(CtGwarp* g, uint8_t* w, uint8_t op, CtSeqStagePic* sp, const uin
 // (256 x 224 RGB888, may be NULL). Returns 1 on the frame it reaches `JML $C0:0000` -- nothing is drawn then (the program
 // ends inside the vblank: the screen keeps the last frame) -- else 0.
 int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb);
+// The warp for a picture of 256 + 2 * side columns (a mod's; the program and its WRAM do not change): call before each
+// CtGwarpFrame with g_seqPicWideSide set. side <= 0 = the cartridge's picture.
+void CtGwarpWide(const CtGwarp* g, const uint8_t* w, int side);
+
+// What this frame's picture is made of, for a host that draws it anew (viagem_3d.h): the calls so far, the disc's radius (of 127),
+// $2123, $2100 and COLDATA. Read only.
+typedef struct { int frames, r, sel, inidisp; uint8_t fix[3]; } CtGwarpLook;
+void CtGwarpGet(const CtGwarp* g, const uint8_t* w, const CtSeqStagePic* sp, CtGwarpLook* o);
 
 #endif

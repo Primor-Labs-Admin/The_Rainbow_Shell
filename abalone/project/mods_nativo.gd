@@ -22,6 +22,8 @@ static func conflitos_escolha(mods: Array, escolhas: Dictionary) -> Dictionary:
 	var orq_count := 0
 	var retratos_count := 0
 	var hd_count := 0
+	var cenario_count := 0
+	var mundo_count := 0
 	for m in mods:
 		var opts: Array = m["options"]
 		if opts.is_empty():
@@ -41,6 +43,10 @@ static func conflitos_escolha(mods: Array, escolhas: Dictionary) -> Dictionary:
 				retratos_count+=1
 			if o.has("personagens_hd"):
 				hd_count+=1
+			if o.has("cenario_hd"):
+				cenario_count+=1
+			if o.has("mundo_25d"):
+				mundo_count+=1
 			if not o["patches"].is_empty():
 				caps["patches"] = true
 	var result := {}
@@ -50,6 +56,16 @@ static func conflitos_escolha(mods: Array, escolhas: Dictionary) -> Dictionary:
 		result["orq_multiple"]="Selecione apenas um conjunto de instrumentos."
 	if retratos_count>1:
 		result["retratos_multiple"]="Selecione apenas um conjunto de retratos."
+	if cenario_count>1:
+		result["cenario_multiple"]="Selecione apenas um conjunto de cenários em HD."
+	if mundo_count>1:
+		result["mundo_multiple"]="Selecione apenas um conjunto em 2.5D."
+	if mundo_count>0 and cenario_count>0:
+		result["mundo_cenario"]="A Dobra Viva já traz os cenários redesenhados. Desligue os Cenários em HD."
+	if mundo_count>0 and caps.has("sprites"):
+		result["mundo_sprites"]="A Dobra Viva e outro pacote de sprites são incompatíveis. Desligue um deles."
+	if mundo_count>0 and caps.has("profundidade"):
+		result["mundo_profundidade"]="A Dobra Viva e o modo profundidade são incompatíveis. Desligue um deles."
 	if hd_count>1:
 		result["hd_multiple"]="Selecione apenas um conjunto de personagens em HD."
 	if hd_count>0 and caps.has("sprites"):
@@ -76,7 +92,7 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 	var env := {"CT_MODS": "", "CT_MODS_DIR": raiz, "CT_MODS_DADOS": dados.path_join("mods"),
 		"CT_MODS_LOG": dados.path_join("mods-motor.log"), "CT_SPRITES_MODS": "", "CT_SPRITE_MOD": "",
 		"CT_VOZES": "0", "CT_VOZ_MAPA": "", "CT_VOZ_RAIZ": "", "CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "",
-		"CT_IDIOMA": "en", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_ORQ_MOD": "", "TRS_RETRATOS_MOD": "", "CT_SPRITES_HD": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": ""}
+		"CT_IDIOMA": "en", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_FX_MOD": "", "CT_ORQ_MOD": "", "TRS_RETRATOS_MOD": "", "CT_SPRITES_HD": "", "CT_CENARIO_HD": "", "CT_CENARIO_25D": "", "CT_MAPA_25D": "", "CT_SPRITES_MUNDO": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": ""}
 	var wide_pending := ""
 	var native_text := ""
 	var selecao: Array[String] = []
@@ -96,10 +112,13 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 		if opts.is_empty():
 			return recusar("Mod sem opções: " + id)
 		var off: Dictionary = opts[0]
-		if not off["patches"].is_empty() or off.has("core") or off.has("voz") or off.has("sprites") or off.has("catalogo_interface") or off.has("textos_jogo") or off.has("mapa_voz") or off.has("mapa_edicoes") or off.has("margens_locais") or off.has("apresentacao") or off.has("efeitos_video") or off.has("regras_cenario") or off.has("temporizacao") or off.has("profundidade") or off.has("laterais_objetos") or off.has("layout_menu") or off.has("audio_externo") or off.has("instrumentos") or off.has("retratos") or off.has("personagens_hd") or off.has("ui_opacity") or off.has("tech_rate") or off.has("regras_sequencia") or off.has("sprites_hd") or off.has("texto_nativo"):
+		if not off["patches"].is_empty() or off.has("core") or off.has("voz") or off.has("sprites") or off.has("catalogo_interface") or off.has("textos_jogo") or off.has("mapa_voz") or off.has("mapa_edicoes") or off.has("margens_locais") or off.has("apresentacao") or off.has("efeitos_video") or off.has("regras_cenario") or off.has("temporizacao") or off.has("profundidade") or off.has("laterais_objetos") or off.has("layout_menu") or off.has("audio_externo") or off.has("instrumentos") or off.has("retratos") or off.has("personagens_hd") or off.has("cenario_hd") or off.has("mundo_25d") or off.has("ui_opacity") or off.has("tech_rate") or off.has("regras_sequencia") or off.has("sprites_hd") or off.has("texto_nativo"):
 			return recusar("O mod não tem opção inicial neutra: " + id)
 		var want := String(escolhas.get(id, off["id"]))
 		if want == off["id"]:
+			# Aprimoramento de FX desligado: o motor recebe só o nome do pacote, para dar para ligar com a partida pausada.
+			if id == "golpes_novos" and opts.size() == 2 and opts[1].has("audio_externo") and ModFormat.audio_instalado(raiz,id+"="+String(opts[1]["id"])):
+				env["CT_FX_MOD"] = id+"="+String(opts[1]["id"])
 			continue
 		if opt_re.search(want) == null:
 			return recusar("Opção inválida: " + id)
@@ -114,7 +133,7 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 			return recusar("Sprites HD instalados, mas ativação aguarda prova de origem independente: "+id)
 		if opt.has("core") or (opt.has("voz") and not opt.has("mapa_voz")):
 			return recusar("Capacidade externa ainda não integrada ao motor: " + id)
-		if opt["patches"].is_empty() and not opt.has("catalogo_interface") and not opt.has("textos_jogo") and not opt.has("mapa_voz") and not opt.has("mapa_edicoes") and not opt.has("margens_locais") and not opt.has("apresentacao") and not opt.has("efeitos_video") and not opt.has("sprites") and not opt.has("regras_cenario") and not opt.has("temporizacao") and not opt.has("profundidade") and not opt.has("laterais_objetos") and not opt.has("layout_menu") and not opt.has("audio_externo") and not opt.has("instrumentos") and not opt.has("retratos") and not opt.has("personagens_hd") and not opt.has("ui_opacity") and not opt.has("tech_rate") and not opt.has("regras_sequencia") and not opt.has("texto_nativo"):
+		if opt["patches"].is_empty() and not opt.has("catalogo_interface") and not opt.has("textos_jogo") and not opt.has("mapa_voz") and not opt.has("mapa_edicoes") and not opt.has("margens_locais") and not opt.has("apresentacao") and not opt.has("efeitos_video") and not opt.has("sprites") and not opt.has("regras_cenario") and not opt.has("temporizacao") and not opt.has("profundidade") and not opt.has("laterais_objetos") and not opt.has("layout_menu") and not opt.has("audio_externo") and not opt.has("instrumentos") and not opt.has("retratos") and not opt.has("personagens_hd") and not opt.has("cenario_hd") and not opt.has("mundo_25d") and not opt.has("ui_opacity") and not opt.has("tech_rate") and not opt.has("regras_sequencia") and not opt.has("texto_nativo"):
 			return recusar("Capacidade externa ainda não integrada ao motor: " + id)
 		var dir := raiz.path_join(id).simplify_path()
 		if String(m.get("_dir", "")).simplify_path() != dir:
@@ -170,6 +189,18 @@ static func planejar(mods: Array, escolhas: Dictionary, raiz: String, dados: Str
 			if env["CT_SPRITES_HD"] != "" or pasta_hd == "":
 				return recusar("Personagens em HD inválidos, ausentes ou conflitantes")
 			env["CT_SPRITES_HD"] = pasta_hd
+			continue
+		if opt.has("cenario_hd"):
+			var pasta_cen := ModFormat.cenario_hd_instalado(raiz,id+"="+want)
+			if env["CT_CENARIO_HD"] != "" or pasta_cen == "":
+				return recusar("Cenários em HD inválidos, ausentes ou conflitantes")
+			env["CT_CENARIO_HD"] = pasta_cen
+			continue
+		if opt.has("mundo_25d"):
+			var pasta_25d := ModFormat.mundo_25d_instalado(raiz,id+"="+want)
+			if env["CT_MAPA_25D"] != "" or env["CT_CENARIO_HD"] != "" or pasta_25d == "":
+				return recusar("Dobra Viva inválida, ausente ou conflitante")
+			env.merge(ModFormat.mundo_25d_ambiente(pasta_25d),true)
 			continue
 		if opt.has("layout_menu"):
 			if env["CT_MENU_MOD"] != "" or not ModFormat.menus_instalados(raiz,id+"="+want):

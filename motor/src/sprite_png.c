@@ -106,7 +106,7 @@ static uint32_t be32(const uint8_t* d) { return (uint32_t)d[0] << 24 | (uint32_t
 static uint8_t* slurp(const char* path, size_t* n) {
   FILE* f = fopen(path, "rb"); if (!f) return NULL;
   fseek(f, 0, SEEK_END); long l = ftell(f); rewind(f);
-  uint8_t* d = l > 0 && l <= 33554432 ? (uint8_t*)malloc((size_t)l) : NULL;
+  uint8_t* d = l > 0 && l <= 134217728 ? (uint8_t*)malloc((size_t)l) : NULL;
   if (!d || fread(d, 1, (size_t)l, f) != (size_t)l) { fclose(f); free(d); return NULL; }
   fclose(f); *n = (size_t)l; return d;
 }
@@ -170,7 +170,7 @@ int CtPngReadRgba(const char* path, int* W, int* H, uint8_t** out) {
     else if (!memcmp(t, "IEND", 4)) break;
     p += 12 + ln;
   }
-  if (!good || w <= 0 || h <= 0 || w > 8192 || h > 16384 || (size_t)w * (size_t)h > 33554432) goto out;
+  if (!good || w <= 0 || h <= 0 || w > 8192 || h > 16384 || (size_t)w * (size_t)h > 67108864) goto out;
   {
     const size_t bpl = (size_t)w * 4; size_t rl = 0;
     uint8_t* raw = inflate_zlib(id, idn, &rl, (bpl + 1) * (size_t)h);

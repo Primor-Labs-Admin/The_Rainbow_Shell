@@ -422,6 +422,10 @@ static uint16_t owDefWord(const uint8_t* ram, int bg, int block, int off) {
   return (uint16_t)(ram[a] | (ram[a + 1] << 8));
 }
 
+uint16_t CtWorldMapChip(const uint8_t* ram, int bg, int col, int row) {
+  col = (col % 192 + 192) % 192; row = (row % 128 + 128) % 128;
+  return owDefWord(ram, bg, ram[OW_GRID[bg] + (row >> 1) * 96 + (col >> 1)], ((row & 1) * 2 + (col & 1)) * 2);
+}
 static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c, int bg);
 static void owRebuildScratch(uint8_t* ram, int bg);
 void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c) {

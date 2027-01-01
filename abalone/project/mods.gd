@@ -461,6 +461,8 @@ static func orquestra_arquivos(raw: PackedByteArray) -> Array[String]:
 	if raw.is_empty() or raw.size() > 65536 or raw.has(0):
 		return out
 	var txt := raw.get_string_from_utf8()
+	if txt.begins_with("TRSTRILHA/1\n"):
+		return trilha_arquivos(txt)
 	if not txt.begins_with("TRSORQ/1\n") or not txt.ends_with("\n"):
 		return out
 	var hx := RegEx.new()
@@ -500,6 +502,27 @@ static func orquestra_arquivos(raw: PackedByteArray) -> Array[String]:
 		if not grav.has(k):
 			return []
 	return out
+
+# Músicas inteiras em MP3 (TRSTRILHA/1, motor/src/sound/trilha.h), na mesma pasta e opção da orquestra. Mesmas regras do motor.
+static func trilha_arquivos(txt: String) -> Array[String]:
+	var out: Array[String] = ["orquestra/orquestra.txt"]
+	if not txt.ends_with("\n"):
+		return []
+	var rx := RegEx.new()
+	rx.compile("^(M ([0-9A-F]{2})|D ([0-9A-F]{2}) ([0-9A-F]{2})) ([0-9]{1,3}) ([0-9]{1,8}) ([0-9]{1,8})( [0-9]{1,8})?$")
+	for l in txt.split("\n").slice(1):
+		if l.is_empty() or l.begins_with("#"):
+			continue
+		var m := rx.search(l)
+		if m == null or m.get_string(5).to_int() > 400 or m.get_string(7).to_int() < m.get_string(6).to_int()+640:
+			return []
+		var nome := m.get_string(2) if m.get_string(2) != "" else m.get_string(3)+"_"+m.get_string(4)
+		if nome.begins_with("00") or nome.begins_with("FF") or out.has("orquestra/"+nome+".mp3"):
+			return []
+		if m.get_string(8) != "" and (m.get_string(8).to_int() < m.get_string(6).to_int() or m.get_string(8).to_int() > m.get_string(7).to_int()-640):
+			return []
+		out.append("orquestra/"+nome+".mp3")
+	return out if out.size() > 1 else ([] as Array[String])
 
 static func orquestra_instalada(root: String, selected: String) -> bool:
 	var parts := selected.split("=")
@@ -594,7 +617,7 @@ static func personagens_hd_folhas(txt: PackedByteArray) -> PackedStringArray:
 	var folha := RegEx.new()
 	folha.compile("^folha ([a-z0-9_]{1,40}\\.png)$")
 	var outra := RegEx.new()
-	outra.compile("^(#.*|escala 4|celula [0-9]{1,3} [0-9]{1,3} [0-9]{1,3} [0-9]{1,3}|quadro [0-6] [0-9]{1,3} [0-9]{1,3}|anima [0-6] [0-9]{1,3} [0-9]{1,3} [0-9]{1,2} [0-9]{1,3} [01])?$")
+	outra.compile("^(#.*|escala 4|celula [0-9]{1,3} [0-9]{1,3} [0-9]{1,3} [0-9]{1,3}|quadro (?:[0-4]?[0-9]{1,2}|50[0-9]|51[01]) [0-9]{1,3} [0-9]{1,3}|anima (?:[0-4]?[0-9]{1,2}|50[0-9]|51[01]) [0-9]{1,3} [0-9]{1,3} [0-9]{1,2} [0-9]{1,3} [01])?$")
 	for l in txt.get_string_from_utf8().split("\n"):
 		var r := folha.search(l)
 		if r != null:
@@ -637,6 +660,140 @@ static func personagens_hd_instalados(root: String, selected: String) -> String:
 					return ""
 			return "" if folhas.is_empty() else root.path_join(base).simplify_path()
 	return ""
+
+# HD-World: cenários redesenhados (motor: CT_CENARIO_HD, src/cenario_hd.h). A pasta do módulo traz cenario_hd/cenario.txt,
+# os desenhos PNG e as marcas (.txt, só números) que ele cita, e as paredes a mais. Nenhum dado do jogo.
+static func cenario_hd_arquivos(txt: PackedByteArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	if txt.size() < 20 or txt.size() > 262144:
+		return out
+	var area := RegEx.new()
+	area.compile("^area [0-9]{1,3} [0-9]{1,4} [0-9]{1,4} ([a-z0-9_]{1,40}\\.txt) ([a-z0-9_]{1,40}\\.png)$")
+	var outra := RegEx.new()
+	outra.compile("^(#.*|(solido|livre) [0-9]{1,3}( [0-9]{1,4},[0-9]{1,4}){3,24})?$")
+	var relevo := RegEx.new()
+	relevo.compile("^relevo [a-z0-9_]{1,40}\\.png ([a-z0-9_]{1,40})\\.txt$")   # (as peças com profundidade e o atlas delas, de mesmo nome)
+	var luz := RegEx.new()
+	luz.compile("^luz ([0-9]{1,3}) ([0-9]{3}) ([0-9]{3}) ([0-9]{3}) ([0-9]{3})$")   # (a luz da sala nos personagens)
+	var luzes := {}
+	var areas := 0
+	var paredes := 0
+	for l in txt.get_string_from_utf8().split("\n"):
+		var r := area.search(l)
+		if r != null:
+			areas += 1
+			for i in [1,2]:
+				if r.get_string(i) == "cenario.txt":
+					return PackedStringArray()
+				if not out.has(r.get_string(i)):
+					out.append(r.get_string(i))
+		elif relevo.search(l) != null:
+			for fim in [".txt",".png"]:
+				var nome: String = relevo.search(l).get_string(1)+String(fim)
+				if nome == "cenario.txt":
+					return PackedStringArray()
+				if not out.has(nome):
+					out.append(nome)
+		elif luz.search(l) != null:
+			var z := luz.search(l)
+			if luzes.has(z.get_string(1)):
+				return PackedStringArray()
+			luzes[z.get_string(1)] = true
+			for i in [2,3,4,5]:
+				if int(z.get_string(i)) < 128 or int(z.get_string(i)) > 256:
+					return PackedStringArray()
+		elif outra.search(l) == null:
+			return PackedStringArray()
+		elif l.begins_with("solido") or l.begins_with("livre"):
+			paredes += 1
+	return out if areas <= 32 and paredes <= 256 else PackedStringArray()   # (os limites do motor)
+
+static func cenario_hd_arquivo_valido(nome: String, b: PackedByteArray) -> bool:
+	if nome.ends_with(".png"):   # (o atlas de uma sala 3D passa dos 32 MB das figuras)
+		return b.size() <= 134217728 and personagens_hd_png(b.slice(0, 128))
+	if b.size() < 20 or b.size() > (33554432 if b.slice(0,7) == "# pecas".to_ascii_buffer() else 1048576):
+		return false
+	var marcas := RegEx.new()
+	marcas.compile("^(marcas [0-9]{1,4} [0-9]{1,4}\\n[0-9a-f \\n]+|# pecas [^\\n]*\\n(?s:[a-z0-9_ .\\n-]+))$")
+	return marcas.search(b.get_string_from_ascii()) != null
+
+static func cenario_hd_opcoes(root: String, id: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	if not _id_ok(id) or not AudioMapa.arquivo_seguro(root,id+"/mod.json"):
+		return out
+	var m = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(id+"/mod.json")))
+	if _validate(m) == "":
+		for o in m["options"]:
+			if o.has("cenario_hd"):
+				out.append(String(o["id"]))
+	return out
+
+static func cenario_hd_instalado(root: String, selected: String) -> String:
+	var parts := selected.split("=")
+	if parts.size() != 2 or not cenario_hd_opcoes(root,parts[0]).has(parts[1]):
+		return ""
+	var base: String = String(parts[0])+"/cenario_hd/"
+	if not AudioMapa.arquivo_seguro(root,base+"cenario.txt"):
+		return ""
+	var arquivos := cenario_hd_arquivos(FileAccess.get_file_as_bytes(root.path_join(base+"cenario.txt")))
+	for f in arquivos:
+		if not AudioMapa.arquivo_seguro(root,base+f) or not cenario_hd_arquivo_valido(f,FileAccess.get_file_as_bytes(root.path_join(base+f))):
+			return ""
+	return "" if arquivos.is_empty() else root.path_join(base).simplify_path()
+
+# Dobra Viva: o jogo em blocos, num conjunto só (motor: CT_CENARIO_25D, CT_MAPA_25D e as folhas de personagem). A pasta
+# mundo_25d/ do módulo traz salas/ (como cenario_hd), personagens/ (como personagens_hd), mapa/ (mapa.txt, src/mapa_25d.h) e
+# personagens_mapa/ (mundo.txt, src/sprite_mundo.h). ler(nome) devolve os bytes do arquivo, ou nada. Devolve o problema, ou "".
+static func mundo_25d_problema(ler: Callable) -> String:
+	var salas := cenario_hd_arquivos(ler.call("salas/cenario.txt"))
+	if salas.is_empty() or not Array(salas).any(func(f): return String(f).begins_with("relevo")):
+		return "salas/cenario.txt"
+	for f in salas:
+		if not cenario_hd_arquivo_valido(f,ler.call("salas/"+f)):
+			return "salas/"+f
+	for par in [["mapa/","mapa.txt","^regiao [0-9A-F]{2} [0-9]{1,4} [0-9]{1,4} ([a-z0-9_]{1,40}\\.png) ([a-z0-9_]{1,40}\\.png) ([a-z0-9_]{1,40}\\.txt)(?: ([a-z0-9_]{1,40}\\.png))?$","^(#.*|cor [0-9]{1,3} [0-9]{1,3} [0-9]{1,3} [0-9]{1,3})?$"],
+			["personagens_mapa/","mundo.txt","^folha ([a-z0-9_]{1,40}\\.png)$","^(#.*|escala 4|celula( [0-9]{1,3}){4}|quadro [0-9a-f]{1,4} [0-9]{1,3}|(ocioso|parado|anda)( [0-9]{1,3}){2,5})?$"]]:
+		var txt: PackedByteArray = ler.call(par[0]+par[1])
+		var cita := RegEx.new()
+		cita.compile(par[2])
+		var outra := RegEx.new()
+		outra.compile(par[3])
+		var citados := 0
+		if txt.size() < 20 or txt.size() > 65536:
+			return par[0]+par[1]
+		for l in txt.get_string_from_utf8().split("\n"):
+			var r := cita.search(l)
+			if r == null:
+				if outra.search(l) == null:
+					return par[0]+par[1]
+				continue
+			citados += 1
+			for i in range(1,r.get_group_count()+1):
+				var f := r.get_string(i)
+				if f != "" and (f == par[1] or not cenario_hd_arquivo_valido(f,ler.call(par[0]+f))):
+					return par[0]+f
+		if citados < 1 or citados > 16:
+			return par[0]+par[1]
+	return ""
+
+static func mundo_25d_instalado(root: String, selected: String) -> String:
+	var parts := selected.split("=")
+	if parts.size() != 2 or not _id_ok(parts[0]) or not AudioMapa.arquivo_seguro(root,parts[0]+"/mod.json"):
+		return ""
+	var m = JSON.parse_string(FileAccess.get_file_as_string(root.path_join(parts[0]+"/mod.json")))
+	if _validate(m) != "" or m["id"] != parts[0]:
+		return ""
+	for o in m["options"]:
+		if o["id"] == parts[1] and o.get("mundo_25d") == "mundo_25d":
+			var base: String = String(parts[0])+"/mundo_25d/"
+			var ler := func(n: String) -> PackedByteArray: return FileAccess.get_file_as_bytes(root.path_join(base+n)) if AudioMapa.arquivo_seguro(root,base+n) else PackedByteArray()
+			return root.path_join(base).simplify_path() if mundo_25d_problema(ler) == "" else ""
+	return ""
+
+# O que o motor recebe dessa pasta (sprites em HD são controlados pelo mod sprites_hd).
+static func mundo_25d_ambiente(pasta: String) -> Dictionary:
+	return {"CT_CENARIO_HD": pasta.path_join("salas"), "CT_CENARIO_25D": "520,0",
+		"CT_MAPA_25D": pasta.path_join("mapa"), "CT_SPRITES_MUNDO": pasta.path_join("personagens_mapa")}
 
 static func laterais_instaladas(root: String, selected: String, token: String) -> bool:
 	var parts := selected.split("=")
@@ -1043,6 +1200,12 @@ static func _validate(m) -> String:
 		if o.has("personagens_hd"):
 			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["personagens_hd"] != "personagens_hd":
 				return "personagens em HD inválidos ou ativos por padrão"
+		if o.has("cenario_hd"):
+			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["cenario_hd"] != "cenario_hd":
+				return "cenários em HD inválidos ou ativos por padrão"
+		if o.has("mundo_25d"):
+			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["mundo_25d"] != "mundo_25d":
+				return "mundo em 2.5D inválido ou ativo por padrão"
 		if o.has("laterais_objetos"):
 			if o == m["options"][0] or o.size() != 4 or not o["patches"].is_empty() or o["laterais_objetos"] != "visual":
 				return "objetos laterais inválidos ou ativos por padrão"
@@ -1495,6 +1658,18 @@ static func pacote_conferir(caminho: String, rom: PackedByteArray = PackedByteAr
 				for f in folhas:
 					if not personagens_hd_png(r["arquivos"].get(String(p)+"/personagens_hd/"+f,PackedByteArray())):
 						r["erros"].append("%s: folha ausente ou inválida: %s" % [p,f])
+			if o.has("cenario_hd"):
+				var cenas := cenario_hd_arquivos(r["arquivos"].get(String(p)+"/cenario_hd/cenario.txt",PackedByteArray()))
+				if cenas.is_empty():
+					r["erros"].append("%s: lista dos cenários em HD inválida" % p)
+				for f in cenas:
+					if not cenario_hd_arquivo_valido(f,r["arquivos"].get(String(p)+"/cenario_hd/"+f,PackedByteArray())):
+						r["erros"].append("%s: cenário ausente ou inválido: %s" % [p,f])
+			if o.has("mundo_25d"):
+				var arqs_25d: Dictionary = r["arquivos"]
+				var falha_25d := mundo_25d_problema(func(n: String) -> PackedByteArray: return arqs_25d.get(String(p)+"/mundo_25d/"+n,PackedByteArray()))
+				if falha_25d != "":
+					r["erros"].append("%s: mundo em 2.5D, arquivo ausente ou inválido: %s" % [p,falha_25d])
 			if o.has("layout_menu"):
 				for f in menus_arquivos():
 					if not r["arquivos"].has(String(p)+"/"+f):

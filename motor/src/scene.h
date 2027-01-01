@@ -60,6 +60,7 @@ typedef struct CtSceneLayers {
   int backEn;                              // CGADSUB bit 5: the backdrop is in the math (it takes the sub pixel)
   int objMain;                             // OBJ is on the main screen (TM bit 4)
   uint8_t backdrop[3];
+  uint32_t stamp;                          // changes whenever the six pictures are drawn again (never 0)
   int beyond;                              // (host, widescreen) layers drawn past the room's edge (field.c fieldBeyondLayers): left side in bits 0-7, right in 8-15
   int still, viewX;                        // (host, widescreen) the still backdrop's layers and the 256 view's picture column
   int cut, cutL, cutR;                     // (host, widescreen) `beyond` ends on the left (cut bit 0) left of map column

@@ -12,6 +12,7 @@
 #include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <string.h>
 #include <stdio.h>
+#include <math.h>
 
 // FD/DB97's NMI-off stretch, from the hand-off (C0/3FE8's JML, line 239) to FD/EADA's RDNMI poll, crosses 112 vblanks and the
 // poll meets the 112th's flag (`ct.exe --racepiccmp` with RACEPICCMP_SPAN=FDFFF1,FDEADF). The setup reads nothing that
@@ -515,6 +516,49 @@ int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb) {
     }
     jsr(g, w, R->jEaeb); DP(0x1E) = 0; setA(g, DP(0x1E));                        // JMP -> JSR EAEB: STZ $1E, the spin
   }
+  if (g_seqPicWideSide > 0) CtGwarpWide(g, w, g_seqPicWideSide);                  // (the wide picture's disc: this frame's $23)
   CtSeqStagePicFrame(sp, w, rgb);
+  g_seqPicGate = NULL;
   return 0;
+}
+
+// ---- The wide picture (a mod): the same rays and disc, computed for its own size ----
+// The cartridge draws 65 rays from the picture's corner into 128 x 128 and mirrors them round the centre (DC1E-DCA0). Here
+// the same steps -- the direction, the colour's $0C growing by a falling $0E -- run on to the wide picture's corner; past
+// 176 pixels (a step is half a pixel), where the rays have spread apart, a ray stands between each two so that the sides are as dense as the middle.
+#define GWW_W 320
+#define GWW_H 128
+static uint8_t g_gwwRays[GWW_W * GWW_H];
+static CtSeqPicGate g_gww;
+static void wideRays(const CtGwarp* g, int side) {
+  const int W = 128 + side > GWW_W ? GWW_W : 128 + side;
+  memset(g_gwwRays, 0, sizeof g_gwwRays);
+  for (int pass = 0; pass < 2; pass++)                          // (the cartridge's own rays last: they stand over the others)
+    for (int a = pass ? 0 : 1; a <= 128; a += 2 - 0) {
+      const int own = pass, i = a >> 1;
+      if (own != !(a & 1)) continue;
+      int dx = sine(g, (unsigned)i), dy = sine(g, (unsigned)((i + 0x40) & 0xFF));
+      if (!own) { dx = (dx + sine(g, (unsigned)(i + 1))) / 2; dy = (dy + sine(g, (unsigned)((i + 0x41) & 0xFF))) / 2; }
+      int e = ((uint8_t)(sine(g, (uint8_t)((i + 0x40) << 4)) + 0x80) >> 3) + 0x100, c = 0x100, x = 0, y = 0;
+      for (int n = 0; n < 1024; n++) {
+        int v = (((c >> 8) & 0x0F) ^ 0xFF) + 1;
+        if ((x >> 8) < W && (y >> 8) < GWW_H && (own || n >= 352 + (i * 37 % 48))) g_gwwRays[(y >> 8) * W + (x >> 8)] = (uint8_t)(v & 0x0F);
+        c += e--;
+        if (!((c >> 8) & 0x0F)) c += 0x100;
+        x += dx; y += dy;
+        if ((x >> 8) >= W || (y >> 8) >= GWW_H) break;
+      }
+    }
+  g_gww.w = W; g_gww.h = GWW_H; g_gww.rays = g_gwwRays;
+}
+void CtGwarpWide(const CtGwarp* g, const uint8_t* w, int side) {
+  static int built = -1;
+  if (side <= 0) { g_seqPicGate = NULL; return; }
+  if (built != side) { wideRays(g, side); built = side; }
+  const double far_ = sqrt((128.0 + side) * (128.0 + side) + 128.0 * 128.0), r = DP(0x23) * far_ / 127.0;   // 127 -> the corner
+  g_gww.r2 = (int)(r * r);
+  g_seqPicGate = &g_gww;
+}
+void CtGwarpGet(const CtGwarp* g, const uint8_t* w, const CtSeqStagePic* sp, CtGwarpLook* o) {
+  o->frames = g->frames; o->r = DP(0x23); o->sel = sp->p.r[0x23]; o->inidisp = sp->p.r[0]; memcpy(o->fix, sp->p.fix, 3);
 }

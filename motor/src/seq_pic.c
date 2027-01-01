@@ -139,6 +139,7 @@ int g_seqPicWideSide = 0, g_seqPicWideSkip = 0, g_seqPicWideSkipModes = 0;
 uint8_t* g_seqPicWideOut = NULL;
 CtSeqPicArtFn g_seqPicArt = NULL;
 int g_seqPicWideSubTexture = 0;
+const CtSeqPicGate* g_seqPicGate = NULL;
 // x inside the window's span [l, r]: the hardware's test, or -- while the widescreen's sides are drawn -- snes/ppu.c
 // ppu_winTest's (a narrow band at an edge is no window; a wide span's edge within 16 columns of the screen's runs on to the
 // picture's; a curtain, one edge on the screen's edge, has its moving edge scaled to the picture).
@@ -155,9 +156,11 @@ static int winTest(int x, int l, int r) {
   return x >= lo && x <= hi;
 }
 
-static int winState(const CtSeqPic* p, const Line* L, int layer, int x) {
+static int winState(const CtSeqPic* p, const Line* L, int layer, int x, int y) {
   if (!L->w1en[layer] && !L->w2en[layer]) return 0;
-  int t1 = winTest(x, p->r[0x26], p->r[0x27]), t2 = winTest(x, p->r[0x28], p->r[0x29]);
+  int t1 = g_seqPicGate && g_seqPicWideSide > 0 ? (2 * x - 255) * (2 * x - 255) + (2 * y - 257) * (2 * y - 257) < 4 * g_seqPicGate->r2
+                                                : winTest(x, p->r[0x26], p->r[0x27]);   // (the gate warp's disc, wide)
+  int t2 = winTest(x, p->r[0x28], p->r[0x29]);
   if (L->w1en[layer] && !L->w2en[layer]) return L->w1inv[layer] ? !t1 : t1;
   if (!L->w1en[layer] && L->w2en[layer]) return L->w2inv[layer] ? !t2 : t2;
   if (L->w1inv[layer]) t1 = !t1;
@@ -332,8 +335,8 @@ static int pixel(const CtSeqPic* p, const Line* L, int x, int y, int sub, int* r
   int layer = 5, px = 0;
   for (int i = 0; i < kCount[L->actMode]; i++) {
     int cl = kLayers[L->actMode][i], cp = kPrio[L->actMode][i];
-    int on = sub ? L->sub[cl] && (!L->subWin[cl] || !winState(p, L, cl, x))
-                 : L->main[cl] && (!L->mainWin[cl] || !winState(p, L, cl, x));
+    int on = sub ? L->sub[cl] && (!L->subWin[cl] || !winState(p, L, cl, x, y))
+                 : L->main[cl] && (!L->mainWin[cl] || !winState(p, L, cl, x, y));
     if ((x < 0 || x > 255) && (g_seqPicWideSkip >> cl & 1) && (!g_seqPicWideSkipModes || (g_seqPicWideSkipModes >> L->mode & 1)))
       on = 0;                                                          // (a scene layer: no copy of it in the sides)
     if (!on) continue;
@@ -343,6 +346,10 @@ static int pixel(const CtSeqPic* p, const Line* L, int x, int y, int sub, int* r
       int ox = x;                                                      //  the sub screen's texture repeated 256 along if set)
       if ((x < 0 || x > 255) && sub && !L->main[4] && g_seqPicWideSubTexture) ox = x & 255;
       px = (ox >= 0 && ox < 256 && L->objPri[ox] == cp) ? L->objPix[ox] : 0;
+      if ((x < 0 || x > 255) && sub && g_seqPicGate && cp == 3) {       // (the gate warp: its rays run on from the centre)
+        int qx = x >= 128 ? x - 128 : 127 - x, qy = y - 1 >= 112 ? y - 1 - 112 : 111 - (y - 1);
+        if (qx < g_seqPicGate->w && qy < g_seqPicGate->h) { int v = g_seqPicGate->rays[qy * g_seqPicGate->w + qx]; px = v ? 0x80 + v : 0; }
+      }
     }
     if (px > 0) { layer = cl; break; }
   }
@@ -392,7 +399,7 @@ static void shade(CtSeqPic* p, Line* L, int x, int line, uint8_t* o) {
     int r = 0, g = 0, b = 0;
     if (!L->blank) {
       int ml = pixel(p, L, x, line, 0, &r, &g, &b);
-      int cw = winState(p, L, 5, x);
+      int cw = winState(p, L, 5, x, line);
       if (L->clip == 3 || (L->clip == 2 && cw) || (L->clip == 1 && !cw)) r = g = b = 0;
       int sl = 5, r2 = 0, g2 = 0, b2 = 0;
       int math = ml < 6 && L->math[ml] && !(L->prevent == 3 || (L->prevent == 2 && cw) || (L->prevent == 1 && !cw));

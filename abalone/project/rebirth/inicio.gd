@@ -4,7 +4,7 @@ extends Control
 const D = preload("res://rebirth/design.gd")
 const Menu = preload("res://rebirth/menu.gd")
 const Luzes = preload("res://rebirth/luzes.gd")
-const ICONES := [7, 3, 9, 8]                             # retomar ou jogar, configurações, sair, atualização
+const ICONES := [7, 3, 12, 5, 9, 8]                      # jogar, configurações, Dobra Viva, chamado, sair, atualização
 const ELENCO := [[1, 610.0], [0, 800.0], [2, 985.0]]     # personagem e onde pisa, na medida do menu (1280 x 720)
 const CHAO := 458.0
 const ALTURA := 330.0

@@ -36,6 +36,7 @@ int Ct25dRender(const CtMotFrame* m, const uint8_t* fb, int w, int k, uint8_t* o
 typedef void (*Ct25dRows)(void* ctx, int row0, int row1);
 typedef void (*Ct25dParallel)(Ct25dRows fn, void* ctx, int rows);
 void Ct25dSetParallel(Ct25dParallel run);
+void Ct25dRun(Ct25dRows fn, void* ctx, int rows);          // over [0, rows), on that pool when there is one (cenario_25d.c)
 
 #ifdef __cplusplus
 }

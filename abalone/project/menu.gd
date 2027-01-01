@@ -61,7 +61,7 @@ const ABAS := [
 	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie ou retome a partida."},
 	{"id":"geral","nome":"Geral","icone":"tela","desc":"Modo de jogo, tema e idioma."},
 	{"id":"opcoes","nome":"Tela","icone":"tela","desc":"Janela, tela ampla e filtros de imagem."},
-	{"id":"visual","nome":"Efeitos visuais","icone":"tela","desc":"Tela ampla, personagens em HD no mapa e efeitos da imagem."},
+	{"id":"visual","nome":"Efeitos visuais","icone":"tela","desc":"Tela ampla, Sprites HD - Mapa e efeitos da imagem."},
 	{"id":"interface","nome":"Interface","icone":"tela","desc":"Janelas, menu de combate, retratos e minimapa."},
 	{"id":"combate","nome":"Combate","icone":"tela","desc":"Cursor, ataque automático e ritmo das lutas."},
 	{"id":"audio","nome":"Som","icone":"tela","desc":"Vozes, trilhas e volumes."},
@@ -151,6 +151,8 @@ var inicio := false                        # menu aberto como tela inicial (ao a
 const CASA := [
 	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie a aventura, carregue uma partida ou prepare o jogo."},
 	{"id":"geral","nome":"Configurações","icone":"tela","desc":"Tela, efeitos, som, controles, salvamentos e mods."},
+	{"id":"hd_world","nome":"Dobra Viva","icone":"tela","desc":"Cenários redesenhados em 2,5D. Em desenvolvimento: ligue ou desligue."},
+	{"id":"chamado","nome":"Enviar chamado","icone":"estado","desc":"Relate um bug, dê uma sugestão ou peça uma inclusão. O texto vai direto para o canal, sem sair daqui."},
 	{"id":"sair","nome":"Sair","icone":"sair","desc":"Fecha o programa."},
 	{"id":"update_download","nome":"Baixar atualização","icone":"rom","desc":""},
 ]
@@ -486,6 +488,10 @@ func _casa_ativar(i: int) -> void:
 			host._home_play()
 		"geral":
 			ir_aba(CASA[i]["id"])
+		"hd_world":
+			host._home_hd_world()
+		"chamado":
+			host._menu_ativar("chamado_abrir")
 		"sair":
 			host._menu_ativar("sair")
 		"update_download":
@@ -595,7 +601,7 @@ func _montar_casa() -> void:
 	casa.add_child(casa_secao)
 	for i in CASA.size():
 		var cx := PanelContainer.new()
-		cx.position = Vector2(0, 448 if i==3 else 210 + i * 82)
+		cx.position = Vector2(0, 186 + i * 53)
 		cx.custom_minimum_size = Vector2(372, 56)
 		var st := _caixa(Color.TRANSPARENT, Color.TRANSPARENT, 0)
 		st.content_margin_top = 4
@@ -691,14 +697,15 @@ func _layout_casa() -> void:
 		casa_nos[i]["icone"].self_modulate.a = 0.0 if tema_visual == "rebirth" else 1.0   # lá o cenário os desenha
 		hb.alignment = BoxContainer.ALIGNMENT_BEGIN
 		if ab:
-			cx.position = Vector2(56 + i * 262, 546)
-			cx.custom_minimum_size = Vector2(246, 44)
+			var passo := 232 if _casa_count() < CASA.size() else 200
+			cx.position = Vector2(56 + i * passo, 546)
+			cx.custom_minimum_size = Vector2(passo - 8, 44)
 		elif egg:
-			cx.position = Vector2(76, 184 + i * 58)
-			cx.custom_minimum_size = Vector2(390, 50)
+			cx.position = Vector2(76, 182 + i * 41)
+			cx.custom_minimum_size = Vector2(390, 40)
 		else:
-			cx.position = Vector2(0, 448 if i == 3 else 210 + i * 82)
-			cx.custom_minimum_size = Vector2(372, 56)
+			cx.position = Vector2(0, 186 + i * 53)
+			cx.custom_minimum_size = Vector2(372, 50)
 		cx.size = cx.custom_minimum_size
 	var x := 68.0 if ab else (92.0 if egg else 440.0)
 	var w := 1000.0 if ab else (358.0 if egg else 770.0)
@@ -976,11 +983,11 @@ func atualizar() -> void:
 			no["icone"].sel = sel
 			no["icone"].queue_redraw()
 		casa_nos[0]["rotulo"].text = "Retomar partida" if host._game_running() else "Jogar"
-		casa_nos[2]["rotulo"].text = "Sair da partida" if host._game_running() else "Sair"
-		casa_nos[3]["rotulo"].text = tr("Baixar atualização")
+		casa_nos[4]["rotulo"].text = "Sair da partida" if host._game_running() else "Sair"
+		casa_nos[5]["rotulo"].text = tr("Baixar atualização")
 		casa_titulo.text = casa_nos[casa_cursor]["rotulo"].text
-		casa_desc.text = "Volte à partida aberta sem reiniciar." if casa_cursor == 0 and host._game_running() else ("Encerre somente após confirmar; salve antes de sair." if casa_cursor==2 and host._game_running() else CASA[casa_cursor]["desc"])
-		if casa_cursor==3: casa_desc.text=host._update_description()
+		casa_desc.text = "Volte à partida aberta sem reiniciar." if casa_cursor == 0 and host._game_running() else ("Encerre somente após confirmar; salve antes de sair." if casa_cursor==4 and host._game_running() else CASA[casa_cursor]["desc"])
+		if casa_cursor==5: casa_desc.text=host._update_description()
 		casa_modo.text = tr(host._menu_modo_texto()).to_upper()
 		casa_pend.text = host._menu_pendente()
 		situacao.text = host._menu_situacao()

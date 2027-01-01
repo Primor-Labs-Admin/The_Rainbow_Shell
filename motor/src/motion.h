@@ -69,6 +69,7 @@ typedef struct CtMotFrame {
   int sprKey[CT_MOT_MAXSPR];              // the object (its index; the lead is its object too)
   int sprX[CT_MOT_MAXSPR], sprY[CT_MOT_MAXSPR];   // its map position this frame
   int16_t sprId[CT_MOT_MAXSPR], sprFr[CT_MOT_MAXSPR];   // (sprite_hd.h) its sprite and animation frame, or -1
+  uint16_t sprPal[CT_MOT_MAXSPR][16];     // (sprite_hd.h) a fight's party member: the palette it is drawn with (its own colours 1..15); [0] 1 = set
   // The engine's own fractions (the field; CtMotEngine): the camera's whole place and the same place in sixteenths
   // (whole * 16 + the remainder C0/92CA carries in $1D3B/$1D3C), and each object's 12.4 words ($1800/$1880,X).
   // CtMotFit takes a motion's rate from these where the drawn steps agree, and fits the history otherwise.
@@ -90,6 +91,9 @@ typedef struct CtMotFrame {
   CtMotOriginPixel origin[CT_MOT_MAXSPX]; // optional, indexed exactly like spx; zero kind = unavailable
   const void* native;                     // the map's layers when the frame can be drawn natively (fieldnative.c), else NULL
   const void* nativeFx;                   // the field's iris / colour window / caption plane for the native drawer (fieldnative.h)
+  // (cenario_hd.h, a mod) a fight's picture: the room's layers, and for each line the map pixel its column 0 shows; the room's
+  // picture and priority as baked (cenW x cenH), against which the arena's pixels are told from an effect's. cenL NULL: none.
+  const void* cenL; int cenScene, cenW, cenH; const uint8_t *cenBase, *cenPrio; int cenX[CT_MOT_H], cenY[CT_MOT_H];
   const void* owNative;                   // the overworld's own (field.c OwNat) when it can be drawn natively, else NULL
 } CtMotFrame;
 
@@ -113,6 +117,7 @@ static inline void CtMotFixRow(CtMotFrame* m, int y) {           // a screen-fix
   if (m && (unsigned)y < CT_MOT_H) { uint8_t* r = m->own + y * m->w; for (int x = 0; x < m->w; x++) r[x] = CT_MOT_FIXED;
                                     memset(m->world + y * m->w, 0, (size_t)m->w); }   // (screen-fixed: no world pixel left there)
 }
+enum { CT_MOT_KEYCMB = 0x30000, CT_MOT_KEYNUM = 0x31000, CT_MOT_NCMB = 11 };   // a fight's keys: a combatant, and the number over the same one
 int  CtMotSprite(CtMotFrame* m, int key, int x, int y);   // the next drawn object: its owner tag (0 = the list is full)
 static inline void CtMotSpritePixel(CtMotFrame* m, int x, int y, int r, int g, int b, int own) {   // (a sprite's pixel)
   if (!m || m->nspx >= CT_MOT_MAXSPX || (own & 0x7F) < CT_MOT_SPR) return;

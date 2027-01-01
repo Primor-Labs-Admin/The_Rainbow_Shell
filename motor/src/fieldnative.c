@@ -12,7 +12,10 @@
 #include "motion.h"
 #include "scene.h"
 #include "sprite_hd.h"
+#include "cenario_25d.h"
+#include "cenario_hd.h"
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <math.h>
 
@@ -40,7 +43,7 @@ static void hdPaint(const CtSprHdObj* q, int W, int H, int dx, int dy, uint8_t* 
       if (!f) { if (a >= 128) spf[p] = 0; continue; }     // (behind the map here: it covers what is under it, as the game's)
       const int under = spf[p] ? spa[p] * (255 - a) / 255 : 0, all = a + under;
       for (int c = 0; c < 3; c++) {
-        int v = s[c] * q->gain[c] >> 8; if (v > 255) v = 255;
+        const int v = q->flat ? q->flatC[c] : CtSprHdTint(s, c, q->gain, q->sat);
         sp[p * 3 + c] = (uint8_t)(under ? (v * a + sp[p * 3 + c] * under + all / 2) / all : v);
       }
       if (a >= 128 || !spf[p]) { spf[p] = (uint8_t)f; spp[p] = pal; }
@@ -49,6 +52,20 @@ static void hdPaint(const CtSprHdObj* q, int W, int H, int dx, int dy, uint8_t* 
   }
 }
 
+static int g_flatToo;   // 1 = the room in pieces could not be drawn: the flat picture under it is needed whole
+// What the gate's window leaves on the screen: the map without BG1 / BG2 -- BG3 over the backdrop, with the sub screen's math --
+// one pixel a game pixel, the picture's width.
+static const uint8_t* gatePic(const CtSceneLayers* L, const CtMotFrame* m, const CtFieldNativeFx* fx, int w, const uint8_t* bitOf, const int* act, const long* offXk, const long* offYk, long camXk, long camYk, int k, int y0, int y1) {
+  static uint8_t pic[CT_MOT_W * CT_MOT_H * 3]; (void)m; (void)camXk; (void)camYk;
+  for (int y = y0 > 2 ? y0 - 2 : 0; y <= y1 + 2 && y < CT_MOT_H; y++) for (int x = 0; x < w; x++) { uint8_t* o = pic + ((size_t)y * w + x) * 3; int mt = -1, st = -1; size_t at[6] = { 0 };
+    const int dx = fx->rowOn ? fx->rowDx[y] : 0;
+    for (int i = 5; i >= 0; i--) { if (bitOf[i] != BL3 || !act[i]) continue; at[i] = (size_t)wrapi(fdiv(offYk[i], k) + y, L->h[i]) * L->w[i] + wrapi(fdiv(offXk[i], k) + x + dx, L->w[i]);
+      if (!L->cov[i][at[i]]) continue; if (mt < 0 && (L->mainT & BL3)) mt = i; if (st < 0 && (L->subT & BL3)) st = i; }
+    memcpy(o, mt >= 0 ? L->rgb[mt] + at[mt] * 3 : L->backdrop, 3);
+    if (st >= 0 && (mt >= 0 ? (L->blendEn & BL3) != 0 : L->backEn)) { const uint8_t* s = L->rgb[st] + at[st] * 3;
+      for (int c = 0; c < 3; c++) { const int d = o[c] >> 3, v = s[c] >> 3; int r = L->subOp ? d - v : d + v; if (L->half) r >>= 1; r = r < 0 ? 0 : r > 31 ? 31 : r; o[c] = (uint8_t)((r << 3) | (r >> 2)); } } }
+  return pic;
+}
 static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out, CtFieldNativeCapture* capture) {
   // Capture is a conservative presentation sidecar, never authorization.
   // Only whole-position, full-brightness, main-screen static frames qualify.
@@ -108,6 +125,14 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
     }
   }
   #undef FLK
+  // (cenario_25d.h) the room in pieces covers the picture but for what is not the room: only that is composed flat. A frame
+  // that is a wipe or carries a colour window stays flat
+  const int cen = !capture && k > 1 && CtCenHdOn() && k <= 16 && CtCenHdFrame(cur->scene, L);
+  int ax = 0, ay = 0, aw = 0, set = 0, bare = 0;
+  if (cen && CtCen25On()) { const CtFieldNativeFx* e = (const CtFieldNativeFx*)cur->nativeFx;
+    if (!(e && e->colOn)) set = CtCenHdPieces(cur->scene, (int)camXt + w / 2, (int)camYt + CT_MOT_H / 2, &ax, &ay, &aw); }
+  const int part = set && !g_flatToo;
+  if (part) { bare = 1; for (size_t i = 0; bare && i < (size_t)w * CT_MOT_H; i++) bare = cur->own[i] != CT_MOT_CAPB && cur->own[i] != CT_MOT_CAPF; }   // (no sprite can show there)
   // the sprites, in paint order, into their own plane: 0 none, 1 a sprite pixel, 2 one in front of the foreground
   static uint8_t* sp; static uint8_t* spf; static uint8_t* spp; static size_t spN;
   static uint8_t* spa; static uint8_t* spr; static size_t spaN;   /* spr: 1 = a colour before the sub pixel's math */            // (sprite_hd.h) the plane's cover, 255 where the game's pixels are
@@ -118,13 +143,13 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
     spN = (sp && spf && spp) ? (size_t)W * H : 0;
   }
   if (!spN) return 0;
-  memset(spf, 0, (size_t)W * H);
+  if (!bare) memset(spf, 0, (size_t)W * H);
   if (!capture && k == CT_SPRHD_SCALE && CtSprHdOn()) {
     if (spaN < (size_t)W * H) { free(spa); free(spr); spa = (uint8_t*)malloc((size_t)W * H); spr = (uint8_t*)malloc((size_t)W * H); spaN = spa && spr ? (size_t)W * H : 0; }
     if (spaN) nhd = CtSprHdObjects(cur, hdo, 16, hdOf);
-    if (nhd) memset(spa, 255, (size_t)W * H);
+    if (nhd && !bare) memset(spa, 255, (size_t)W * H);
   }
-  for (int n = 0; n < cur->nspx; n++) {
+  if (!bare) for (int n = 0; n < cur->nspx; n++) {
     int own = cur->spx[n].own, o = own & 0x7F;
     if (nhd && o >= CT_MOT_SPR && o < CT_MOT_SPR + CT_MOT_MAXSPR && hdOf[o - CT_MOT_SPR]) {   // the object's art, at its last pixel's turn
       const CtSprHdObj* q = &hdo[hdOf[o - CT_MOT_SPR] - 1];
@@ -175,7 +200,12 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
   }
   int* x1T = tab + 6 * W; int* inT = tab + 7 * W; int* fxT = tab + 8 * W; int* fcT = tab + 9 * W;
   int* fx2T = tab + 10 * W; int* fc2T = tab + 11 * W;
-  for (int X = 0; X < W; X++) {
+  // (with the pieces: the rows, and whether any, that show something of the flat picture)
+  uint8_t flatRow[CT_MOT_H]; int flat = !part; memset(flatRow, 1, sizeof flatRow);
+  if (part) for (int y = 0; y < CT_MOT_H; y++) { const uint8_t *ow = cur->own + (size_t)y * w, *wo = cur->world + (size_t)y * w; int e = 0;
+    for (int x = 0; x < w; x++) e |= (ow[x] == CT_MOT_FIXED && !wo[x]) | (ow[x] == CT_MOT_CAPB) | (ow[x] == CT_MOT_CAPF);
+    flatRow[y] = (uint8_t)e; flat |= e; }
+  for (int X = 0; flat && X < W; X++) {
     x1T[X] = X / k;
     long cx = fdiv(camXk + X, k);
     inT[X] = !wide || (cx >= cur->mx0 && cx < cur->mx1);
@@ -209,6 +239,7 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
   #pragma omp parallel for schedule(dynamic, 16)
   for (Y = 0; Y < H; Y++) {
     int y1 = Y / k;
+    if (!flatRow[y1]) continue;
     const int rdx = fx && fx->rowOn && y1 < 224 ? fx->rowDx[y1] : 0;
     #define COL(i) (rdx && bitOf[i] == BL3 ? wrapi((long)tab[(i) * W + X] + rdx, L->w[i]) : tab[(i) * W + X])
     uint8_t* o = out + (size_t)Y * W * 3;
@@ -218,6 +249,9 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
       int ly = wrapi(fdiv(offYk[i] + Y, k), L->h[i]);
       lrow[i] = L->rgb[i] + (size_t)ly * L->w[i] * 3; crow[i] = L->cov[i] + (size_t)ly * L->w[i];
     }
+    CtCenHdRow cr[6]; int crOn[6] = { 0 }, crX[6] = { 0 };   // (cenario_hd.h: the room's own art in this row, a layer each)
+    if (cen) for (int i = 0; i < 6; i++) if (bitOf[i] != BL3 && !still[i]) {
+      crOn[i] = CtCenHdRowAt(&cr[i], L->w[i], wrapi(fdiv(offYk[i] + Y, k), L->h[i]), wrapi(offYk[i] + Y, k), k); crX[i] = wrapi(offXk[i], k); }
     const uint8_t* spRow = sp + (size_t)Y * W * 3; const uint8_t* spfRow = spf + (size_t)Y * W; const uint8_t* sppRow = spp + (size_t)Y * W;
     const int capY = fx && fx->capOn ? wrapi(fdiv(capYk + Y, k), fx->capH) : 0;
     const long ys = fdiv(camYk + Y, k) - cur->camY;    // (the frame's row showing this one's map row at t: the world pixels)
@@ -229,6 +263,7 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
     const uint8_t* fbWorld2 = world2Row ? fb + (size_t)ys2 * w * 3 : NULL;
     for (int X = 0; X < W; X++, o += 3) {
       int x1 = x1T[X];
+      if (part && !(ownRow[x1] == CT_MOT_FIXED && !worldHere[x1]) && ownRow[x1] != CT_MOT_CAPB && ownRow[x1] != CT_MOT_CAPF) { X += k - 1; o += (k - 1) * 3; continue; }   // (the pieces')
       size_t cq=(size_t)Y*W+X;
       uint32_t candidate=0;
       unsigned single=0;
@@ -268,7 +303,10 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
       if (sT) for (int i = 5; i >= 0; i--) if ((sT & bitOf[i]) && cv[i]) { st = i; break; }
       int mc = mt >= 0 ? bitOf[mt] : 0, sc = st >= 0 ? bitOf[st] : 0;
       uint8_t c[3];
-      if (mt >= 0) memcpy(c, lrow[mt] + COL(mt) * 3, 3);
+      if (mt >= 0) {
+        const uint8_t* art = crOn[mt] ? CtCenHdRowPixel(&cr[mt], COL(mt), (int)((unsigned)(crX[mt] + X) % (unsigned)k)) : NULL;   // (before the light and the sprites)
+        memcpy(c, art ? art : lrow[mt] + COL(mt) * 3, 3);
+      }
       if (sT) {
         if ((mc & blend) && sc) {
           const uint8_t* s = lrow[st] + COL(st) * 3;
@@ -368,6 +406,31 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
       }
     }
   }
+  // (cenario_25d.h) the room in pieces
+  {
+    if (set) {
+      // the light the game's math lays over the map (the sun through the window), at each map pixel
+      static int16_t lit[512 * 512 * 3]; static int any; int lh = 0; const int lw = aw <= 512 ? aw : 512;
+      if (!L->subT || CtCen25Dark(set)) any = 0;
+      else { lh = ay + 512 <= L->h[2] ? 512 : L->h[2] - ay;
+        // (the same layers at the same whole pixels: the light stands)
+        static struct { long o[4]; int v[12]; } was; struct { long o[4]; int v[12]; } now; memset(&now, 0, sizeof now);
+        now.o[0] = (long)floor(o2x); now.o[1] = (long)floor(o2y); now.o[2] = (long)floor(o3x); now.o[3] = (long)floor(o3y);
+        { const int v[12] = { (int)L->stamp, set, ax, ay, lw, lh, mainT, subT, blend, L->subOp, L->half, 1 }; memcpy(now.v, v, sizeof v); }
+        if (!L->stamp || memcmp(&was, &now, sizeof now)) { memcpy(&was, &now, sizeof now); any = 0;
+        for (int y = 0; y < lh; y++) for (int x = 0; x < lw; x++) { int16_t* q = lit + ((size_t)y * lw + x) * 3; q[0] = q[1] = q[2] = 0; int mt = -1, st = -1;
+          size_t at[6]; for (int i = 0; i < 6; i++) { const double ox = i == 0 || i == 5 ? o3x : i == 1 || i == 3 ? o2x : 0, oy = i == 0 || i == 5 ? o3y : i == 1 || i == 3 ? o2y : 0;
+            at[i] = act[i] ? (size_t)wrapi((long)floor(ay + y + oy), L->h[i]) * L->w[i] + wrapi((long)floor(ax + x + ox), L->w[i]) : 0; }
+          for (int i = 5; i >= 0; i--) if (act[i] && L->cov[i][at[i]]) { if (mt < 0 && (mainT & bitOf[i])) mt = i; if (st < 0 && (subT & bitOf[i])) st = i; }
+          if (mt < 0 || st < 0 || !(bitOf[mt] & blend)) continue;
+          const uint8_t* c = L->rgb[mt] + at[mt] * 3; const uint8_t* s = L->rgb[st] + at[st] * 3;
+          for (int ch = 0; ch < 3; ch++) { const int d = c[ch] >> 3, v = s[ch] >> 3; int r = L->subOp ? d - v : d + v; if (L->half) r >>= 1; r = r < 0 ? 0 : r > 31 ? 31 : r;
+            q[ch] = (int16_t)(((r << 3) | (r >> 2)) - ((d << 3) | (d >> 2))); any |= q[ch]; } } } }
+      { const CtFieldNativeFx* e = (const CtFieldNativeFx*)cur->nativeFx;      // (the gate's disc, from its window's rows)
+        if (e && e->irisOn) { int y0 = -1, y1 = -1, l = 1 << 20, r = -1; for (int y = 0; y < 212; y++) if (e->irisL[y] <= e->irisR[y]) { if (y0 < 0) y0 = y; y1 = y; if (e->irisL[y] < l) l = e->irisL[y]; if (e->irisR[y] > r) r = e->irisR[y]; }
+          if (y0 >= 0) CtCen25Gate((l + r + 1) / 2.0 + e->viewX, (y0 + y1 + 1) / 2.0, fmax(r - l + 1, y1 - y0 + 1) / 2.0, gatePic(L, cur, e, w, bitOf, act, offXk, offYk, camXk, camYk, k, y0, y1), w); } }
+      if (!CtCen25Draw(set, ax, ay, aw, cur, camXk / (double)k, camYk / (double)k, sx, sy, hdo, nhd, hdOf, any ? lit : NULL, lw, lh, w, k, out) && part) {
+        g_flatToo = 1; return fieldRasterNative(cur, prev, fb, w, t, k, out, capture); } } }
   return 1;
 }
 
@@ -379,27 +442,99 @@ int CtFieldRasterNativeCapture(const CtMotFrame* cur, const CtMotFrame* prev, co
   return fieldRasterNative(cur,prev,fb,w,t,k,out,capture);
 }
 
-int CtBattleRasterHd(const CtMotFrame* cur, const uint8_t* fb, int w, uint8_t* out) {
+// The room as it was before a flash: a critical hit washes the whole palette, so the room's own pictures stop matching. The
+// last whole picture is kept, and a wash is read as one straight line per channel (v * mul / 256 + add) over it.
+static uint8_t* g_arena; static size_t g_arenaN; static int g_arenaScene = -1, g_arenaW, g_arenaH; static CtCen25Tone g_tone;
+static int arenaTone(const CtMotFrame* m) {             // 1 = this frame's room is the kept one, washed: g_tone
+  for (int c = 0; c < 3; c++) { g_tone.mul[c] = 256; g_tone.add[c] = 0; } g_tone.dif = NULL;
+  if (g_arenaScene != m->cenScene || g_arenaW != m->cenW || g_arenaH != m->cenH || !g_arena) return 0;
+  const size_t n = (size_t)m->cenW * m->cenH; double N = 0, sx[3] = {0}, sy[3] = {0}, sxx[3] = {0}, sxy[3] = {0}; long same = 0;
+  for (size_t i = 0; i < n; i += 13) { const uint8_t *a = g_arena + i * 3, *b = m->cenBase + i * 3; N++; same += !memcmp(a, b, 3);
+    for (int c = 0; c < 3; c++) { sx[c] += a[c]; sy[c] += b[c]; sxx[c] += a[c] * a[c]; sxy[c] += a[c] * b[c]; } }
+  if (same > N * .6) return 0;
+  double mu[3], ad[3], err = 0;
+  for (int c = 0; c < 3; c++) { const double v = N * sxx[c] - sx[c] * sx[c]; mu[c] = v > 0 ? (N * sxy[c] - sx[c] * sy[c]) / v : 0; ad[c] = (sy[c] - mu[c] * sx[c]) / N; if (mu[c] < -.02 || mu[c] > 1.3) return 0; }
+  for (size_t i = 0; i < n; i += 13) for (int c = 0; c < 3; c++) err += fabs(g_arena[i * 3 + c] * mu[c] + ad[c] - m->cenBase[i * 3 + c]);
+  if (err / (N * 3) > 9) return 0;
+  for (int c = 0; c < 3; c++) { g_tone.mul[c] = (int)(mu[c] * 256 + .5); g_tone.add[c] = (int)floor(ad[c] + .5); }
+  return 1;
+}
+static void arenaKeep(const CtMotFrame* m) {
+  const size_t n = (size_t)m->cenW * m->cenH * 3; if (g_arenaN < n) { free(g_arena); g_arena = (uint8_t*)malloc(n); g_arenaN = g_arena ? n : 0; }
+  if (!g_arena) { g_arenaScene = -1; return; }
+  memcpy(g_arena, m->cenBase, n); g_arenaScene = m->cenScene; g_arenaW = m->cenW; g_arenaH = m->cenH;
+}
+static inline int toned(int v, int c) { v = (v * g_tone.mul[c] >> 8) + g_tone.add[c]; return v < 0 ? 0 : v > 255 ? 255 : v; }
+// The arena's pixel (x,y) of a fight's picture as the room's art (cenario_hd.h): 1 = the canvas shows the map there as baked, or
+// the map plus one same colour as beside it (an effect's light, a dimmed room: d, to add to the art); 0 = something else's.
+static int arenaIs(const CtMotFrame* m, int x, int y, int d[3]) {
+  const int mx = wrapi(m->cenX[y] + x, m->cenW), my = wrapi(m->cenY[y], m->cenH);
+  const uint8_t* c = m->canvas + ((size_t)y * m->cW + x) * 3; const uint8_t* b = m->cenBase + ((size_t)my * m->cenW + mx) * 3;
+  int any = 0; for (int i = 0; i < 3; i++) { d[i] = c[i] - b[i]; any |= d[i]; }
+  if (!any) return 1;
+  int same = 0;
+  for (int s = 0; s < 4; s++) {
+    const int X = x + (s == 0) - (s == 1), Y = y + (s == 2) - (s == 3); if (X < 0 || Y < 0 || X >= m->w || Y >= CT_MOT_H) continue;
+    const uint8_t* e = m->canvas + ((size_t)Y * m->cW + X) * 3;
+    const uint8_t* g = m->cenBase + ((size_t)wrapi(m->cenY[Y], m->cenH) * m->cenW + wrapi(m->cenX[Y] + X, m->cenW)) * 3;
+    int ok = 1; for (int i = 0; i < 3; i++) { const int v = e[i] - g[i] - d[i]; if ((v > 9 || v < -9) && c[i] < 255 && e[i] < 255 && c[i] && e[i]) ok = 0; }
+    same += ok;
+  }
+  return same >= 2;
+}
+// (whole: the flat picture entire, for a room whose pieces could not be drawn)
+static int battleRasterHd(const CtMotFrame* cur, const uint8_t* fb, int w, uint8_t* out, int whole) {
   const int k = CT_SPRHD_SCALE, W = w * k, H = CT_MOT_H * k;
-  if (!cur || !cur->valid || cur->native || cur->owNative || cur->scene != 0x20000 || cur->w != w || !cur->canvas || cur->cW < w || cur->cH < CT_MOT_H || !CtSprHdOn()) return 0;
+  if (!cur || !cur->valid || cur->native || cur->owNative || cur->scene != 0x20000 || cur->w != w || !cur->canvas || cur->cW < w || cur->cH < CT_MOT_H) return 0;
   CtSprHdObj hdo[16]; uint8_t hdOf[CT_MOT_MAXSPR];
   const int nhd = CtSprHdObjects(cur, hdo, 16, hdOf);
-  if (!nhd) return 0;
+  int cen = cur->cenL && CtCenHdOn(); const int wash = cen && arenaTone(cur);
+  if (cen && !wash) { cen = CtCenHdFrame(cur->cenScene, (const CtSceneLayers*)cur->cenL); if (cen) arenaKeep(cur); else g_arenaScene = -1; }
+  if (!nhd && !cen) return 0;
   static uint8_t *sp, *spf, *spp, *spa, *spr; static size_t N;
   if (N < (size_t)W * H) {
     free(sp); free(spf); free(spp); free(spa); free(spr); N = (size_t)W * H;
     sp = (uint8_t*)malloc(N * 3); spf = (uint8_t*)malloc(N); spp = (uint8_t*)malloc(N); spa = (uint8_t*)malloc(N); spr = (uint8_t*)malloc(N);
     if (!sp || !spf || !spp || !spa || !spr) { N = 0; return 0; }
   }
+  const int bright = cur->bright;
+  // (cenario_25d.h) the fight in the room's pieces: the same pictures standing at their feet; menus, the hand and the boxes stay
+  // flat, and only they are composed below (seen: the pixels the pieces leave to the flat picture; rows: the rows with any)
+  static uint8_t seen[CT_MOT_W * CT_MOT_H]; uint8_t rows[CT_MOT_H]; static int16_t dif[CT_MOT_W * CT_MOT_H * 3];   // dif: what the effects add to the room's picture
+  int any = 0, set = 0, ax = 0, ay = 0, aw = 0; const int mid = CT_MOT_H / 2, cx = cen ? cur->cenX[mid] : 0, cy = cen ? cur->cenY[mid] - mid : 0;
+  if (cen && !whole && CtCen25On()) set = CtCenHdPieces(cur->cenScene, cx + w / 2, cy + mid, &ax, &ay, &aw);
+  if (set) for (int y = 0; y < CT_MOT_H; y++) { int r = 0; const size_t row = (size_t)wrapi(cur->cenY[y], cur->cenH) * cur->cenW;
+    for (int x = 0; x < w; x++) { const size_t i = (size_t)y * w + x; const int o = cur->own[i]; int16_t* q = dif + i * 3;
+      r |= seen[i] = (uint8_t)((o == CT_MOT_FIXED && !cur->world[i]) | (o == CT_MOT_CAPB) | (o == CT_MOT_CAPF));
+      if (o == CT_MOT_FIXED) { q[0] = q[1] = q[2] = 0; continue; }
+      const uint8_t* b = cur->cenBase + (row + wrapi(cur->cenX[y] + x, cur->cenW)) * 3; const uint8_t* cv = cur->canvas + ((size_t)y * cur->cW + x) * 3;
+      for (int c = 0; c < 3; c++) any |= q[c] = (int16_t)(cv[c] - b[c]); }
+    rows[y] = (uint8_t)r; }
+  // The fight's own picture is 256 wide, and black beside it: there the room goes on, with the change its nearest columns have.
+  if (set && w > 256) for (int e = 0; e < 2; e++) {
+    const int m0 = (w - 256) / 2, a0 = e ? m0 + 256 : 0, a1 = e ? w : m0, b0 = e ? m0 + 240 : m0; long lit = 0, cnt = 0, sum[3] = { 0, 0, 0 };
+    for (int y = 0; y < CT_MOT_H; y++) for (int x = a0; x < a1; x++) { const uint8_t* cv = cur->canvas + ((size_t)y * cur->cW + x) * 3; lit += (cv[0] | cv[1] | cv[2]) != 0 && cur->own[(size_t)y * w + x] < CT_MOT_SPR; }
+    if (lit * 50 > (long)(a1 - a0) * CT_MOT_H) continue;   // (the room is there already)
+    uint8_t blank[CT_MOT_H];
+    for (int y = 0; y < CT_MOT_H; y++) { int any1 = 0; for (int x = m0; x < m0 + 256 && !any1; x++) { const uint8_t* cv = cur->canvas + ((size_t)y * cur->cW + x) * 3; any1 = (cv[0] | cv[1] | cv[2]) && cur->own[(size_t)y * w + x] != CT_MOT_FIXED; }
+      blank[y] = !any1; if (blank[y]) { for (int x = a0; x < a1; x++) for (int c = 0; c < 3; c++) dif[((size_t)y * w + x) * 3 + c] = -255; any = 1; continue; }
+      for (int x = b0; x < b0 + 16; x++) { const size_t i = (size_t)y * w + x; if (cur->own[i] == CT_MOT_FIXED || cur->own[i] >= CT_MOT_SPR) continue; cnt++; for (int c = 0; c < 3; c++) sum[c] += dif[i * 3 + c]; } }
+    for (int y = 0; y < CT_MOT_H; y++) if (!blank[y]) for (int x = a0; x < a1; x++) for (int c = 0; c < 3; c++) dif[((size_t)y * w + x) * 3 + c] = (int16_t)(cnt ? sum[c] / cnt : 0);
+  }
   memset(spf, 0, (size_t)W * H);
   for (int n = 0; n < cur->nspx; n++) {
     const int o = (cur->spx[n].own & 0x7F) - CT_MOT_SPR;
     if (o >= 0 && o < CT_MOT_MAXSPR && hdOf[o]) {          // the object's art, at its last pixel's turn
       const CtSprHdObj* q = &hdo[hdOf[o] - 1];
+      if (set && n == q->last) {                          // (none of it in the flat picture's pixels: not painted there)
+        const CtSprHdFrame* fr = q->fr; int in = 0; const int x0 = q->x - fr->ox - 1, y0 = q->y - fr->oy - 1;
+        for (int y = y0 < 0 ? 0 : y0; !in && y < CT_MOT_H && y <= y0 + fr->h + 3; y++) if (rows[y]) for (int x = x0 < 0 ? 0 : x0; x < w && x <= x0 + fr->w + 3; x++) in |= seen[(size_t)y * w + x];
+        if (!in) continue; }
       if (n == q->last) hdPaint(q, W, H, 0, 0, sp, spf, spp, spa, spr, cur->spx[n].pal);
       continue;
     }
     if ((unsigned)cur->spx[n].x >= (unsigned)w || (unsigned)cur->spx[n].y >= CT_MOT_H) continue;
+    if (set && !seen[(size_t)cur->spx[n].y * w + cur->spx[n].x]) continue;
     for (int j = 0; j < k; j++) {
       size_t p = (size_t)(cur->spx[n].y * k + j) * W + (size_t)cur->spx[n].x * k;
       for (int i = 0; i < k; i++, p++) {
@@ -408,18 +543,38 @@ int CtBattleRasterHd(const CtMotFrame* cur, const uint8_t* fb, int w, uint8_t* o
       }
     }
   }
-  const int bright = cur->bright;
   int Y;
   #pragma omp parallel for schedule(static)
   for (Y = 0; Y < H; Y++) {
-    const int y = Y / k; uint8_t* o = out + (size_t)Y * W * 3;
+    const int y = Y / k; if (set && !rows[y]) continue; uint8_t* o = out + (size_t)Y * W * 3;
     const uint8_t* own = cur->own + (size_t)y * w; const uint8_t* f = fb + (size_t)y * w * 3; const uint8_t* cv = cur->canvas + (size_t)y * cur->cW * 3;
+    CtCenHdRow cr; const int my = cen ? wrapi(cur->cenY[y], cur->cenH) : 0; const int row = cen && CtCenHdRowAt(&cr, cur->cenW, my, Y % k, k);
+    int is = 0, d[3] = { 0, 0, 0 };
     for (int X = 0; X < W; X++, o += 3) {
-      const int x = X / k; const size_t p = (size_t)Y * W + X;
+      const int x = X / k; if (set && !seen[(size_t)y * w + x]) { X += k - 1; o += (k - 1) * 3; continue; } const size_t p = (size_t)Y * W + X;
+      if (row) {                                          // (the room's art, where the picture shows the room)
+        const int mx = wrapi(cur->cenX[y] + x, cur->cenW);
+        if (X % k == 0) { is = arenaIs(cur, x, y, d);
+          if (is && own[x] == CT_MOT_FIXED) {             // (drawn over the fight: the room's own foreground, or a box)
+            is = cur->cenPrio && cur->cenPrio[(size_t)my * cur->cenW + mx];
+            for (int c = 0; is && c < 3; c++) is = f[x * 3 + c] == dimc(cv[x * 3 + c], bright); } }
+        const uint8_t* art = is ? CtCenHdRowPixel(&cr, mx, X % k) : NULL;
+        if (art) {
+          const int a = spf[p] && own[x] != CT_MOT_FIXED ? spa[p] : 0;
+          for (int c = 0; c < 3; c++) { int v = (wash ? toned(art[c], c) : art[c]) + d[c]; v = v < 0 ? 0 : v > 255 ? 255 : v; o[c] = dimc((uint8_t)((sp[p * 3 + c] * a + v * (255 - a) + 127) / 255), bright); }
+          continue;
+        }
+      }
       if (own[x] == CT_MOT_FIXED || (!spf[p] && own[x] < CT_MOT_SPR)) { memcpy(o, f + x * 3, 3); continue; }
       const int a = spf[p] ? spa[p] : 0;
       for (int c = 0; c < 3; c++) o[c] = dimc((uint8_t)((sp[p * 3 + c] * a + cv[x * 3 + c] * (255 - a) + 127) / 255), bright);
     }
   }
+  if (set) {
+    static const int zero[CT_MOT_SPR + CT_MOT_MAXSPR];
+    g_tone.dif = any ? dif : NULL; if (any || wash) CtCen25Over(&g_tone);
+    if (!CtCen25Draw(set, ax, ay, aw, cur, cx, cy, zero, zero, hdo, nhd, hdOf, NULL, 0, 0, w, k, out)) { CtCen25Over(NULL); return battleRasterHd(cur, fb, w, out, 1); }
+  }
   return 1;
 }
+int CtBattleRasterHd(const CtMotFrame* cur, const uint8_t* fb, int w, uint8_t* out) { return battleRasterHd(cur, fb, w, out, 0); }

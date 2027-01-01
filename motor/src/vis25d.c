@@ -117,6 +117,7 @@ typedef struct Ct25dCtx {
 
 static Ct25dParallel g_parallel;
 void Ct25dSetParallel(Ct25dParallel run) { g_parallel = run; }
+void Ct25dRun(Ct25dRows fn, void* ctx, int rows) { if (g_parallel) g_parallel(fn, ctx, rows); else fn(ctx, 0, rows); }
 static void forRows(Ct25dRows fn, Ct25dCtx* c, int rows) {
   if (g_parallel && rows >= 64) g_parallel(fn, c, rows);
   else fn(c, 0, rows);

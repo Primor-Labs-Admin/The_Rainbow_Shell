@@ -7,7 +7,7 @@
 
 enum { HEROES = 7, DIRS = 4, KEYS = 64, HOLD = 2 };   // HOLD: frames a walk survives without its flag (between two steps)
 typedef struct { const uint8_t* sheet; int sw, cols, w, h, ox, oy, cell, n, t; } Clip;
-static Clip g_clip[HEROES][2][DIRS];
+static Clip g_clip[HEROES][2][DIRS], g_idle[HEROES];     // (g_idle: `ocioso`)
 static int g_has[HEROES], g_on = -1;
 enum { FRAMES = 64 };
 static struct { int anim; Clip c; } g_frame[FRAMES]; static int g_frames;   // (`quadro`)
@@ -34,6 +34,10 @@ static int load(const char* dir) {
       bad = !sheet || a < 0 || a > 0xFFFF || b < 0 || b >= cells || g_frames >= FRAMES;
       for (int i = 0; i < g_frames && !bad; i++) bad = g_frame[i].anim == a;
       if (!bad) { g_frame[g_frames].anim = a; g_frame[g_frames++].c = (Clip){ sheet, sw, sw / (w * scale), w, h, ox, oy, b, 1, 1 }; }
+    } else if (sscanf(line, "ocioso %d %d", &a, &b) == 2) {
+      int cells = sheet ? (sw / (w * scale)) * (sh / (h * scale)) : 0;
+      bad = !sheet || a < 0 || a >= HEROES || b < 0 || b > cells - 2;
+      if (!bad) g_idle[a] = (Clip){ sheet, sw, sw / (w * scale), w, h, ox, oy, b, 2, 1 };
     } else if (sscanf(line, "parado %d %d %d", &a, &b, &c) == 3 ||
                (walk = sscanf(line, "anda %d %d %d %d %d", &a, &b, &c, &n, &t) == 5)) {
       int cells = sheet ? (sw / (w * scale)) * (sh / (h * scale)) : 0;
@@ -72,7 +76,15 @@ CtSprMundoArt CtSprMundoFrame(int anim) {
   return (CtSprMundoArt){ 0 };
 }
 
-CtSprMundoArt CtSprMundoStep(int key, int hero, int dir, int walking, uint32_t tick) {
+// The idle scripts of the lead and the two followers ($C3:E000[A2..A4]): five steps of 4 bytes, 22 bytes from one to the next;
+// steps 0, 2, 4 show the first picture (the last one held longest), 1 and 3 the second.
+enum { IDLE_AT = 0xE1B8, IDLE_LEN = 22, IDLE_N = 3, IDLE_STEPS = 5 };
+static int idleStep(int anim) {
+  int d = anim - IDLE_AT; if (d < 0 || d >= IDLE_LEN * IDLE_N) return -1;
+  d %= IDLE_LEN; return d % 4 || d / 4 >= IDLE_STEPS ? -1 : d / 4;
+}
+
+CtSprMundoArt CtSprMundoStep(int key, int hero, int dir, int walking, int anim, uint32_t tick) {
   static struct { int hero, on; uint32_t t0, last, seen; } st[KEYS];
   CtSprMundoArt a = { 0 };
   if (!CtSprMundoHas(hero) || key < 0 || key >= KEYS) return a;
@@ -81,6 +93,8 @@ CtSprMundoArt CtSprMundoStep(int key, int hero, int dir, int walking, uint32_t t
   st[key].seen = tick;
   if (walking) { if (!st[key].on) { st[key].on = 1; st[key].t0 = tick; } st[key].last = tick; }
   else if (st[key].on && tick - st[key].last > HOLD) st[key].on = 0;
+  const int idle = st[key].on || !g_idle[hero].sheet ? -1 : idleStep(anim);
+  if (idle >= 0) return artOf(&g_idle[hero], g_idle[hero].cell + (idle & 1));
   const Clip* c = &g_clip[hero][st[key].on][dir];
   int cell = c->cell + (st[key].on ? (int)((tick - st[key].t0) / (uint32_t)c->t % (uint32_t)c->n) : 0);
   return artOf(c, cell);

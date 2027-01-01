@@ -445,7 +445,7 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 		"CT_MODS": "", "CT_MODS_DIR": "", "CT_MODS_DADOS": _dados.path_join("mods"),
 		"CT_MODS_LOG": _dados.path_join("mods-motor.log"), "CT_MODS_REQUIRE_CTMD": "1",
 		"CT_SPRITES_MODS": "", "CT_SPRITE_MOD": "", "CT_SPRITES_DIR": "", "CT_SPRITES_EDITADOS": "", "CT_VOZES": "0", "CT_VOZ_MAPA": "", "CT_VOZ_RAIZ": "",
-		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_TEXTO_ABALONE": "", "CT_NOMES_EN": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_ORQ_MOD": "", "TRS_RETRATOS_MOD": "", "CT_SPRITES_HD": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
+		"CT_IDIOMA_CATALOGO": "", "CT_TEXTO_JOGO": "", "CT_TEXTO_ABALONE": "", "CT_NOMES_EN": "", "CT_IDIOMA": "en", "CT_MAPEDITS": "", "CT_WIDE_DAT": "", "CT_WIDE_MOD": "", "CT_PRESENT_MOD": "", "CT_PRESENT_PROFILE": "", "CT_EFFECT_MOD": "", "CT_EFFECT_PROFILE": "", "CT_SCENE_MOD": "", "CT_SCENE_RULES": "", "CT_TIMING_MOD": "", "CT_TIMING_PROFILE": "", "CT_DEPTH_MOD": "", "CT_DEPTH_PROFILE": "", "CT_SIDE_MOD": "", "CT_SIDE_PROFILE": "", "CT_MENU_MOD": "", "CT_AUDIO_MOD": "", "CT_FX_MOD": "", "CT_ORQ_MOD": "", "TRS_RETRATOS_MOD": "", "CT_SPRITES_HD": "", "CT_CENARIO_HD": "", "CT_CENARIO_25D": "", "CT_MAPA_25D": "", "CT_SPRITES_MUNDO": "", "CT_AUDIO_GAINS": "", "CT_UI_MOD": "", "CT_UI_PROFILE": "", "CT_TECH_MOD": "", "CT_TECH_PROFILE": "", "CT_SEQ_MOD": "", "CT_SEQ_RULES": "", "CT_SPRITES": "0"}
 	for k in mod_env:
 		if not env.has(k) or k in ["CT_DATA_DIR", "CT_SETTINGS", "CT_MODS_REQUIRE_CTMD", "CT_SPRITES", "CT_SPRITES_DIR", "CT_SPRITES_EDITADOS"]:
 			erro_jogo = "Configuração de extensão não permitida."
@@ -545,12 +545,24 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	if env["CT_AUDIO_MOD"] != "" and not preload("res://mods.gd").audio_instalado(String(env["CT_MODS_DIR"]),String(env["CT_AUDIO_MOD"])):
 		erro_jogo = "Áudio externo inválido ou removido."
 		return false
+	if env["CT_FX_MOD"] != "" and not preload("res://mods.gd").audio_instalado(String(env["CT_MODS_DIR"]),String(env["CT_FX_MOD"])):
+		env["CT_FX_MOD"] = ""   # opcional: sem o pacote, só não dá para ligar na partida
 	if env["CT_ORQ_MOD"] != "" and not preload("res://mods.gd").orquestra_instalada(String(env["CT_MODS_DIR"]),String(env["CT_ORQ_MOD"])):
 		erro_jogo = "Instrumentos da orquestra inválidos ou removidos."
 		return false
 	# 1.1.0: retratos e figuras novos. Só valem com a interface Abalone no jogo; o conjunto inteiro precisa carregar,
 	# senão a partida não abre com a arte pela metade.
 	retratos_imagens = {}
+	var do_25d := false   # Dobra Viva: as cinco pastas vêm juntas, do mesmo módulo instalado, conferido de novo aqui
+	if env["CT_CENARIO_25D"] != "" or env["CT_MAPA_25D"] != "" or env["CT_SPRITES_MUNDO"] != "":
+		var base_25d := String(env["CT_MAPA_25D"]).get_base_dir()
+		var id_25d := base_25d.get_base_dir().get_file()
+		do_25d = base_25d != "" and preload("res://mods.gd").mundo_25d_instalado(String(env["CT_MODS_DIR"]),id_25d+"=ligado") == base_25d
+		for k25 in preload("res://mods.gd").mundo_25d_ambiente(base_25d):
+			do_25d = do_25d and env[k25] == preload("res://mods.gd").mundo_25d_ambiente(base_25d)[k25]
+		if not do_25d:
+			erro_jogo = "Dobra Viva inválida ou ausente."
+			return false
 	if env["CT_SPRITES_HD"] != "":   # só a pasta de um módulo instalado, conferida de novo aqui
 		var hd_id := String(env["CT_SPRITES_HD"]).trim_suffix("/").get_base_dir().get_file()
 		var hd_ok := false
@@ -558,6 +570,14 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			hd_ok = hd_ok or preload("res://mods.gd").personagens_hd_instalados(String(env["CT_MODS_DIR"]),hd_id+"="+hd_op) == String(env["CT_SPRITES_HD"])
 		if not hd_ok:
 			erro_jogo = "Personagens em HD inválidos ou ausentes."
+			return false
+	if env["CT_CENARIO_HD"] != "" and not do_25d:   # HD-World: idem
+		var cen_id := String(env["CT_CENARIO_HD"]).trim_suffix("/").get_base_dir().get_file()
+		var cen_ok := false
+		for cen_op in preload("res://mods.gd").cenario_hd_opcoes(String(env["CT_MODS_DIR"]),cen_id):
+			cen_ok = cen_ok or preload("res://mods.gd").cenario_hd_instalado(String(env["CT_MODS_DIR"]),cen_id+"="+cen_op) == String(env["CT_CENARIO_HD"])
+		if not cen_ok:
+			erro_jogo = "Cenários em HD inválidos ou ausentes."
 			return false
 	if env["TRS_RETRATOS_MOD"] != "":
 		var pasta_retratos := String(preload("res://mods.gd").retratos_instalados(String(env["CT_MODS_DIR"]),String(env["TRS_RETRATOS_MOD"])))
@@ -694,7 +714,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["TRS_ATAQUE_AUTO"]="1" if embedded and ataque_auto else ""
 	env["TRS_BARRA_INIMIGO"]=str(barra_inimigo) if embedded and barra_inimigo > 0 and env["TRS_UI_ABALONE"]=="1" and not classic else ""
 	# Personagens em HD no mapa-múndi: a arte vem com o Abalone; o motor confere a pasta e, com qualquer erro nela, deixa os bonecos do jogo.
-	env["CT_SPRITES_MUNDO"]=ProjectSettings.globalize_path("res://mapa_mundi") if embedded and mapa_hd and not classic and not recovery and not visual_seguro else ""
+	if not do_25d or recovery:   # (a Dobra Viva traz os seus)
+		env["CT_SPRITES_MUNDO"]=ProjectSettings.globalize_path("res://mapa_mundi") if embedded and mapa_hd and not classic and not recovery and not visual_seguro else ""
 	env["TRS_BALANCO"]=str(balanceamento) if embedded and not classic and balanceamento > 0 else ""
 	# Menu de combate compacto (docs/MENU_BATALHA_COMPACTO.md): cartões da equipe no canto e lista ao lado de quem age.
 	# Textos sem o limite de letras do jogo: só na interface Abalone (o modo clássico fica com os nomes curtos).
