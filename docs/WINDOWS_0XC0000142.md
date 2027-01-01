@@ -11,6 +11,7 @@ uma janela de erro na tela.
 - `motor/tools/recipes.py`: no Windows, no máximo 4 receitas juntas (`jobs_padrao`). Um programa que não abre por falta
   passageira de recursos é tentado de novo assim que outro terminar; se está sozinho, até 6 vezes, com espera crescente
   (`insiste`).
+- `motor/tools/gen/xlat_all.py`: o segundo ponto que abria um programa por núcleo; passa pelas mesmas duas regras.
 - `motor/tools/setup.py`: os geradores também são tentados de novo no Windows, até 2 vezes.
 - `tools/primeira_execucao.py`: a janela de erro do Windows não aparece mais durante a preparação; fica no registro.
 
