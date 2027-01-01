@@ -168,6 +168,8 @@ static CtEmbedInput g_embedInput;
 #include "tables/atbsel.h"         // new-game ATB mode selector frames (battle_atbmode.md)
 #include "world.h"       // the overworld engine
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
+#include "ct_som_ritmo.h" // The Rainbow Shell: o som antes da imagem quando o PC atrasa
+#include "cenario_gpu.h" // (CtGpuWarm)
 #include "voz.h"         // The Rainbow Shell: vozes nos golpes (código do The Rainbow Shell)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "ct_ui.h"            // DEV09 interface Abalone (TUI1): the boxes, names and placards as records
@@ -207,13 +209,21 @@ static int g_sndPaced = 0;          // a paced real-time host (not --selftest, n
 // caught up, so an oversleep (a minimised window's 15.6 ms timer) is paid back. A stall over HOST_STALL_MS (a window
 // drag, a breakpoint) is dropped for both at once. disasm/notes/audio_output_pacing.md.
 #define HOST_FRAME_MS (1000.0 / 60.0)   // the frame the SPC's 17088 cycles are defined at (32040*32/60)
-#define HOST_MAX_SKIPS 1                // presents skipped in a row at most (a slow machine: 30 pictures a second, not 2)
+#define HOST_MAX_SKIPS 1                // presents skipped in a row at most (a slow machine: 30 pictures a second, not 2);
+                                        //   more only while the sound is about to run dry (ct_som_ritmo.h)
 #define HOST_STALL_MS 250.0             // behind by more than this = a stall: drop it instead of fast-forwarding
+static int    g_hostInteractive = 0;    // an interactive run (set in main)
 static double g_hostT0 = -1.0;          // ms (performance counter), the anchor frame k is counted from
 static long   g_hostFrames = 0;         // engine frames paced since the anchor
 static int    g_hostSkipPresent = 0;    // a whole frame behind: this pass's present is skipped
 static long   g_hostPresentSkips = 0, g_hostReanchors = 0;   // CT_AUDIO_PACE reports these
 static double g_hostDroppedMs = 0.0;
+static double g_somCusto = 0;           // how long a drawn frame has been taking, in frames (ct_som_ritmo.h)
+static int    g_somBaixo = 0;           // the sound queue is nearly dry (set where the sound is queued)
+#include "ct_som_recente.h"
+static CtSomRecente g_somRecente;       // the last seconds of sound, for a report's attachment (only with CT_SOM_RECENTE=1)
+static int hostPular(void) { static int e = -2; if (e == -2) e = CtSomEscolha(getenv("CT_PULAR_QUADROS")); return g_hostInteractive ? e : -1; }   // the player's frameskip
+static int g_hostSkipRun = 0;
 static double hostNowMs(void) {
   return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency();
 }
@@ -257,6 +267,7 @@ static void hostPace(void) {             // called once per engine frame, after 
                  thr = (e && atoi(e) >= 2) ? (m ? atof(m) : 8.0) : 0.0; }
   double work = g_hostWorkT >= 0 ? hostNowMs() - g_hostWorkT : -1.0;
   if (thr > 0 && work > thr) fprintf(stderr, "host: frame %ld work %.1f ms\n", g_hostFrames + 1, work);
+  if (!g_hostSkipPresent && work >= 0 && work < HOST_STALL_MS) g_somCusto = CtSomCusto(g_somCusto, work / HOST_FRAME_MS);
   { static int once; if (!once) { once = 1; CtPresentEmbedDefer(1); } }   // (a paced run: the pictures leave on the beat)
   hostPaceDo();
   CtPresentEmbedFlush();                       // (the frame is due now: its picture leaves; a late frame's at once)
@@ -300,7 +311,7 @@ static void hostPaceDo(void) {
       if (timerQ > 0 && d > 0) d = (d + (Uint32)timerQ - 1) / (Uint32)timerQ * (Uint32)timerQ;
       SDL_Delay(d);
     }
-    g_hostSkipPresent = 0;
+    g_hostSkipPresent = CtSomPulaCom(hostPular(), 0, 0, HOST_MAX_SKIPS, &g_hostSkipRun);   // (automatic: on time = drawn)
     return;
   }
   double late = now - due;
@@ -311,20 +322,16 @@ static void hostPaceDo(void) {
     g_hostSkipPresent = 0;
     return;
   }
-  g_hostSkipPresent = late >= period;
   // A machine that cannot hold 60 frames a second stays "a whole frame behind" for as long as it runs: skipping every
   // present until caught up never ends, so the picture froze for up to HOST_STALL_MS (about 0.45 s) and then jumped
   // (Mt. Woe loc 393 in the widescreen: the picture costs ~30 ms there). The game's own time is unchanged; only the
   // picture's rate: at most HOST_MAX_SKIPS presents in a row are skipped, so the slowest machine shows 60 / (skips + 1).
-  static int skipRun = 0;
-  if (g_hostSkipPresent) { if (++skipRun > HOST_MAX_SKIPS) { g_hostSkipPresent = 0; skipRun = 0; } }
-  else skipRun = 0;
-  if (tr && g_hostSkipPresent) fprintf(stderr, "host: frame %ld late %.1f ms -- next present skipped\n", g_hostFrames, late);
+  g_hostSkipPresent = CtSomPulaCom(hostPular(), late >= period, g_somBaixo, HOST_MAX_SKIPS, &g_hostSkipRun);
+  if (tr && g_hostSkipPresent && late >= period) fprintf(stderr, "host: frame %ld late %.1f ms -- next present skipped\n", g_hostFrames, late);
 }
 // Picture placement (settings.h): fit (letterboxed), integer (the largest whole multiple of the lines) or stretched,
 // at square pixels (8:7) or 4:3. Only an interactive run (g_hostInteractive) places it; a headless one copies the
 // full target under the logical size.
-static int g_hostInteractive = 0;
 static int imagemViva(void) { static int g = -1; if (g < 0) g = getenv("CT_GRAVA") != NULL; return g_hostInteractive || g; }   // (a gravação de vídeo desenha a imagem do jogo ao vivo)
 // Free sync mode (a mod: settings.h `sync`, the F1 overlay's Sync tab): waits that exist only because the SNES's CPU,
 // SPC or DMA was busy (song uploads that park the field's scripts or the battle's boot and exit, a location load, the
@@ -13003,6 +13010,13 @@ static int fieldCineMatch(CineEntry* c,int loc,int table,int index){
   return loc==l&&table==t&&index==i;}
 // Home pauses simulation/audio and returns to Abalone in its existing window.
 // Non-embedded legacy hosts retain the former minimize/restore path.
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+static void fieldSomRecenteGrava(const uint8_t cab[44], const void* a, size_t an, const void* b, size_t bn) {
+  uint8_t* t = (uint8_t*)malloc(44 + an); if (!t) return;
+  memcpy(t, cab, 44); memcpy(t + 44, a, an);
+  CtEmbedWrite("som-recente.wav", "som-recente.wav.tmp", t, 44 + an, b, bn); free(t);
+}
+#endif
 static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   SDL_Window* win = CtPresentWindow(pr);
   if (!win) return 0;
@@ -13016,6 +13030,9 @@ static int fieldAbaloneModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   SDL_ShowCursor(SDL_ENABLE);
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
   if(CtEmbedEnabled()) {
+    { uint8_t cab[44]; const void *a,*b; size_t an,bn;      // before "paused": the host finds it ready
+      CtEmbedTake("som-recente.wav");
+      if(CtSomRecenteWav(&g_somRecente,cab,&a,&an,&b,&bn)) fieldSomRecenteGrava(cab,a,an,b,bn); }
     quit=CtEmbedWaitResumeHook(&g_embedInput,SDL_Delay,fieldEstadoPedido);
     g_estadoPronto='C';
     CtEmbedTake("pause-kind");
@@ -14913,6 +14930,8 @@ int main(int argc, char** argv) {
   const char* nativeMmpx=getenv("CT_TE_MMPX");
   if(nativeDepth&&!(depthSelected&&*depthSelected)&&!(depthProfile&&*depthProfile)&&
      !(nativeMmpx&&!strcmp(nativeMmpx,"1"))){depthSelected="native";depthProfile=nativeDepth;}
+  // (everything a first scene would read or open while its music plays -- art, the card -- is read here, before the sound)
+  if (g_hostInteractive) { CtSprHdOn(); CtSprMundoOn(); if (CtCenHdOn()) CtCenHdNear(2); if (CtCen25On() || CtMapa25On()) CtGpuWarm(); }
   if (CtCen25On() || CtMapa25On()) Ct25dPoolStart();                     // (cenario_25d.h: a room in pieces shares its rows out the same way)
   if (!Ct25dSelect(depthSelected,depthProfile) ||
       (Ct25dOn(NULL) && CtSettingsGet()->interpolate)) {
@@ -14982,7 +15001,7 @@ int main(int argc, char** argv) {
   int audioOn = (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0);
   SDL_AudioDeviceID audioDev = 0;
   int audioHz = 48000, audioSamplesPerFrame = 0;
-  int16_t* audioBuf = NULL, *audioAlt = NULL, *somSilencio = NULL; int somFolga = 3; long somVazios = 0;
+  int16_t* audioBuf = NULL, *audioAlt = NULL, *somSilencio = NULL; CtSomRitmo som = { CT_SOM_FOLGA_INI, 0, 0 }; long somVazios = 0;
   CtPlayback* audioMods = NULL;
   int audioFxTentou = 0;
   CtOrquestra* audioOrq = NULL;   // The Rainbow Shell: instrumentos do chip trocados por gravações (CT_ORQUESTRA, orquestra.h)
@@ -15021,9 +15040,9 @@ int main(int argc, char** argv) {
     SDL_AudioSpec want, have;
     memset(&want, 0, sizeof want);
     want.freq = audioHz; want.format = AUDIO_S16SYS; want.channels = 2;
-    // The Rainbow Shell: 1024 amostras (21 ms) por pedido, com folga na fila (somFolga, abaixo). CT_SOM_FOLGA=0 volta ao antigo.
-    { const char* e = getenv("CT_SOM_FOLGA"); if (e) somFolga = atoi(e); if (somFolga < 0 || somFolga > 5) somFolga = 3; }
-    want.samples = somFolga ? 1024 : 2048;
+    // The Rainbow Shell: 1024 amostras (21 ms) por pedido, com folga na fila (ct_som_ritmo.h). CT_SOM_FOLGA=0 volta ao antigo.
+    { const char* e = getenv("CT_SOM_FOLGA"); if (e && *e) { som.folga = atoi(e); som.fixa = 1; if (som.folga < 0 || som.folga > CT_SOM_FOLGA_MAX) { som.folga = CT_SOM_FOLGA_INI; som.fixa = 0; } } }
+    want.samples = som.folga ? 1024 : 2048;
     if (audioOn && (!selftest || getenv("CT_AUDIO_FORCE")) && !getenv("CT_NOAUDIO"))
       audioDev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
     if (audioDev || ruleSpc) {
@@ -15032,6 +15051,7 @@ int main(int argc, char** argv) {
         audioSamplesPerFrame = audioHz / 60;            // one NTSC frame's worth (snes/dsp.c's 534@32040*32)
         audioBuf = (int16_t*)calloc((size_t)audioSamplesPerFrame * 2, sizeof(int16_t));
         somSilencio = (int16_t*)calloc((size_t)audioSamplesPerFrame * 2, sizeof(int16_t));
+        { const char* e = getenv("CT_SOM_RECENTE"); if (e && !strcmp(e, "1") && CtEmbedEnabled()) CtSomRecenteAbre(&g_somRecente, audioHz); }
         CtVozOpcao(CtSettingsGet()->vozes);
         CtVozInit(audioHz);                             // The Rainbow Shell: o mapa das vozes (voz.h), na taxa da saída
       }
@@ -15994,6 +16014,7 @@ int main(int argc, char** argv) {
             // most 6 frames (100 ms). The device drains at 48000 Hz, so the queue self-levels and never needs a
             // clear; the dropped block is one 1/60 s at a 100 ms backlog.
             Uint32 q = SDL_GetQueuedAudioSize(audioDev);
+            g_somBaixo = !g_teFast.active && paceQueued && CtSomBaixo(&som, q / 4.0, audioSamplesPerFrame, g_somCusto);
             if ((long)q > paceMaxQ) paceMaxQ = (long)q;
             if (hostTrace() && frameNo % 20 == 0) fprintf(stderr, "host: frame %d audio queue %u B\n", frameNo, (unsigned)q);
             // The frame's samples are taken every tick and only queued under the gate -- the reference's own order
@@ -16003,24 +16024,30 @@ int main(int argc, char** argv) {
               CtAudioSamplesPair(audio,audioBuf,audioAlt,audioSamplesPerFrame);
               memcpy(audioBuf,audioAlt,(size_t)audioSamplesPerFrame*2*sizeof *audioBuf);
             } else CtAudioSamples(audio, audioBuf, audioSamplesPerFrame);
-            if (!g_teFast.active && q <= (Uint32)audioSamplesPerFrame * 4 * (somFolga ? 12 : 6)) {
+            if (!g_teFast.active && q <= (Uint32)audioSamplesPerFrame * 4 * CtSomTeto(&som)) {
               CtVozOpcao(CtSettingsGet()->vozes);                // (a opção pode mudar no F1 durante o jogo)
               CtVozMixGain(audioBuf, audioSamplesPerFrame, CtSettingsGet()->voiceVolume);          // The Rainbow Shell: as vozes dos golpes (só som; desligadas = nada)
+              const int16_t* somCheio = audioBuf; static int16_t somCopia[3200 * 2];   // (the attachment keeps the sound before the volume)
+              if (g_somRecente.anel && audioSamplesPerFrame <= 3200) { memcpy(somCopia, audioBuf, (size_t)audioSamplesPerFrame * 4); somCheio = somCopia; }
               { const CtSettings* st = CtSettingsGet();           // the player's volume (settings.h), on the output only
                 if (st->mute || st->volume < 100) {
                   int g = st->mute ? 0 : st->volume;
                   for (int i = 0; i < audioSamplesPerFrame * 2; i++) audioBuf[i] = (int16_t)(audioBuf[i] * g / 100);
                 } }
               // Fila vazia = o aparelho já está tocando silêncio. Sem folga ela fica sempre no limite, e cada atraso de um
-              // quadro vira outro buraco; com folga (silêncio de somFolga quadros, uma vez) os atrasos pequenos somem.
+              // quadro vira outro buraco; com folga (silêncio de som.folga quadros, uma vez) os atrasos pequenos somem.
               if (q == 0) {
-                if (paceQueued) somVazios++;
+                if (paceQueued) { somVazios++; CtSomSecou(&som, g_hostReanchors); }
                 if (hostTrace()) fprintf(stderr, "host: frame %d audio queue empty\n", frameNo);
-                for (int k = 0; k < somFolga; k++) SDL_QueueAudio(audioDev, somSilencio, (Uint32)audioSamplesPerFrame * 4);
+                for (int k = 0; k < som.folga; k++) {
+                  SDL_QueueAudio(audioDev, somSilencio, (Uint32)audioSamplesPerFrame * 4);
+                  if (paceQueued) CtSomRecentePoe(&g_somRecente, somSilencio, (size_t)audioSamplesPerFrame);   // (the hole is heard there too)
+                }
               }
-              if (somFolga && audioSamplesPerFrame >= 8 && audioSamplesPerFrame <= 3200) {
+              CtSomRecentePoe(&g_somRecente, somCheio, (size_t)audioSamplesPerFrame);
+              if (som.folga && audioSamplesPerFrame >= 8 && audioSamplesPerFrame <= 3200) {
                 static int16_t aj[(3200 + 8) * 2];
-                const int k = somAjusta(audioBuf, audioSamplesPerFrame, aj, q / 4.0, audioSamplesPerFrame * (somFolga + .5), q == 0);
+                const int k = somAjusta(audioBuf, audioSamplesPerFrame, aj, q / 4.0, audioSamplesPerFrame * (som.folga + .5), q == 0);
                 SDL_QueueAudio(audioDev, aj, (Uint32)k * 4);
               } else SDL_QueueAudio(audioDev, audioBuf, (Uint32)audioSamplesPerFrame * 4);
               paceQueued++;
@@ -25918,7 +25945,7 @@ int main(int argc, char** argv) {
   free(fb); free(sidx); free(front); free(pmask); free(btWram); free(menuFb);
   fieldFree(&f);
   if (audioDev) { SDL_PauseAudioDevice(audioDev, 1); SDL_CloseAudioDevice(audioDev); }
-  CtAudioFree(audio); CtPlaybackFree(audioMods); CtOrquestraFree(audioOrq); free(audioAlt); free(audioBuf); free(somSilencio);
+  CtAudioFree(audio); CtPlaybackFree(audioMods); CtOrquestraFree(audioOrq); free(audioAlt); free(audioBuf); free(somSilencio); CtSomRecenteFecha(&g_somRecente);
   CtOverlayShutdown(); CtPresentDestroy(pr); (void)win; SDL_Quit();
   // The run's effect-program coverage, so a check can grade "no opcode of the battles' programs was missing"
   // (CD/1680 kills a slot on an opcode this port has not derived; the count is cumulative over the process).

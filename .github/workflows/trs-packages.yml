@@ -155,6 +155,8 @@ jobs:
         run: |
           set -eu
           # motor: the host's requests, records 5 (30-4D) and 6, the typed description (CtUiTypedLine) with its control
+          cc -std=c11 -O2 -Wall -I motor/src motor/tests/ct_som_ritmo_test.c -lm -o "$RUNNER_TEMP/som-ritmo" && "$RUNNER_TEMP/som-ritmo"
+          cc -std=c11 -O2 -Wall -I motor/src motor/tests/ct_som_recente_test.c -o "$RUNNER_TEMP/som-recente" && "$RUNNER_TEMP/som-recente"
           cc -std=gnu11 -O2 -Werror=format-truncation -I motor/src motor/tests/ct_ui_menu_novo_test.c motor/src/ct_ui_m.c -lm -o "$RUNNER_TEMP/menu-novo"
           env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 TRS_UI_ICONES=1 TRS_UI_RETRATOS=1 "$RUNNER_TEMP/menu-novo" ligado
           env -i TRS_EMBEDDED=1 TRS_UI_ABALONE=1 "$RUNNER_TEMP/menu-novo" pedido_nao

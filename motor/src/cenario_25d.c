@@ -71,15 +71,27 @@ static int parse(int s, const char* path, const char* dir) {
   if (bad || !g_set[s].px || !g_set[s].n) { drop(s); return 0; }
   return 1;
 }
-static int SDLCALL bring(void* v) { const int s = (int)(intptr_t)v; const int ok = parse(s, g_path[s], g_dirOf[s]); if (!ok) fprintf(stderr, "[cenario-25d] RECUSADO: %s\n", g_path[s]); SDL_AtomicSet(&g_st[s], ok ? 2 : -1); return 0; }
+// One reader, one room at a time, the last one asked for first, behind the game in the processor's queue: three rooms read
+// at once took the cores the picture and the sound were using.
+static SDL_mutex* g_readLock; static int g_reading;
+static int SDLCALL bring(void* v) { (void)v;
+  SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
+  for (;;) { int s = -1;
+    SDL_LockMutex(g_readLock); for (int i = 0; i < g_sets; i++) if (SDL_AtomicGet(&g_st[i]) == 1 && (s < 0 || g_used[i] > g_used[s])) s = i;
+    if (s < 0) g_reading = 0; SDL_UnlockMutex(g_readLock); if (s < 0) return 0;
+    const int ok = parse(s, g_path[s], g_dirOf[s]); if (!ok) fprintf(stderr, "[cenario-25d] RECUSADO: %s\n", g_path[s]); SDL_AtomicSet(&g_st[s], ok ? 2 : -1); }
+}
 void CtCen25Want(int set) {
   const int s = set - 1; if (s < 0 || s >= g_sets) return;
-  g_used[s] = ++g_tick; if (SDL_AtomicGet(&g_st[s])) return;
+  if (!g_readLock) { g_readLock = SDL_CreateMutex(); if (!g_readLock) return; }
+  SDL_LockMutex(g_readLock); g_used[s] = ++g_tick; const int st = SDL_AtomicGet(&g_st[s]); SDL_UnlockMutex(g_readLock); if (st) return;
   for (;;) { int n = 0, old = -1;                              // (the room drawn last is never the oldest: the card may still be reading it)
     for (int i = 0; i < g_sets; i++) if (SDL_AtomicGet(&g_st[i]) == 2) { n++; if (old < 0 || g_used[i] < g_used[old]) old = i; }
     if (n < KEEP) break; drop(old); SDL_AtomicSet(&g_st[old], 0); }
-  SDL_AtomicSet(&g_st[s], 1); SDL_Thread* t = SDL_CreateThread(bring, "sala", (void*)(intptr_t)s); if (t) SDL_DetachThread(t); else bring((void*)(intptr_t)s);
+  SDL_LockMutex(g_readLock); SDL_AtomicSet(&g_st[s], 1); const int start = !g_reading; g_reading = 1; SDL_UnlockMutex(g_readLock);
+  if (start) { SDL_Thread* t = SDL_CreateThread(bring, "sala", NULL); if (t) SDL_DetachThread(t); else bring(NULL); }
 }
+int CtCen25Ready(int set) { CtCen25Want(set); return set > 0 && set <= g_sets && SDL_AtomicGet(&g_st[set - 1]) == 2; }
 // At the start only the head of the file is read; CT_CEN_CONFERE=1 (a check of the mod) reads every room whole.
 int CtCen25Load(const char* path, const char* dir) {
   if (g_sets >= SETS) return 0;
@@ -310,7 +322,7 @@ int CtCen25Draw(int set, int areaX, int areaY, int areaW, const CtMotFrame* m, d
   const int W = w * k, H = CT_MOT_H * k; const size_t N = (size_t)W * H;
   CtCen25Want(set);
   if (SDL_AtomicGet(&g_st[s]) == 1) { if (!m->bright) { memset(out, 0, N * 3); return 1; }   // (a black screen does not wait for it)
-    while (SDL_AtomicGet(&g_st[s]) == 1) SDL_Delay(1); }
+    return 0; }                                                // (nor does a lit one: flat meanwhile, see CtCen25Ready)
   if (SDL_AtomicGet(&g_st[s]) != 2) return 0;
   static uint8_t* pic; static float* zb; static size_t cap; static uint8_t* own; static size_t ownCap;   // (own: the game's own sprites as RGBA)
 static uint8_t* room; static float* roomZ; static int roomOk;

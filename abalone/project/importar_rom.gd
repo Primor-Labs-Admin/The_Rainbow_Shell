@@ -348,10 +348,12 @@ func preparo_resultado() -> Dictionary:
 var pid_jogo := -1
 var session_dir := ""
 var embedded := false
+var pular_quadros := "auto"   # video_display.gd PULAR
+var som_recente := false      # o motor guarda os últimos segundos de som para o chamado
 func fechar_sessao() -> void:
 	if session_dir.is_empty():
 		return
-	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","world-map","world-map.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp","ui-janela","ui-janela.tmp","rostos","rostos.tmp"]:
+	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","world-map","world-map.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp","ui-janela","ui-janela.tmp","rostos","rostos.tmp","som-recente.wav","som-recente.wav.tmp"]:
 		DirAccess.remove_absolute(session_dir.path_join(marker))
 	DirAccess.remove_absolute(session_dir)
 	session_dir = ""
@@ -378,6 +380,7 @@ var personagens := ""     # personagens com figura no tema Rebirth, um algarismo
 var ui_abalone := true   # DEV09: interface Abalone no jogo (TUI1); o motor só registra quando integrado
 var menu_batalha_compacto := true   # 13/12/2026 (opção A): menu de combate ao lado de quem age; requer a interface Abalone
 var crono_falante := false
+var cinematicas := false   # 01/01/2027: cinemáticas fora do jogo até segunda ordem do produtor (abertura, demonstração, choque e sumiço da Marle). true = voltam, com a opção em Geral; os arquivos e a preferência de cada jogador ficam guardados
 const INTRO_VIDEO := "res://video/abertura.ogv"
 const CINE_MARLE := "res://video/marle_sumico.ogv"   # 30/12: cinemática do sumiço da Marle no Telepod (720p), motor: TRS_CINE_MARLE
 const CINE_CHOQUE := "res://video/choque_marle.ogv"   # 31/12: Crono esbarra na Marle na Feira (AiGamime), motor: TRS_CINE_CHOQUE
@@ -665,6 +668,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["CT_TE_MAP_PERSIST"] = "1" if map_history and not recovery and not mod_env.is_empty() else "0"
 	env.merge(native_visual_env(classic,recovery,env),true)
 	env["CT_TE_ADAPTIVE"] = "0"
+	env["CT_PULAR_QUADROS"] = pular_quadros if pular_quadros in ["0","1","2","3"] else ""
+	env["CT_SOM_RECENTE"] = "1" if som_recente else ""
 	# Set only for the child, after the mod environment whitelist.
 	env["TRS_ABALONE_SESSION"] = "1"
 	env["TRS_BOOT_PICK"] = boot_pick
@@ -750,9 +755,9 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 			env["TRS_CRONO_CATALOGO"] = crono_root.path_join("idioma_textos_jogo/crono_en.txt")
 	env["TRS_MODERN_BHUD"]="1" if embedded and not mod_env.is_empty() and env["TRS_UI_ABALONE"]!="1" else ""
 	env["TRS_HOST_FILTERS"]="1" if embedded else ""
-	env["TRS_INTRO_VIDEO"]="1" if embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(INTRO_VIDEO) else ""
-	env["TRS_DEMO_VIDEO"]="1" if embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(DEMO_VIDEO) else ""
-	env["TRS_CINE_VIDEO"]="1" if embedded and videos_aigamime and not classic and not recovery and (ResourceLoader.exists(CINE_MARLE) or ResourceLoader.exists(CINE_CHOQUE)) else ""   # 31/12: cinemáticas da Feira (choque e sumiço da Marle), vídeos do AiGamime: seguem a opção
+	env["TRS_INTRO_VIDEO"]="1" if cinematicas and embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(INTRO_VIDEO) else ""
+	env["TRS_DEMO_VIDEO"]="1" if cinematicas and embedded and videos_aigamime and not classic and not recovery and ResourceLoader.exists(DEMO_VIDEO) else ""
+	env["TRS_CINE_VIDEO"]="1" if cinematicas and embedded and videos_aigamime and not classic and not recovery and (ResourceLoader.exists(CINE_MARLE) or ResourceLoader.exists(CINE_CHOQUE)) else ""   # 31/12: cinemáticas da Feira (choque e sumiço da Marle), vídeos do AiGamime: seguem a opção
 	env["TRS_FRAME_NATIVO"]="1" if embedded else ""  # DEV09: quadro nativo (TAF2), ampliado pelo Abalone
 	env["TRS_HOST_PID"]=str(OS.get_process_id()) if embedded else ""
 	var anterior := {}
