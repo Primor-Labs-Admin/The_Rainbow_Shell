@@ -1,4 +1,4 @@
-# Proposta: salas 3D transformadas em imagem (análise, nada implementado)
+# Proposta: salas 3D transformadas em imagem (análise inicial; adotada: ver ECONOMIA_DE_RECURSOS.md)
 
 Ideia do produtor: montar a sala em 3D, gravar o resultado como imagem e mostrar só a imagem, já que a câmera não gira.
 

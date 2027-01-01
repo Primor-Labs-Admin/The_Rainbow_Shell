@@ -1,7 +1,14 @@
 // sala_imagem.c -- uma sala 3D (src/cenario_25d.h) gravada como imagem: a cor e, ponto a ponto, a distância. Usa o próprio
 // desenho do motor, com a câmera parada no meio da faixa por onde ela anda. Chamado por tools/sala_em_imagem.py.
 //   sala_imagem PASTA relevo_x.txt X D SAIDA   ->  SAIDA.ppm (cor), SAIDA.z (16 bits), e na tela: medidas e a linha `imagem`
+// Compilar (da raiz do repositório; precisa do SDL2):
+//   gcc -O3 -DNDEBUG -DCT_ARTE_COMPACTA -I motor/src -I motor/webp $(sdl2-config --cflags) motor/tools/sala_imagem.c motor/src/{cenario_hd,cenario_gpu,mapa_25d,sprite_png,sprite_hd,viagem_3d,vis25d}.c motor/webp/src/*/*.c $(sdl2-config --libs) -lm -ldl -o sala_imagem
 #include "../src/cenario_25d.c"
+#include "../src/assets.h"
+#include "../src/scene.h"
+const uint8_t* CtAssetGet(const CtAssets* a, uint32_t t, uint32_t i, uint32_t* n) { (void)a; (void)t; (void)i; (void)n; return NULL; }   // (os dados do jogo não entram aqui)
+int CtAssetsValidate(const uint8_t* d, long n) { (void)d; (void)n; return 0; }
+int CtComposeSpriteBox(const uint8_t* b, uint32_t n, int f, uint8_t* o, uint8_t* p, int* x) { (void)b; (void)n; (void)f; (void)o; (void)p; (void)x; return 0; }
 enum { K = 4, SS = 3 };
 int main(int c, char** v) {
   if (c != 6) return 2;

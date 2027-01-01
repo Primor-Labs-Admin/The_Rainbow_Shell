@@ -37,7 +37,7 @@ python3 tools/compacta_pacote.py arte ARTE_ORIGINAL prontos
 python3 tools/compacta_pacote.py sons Vozes_original.trsmod vozes
 (cd vozes && python3 -I ../tools/trsmod.py empacotar voz_crono voz_marle voz_lucca voz_robo voz_frog voz_ayla voz_magus voz_duplas golpes_novos -o ../mods/Vozes.trsmod --nome Vozes --versao R14.25)
 python3 tools/corrige_salas.py prontos/dobra_viva/mundo_25d/salas   # docs/SALAS_SUMICOS_E_SAIDAS.md
-python3 -I tools/sala_em_imagem.py GRAVADOR prontos/dobra_viva/mundo_25d/salas   # só na versão de prova: docs/SALAS_EM_IMAGEM_PROVA.md
+python3 -I tools/sala_em_imagem.py GRAVADOR prontos/dobra_viva/mundo_25d/salas   # obrigatório: docs/ECONOMIA_DE_RECURSOS.md
 TRS_PRONTOS=prontos bash scripts/te_pacote_final.sh SAIDA MOTOR SDL GODOT mods
 ```
 
