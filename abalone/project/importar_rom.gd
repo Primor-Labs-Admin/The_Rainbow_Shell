@@ -353,7 +353,7 @@ var som_recente := false      # o motor guarda os últimos segundos de som para 
 func fechar_sessao() -> void:
 	if session_dir.is_empty():
 		return
-	for marker in ["paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","world-map","world-map.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp","ui-janela","ui-janela.tmp","rostos","rostos.tmp","som-recente.wav","som-recente.wav.tmp"]:
+	for marker in ["mini-on","mini-off","paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","world-map","world-map.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp","ui-janela","ui-janela.tmp","rostos","rostos.tmp","som-recente.wav","som-recente.wav.tmp"]:
 		DirAccess.remove_absolute(session_dir.path_join(marker))
 	DirAccess.remove_absolute(session_dir)
 	session_dir = ""
@@ -372,6 +372,7 @@ var erro_jogo := ""
 var auto_checkpoint := false
 var quick_checkpoint := false
 var map_history := false
+var minimapa := true          # o mapinha do mundo no canto; a caixa do Start liga e desliga durante a partida
 var tema_visual := "abalone"
 var adaptive_render := false
 var mmpx := false
@@ -433,7 +434,7 @@ func jogar(recovery: bool = false, boot_pick: String = "", boot_sha: String = ""
 
 func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: String = "", boot_sha: String = "", classic: bool = false) -> bool:
 	erro_jogo = ""
-	if not boot_pick.is_empty() and (recovery or (boot_pick != "new" and (boot_pick not in ["1","2","3","4","5","6","7","8","9","estado","estado2","estado3"] or boot_sha.length()!=64))):
+	if not boot_pick.is_empty() and (recovery or (boot_pick != "new" and (boot_pick not in ["1","2","3","4","5","6","7","8","9","mais1","mais2","mais3","mais4","mais5","mais6","mais7","mais8","mais9","estado","estado2","estado3"] or boot_sha.length()!=64))):
 		erro_jogo = "Seleção de início inválida."
 		return false
 	if pid_preparo > 0:
@@ -666,13 +667,15 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["CT_TE_AUTOSAVE"] = "1" if auto_checkpoint and not recovery and not classic else "0"
 	env["CT_TE_QUICKSAVE"] = "1" if quick_checkpoint and not recovery and not classic else "0"
 	env["CT_TE_MAP_PERSIST"] = "1" if map_history and not recovery and not mod_env.is_empty() else "0"
+	env["CT_MINIMAPA"] = "1" if minimapa and not classic and not recovery and not mod_env.is_empty() else "0"
 	env.merge(native_visual_env(classic,recovery,env),true)
 	env["CT_TE_ADAPTIVE"] = "0"
 	env["CT_PULAR_QUADROS"] = pular_quadros if pular_quadros in ["0","1","2","3"] else ""
 	env["CT_SOM_RECENTE"] = "1" if som_recente else ""
 	# Set only for the child, after the mod environment whitelist.
 	env["TRS_ABALONE_SESSION"] = "1"
-	env["TRS_BOOT_PICK"] = boot_pick
+	env["TRS_BOOT_PICK"] = boot_pick.trim_prefix("mais")
+	env["TRS_NOVO_JOGO_MAIS"] = "1" if boot_pick.begins_with("mais") else ""
 	env["TRS_BOOT_SLOT_SHA"] = boot_sha
 	fechar_sessao()
 	var session_base := _dados

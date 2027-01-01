@@ -1,5 +1,6 @@
 // move.c -- field objects: movement, the event-script runner and its opcode handlers, and the sprite
 // animation pipeline (enqueue, drain, release, draw). See move.h and disasm/notes/field_tick.md.
+#include <string.h>
 #include <stdio.h>
 #include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 // A byte of the ROM the sprite engine reads (the sprite tables, frames, palettes, tiles): the container's named
@@ -678,23 +679,26 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
   int rec = (0x2600 + pc * 0x50) & 0xFFFF;               // 8D91 $4202 = $C0 / 8D97 $4203 = 50 -> 8DA9 $4216 + 2600
   r[0x04CB] = 0x01;                                      // 8D9B LDA #01 / 8D9D STA $CB
   r[0x04C5] = (uint8_t)item;                             // 8D9F LDA $C9 / 8DA1 STA $C5
-  int ok = (size_t)romLen > 0x28DE2;
+  // C2:88A7, the first id of each kind (weapon, armor, helmet, relic) and the end; C2:894F, the record's place for it; C2:8DDF, the empty
+  // ids. Kept here: the container has no table for them, and a zero read put the item over the character's own id (+00).
+  static const uint8_t first[5] = { 0x00, 0x5A, 0x7B, 0x94, 0xBC }, place[4] = { 0x29, 0x28, 0x27, 0x2A };
+  (void)rom; (void)romLen;
   if (item == 0) {                                       // 8DA5 BNE ->8DE3
     int k = (rec == 0x2790) ? 1 : 0;                     // 8DA7 STZ $CC / 8DB3 CMP #2790 / 8DB8 INC $CC
     r[0x04C3] = (uint8_t)rec; r[0x04C4] = (uint8_t)(rec >> 8);       // 8DB1 STA $C3
     for (; k < 4; k++)                                   // 8DBA-8DD8
-      r[(rec + (ok ? MR(0x2894F + k) : 0)) & 0xFFFF] = ok ? MR(0x28DDF + k) : 0;   // 8DBC / 8DC9 / 8DCD STA $0000,Y
+      r[(rec + place[k]) & 0xFFFF] = first[k];   // 8DBC / 8DC9 / 8DCD STA $0000,Y
     r[0x04CC] = 0x04; r[0x04CD] = 0x00;
     ctVmC28D1C(r, rec);                                  // 8DDA LDY $C3 / 8DDC JMP C2/8D1C
     return r[rec + 3] | (r[rec + 4] << 8);
   }
   int x = 0;                                             // 8DE3 JSR C2/8881
-  while (x < 4 && item >= (ok ? MR(0x288A8 + x) : 0xFF)) x++;     // 8887 CMP $C288A8,X / BCC / INX / CPX #04
-  r[0x04CE] = (uint8_t)(item - (ok ? MR(0x288A7 + x) : 0)); r[0x04CF] = 0x00;   // 8892 SEC / SBC $C288A7,X
+  while (x < 4 && item >= first[x + 1]) x++;     // 8887 CMP $C288A8,X / BCC / INX / CPX #04
+  r[0x04CE] = (uint8_t)(item - (x < 4 ? first[x] : first[4])); r[0x04CF] = 0x00;   // 8892 SEC / SBC $C288A7,X
   r[0x04CC] = (uint8_t)x; r[0x04CD] = 0x00;              // 889D TXA / STA $04CC / STZ $04CD
   if (x >= 4) return 0x0004;                             // 8DE6 LDX $CC / CPX #0004 / BCS ->8E1D (A = 8881's TXA)
   r[0x04C3] = (uint8_t)rec; r[0x04C4] = (uint8_t)(rec >> 8);         // 8DF5 STA $C3
-  int slot = (rec + MR(0x2894F + x)) & 0xFFFF;           // 8DF7 LDA $C2894F,X / ADC $C3 / TAX
+  int slot = (rec + place[x]) & 0xFFFF;           // 8DF7 LDA $C2894F,X / ADC $C3 / TAX
   r[0x04C9] = r[slot];                                   // 8E04 LDA $0000,X / 8E07 STA $C9
   ctVmC2_8791(r);                                        // 8E09 JSR C2/8791
   r[0x04C9] = r[0x04C5];                                 // 8E0C LDA $C5 / 8E0E STA $C9
@@ -818,6 +822,22 @@ static int ctVmC2Gate(uint8_t* r, const uint8_t* rom, int romLen, int leaf, int 
   int ey = ctVmC2Epilogue(r, rom, romLen);               // 8C4F JSR C2/834D
   if (exitY) *exitY = ey;
   return a & 0xFF;                                       // 8C52 LDA #00 / XBA / 8C55 LDA $C1
+}
+
+// FF/FAED (see move.h). FF:FBC1: slot+0000 -> $7E:2400, 0x580 bytes; slot+05B0 -> $7E:2C23, 0x33.
+void CtNewGamePlus(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* save, const uint8_t* charBase, const uint8_t* prop) {
+  static const uint8_t slot[4] = { 0x27, 0x28, 0x2A, 0x29 };   // FF:FBCF: body, head, relic, weapon
+  memcpy(r + 0x2400, save, 0x580);                       // FB0E-FB39
+  memcpy(r + 0x2C23, save + 0x5B0, 0x33);
+  r[0x101E0] = save[0x7E3];                              // FB3F LDA $3007E3,X / FB43 STA $7F01E0
+  for (int pc = 6; pc >= 0; pc--)                        // FB4B-FB8E
+    for (int k = pc == 5 ? 2 : 3; k >= 0; k--)           // FB6D CMP #0190 / DEC $04: Ayla's fists are no item
+      (void)ctVmC2Gate(r, rom, romLen, 10, pc, charBase[pc * 0x50 + slot[k]], NULL);   // FB82 LDA #0A / JSL C2/8004
+  (void)ctVmC2Gate(r, rom, romLen, 6, 0, 0, NULL);       // FB90
+  (void)ctVmC2Gate(r, rom, romLen, 7, 0, 0, NULL);       // FB96
+  for (int x = 0; x < 0xF2; x++) { const int id = r[0x2400 + x];   // FB9C-FBB7
+    if (id && id < 0xF3 && (prop[id] & 0x10)) r[0x2400 + x] = r[0x2500 + x] = 0; }
+  r[0x101CF] = 0x10;                                     // FBB9
 }
 
 // C0/39E1 and C0/39F4 -- the two OBJ palette-row shifts op 0xD4 runs when it compacts the party.

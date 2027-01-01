@@ -738,6 +738,7 @@ func _load_choices() -> void:
 	converter.auto_checkpoint = v.get(".auto_checkpoint",false)==true
 	converter.quick_checkpoint = v.get(".quick_checkpoint",false)==true
 	converter.map_history = v.get(".map_history",false)==true
+	converter.minimapa = v.get(".minimapa",true)!=false
 	converter.adaptive_render = false
 	converter.mmpx = false
 	dedither_on = false
@@ -808,6 +809,7 @@ func _save_choices() -> void:
 	saved[".auto_checkpoint"] = converter.auto_checkpoint
 	saved[".quick_checkpoint"] = converter.quick_checkpoint
 	saved[".map_history"] = converter.map_history
+	saved[".minimapa"] = converter.minimapa
 	saved[".adaptive_render"] = converter.adaptive_render
 	saved[".mmpx"] = converter.mmpx
 	saved[".filtro_abalone"] = filtro_abalone
@@ -1392,6 +1394,7 @@ func _menu_linhas_base(tab: String) -> Array:
 				rows.append(_line("secao","Retratos","","secao"))
 				_append_retratos_row(rows)
 				rows.append(_line("secao","Mapa","","secao"))
+				rows.append(_line("minimapa","Minimapa do mapa-múndi","Ligado" if converter.minimapa else "Desligado","escolha","Um mapinha sempre visível no canto superior esquerdo enquanto você anda pelo mundo. Também pode ser ligado ou desligado durante a partida, na caixa do Start."))
 				rows.append(_line("map_history","Minimapa e áreas exploradas","Ligado" if converter.map_history else "Desligado","escolha","Mostra as células visitadas no mapa-múndi. F7 alterna entre pequeno, ampliado e oculto. Dourado: posição atual; verde: visitado; escuro: desconhecido. Histórico gravado com o slot. Vale na próxima partida."))
 			if option_group==1:
 				rows.append(_line("secao","Vozes","","secao"))
@@ -1855,6 +1858,10 @@ func _menu_mudar(id: String, delta: int) -> void:
 		var junto_mb := _req_ui("o menu de combate compacto") if converter.menu_batalha_compacto else ""
 		_save_choices()
 		_msg("Menu de combate: " + ("compacto, ao lado de quem age." if converter.menu_batalha_compacto else "clássico, a faixa larga embaixo.") + " Vale na próxima partida." + junto_mb)
+		return
+	if id=="minimapa":
+		_minimapa_alternar()
+		_msg("Minimapa ligado." if converter.minimapa else "Minimapa desligado.")
 		return
 	if id in ["map_history","adaptive_render","ui_abalone"]:
 		if id=="ui_abalone":
@@ -2647,7 +2654,12 @@ func _play(original: bool = false, recovery: bool = false, boot_pick: String = "
 	if _busy():
 		_msg("Aguarde a operação em curso ou feche o jogo.")
 		return
-	if not boot_pick.is_empty() and boot_pick!="new":
+	if boot_pick.begins_with("mais"):
+		var mais := _native_slot_request(int(boot_pick.trim_prefix("mais"))-1)
+		if mais.is_empty() or mais["sha"]!=boot_sha:
+			_msg("A partida selecionada mudou ou está inválida. Escolha novamente.")
+			return
+	elif not boot_pick.is_empty() and boot_pick!="new":
 		var request := _estado_request(["estado","estado2","estado3"].find(boot_pick)+1) if boot_pick in ["estado","estado2","estado3"] else _native_slot_request(int(boot_pick)-1)
 		if request.is_empty() or request["pick"]!=boot_pick or request["sha"]!=boot_sha:
 			_msg("A partida selecionada mudou ou está inválida. Escolha novamente.")
@@ -2864,6 +2876,13 @@ func _menu_ativar(id: String) -> void:
 		var request := _native_slot_request(int(id.trim_prefix("native_slot:")))
 		if request.is_empty(): _msg("Partida inválida ou ausente."); return
 		_play(false,false,request["pick"],request["sha"]); return
+	if id=="novo_mais":
+		play_mode="mais"; _msg("Escolha a partida que entrega os níveis e os itens."); return
+	if id.begins_with("mais_slot:"):
+		if play_mode!="mais": return
+		var request := _native_slot_request(int(id.trim_prefix("mais_slot:")))
+		if request.is_empty(): _msg("Partida inválida ou ausente."); return
+		_play(false,false,"mais"+String(request["pick"]),request["sha"]); return
 	if id=="new_game":
 		_play(false,false,"new"); return
 	if id=="rsave_open":
@@ -3210,6 +3229,16 @@ func _play_rows() -> Array:
 				var request:=_native_slot_request(n)
 				var date:=_date_for_slot(base+suffix,n%3,request.get("sha",""))
 				rows.append(_line("native_slot:%d" % n,"Jogo %d" % (n+1),date if not date.is_empty() else "Data desconhecida","acao",_slot_desc(bytes,n%3)+"\nA: iniciar diretamente a partida selecionada."))
+		rows.append(_line("novo_mais","Novo jogo +","","acao","Começa a história de novo levando de uma partida salva os níveis, as técnicas e os itens. Como no original, o ouro e os itens da história ficam para trás, e todos começam com o equipamento simples (o bom vai na bolsa). A partida escolhida não é alterada."))
+		rows.append(_line("play_back","Voltar","","acao","Retorna ao menu Jogar."))
+	elif play_mode=="mais":
+		for n in range(9):
+			var suffix: String="" if n<3 else ".page%d" % (floori(n/3.0)+1)
+			var bytes:=_save_bytes(base+suffix)
+			if _slot_valid(bytes,n%3):
+				var request:=_native_slot_request(n)
+				var date:=_date_for_slot(base+suffix,n%3,request.get("sha",""))
+				rows.append(_line("mais_slot:%d" % n,"Jogo %d" % (n+1),date if not date.is_empty() else "Data desconhecida","acao",_slot_desc(bytes,n%3)+"\nA: começar um Novo jogo + a partir desta partida."))
 		rows.append(_line("play_back","Voltar","","acao","Retorna ao menu Jogar."))
 	elif play_mode=="rsave_export":
 		for n in range(9):
@@ -4298,7 +4327,7 @@ func _start_pause_build() -> void:
 	list.add_child(fio_titulo)
 	# "Menu do Rainbow Shell" (índice 5, no fim para não mudar os outros): o mesmo que o Home. No Windows a Xbox Game Bar
 	# toma o botão central do controle e o Home nunca chega ao jogo; por aqui qualquer controle abre o menu do Abalone.
-	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell","Carregar estado","Enviar chamado"]:
+	for label in ["Continuar","Salvar","Sair","Salvar e sair","Avanço rápido 2× (experimental)","Menu do Rainbow Shell","Carregar estado","Enviar chamado","Minimapa: ligado"]:
 		var button := Button.new()
 		button.text=label
 		button.custom_minimum_size=Vector2(0,48)
@@ -4316,12 +4345,14 @@ func _start_pause_build() -> void:
 	start_pause_buttons[5].pressed.connect(_start_pause_abrir_menu)
 	start_pause_buttons[6].pressed.connect(_estado_carregar_escolher)
 	start_pause_buttons[7].pressed.connect(_chamado_abrir)
-	var icones := [7,5,9,10,11,12,8,3]                  # os do tema Rebirth, na ordem dos botões
+	start_pause_buttons[8].pressed.connect(_minimapa_alternar)
+	var icones := [7,5,9,10,11,12,8,3,2]                  # os do tema Rebirth, na ordem dos botões
 	for i in icones.size(): start_pause_buttons[i].set_meta("icone",icones[i])
 	title.set_meta("medalha",true)
 	title.add_child(PainelAbalone.Janela.Cena.new(start_pause_panel,start_pause_buttons))
 	# Keep existing indices for controller mappings/regressions; display load next to save.
 	list.move_child(start_pause_buttons[6],start_pause_buttons[2].get_index())
+	list.move_child(start_pause_buttons[8],start_pause_buttons[5].get_index())
 	list.add_child(PainelAbalone.Fio.new())
 	start_pause_note = Menu._rotulo(ESTADO_NOTA,15,Menu.AZUL)
 	list.add_child(start_pause_note)
@@ -4348,11 +4379,26 @@ func _start_pause_aplicar_tema() -> void:
 		start_pause_panel.reset_size()
 		start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT if rebirth else Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE,24 if rebirth else 0)
 
+# O mapinha do canto, no mapa-múndi: vale na hora com a partida aberta, e fica guardado para as próximas.
+func _minimapa_alternar() -> void:
+	converter.minimapa=not converter.minimapa
+	if _game_running() and not converter.session_dir.is_empty():
+		DirAccess.remove_absolute(converter.session_dir.path_join("mini-off" if converter.minimapa else "mini-on"))
+		_embed_marker("mini-on" if converter.minimapa else "mini-off")
+	_save_choices()
+	_minimapa_rotulo()
+
+func _minimapa_rotulo() -> void:
+	if start_pause_buttons.size()>8:
+		start_pause_buttons[8].text="Minimapa: ligado" if converter.minimapa else "Minimapa: desligado"
+
 func _start_pause_show() -> void:
 	_start_pause_aplicar_tema()
 	menu.hide()
 	start_pause_panel.show()
 	start_pause_buttons[4].disabled=live_original
+	start_pause_buttons[8].disabled=live_original or pending_recovery
+	_minimapa_rotulo()
 	# Numa sessão de recuperação a bateria é outra: o estado não teria como voltar pelo Continuar.
 	start_pause_buttons[1].disabled=pending_recovery
 	start_pause_buttons[3].disabled=pending_recovery
@@ -4384,7 +4430,7 @@ func _start_pause_input(event: InputEvent) -> bool:
 		return true
 	if _start_pause_action(event,"up") or _start_pause_action(event,"down"):
 		var available: Array[Button]=[]
-		for idx_ in [0,1,6,2,3,4,5,7]:
+		for idx_ in [0,1,6,2,3,4,8,5,7]:
 			var b:=start_pause_buttons[idx_]
 			if not b.disabled: available.append(b)
 		var idx:=0

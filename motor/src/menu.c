@@ -5052,6 +5052,7 @@ void CtMenuRenderSave(const CtMenuHost* h, uint8_t* fb, int cursor) {
 //                   0) $79 = 3 = New Game. Then $0054 = $79.
 //   chapter / era   the two ROM string tables baked in menu_loader.h (citations there).
 
+const unsigned char* CtMenuItemProps(void) { return ctItemProp; }
 // C2/E7C3's occupancy scan, as the four bytes the ROM keeps at $0D49..$0D4C. Returns the number of occupied save
 // slots (0..3).
 int CtMenuLoaderOccupancy(const CtMenuHost* h, unsigned char* occ) {

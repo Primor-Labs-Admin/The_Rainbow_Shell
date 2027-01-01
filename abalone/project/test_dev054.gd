@@ -54,7 +54,7 @@ func run() -> void:
 	h.play_mode="main";h._menu_ativar("new_game");check(h.pending_boot_pick=="new")
 	for pg in range(3): check(h._save_bytes(base+("" if pg==0 else ".page%d" % (pg+1)))==pages[pg])
 	h.status="Bancada sintética — sem dados comerciais."
-	m.abrir_jogar(false);h.play_mode="native";m.atualizar();check(m.linhas.size()==10)
+	m.abrir_jogar(false);h.play_mode="native";m.atualizar();check(m.linhas.size()==11)
 	check(m.play_preview.visible and m.play_preview.texture!=null)
 	await process_frame
 	if DisplayServer.get_name()!="headless":

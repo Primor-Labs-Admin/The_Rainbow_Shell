@@ -16,6 +16,11 @@ Muda só a imagem: posição, colisão e regras continuam as do jogo.
 - **Aprovação:** os sete desenhos novos aprovados pelo produtor em 30/12/2026; a Epoch, em 26/12/2026.
 - **Tema Rebirth:** com a opção ligada, as nuvens e a água próprias do tema dão lugar às do jogo.
 
+## O que voa e o que gira
+`mundo.txt` aceita `quadro ANIM CEL [N T]`: N células seguidas, T quadros cada. Assim entram as gaivotas, as posições da Epoch e o redemoinho do mar
+(16 células; a arte inteira fica na metade de baixo do objeto original e a de cima recebe uma célula vazia, para não partir na borda da tela).
+Geração: `tools/cenarios/mapa_vivos.py` (`nuvens`, `gaivota`, `epoch`, `redemoinho`).
+
 ## Desempenho
 Com a opção ligada o mapa sai em 4x. O motor recompunha a tela toda; agora amplia o quadro pronto e recompõe só as caixas em
 volta dos personagens (`owRasterNative`, quando não está entre dois quadros).

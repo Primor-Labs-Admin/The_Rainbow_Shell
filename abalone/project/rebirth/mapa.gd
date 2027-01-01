@@ -120,7 +120,7 @@ static func _mostrador(ci: CanvasItem, m: Dictionary, largura: float, s: Vector2
 	var u := s.y
 	var fio := maxf(u * 0.25, 1.0)
 	var raio := RAIO * u
-	var c := Vector2(largura * s.x - (RAIO + MARGEM) * u, (RAIO + MARGEM) * u)
+	var c := Vector2.ONE * (RAIO + MARGEM) * u
 	Menu.brilho(ci, Rect2(c - Vector2.ONE * raio * 1.5, Vector2.ONE * raio * 3.0), Color(0, 0.01, 0.04, 0.75))
 	ci.draw_circle(c, raio, Color(0.015, 0.04, 0.10, 0.80), true, -1.0, true)
 	var pos: Vector2 = m["pos"]

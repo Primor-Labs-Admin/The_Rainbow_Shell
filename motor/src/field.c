@@ -18623,6 +18623,7 @@ int main(int argc, char** argv) {
               if (selftest) printf("loader: %s row %d -> %d\n", uE ? "Up" : "Down", was, ldrCur);
             }
             /* Only at the loader's own ready substate; consume once. */
+            int ldrMais = -1;                                // the save a New Game+ takes from
             int ldrEstado = 0;                               // this A loads the pause's state, not a battery slot
             if (abaloneBootPick != -2) {
               if (abaloneBootPick == CT_TE_BOOT_ESTADO) { ldrCur = 0; ldrEstado = 1; }
@@ -18634,6 +18635,7 @@ int main(int argc, char** argv) {
                   fprintf(stderr,"[boot-pick] selection changed before load; refusing\n"); return 74;
                 }
                 ldrCur = abaloneBootPick%3;
+                { const char* mais = getenv("TRS_NOVO_JOGO_MAIS"); if (mais && !strcmp(mais, "1")) { ldrMais = ldrCur; ldrCur = CT_MENU_SAVE_SLOTS; } }
               } else ldrCur = CT_MENU_SAVE_SLOTS;
               abaloneBootPick = -2; aE = 1;
             }
@@ -18667,6 +18669,12 @@ int main(int argc, char** argv) {
                 // E666 `LDA $30:7FE1 / STA $299E` -- the snapshot half of the playthrough counter (FF/FA6F compares
                 // it). The blank-cart route (C2/8000's short circuit) does not take it; it zeroes $30:7FE1/7FE2.
                 s7[0x299E] = fieldSram()[0x1FE1];            // E666/E66A
+                if (ldrMais >= 0) {                          // E6C5, New Game+: the host asked for it and for the slot (TRS_NOVO_JOGO_MAIS; the
+                  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);   //   cart's own prompt waits on $30:7FE2, the cleared-game mark)
+                  s7[0x0414] = (uint8_t)ldrMais;             // E6D5
+                  CtNewGamePlus(s7, rom, (int)rl, fieldSram() + CtMenuSaveSlotBase(ldrMais), ctCharBase, CtMenuItemProps());   // E6D8 JSL FF/FAED
+                  fprintf(stderr, "[novo-jogo-mais] jogo %d: niveis, tecnicas e itens levados para a nova partida\n", g_sramPage * 3 + ldrMais + 1);
+                }
                 fieldLoaderStereo(s7);                       // E683 -> E694 (the cheat arm E673 is not ported)
                 s7[0x0100] = 0; s7[0x0101] = 0;              // the reboot re-enters scene 0 (a wipe does not clear
                 ldrPendSlot = -1;                            //   $0100, C0/0066's X)

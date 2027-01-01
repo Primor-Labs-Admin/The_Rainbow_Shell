@@ -81,3 +81,17 @@ python tools/cenarios/castelo.py galeria G_ab.exr 16 porta
 python tools/cenarios/instala.py G.exr FOTO441 SALAS 441 castelo_galeria 224 112 5000 4 -208 -104 1,1,1,1,1.05 \
        porta=G_ab.exr,PX,PY,264,96 area=24,8,400,208                    # PX,PY: castelo.vao("galeria")
 ```
+
+## Mapa-múndi (ano 1000)
+O mundo inteiro é renderizado uma vez e guardado como imagens 2D com altura: 25 regiões, 12 MB. O jogo não carrega modelos 3D no mapa.
+
+- `mapa.txt`: `regiao LOC X Y TERRENO.png OBJETOS.png MARCAS.txt [AGUA.png]`, `cor`, `mini X.png` (antes das regiões a que pertence) e `nuvens X.png HASH`. No máximo 32 linhas
+  com imagem; o lançador recusa o que fugir disso (`mods.gd`).
+- Região por cima de outra: se TODAS as marcas dela batem com o mapa do momento, ela vale inteira (é assim que a floresta da Fiona muda sem emenda). Renderize a variante com
+  32 px de folga em volta.
+- Passos: `tools/cenarios/mapa_tudo.sh` e `mapa_instala.py` (preenche o chão que ficou no escuro debaixo dos objetos).
+- Prova: sempre em jogo, com os sprites HD ligados.
+
+### Minimapa
+Fica no canto superior esquerdo, sempre visível no mapa. `CT_MINIMAPA=1` liga no início; com a partida aberta, o lançador manda `mini-on` / `mini-off`. Opção na caixa do Start e em
+Configurações (`.minimapa`, ligado de fábrica). No modo Original e na recuperação ele não aparece.

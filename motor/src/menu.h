@@ -524,6 +524,7 @@ int CtMenuSaveBootScan(const unsigned char* sram, long sramLen,
 
 // ---- The load screen (menu mode 0 / screen $0E, C2/E60B). Rows 0..2 = the save slots, 3 = "New Game". The
 // citations are in the block comment over CtMenuRenderLoader in menu.c.
+const unsigned char* CtMenuItemProps(void);                           // $7700[0..F2], the item flags
 int  CtMenuLoaderOccupancy(const CtMenuHost* h, unsigned char* occ);   // $0D49..$0D4C (occ may be NULL)
 int  CtMenuLoaderStep(const CtMenuHost* h, int row, int up);           // C2/E743 (up = $005A bit3)
 // The screen's own $7E:9380 node graph (C2/EA27, stride 6). `dir` is the ROM's index from its $F5 scan: 0 Right,

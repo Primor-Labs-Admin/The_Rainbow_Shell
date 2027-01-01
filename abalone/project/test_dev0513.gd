@@ -68,7 +68,7 @@ func run():
 	ck(m.linhas.map(func(r):return r.id)==["continue_saved","load_state","native_slots","srm_open","new_game"],"pause save keeps the five options")
 	ck(m.linhas[1].tipo=="acao","pause save: Continue from where I stopped is an action")
 	DirAccess.remove_absolute(folder.path_join("ct_sram.srm.estado"));m.atualizar()
-	h._menu_ativar("native_slots");ck(m.linhas[0].id=="native_slot:0" and m.linhas.size()==2,"native slot preserved")
+	h._menu_ativar("native_slots");ck(m.linhas[0].id=="native_slot:0" and m.linhas.map(func(r):return r.id)==["native_slot:0","novo_mais","play_back"],"native slot preserved")
 	ck(h._save_bytes(folder.path_join("ct_sram.srm"))==battery,"save unchanged")
 	m.abrir_inicio()
 	root.mode=Window.MODE_WINDOWED
