@@ -60,14 +60,15 @@ tapete(96, 160, 352, 207)
 
 - **Uma planta serve a muitas cenas.** Compare antes os mapas: 38 e 79 são o mapa da 21; 23 e 25, o da 22; 440 e 486 a 489, o da 26.
   A linha `igual 22 23 25` do `cenario.txt` diz isso ao motor: as outras cenas usam as mesmas salas, sem guardar nada de novo.
-- **O castelo do ano 600** (120 e 206; 121 a 124; 468 e 480) é a mesma planta com outras cores: o `instala.py` só muda o tom da
-  pedra e do pano e usa a distância do ano 1000.
+- **O castelo do ano 600** (120 e 206; 121 a 124; 468 e 480) é a mesma planta com outras cores: o `instala.py` muda o tom da
+  pedra e do pano e usa a distância do ano 1000. Só o salão tem distância própria, porque em 600 há dois tronos
+  (`castelo.py salao S.exr 16 600` desenha o pedaço, `troca=` põe no lugar). Antes de dizer que dois mapas são iguais, olhe-os inteiros.
 - **Cada sala é uma imagem** (`area=X,Y,L,A`), para carregar só o que se vê. A cena 21 é uma só, porque trono e entrada se avistam.
 - **O vazio em volta** sai do contorno do mapa, ponto a ponto pela distância, na cor com que o motor cobre o resto da tela.
 - **Porta de madeira:** a sala é gravada com ela aberta (`castelo.py SALA SAIDA_ab.exr 16 porta` desenha só o vão) e a fechada é um
   recorte que aparece enquanto o jogo mostra a porta fechada.
 - **Setas de saída** (`SAIDAS`): no mapa do jogo, a beira do chão avança 8 pontos onde se sai por baixo. É ali que vai a seta.
-- **Conferido em 01/01/2027** (máquina sem placa de vídeo): onde o personagem some, 83 a 96% dos lugares iguais ao original (corredor: 74%,
+- **Conferido em 01/01/2027** (máquina sem placa de vídeo): onde o personagem some, 81 a 96% dos lugares iguais ao original (corredor: 74%,
   diferenças pequenas); porta do corredor abrindo e sendo atravessada; 13 salas antigas idênticas ponto a ponto com o motor novo.
   **Não conferido:** lutas dentro do castelo, as outras portas abrindo, todas as saídas andando, e o Windows com estas salas.
 - **Ficaram como no original:** 24 (salão de madeira), 27 (tribunal), 28 (ponte), 30 (cela) e o castelo do Magus (65 a 73, 343), que usam

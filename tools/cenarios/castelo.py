@@ -282,6 +282,7 @@ def tubo(mat, pontos, r, n=8, tom=None):
 # ---- a caixa de peças (M = materiais)
 M = {}
 ABERTA = False
+ANO600 = False
 
 
 def materiais():
@@ -633,20 +634,21 @@ def armadura(x, d, escala=1.0):
         em(M[m]).junta(v, [list(range(20))[::-1]] + [[i, (i + 1) % 20, 20 + (i + 1) % 20, 20 + i] for i in range(20)], .8)
 
 
-def trono(x, d):
-    """Trono de espaldar alto; d = a linha da frente."""
+def trono(x, d, n=5):
+    """Trono de espaldar alto (n almofadas); d = a linha da frente."""
+    alto = n * 9.2 + 16
     F = mapa
     w, r = M["mogno"], M["vermelho"]
     bloco(w, F, x - 9.5, x + 9.5, d - 17, d, 0, 5, 1)
     bloco(w, F, x - 8, x + 8, d - 17, d - 2, 5, 11, 1)
     bloco(r, F, x - 6.4, x + 6.4, d - 13, d - 2.6, 10.5, 13.5, 1.5)
-    bloco(w, F, x - 7.5, x + 7.5, d - 18, d - 14.5, 5, 62, 1)
-    for i in range(5):
+    bloco(w, F, x - 7.5, x + 7.5, d - 18, d - 14.5, 5, alto, 1)
+    for i in range(n):
         bloco(r, F, x - 5.6, x + 5.6, d - 15, d - 13.6, 15 + i * 9.2, 23.6 + i * 9.2, 1.4)
         volta(M["ouro"], lambda u, p, e: F(u, d - 13.5 + p / R2, e), x, 0, [(18.6 + i * 9.2, .2), (19.4 + i * 9.2, .9), (20.2 + i * 9.2, .2)], 8)
-    em(w).junta([F(x + a, d + b, h) for b in (-18, -14.4) for a, h in ((-7.5, 61), (0, 68), (7.5, 61))], [[3, 5, 4], [0, 1, 2], [0, 3, 4, 1], [1, 4, 5, 2]], .8)
+    em(w).junta([F(x + a, d + b, h) for b in (-18, -14.4) for a, h in ((-7.5, alto - 1), (0, alto + 6), (7.5, alto - 1))], [[3, 5, 4], [0, 1, 2], [0, 3, 4, 1], [1, 4, 5, 2]], .8)
     for l in (-1, 1):
-        volta(M["ouro"], lambda u, p, e: F(u, d - 15.5 + p / R2, e), x + l * 6.6, 0, [(61, 1.3), (63, 1.7), (65, .4)], 8)
+        volta(M["ouro"], lambda u, p, e: F(u, d - 15.5 + p / R2, e), x + l * 6.6, 0, [(alto - 1, 1.3), (alto + 1, 1.7), (alto + 3, .4)], 8)
         bloco(w, F, *sorted((x + l * 8, x + l * 12)), d - 16, d - 1, 5, 18, 1)
         bloco(M["ouro"], F, *sorted((x + l * 8, x + l * 14)), d - 16.5, d, 17, 20, 1.3)
         volta(M["ouro"], lambda u, p, e: F(u, d - 2 + p / R2, e), x + l * 13, 0, [(5, 2.4), (8, 1.7), (14, 2.0), (18, 2.8), (21, 1.8), (22, .3)], 10)
@@ -1001,7 +1003,11 @@ def trono_sala():
         em(M["roxo"]).junta([mapa(x, y, h) for x in (448, 560) for y, h in ((d, .8), (d, 3.4), (d - 7, 1.2))], [[0, 3, 4, 1], [1, 4, 5, 2]], .5)
         for x in (448, 554.5):
             em(M["franja"]).junta([mapa(a, y, h) for a in (x, x + 5.5) for y, h in ((d + .2, .8), (d + .2, 3.6), (d - 7, 1.7))], [[0, 3, 4, 1], [1, 4, 5, 2]], .5)
-    trono(504, 438)
+    if ANO600:
+        trono(472, 438)
+        trono(536, 438, 3)
+    else:
+        trono(504, 438)
 
 
 def jantar():
@@ -1290,8 +1296,8 @@ PLANTAS = {
     "corredor_l": dict(porta=(680, 928), cena=22, igual="23,25", ano600=(121, "122,123,124"), area=(592, 816, 352, 176), monta=lambda: (corredor(608, "E"), tapete(656, 944, 880, 984, "NLO"))),
 }
 # a beira do chão por onde se sai (no mapa do jogo ela avança 8 pontos ali): o motor põe a seta dourada
-SAIDAS = {"salao": (504, 869), "patamar_o": (168, 805), "patamar_l": (856, 805), "quarto_rei": (344, 805), "quarto_rainha": (680, 805),
-          "passagem_a": (568, 417), "passagem_b": (840, 993), "deposito_rei": (840, 308), "escadaria": (840, 625), "guarita": (88, 197)}
+SAIDAS = {"salao": [(504, 869), (504, 548)], "patamar_o": [(168, 805)], "patamar_l": [(856, 805)], "quarto_rei": [(344, 805)], "quarto_rainha": [(680, 805)],
+          "passagem_a": [(568, 417)], "passagem_b": [(840, 993)], "deposito_rei": [(840, 308)], "escadaria": [(840, 625)], "guarita": [(88, 197)]}
 DIST = 5000
 
 
@@ -1300,6 +1306,13 @@ def lado_da(w, h):
     a = DIST / (DIST - h / 2)
     m = lambda q: math.ceil(q / 4) * 4
     return -m(w / 2 * a + 4), -m(h / 2), m(w / 2 * a + 4), m(h / 2 * a + 4)
+
+
+def tronos():
+    """O pedaço do salão (pontos da imagem) onde ficam os tronos: no ano 600 são dois."""
+    x, y, w, h = PLANTAS["salao"]["area"]
+    l = lado_da(w, h)
+    return [round((a - b) * K) for a, b in ((440 - x - w / 2, l[0]), (324 - y - h / 2, l[1]), (568 - x - w / 2, l[0]), (452 - y - h / 2, l[1]))]
 
 
 def vao(nome):
@@ -1313,12 +1326,17 @@ def vao(nome):
 
 
 def principal(a):
-    global ABERTA
+    global ABERTA, ANO600
     p = PLANTAS[a[0]]
     parte = tuple(map(float, a[3:7])) if len(a) > 6 else None
     if a[3:] == ["porta"]:
         ABERTA = True
         q, W, H = vao(a[0])
+        parte = (q[0] / W, q[1] / H, q[2] / W, q[3] / H)
+    if a[3:] == ["600"]:
+        ANO600 = True
+        _, W, H = vao(a[0])
+        q = tronos()
         parte = (q[0] / W, q[1] / H, q[2] / W, q[3] / H)
     materiais()
     p["monta"]()

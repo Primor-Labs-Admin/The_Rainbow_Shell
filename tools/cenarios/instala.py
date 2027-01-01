@@ -6,10 +6,11 @@ T D DIST K X0 Y0: os mesmos números dados a comum.camera. tom: "r,g,b,claro,viv
 Com o último argumento, a distância não é gravada de novo: usa a do outro cenário (mesma câmera, mesmas peças).
 area: a sala é só este pedaço do mapa (T e D continuam os do mapa inteiro); o vazio em volta dela fica escuro.
 igual: as outras cenas com o mesmo mapa (linha `igual` do cenario.txt: nada é guardado de novo).
-saida=X,D: a beira do chão por onde se sai, no desenho da área (a seta dourada).
+saida=X,D/X,D: a beira do chão por onde se sai, no desenho da área (a seta dourada).
 porta: o vão da porta desenhado com ela aberta, que entra no ponto PX,PY da imagem; a porta fechada vira um recorte, mostrado
 enquanto o jogo mostra a porta fechada no ponto X,Y da sala.
-tapete: multiplica só a cor do pano vinho (o castelo em outra época).
+tapete=A,B,C: o pano vinho em outra época: vermelho x A, verde x B, azul = vermelho x C.
+troca=OUTRO.exr,PX,PY: um pedaço desenhado de outro jeito, no ponto PX,PY da imagem (os dois tronos do ano 600).
 Os blocos do mapa saem de FOTO_0.ppm (CT_CEN_FOTO); deles só ficam os códigos de conferência.
 """
 import os
@@ -52,9 +53,10 @@ def sala(f):
     """Onde há sala no mapa plano: o vazio é a cor mais comum, fora do contorno."""
     c, n = np.unique(f.reshape(-1, 3), axis=0, return_counts=True)
     s = (f != c[n.argmax()]).any(-1)
-    y, x = np.ogrid[-20:21, -20:21]
-    s = N.binary_closing(np.pad(s, 48), y * y + x * x <= 400)                # (o contorno do mapa anda em degraus de 16: fecha as mordidas)
-    s = (N.gaussian_filter(N.binary_fill_holes(s).astype(np.float32), 5) > .5)[48:-48, 48:-48]
+    y, x = np.ogrid[-9:10, -9:10]
+    s = N.binary_fill_holes(N.binary_closing(np.pad(s, 48), np.ones((3, 3)), 2))
+    s = N.binary_closing(s, y * y + x * x <= 81)                             # (o contorno do mapa anda em degraus: fecha as mordidas)
+    s = (N.gaussian_filter(s.astype(np.float32), 5) > .5)[48:-48, 48:-48]
     q, n = N.label(s)                                                        # (um pedaço de outra sala, cortado pela beira, sai)
     for i in range(1, n + 1):
         g = q == i
@@ -69,6 +71,12 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
     T, D, dist, K, x0, y0 = float(T), float(D), int(dist), int(K), float(x0), float(y0)
     cor, z = le(exr)
     folha = None
+    if "troca" in opc:
+        arq, px, py = opc["troca"].split(",")
+        c2, z2 = le(arq)
+        r = np.s_[int(py):int(py) + z2.shape[0], int(px):int(px) + z2.shape[1]]
+        cor, z = cor.copy(), z.copy()
+        cor[r], z[r] = c2, z2
     if "porta" in opc:                                                       # a sala fica com a porta aberta; a fechada, à parte
         arq, px, py, qx, qy = opc["porta"].split(",")
         c2, z2 = le(arq)
@@ -79,14 +87,16 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
         cor[r], z[r] = np.where(m[..., None], c2, cor[r]), np.where(m, z2, z[r])
 
     def pinta(cor):
+        if "tapete" in opc:                                                  # (o pano vinho, medido antes do tom: à luz da tocha o azul cai)
+            r = np.maximum(cor[..., 0], 1e-4)
+            m = (np.clip((cor[..., 2] / r - .15) / .08, 0, 1) * np.clip((.45 - cor[..., 1] / r) / .15, 0, 1))[..., None]
         if tom:
             *c, claro, viva = map(float, tom.split(","))
             cinza = cor.mean(-1, keepdims=True)
             cor = np.clip(cinza * (1 - viva) + cor * viva, 0, None) * np.array(c) * claro
         if "tapete" in opc:
-            r = np.maximum(cor[..., 0], 1e-4)
-            m = (np.clip((cor[..., 2] / r - .2) / .1, 0, 1) * np.clip((.35 - cor[..., 1] / r) / .15, 0, 1))[..., None]
-            cor = cor * (1 - m + m * np.array([float(t) for t in opc["tapete"].split(",")]))
+            a, b, c = map(float, opc["tapete"].split(","))
+            cor = cor * (1 - m) + m * np.stack([cor[..., 0] * a, cor[..., 1] * b, cor[..., 0] * c], -1)
         return tela(cor)
     cor = pinta(cor)
     f = np.asarray(Image.open(foto + "_0.ppm").convert("RGB"))
@@ -152,7 +162,7 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
     open(p(nome + ".txt"), "w").write(marcas(f))
     with open(p("relevo_%s.txt" % nome), "w", encoding="utf-8") as o:
         o.write("# pecas (%s) desenhadas no blender: tools/cenarios\natlas relevo_%s.png\nimagem fundo_%s.png %d %d %d %.3f %.3f %d %.17g\n%ssemluz\n%s%s"
-                % (nome, nome, fundo or nome, K, cx, cy, T, D, dist, topo, recorte[0] if recorte else "", "saida %s %s\n" % tuple(opc["saida"].split(",")) if "saida" in opc else "",
+                % (nome, nome, fundo or nome, K, cx, cy, T, D, dist, topo, recorte[0] if recorte else "", "".join("saida %s %s\n" % tuple(q.split(",")) for q in opc["saida"].split("/")) if "saida" in opc else "",
                    recorte[1] if recorte else ""))
     c = open(p("cenario.txt"), encoding="utf-8").read()
     iguais = opc.get("igual", "").replace(",", " ")
