@@ -4377,12 +4377,13 @@ func _start_pause_aplicar_tema() -> void:
 		start_pause_panel.custom_minimum_size.x=440 if rebirth else 540
 		start_pause_panel.grow_horizontal=Control.GROW_DIRECTION_END if rebirth else Control.GROW_DIRECTION_BOTH
 
-## Com a letra em 125% as oito opções passavam da altura da tela: o que sobra sai do vão entre as linhas e, se não bastar,
-## da altura de cada botão (nunca menos que o texto dele).
+## Com a letra em 125% as opções passavam da altura da tela: o que sobra sai do vão entre as linhas, depois da altura de
+## cada botão e, por fim, da folga acima e abaixo do texto dele. A letra escolhida nunca diminui.
 func _start_pause_caber() -> void:
 	var lista := start_pause_panel.get_child(0) as VBoxContainer
 	lista.add_theme_constant_override("separation",8)
 	for b in start_pause_buttons: b.custom_minimum_size.y=48
+	_start_pause_folga(0.0)
 	var livre := get_viewport_rect().size.y-16.0
 	var sobra := start_pause_panel.get_combined_minimum_size().y-livre
 	if sobra>0.0:
@@ -4392,9 +4393,22 @@ func _start_pause_caber() -> void:
 		sobra-=(8-vao)*vaos
 		if sobra>0.0:
 			for b in start_pause_buttons: b.custom_minimum_size.y=48.0-ceilf(sobra/start_pause_buttons.size())
+			sobra=start_pause_panel.get_combined_minimum_size().y-livre
+			if sobra>0.0: _start_pause_folga(ceilf(sobra/start_pause_buttons.size()/2.0))
 	start_pause_panel.reset_size()
 	var rebirth := tema_visual=="rebirth"
 	start_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT if rebirth else Control.PRESET_CENTER,Control.PRESET_MODE_MINSIZE,24 if rebirth else 0)
+
+## Tira `corte` pixels da folga de cima e da de baixo de cada botão da pausa (0 = a folga original).
+func _start_pause_folga(corte: float) -> void:
+	for b in start_pause_buttons:
+		for k in ["normal","disabled","hover","focus","pressed","hover_pressed"]:
+			var caixa: StyleBox=b.get_theme_stylebox(k)
+			if not caixa.has_meta("folga"): caixa.set_meta("folga",Vector2(caixa.get_margin(SIDE_TOP),caixa.get_margin(SIDE_BOTTOM)))
+			var folga: Vector2=caixa.get_meta("folga")
+			caixa.content_margin_top=maxf(folga.x-corte,0.0)
+			caixa.content_margin_bottom=maxf(folga.y-corte,0.0)
+		b.update_minimum_size()
 
 # O mapinha do canto, no mapa-múndi: vale na hora com a partida aberta, e fica guardado para as próximas.
 func _minimapa_alternar() -> void:
