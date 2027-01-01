@@ -1,6 +1,6 @@
-"""A floresta entre Truce e o castelo (cenas 19 e 119), toda em 3D.
+"""A floresta entre Truce e o castelo (cenas 19 e 119) e a clareira dela (cena 20), toda em 3D.
 
-    python floresta.py FOTO SAIDA [amostras] [x0 y0 x1 y1 em partes de 0 a 1]
+    python floresta.py CENA FOTO SAIDA [amostras] [x0 y0 x1 y1 em partes de 0 a 1]
 
 FOTO: o nome dado a CT_CEN_FOTO (FOTO_1.ppm a FOTO_4.ppm, as camadas do mapa tiradas na máquina de quem faz; não vão para o
 Git). Delas só se lê ONDE fica cada coisa: troncos, copas, arbustos, pedras, trilhas e capim alto. A arte é toda daqui.
@@ -16,9 +16,13 @@ from scipy import ndimage as N
 import comum as C
 from comum import R2, Nos, bpy, malha, onde, poe
 
-CAM = (384, 385)                                             # a câmera do jogo anda em volta daqui
-DIST, K = 5000, 4
-LADO = (-470, -430, 470, 430)                                # o que a imagem mostra, a partir de CAM
+K = 4
+# por cena: de onde a câmera olha, a distância dela e o que a imagem mostra a partir daí; as placas (x, pé, para onde apontam);
+# por onde se sai para os lados (y de, y até): ali a mata fechada de fora do mapa se abre
+CENAS = {
+    "19": dict(cam=(384, 385), dist=5000, lado=(-470, -430, 470, 430), placas=[(263, 71, -1), (712, 87, 1), (361, 743, -1)], leste=(36, 112)),
+    "20": dict(cam=(128, 129), dist=1600, lado=(-280, -175, 280, 175), placas=[], leste=None),
+}
 
 
 def le(foto):
@@ -71,9 +75,6 @@ def le(foto):
     return o
 
 
-PLACAS = [(263, 71, -1), (712, 87, 1), (361, 743, -1)]       # (x, pé, para onde aponta)
-
-
 def materiais():
     M = {}
     n = Nos("casca")
@@ -114,7 +115,7 @@ def materiais():
 
 def chao(o, M, rnd):
     """O chão, com a terra das trilhas um pouco funda, e as cores por ponto (terra, mata, grama)."""
-    F = 160                                                  # (o que há em volta do mapa repete a borda)
+    F = 240                                                  # (o que há em volta do mapa repete a borda)
     larg = lambda m: np.pad(N.gaussian_filter(m.astype(float), 2.2), F, mode="edge")
     terra, mata = larg(N.binary_closing(o["terra"], np.ones((5, 5)), iterations=1)), larg(N.binary_dilation(o["escuro"], iterations=3))
     passo = 3
@@ -154,22 +155,23 @@ def chao(o, M, rnd):
     return alto, lambda x, y: val(terra, x, y), lambda x, y: val(mata, x, y)
 
 
-def manto(o, F):
+def manto(o, F, leste):
     """A mancha das copas, com mata fechada em volta do mapa (a tela larga mostra uns 70 pixels para lá da borda)."""
     m = np.pad(N.binary_closing(np.pad(o["copa"], 8, mode="edge"), np.ones((3, 3)), iterations=2)[8:-8, 8:-8], F, mode="edge")
     m[:, :F - 4] = m[:, -F + 4:] = True
-    m[F + 36:F + 112, -F - 20:] = False                      # (a saída para o leste)
+    if leste:
+        m[F + leste[0]:F + leste[1], -F - 20:] = False
     return m
 
 
-def copas(o, rnd):
+def copas(o, rnd, leste):
     """Cobre a mancha das copas com bolas: (x, y na figura, raio)."""
-    F = 110
-    m = manto(o, F)
+    F = 170
+    m = manto(o, F, leste)
     livre, L = m.copy(), []
     Y, X = np.mgrid[:m.shape[0], :m.shape[1]]
     borda = N.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]
-    for _ in range(600):
+    for _ in range(1500):
         d = N.distance_transform_edt(livre) * .6 + np.minimum(borda, 40) * .4 * livre
         k = np.unravel_index(np.argmax(d), d.shape)
         r = min(borda[k] * 1.06, 41)
@@ -181,17 +183,19 @@ def copas(o, rnd):
     return L
 
 
-def monta(foto):
+def monta(foto, placas, leste):
     rnd = np.random.default_rng(1000)
     C.limpa()
     o, M = le(foto), materiais()
+    AL, LA = o["copa"].shape
+    cem = AL * LA / 768 ** 2
     alto, terra, mata = chao(o, M, rnd)
     P = lambda x, d: (x, -d * R2, float(alto(np.array([x]), np.array([d]))[0]))
 
     # troncos: os da figura e, no escuro atrás deles, mais alguns
     tr = [C.tronco("tronco%d" % i, M["casca"], i, 108, 7.9 + .6 * (i % 3), 5 + i % 3) for i in range(7)]
     F = 96
-    mancha = manto(o, F)
+    mancha = manto(o, F, leste)
 
     def ate(x, d):
         """Que altura o tronco precisa ter para acabar dentro da copa que a figura mostra por cima dele (0: não há copa)."""
@@ -206,7 +210,7 @@ def monta(foto):
     for y in range(F, esc.shape[0] - 4, 13):
         for x in range(10, esc.shape[1] - 4, 15):
             a, b = x + rnd.uniform(-5, 5), y + rnd.uniform(-4, 4)
-            if -25 < a - F < 790 and b - F > 20 and esc[int(b) - 3:int(b) + 4, int(a) - 3:int(a) + 4].mean() > .5 and ate(a - F, b - F) and all(abs(a - F - u) > 12 or abs(b - F - w) > 9 for u, w in fix + atras):
+            if -25 < a - F < LA + 22 and b - F > 20 and esc[int(b) - 3:int(b) + 4, int(a) - 3:int(a) + 4].mean() > .5 and ate(a - F, b - F) and all(abs(a - F - u) > 12 or abs(b - F - w) > 9 for u, w in fix + atras):
                 atras.append((a - F, b - F))
     for i, (x, d) in enumerate(fix + atras):
         s = rnd.uniform(.92, 1.08) if i < len(fix) else rnd.uniform(.6, .85)
@@ -218,7 +222,7 @@ def monta(foto):
         m, c, r = C.copa("copa%d" % i, M["folha2" if i % 3 else "folha"], 50 + i, 5600, .088, 21)
         V.append((m, C.miolo("miolo%d" % i, c, r, M["miolo"])))
     bolas = []
-    for x, y, r in copas(o, rnd):
+    for x, y, r in copas(o, rnd, leste):
         h = r + 44 + rnd.uniform(-3, 5)                      # (o tronco aparece uns 44 pixels por baixo da copa)
         for u, w in fix + atras:                             # (e a ponta dele fica sempre dentro dela)
             if (u - x) ** 2 + (w - ate(u, w) - y) ** 2 < (r * 1.05) ** 2:
@@ -247,12 +251,12 @@ def monta(foto):
         s = np.clip(np.sqrt(a) * .52, 1.5, 5.8)
         px, py, pz = P(x, d - s * .5)
         poe(R[rnd.integers(5)], (px, py, pz + s * .35), (0, 0, rnd.uniform(0, 6.28)), s)
-    n = 900
-    x, d = rnd.uniform(-90, 858, n), rnd.uniform(-60, 840, n)
+    n = int(900 * cem)
+    x, d = rnd.uniform(-90, LA + 90, n), rnd.uniform(-60, AL + 72, n)
     k = terra(x, d) > .5
     C.semeia("seixo", R[:3], np.stack([x, -d * R2, alto(x, d) + .1], 1)[k], rnd, (.35, 1.0))
     # placas
-    for x, d, lado in PLACAS:
+    for x, d, lado in placas:
         px, py, pz = P(x, d)
         bpy.ops.mesh.primitive_cylinder_add(radius=1.5, depth=24, location=(px, py, pz + 11), vertices=14)
         bpy.context.object.data.materials.append(M["tabua"])
@@ -266,14 +270,16 @@ def monta(foto):
 
     # grama, capim alto e flores
     g = [C.moita("grama%d" % i, M["grama"], i, 20, 4.2, 3.2, .20) for i in range(5)]
-    n = 160000
-    x, d = rnd.uniform(-125, 893, n), rnd.uniform(-110, 850, n)
+    x0, x1, y0, y1 = -190, LA + 190, -150, AL + 110
+    n = int(.164 * (x1 - x0) * (y1 - y0))
+    x, d = rnd.uniform(x0, x1, n), rnd.uniform(y0, y1, n)
     k = rnd.uniform(size=n) < np.clip(1 - 1.5 * terra(x, d), 0.02, 1) * np.clip(1.05 - 1.25 * mata(x, d), .05, 1)
     C.semeia("g", g, np.stack([x, -d * R2, alto(x, d) - .2], 1)[k], rnd, (.55, 1.25))
     c = [C.moita("capim%d" % i, M["capim"], 20 + i, 20, 11.5, 2.4, .46) for i in range(4)]
     q = np.pad(N.uniform_filter((o["capim"] | o["flor"]).astype(float), 7), 96, mode="edge")
-    n = 170000
-    x, d = rnd.uniform(-90, 858, n), rnd.uniform(-60, 840, n)
+    x0, x1, y0, y1 = -90, LA + 90, -60, AL + 72
+    n = int(.2 * (x1 - x0) * (y1 - y0))
+    x, d = rnd.uniform(x0, x1, n), rnd.uniform(y0, y1, n)
     k = rnd.uniform(size=n) < np.clip(q[(d + 96).astype(int), (x + 96).astype(int)] * 2.6 - .05, 0, 1)
     C.semeia("c", c, np.stack([x, -(d + 3) * R2, alto(x, d) - .2], 1)[k], rnd, (.6, 1.1))
     v, f = [], []                                            # (uma flor: cinco pétalas num talo)
@@ -290,7 +296,9 @@ def monta(foto):
 
 
 if __name__ == "__main__":
-    a = sys.argv[1:]
-    monta(a[0])
-    print("medidas", *C.camera(*CAM, DIST, K, *LADO), flush=True)
+    cena, a = CENAS[sys.argv[1]], sys.argv[2:]
+    monta(a[0], cena["placas"], cena["leste"])
+    with open(a[1] + ".pes", "w") as f:                      # (instala.py: quem encosta no tronco passa na frente dele)
+        f.writelines("%.1f %.1f\n" % t for t in le(a[0])["troncos"])
+    print("medidas", *C.camera(*cena["cam"], cena["dist"], K, *cena["lado"]), flush=True)
     C.grava(a[1], int(a[2]) if len(a) > 2 else 48, tuple(map(float, a[3:7])) if len(a) > 6 else None)

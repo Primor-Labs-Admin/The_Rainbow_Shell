@@ -2,7 +2,7 @@
 
     python instala.py CENARIO.exr FOTO PASTA_DAS_SALAS CENA NOME T D DIST K X0 Y0 [tom] [fundo de outro NOME]
 
-T D DIST K X0 Y0: os mesmos números dados a comum.camera. tom: "r,g,b,claro" multiplica a cor (a mesma mata em outra época).
+T D DIST K X0 Y0: os mesmos números dados a comum.camera. tom: "r,g,b,claro,viva" multiplica a cor; viva 1 = como desenhada, menos = mais cinza (a mesma mata em outra época).
 Com o último argumento, a distância não é gravada de novo: usa a do outro cenário (mesma câmera, mesmas peças).
 Os blocos do mapa saem de FOTO_0.ppm (CT_CEN_FOTO); deles só ficam os códigos de conferência.
 """
@@ -12,6 +12,7 @@ import sys
 import numpy as np
 import OpenEXR
 from PIL import Image
+from scipy import ndimage as N
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from sala_em_imagem import passos, salva
@@ -45,12 +46,27 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, tom="", fundo=""):
     T, D, dist, K, x0, y0 = float(T), float(D), int(dist), int(K), float(x0), float(y0)
     cor, z = le(exr)
     if tom:
-        *c, claro = map(float, tom.split(","))
+        *c, claro, viva = map(float, tom.split(","))
         cinza = cor.mean(-1, keepdims=True)
-        cor = (cinza * .18 + cor * .82) * np.array(c) * claro
+        cor = np.clip(cinza * (1 - viva) + cor * viva, 0, None) * np.array(c) * claro
     cor = tela(cor)
     f = np.asarray(Image.open(foto + "_0.ppm").convert("RGB"))
     cx, cy = round(-x0 * K), round(-y0 * K)
+    # o capim rente ao chão vira chão liso na distância: os pés não somem nele, e a distância comprime muito melhor
+    v = np.arange(z.shape[0])[:, None] - cy
+    plano = dist - v * dist / (dist * K + v)
+    z = np.where(np.abs(plano - z) < 2 * 4.5, plano, np.round(N.median_filter(z, 3) / 2) * 2)
+    if os.path.exists(exr + ".pes"):
+        # no jogo quem está colado no pé da árvore aparece inteiro: o tronco conta como 42 pixels mais ao fundo
+        alto = (plano - z) / 2
+        fundo_ = D + dist - z - alto
+        lado = T + (np.arange(z.shape[1])[None] - cx) * z / (dist * K)
+        tronco = np.zeros(z.shape, bool)
+        for l in open(exr + ".pes"):
+            x, pe = map(float, l.split())
+            v0, v1 = (max(0, int(cy + (pe - D + k) * K * 1.05) + j) for k, j in ((-70, -60), (20, 60)))
+            tronco[v0:v1] |= (np.abs(lado[v0:v1] - x) < 20) & (np.abs(fundo_[v0:v1] - pe) < 22) & (alto[v0:v1] > 4.5) & (alto[v0:v1] < 48)
+        z = np.where(tronco, z + 2 * 42, z)
     d = np.where((z > 0) & (z < dist * 2.5), 1 / np.maximum(z, 1), 0)
     topo = float(d.max())
     d = np.where(d > 0, np.maximum(1, np.round(d / topo * 65535)), 0).astype(np.uint16)
@@ -66,7 +82,7 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, tom="", fundo=""):
     plana.convert("RGBA").save(p(nome + ".webp"), "WEBP", quality=90, method=6)
     open(p(nome + ".txt"), "w").write(marcas(f))
     with open(p("relevo_%s.txt" % nome), "w", encoding="utf-8") as o:
-        o.write("# %s: desenhado no Blender, tools/cenarios\natlas relevo_%s.png\nimagem fundo_%s.png %d %d %d %.3f %.3f %d %.17g\nsemluz\n"
+        o.write("# pecas (%s) desenhadas no blender: tools/cenarios\natlas relevo_%s.png\nimagem fundo_%s.png %d %d %d %.3f %.3f %d %.17g\nsemluz\n"
                 % (nome, nome, fundo or nome, K, cx, cy, T, D, dist, topo))
     c = open(p("cenario.txt"), encoding="utf-8").read()
     for l in ("area %s 0 0 %s.txt %s.png" % (cena, nome, nome), "relevo %s.png relevo_%s.txt" % (nome, nome)):
