@@ -806,7 +806,7 @@ static func mundo_25d_problema(ler: Callable) -> String:
 				var f := r.get_string(i)
 				if f != "" and (f == par[1] or not cenario_hd_arquivo_valido(f,ler.call(par[0]+f))):
 					return par[0]+f
-		if citados < 1 or citados > 32:
+		if citados < 1 or citados > 80:   # (o motor: 64 regiões, 4 minimapas e as nuvens)
 			return par[0]+par[1]
 	return ""
 
