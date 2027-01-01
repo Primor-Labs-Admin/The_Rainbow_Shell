@@ -45,6 +45,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 CT = os.path.join(ROOT, 'build', 'ct.exe')
 ROM = 'Chrono_Trigger_USA_SNES.sfc'
 RULE = {'CT_ORACLE_LOGICAL': '1'}
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import recipes  # noqa: E402 -- insiste, jobs_padrao: no Windows, nem todos ao mesmo tempo
 
 # The drives (LakeSnes serial order: A = 100).
 def _press(at):
@@ -134,14 +136,14 @@ PROGRAMS = {
 }
 
 
-def say(msg):
+def say(msg, **_):
     print('xlat_all: ' + msg, flush=True)
 
 
 def ct(args, env, log):
     e = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', **RULE)
     e.update(env)
-    p = subprocess.run([CT] + args, cwd=ROOT, env=e, capture_output=True, text=True, errors='replace')
+    p = recipes.insiste(lambda: subprocess.run([CT] + args, cwd=ROOT, env=e, capture_output=True, text=True, errors='replace'), say)
     with open(log, 'a', encoding='utf-8') as f:
         f.write('$ %s ct.exe %s\n%s%s\n' % (' '.join('%s=%s' % kv for kv in env.items()), ' '.join(args),
                                              p.stdout[-2000:], p.stderr[-1000:]))
@@ -189,7 +191,7 @@ def make(name):
     for i, (s, script) in P['images'].items():
         jobs.append((['--peek', path[s], os.path.join(out, 'img_%s.raw' % i), '--btnscript', script], {},
                      os.path.join(out, 'img_%s.raw.wram' % i)))
-    with ThreadPoolExecutor(max_workers=max(1, min(len(jobs), os.cpu_count() or 4))) as ex:
+    with ThreadPoolExecutor(max_workers=max(1, min(len(jobs), recipes.jobs_padrao()))) as ex:
         for args, env, want in jobs:
             if os.path.exists(want):
                 os.remove(want)

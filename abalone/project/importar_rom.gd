@@ -164,7 +164,7 @@ func _roda(python: String, args: PackedStringArray) -> void:
 			recusa = "os sprites em PNG não conferiram; os dados ficaram instalados e o jogo usa os sprites originais. Importe de novo ou avise o desenvolvedor."
 		elif linha.begins_with("primeira: ERRO: ") and recusa == "":
 			recusa = linha.substr(16)
-		elif linha.contains("EXTRAÇÃO FALHOU"):
+		elif linha.contains("EXTRAÇÃO FALHOU") and recusa == "":
 			recusa = "a extração falhou; o registro ficou em extracao-falhou.log, ao lado da pasta de dados."
 	while OS.is_process_running(pid):
 		OS.delay_msec(50)

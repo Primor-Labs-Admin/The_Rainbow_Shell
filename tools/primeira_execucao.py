@@ -363,6 +363,10 @@ def main():
             # PYTHONUTF8 vale para os filhos que o setup chama sem -I.
             cmd[1:1] = ['-X', 'utf8']
             env['PYTHONUTF8'] = '1'
+            # Um programa que não abre vira uma nova tentativa (motor/tools/recipes.py), não uma janela de erro do Windows
+            # parada na tela: os filhos herdam este modo.
+            import ctypes
+            ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
         env.pop('CT_ROM_PONTE_SHA1', None)  # base original, nunca herdar autorização de imagem derivada
         log = os.path.join(trabalho, 'setup.log')
         with open(log, 'w', encoding='utf-8') as lf:

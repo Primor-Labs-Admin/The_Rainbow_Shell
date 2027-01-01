@@ -46,6 +46,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECIPES = os.path.join(ROOT, 'tools', 'recipes')
@@ -113,9 +115,67 @@ def expand(script):
     return script.replace(' ', '')
 
 
+# Windows: códigos com que um programa nem chega a abrir por falta passageira de recursos (muitos abrindo juntos, pouca
+# memória, antivírus): 0xC0000142 DLL não iniciou, 0xC000012D sem memória virtual, 0xC000009A e 0xC0000017 sem recursos.
+PASSAGEIROS = {0xC0000142, 0xC000012D, 0xC000009A, 0xC0000017}
+ESPERAS = (1, 2, 4, 8, 15, 30)               # segundos antes de cada nova tentativa
+_vez = threading.Condition()
+_abertos = [0]                                # quantos programas deste processo estão rodando agora
+
+
+def passageiro(rc):
+    return rc is not None and (rc & 0xFFFFFFFF) in PASSAGEIROS
+
+
+def insiste(abre, diz=print):
+    """abre() -> processo terminado. Se ele nem chegou a abrir, tenta de novo: logo que outro programa terminar, se há
+    outros rodando (assim o trabalho encolhe até caber na máquina); se ele está sozinho, depois de uma espera."""
+    sozinho = 0
+    while True:
+        with _vez:
+            _abertos[0] += 1
+        p = erro = None
+        try:
+            p = abre()
+            ruim = 'codigo 0x%08X' % (p.returncode & 0xFFFFFFFF) if passageiro(p.returncode) else None
+        except OSError as e:
+            # 8 e 14 sem memória, 1450 sem recursos, 1455 memória virtual no fim, 1114 DLL não iniciou
+            if getattr(e, 'winerror', None) not in (8, 14, 1114, 1450, 1455):
+                raise
+            erro, ruim = e, 'erro %d do Windows' % e.winerror
+        finally:
+            with _vez:
+                _abertos[0] -= 1
+                outros = _abertos[0]
+                if not (erro or p is not None and passageiro(p.returncode)):
+                    _vez.notify_all()         # (só quem rodou de verdade e terminou abre uma vaga)
+        if not ruim:
+            return p
+        if outros:
+            diz('o programa nao abriu (%s); espero outro terminar e tento de novo' % ruim, flush=True)
+            with _vez:
+                if _abertos[0]:
+                    _vez.wait(60)
+            continue
+        if sozinho == len(ESPERAS):
+            if erro:
+                raise erro
+            return p
+        diz('o programa nao abriu (%s); nova tentativa em %d s' % (ruim, ESPERAS[sozinho]), flush=True)
+        time.sleep(ESPERAS[sozinho])
+        sozinho += 1
+
+
+def jobs_padrao():
+    """Quantas receitas juntas. No Windows no máximo 4: com uma por núcleo, máquinas de 8 ou mais núcleos abriam tantas
+    cópias do oráculo ao mesmo tempo que o Windows recusava a próxima (0xC0000142, relato da 1.1.9)."""
+    n = os.cpu_count() or 1
+    return min(n, 4) if os.name == 'nt' else n
+
+
 def run(args, env_extra, log):
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_ORACLE_LOGICAL='1', **env_extra)
-    p = subprocess.run([CT] + args, cwd=ROOT, env=env, capture_output=True, text=True, errors='replace')
+    p = insiste(lambda: subprocess.run([CT] + args, cwd=ROOT, env=env, capture_output=True, text=True, errors='replace'))
     log.write('$ ct.exe %s  [%s]\n%s%s\n' % (' '.join(args), ' '.join('%s=%s' % kv for kv in env_extra.items()),
                                              p.stdout[-4000:], p.stderr[-2000:]))
     return p
@@ -326,7 +386,7 @@ def main():
     ap.add_argument('names', nargs='*')
     ap.add_argument('--rom')
     ap.add_argument('--force', action='store_true')
-    ap.add_argument('--jobs', type=int, default=os.cpu_count() or 1,
+    ap.add_argument('--jobs', type=int, default=jobs_padrao(),
                     help='recipes built side by side (default: the CPU count); a chain still builds in order')
     ap.add_argument('--progress', action='store_true',
                     help='print "recipes: ready K/N <name>" as each recipe of the closure is ready (the bar of tools/setup.py)')
