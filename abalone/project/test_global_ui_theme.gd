@@ -23,26 +23,26 @@ func run() -> void:
 	ck(h.tema_visual=="abalone","default Abalone")
 	# Exercise the actual launcher/home menu using a synthetic release result.
 	# No network, browser, game data or user preferences are involved.
-	ck(h.menu._casa_count()==3 and not h.menu.casa_nos[3]["caixa"].visible,"no update: original home")
+	ck(h.menu._casa_count()==5 and not h.menu.casa_nos[5]["caixa"].visible,"no update: original home")
 	h.release_updates.installed="1.0.9"
 	h._menu_ativar("update_check")
-	ck(h.release_updates.state=="unavailable" and h.menu._casa_count()==3,"offline check leaves home usable")
+	ck(h.release_updates.state=="unavailable" and h.menu._casa_count()==5,"offline check leaves home usable")
 	var update_fixture: Dictionary = {"tag_name":"v1.0.10","draft":false,"prerelease":false,"assets":[{"name":h.ReleaseUpdates.LINUX_ASSET,"state":"uploaded"}]}
 	var response: Dictionary = h.ReleaseUpdates.inspect_release(update_fixture,"1.0.9","Linux")
 	h.release_updates.latest=response.latest
 	h.release_updates.download_url=response.url
 	h.release_updates.state=response.state
 	h.release_updates.changed.emit()
-	ck(h.menu._casa_count()==4 and h.menu.casa_nos[3]["caixa"].visible,"available update: home action")
-	h.menu.casa_cursor=2
+	ck(h.menu._casa_count()==6 and h.menu.casa_nos[5]["caixa"].visible,"available update: home action")
+	h.menu.casa_cursor=4
 	h.menu.acao("down")
-	ck(h.menu.casa_cursor==3 and h.menu.casa_desc.text.contains("1.0.10"),"update action reachable by controller")
+	ck(h.menu.casa_cursor==5 and h.menu.casa_desc.text.contains("1.0.10"),"update action reachable by controller")
 	var about: Array = h._menu_linhas("sobre")
 	ck(about.any(func(row): return row.id=="update_download" and row.tipo=="acao"),"About download action")
 	h.release_updates.download_url=""
 	h.release_updates.state="current"
 	h.release_updates.changed.emit()
-	ck(h.menu._casa_count()==3 and h.menu.casa_cursor==0 and not h.menu.casa_nos[3]["caixa"].visible,"update disappears safely")
+	ck(h.menu._casa_count()==5 and h.menu.casa_cursor==0 and not h.menu.casa_nos[5]["caixa"].visible,"update disappears safely")
 
 	var pause_base:=panel_color(h.start_pause_panel)
 	h._menu_mudar("tema_visual",1)
