@@ -13,6 +13,11 @@ const C_REPETIR := "entry.2133763396"
 const C_TITULO := "entry.3489572"
 const C_DESCRICAO := "entry.2046803998"
 const C_APELIDO := "entry.216322668"
+const C_LINK := "entry.676191316"
+# Recebedor das imagens (docs/CHAMADO_COM_IMAGEM.md): um Apps Script da conta do canal. Vazio = a linha Imagem não aparece.
+const RECEBEDOR := ""
+const LARGURA_MAX := 1280
+const IMAGEM_MAX := 1500000                         # bytes do JPEG; o recebedor recusa acima disto
 const RECEBIDO := "Chamado recebido"               # começo da mensagem de confirmação do formulário
 const TIPOS := ["Relatar um bug", "Sugerir uma alteração", "Pedir uma inclusão", "Outro assunto"]
 signal enviado
@@ -25,7 +30,27 @@ var rotulos: Array[Label] = []
 var campo := 0                                      # campo em uso; -1 = nos botões
 var enviando := false
 var _http: HTTPRequest
+var _imagens: Array = []                            # [[nome, Image], ...]; a primeira é "Nenhuma"
+var imagem := 0
+var _mini: TextureRect
+var _link := ""                                     # da imagem já recebida: se só o texto falhar, ela não vai de novo
+var _resposta_url := ""                             # o Apps Script responde por um segundo endereço
+var _subindo := false
 var _t: Callable = func(s: String) -> String: return s
+
+## Antes de preparar(): as imagens que a pessoa pode escolher. Nenhuma vai sem ser escolhida e mostrada.
+func oferecer(lista: Array) -> void:
+	if recebedor().is_empty(): return
+	_imagens = [["Nenhuma", null]]
+	_imagens.append_array(lista.filter(func(x): return x[1] is Image and not (x[1] as Image).is_empty()))
+
+static func _teste(nome: String) -> String:
+	var u := OS.get_environment(nome)
+	return u if u.begins_with("http://127.0.0.1:") else ""
+
+static func recebedor() -> String:
+	var u := _teste("TRS_CHAMADO_IMAGEM_TESTE")
+	return u if not u.is_empty() else RECEBEDOR
 
 func preparar(versao_: String, sistema_: String, traduz: Callable) -> void:
 	versao = versao_
@@ -73,12 +98,13 @@ func preparar(versao_: String, sistema_: String, traduz: Callable) -> void:
 		if d[2] > 0: c.focus_entered.connect(func(): _marcar(i))
 		campos.append(c)
 		caixa.add_child(c)
+	if not _imagens.is_empty(): _linha_imagem(caixa)
 	var col := _corpo.get_parent()
 	col.add_child(caixa)
 	col.move_child(caixa, _linha.get_index())
 	(_dica.get_parent() as Control).remove_child(_dica)
 	_dica.queue_free()
-	_dica = Estilo.dica([["Tab", "próximo campo"], ["← →", "mudar o tipo"], ["B · Esc", "voltar"], [(versao if not versao.is_empty() else "?") + " · " + sistema, "vão junto"]])
+	_dica = Estilo.dica([["Tab", "próximo campo"], ["← →", "mudar o tipo" if _imagens.is_empty() else "mudar"], ["B · Esc", "voltar"], [(versao if not versao.is_empty() else "?") + " · " + sistema, "vão junto"]])
 	_dica.set_meta("fixa", true)                     # o tema Rebirth não troca as setas desta dica
 	col.add_child(_dica)
 	painel.custom_minimum_size.x = 820
@@ -86,6 +112,65 @@ func preparar(versao_: String, sistema_: String, traduz: Callable) -> void:
 	tipo = int(rascunho.get("tipo", 0))
 	for i in range(1, 5): campos[i].set("text", rascunho.get(i, ""))
 	_trocar_tipo(0)
+
+## Letra grande com a linha Imagem: o que passar da tela sai da altura dos dois textos longos (eles rolam).
+func _centralizar() -> void:
+	if campos.size() > 5 and size.y > 0.0:
+		campos[2].custom_minimum_size.y = 103
+		campos[3].custom_minimum_size.y = 78
+		var sobra := painel.get_combined_minimum_size().y - (size.y - 12.0)
+		if sobra > 0.0:
+			var do_erro := minf(ceilf(sobra * 0.4), 34.0) if campos[3].visible else 0.0
+			campos[3].custom_minimum_size.y = 78.0 - do_erro
+			campos[2].custom_minimum_size.y = maxf(103.0 - ceilf(sobra - do_erro), 48.0)
+	super()
+
+func _linha_imagem(caixa: Control) -> void:
+	var r := Menu._rotulo(_t.call("Imagem (opcional)"), 15, Menu.AZUL)
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	caixa.add_child(r)
+	rotulos.append(r)
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 10)
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 36)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func(): _ir(5); _trocar_imagem(1))
+	linha.add_child(b)
+	_mini = TextureRect.new()
+	_mini.custom_minimum_size = Vector2(85, 48)
+	_mini.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mini.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	linha.add_child(_mini)
+	campos.append(b)
+	caixa.add_child(linha)
+	_trocar_imagem(0)
+
+func _trocar_imagem(passo: int) -> void:
+	if enviando: return
+	imagem = posmod(imagem + passo, _imagens.size())
+	_link = ""
+	var nome: String = _t.call(_imagens[imagem][0])
+	if _imagens.size() == 1: nome = _t.call("Nenhuma (F12 salva a tela durante a partida)")
+	(campos[5] as Button).text = "‹   %s   ›" % nome if _imagens.size() > 1 else nome
+	var img: Image = _imagens[imagem][1]
+	_mini.texture = ImageTexture.create_from_image(img) if img != null else null
+	_mini.visible = img != null
+	if is_inside_tree(): _centralizar()
+
+## JPEG novo, só com os pontos da imagem: nada do arquivo original (nome, data) vai junto.
+static func comprimir(origem: Image) -> PackedByteArray:
+	var img := origem.duplicate() as Image
+	if img.is_compressed(): img.decompress()
+	if img.get_width() > LARGURA_MAX:
+		img.resize(LARGURA_MAX, maxi(1, roundi(img.get_height() * float(LARGURA_MAX) / img.get_width())), Image.INTERPOLATE_LANCZOS)
+	img.convert(Image.FORMAT_RGB8)
+	for q in [0.88, 0.75, 0.55]:
+		var b := img.save_jpg_to_buffer(q)
+		if b.size() <= IMAGEM_MAX: return b
+	return PackedByteArray()
 
 func aplicar_aparencia() -> void:
 	super()
@@ -112,11 +197,13 @@ func _marcar(i: int) -> void:
 	_vestir()
 
 func _visiveis() -> Array:
-	return [0, 1, 2, 3, 4] if tipo == 0 else [0, 1, 2, 4]
+	var v := [0, 1, 2, 3, 4] if tipo == 0 else [0, 1, 2, 4]
+	if campos.size() > 5: v.append(5)
+	return v
 
 func _ir(i: int) -> void:
 	_marcar(i)
-	if i > 0: campos[i].grab_focus()
+	if i > 0 and i < 5: campos[i].grab_focus()
 	else: get_viewport().gui_release_focus()
 
 func _andar(passo: int) -> void:
@@ -140,6 +227,10 @@ func _trocar_tipo(passo: int) -> void:
 	for i in range(9, 11): (_dica.get_child(i) as Control).visible = tipo == 0   # versão e sistema só vão no bug
 	if is_inside_tree(): _centralizar()
 
+func _trocar(passo: int) -> void:
+	if campo == 0: _trocar_tipo(passo)
+	elif campo == 5: _trocar_imagem(passo)
+
 func avisar(s: String) -> void:
 	_corpo.text = _t.call(s)
 	_centralizar()
@@ -154,6 +245,7 @@ func guardar() -> void:
 func _pares() -> Array:
 	var p := [[C_PROJETO, "Rainbow Shell"], [C_TIPO, TIPOS[tipo]], [C_TITULO, texto(1)], [C_DESCRICAO, texto(2)]]
 	if not texto(4).is_empty(): p.append([C_APELIDO, texto(4)])
+	if not _link.is_empty(): p.append([C_LINK, _link])
 	if tipo == 0:                                   # a versão e o sistema só existem na página do bug
 		p.append_array([[C_VERSAO, versao if not versao.is_empty() else "não sei"], [C_SISTEMA, sistema], [C_REPETIR, texto(3)]])
 	return p
@@ -184,9 +276,48 @@ func enviar() -> void:
 		_http.body_size_limit = 4 * 1024 * 1024
 		add_child(_http)
 		_http.request_completed.connect(_resposta)
-	var url := FORM + "formResponse"
-	var teste := OS.get_environment("TRS_CHAMADO_TESTE")
-	if teste.begins_with("http://127.0.0.1:"): url = teste
+	if imagem > 0 and _link.is_empty():
+		_enviar_imagem()
+		return
+	_enviar_texto()
+
+func _enviar_imagem() -> void:
+	var jpg := comprimir(_imagens[imagem][1])
+	enviando = true
+	_subindo = true
+	_resposta_url = ""
+	avisar("Enviando a imagem…")
+	if jpg.is_empty() or _http.request(recebedor(), ["Content-Type: text/plain", "User-Agent: The-Rainbow-Shell-Launcher"], HTTPClient.METHOD_POST, Marshalls.raw_to_base64(jpg)) != OK:
+		_imagem_falhou()
+
+func _imagem_falhou() -> void:
+	enviando = false
+	_subindo = false
+	avisar("A imagem não foi enviada, nem o texto. Tente de novo ou mude Imagem para Nenhuma. Seu texto continua aqui.")
+
+func _resposta_imagem(resultado: int, codigo: int, cabecalhos: PackedStringArray, corpo: PackedByteArray) -> void:
+	# A resposta do Apps Script vem de script.googleusercontent.com, pedida com GET. Só esse endereço é seguido, uma vez.
+	if resultado == HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED and _resposta_url.is_empty():
+		for c in cabecalhos:
+			if c.to_lower().begins_with("location:"): _resposta_url = c.substr(9).strip_edges()
+		var teste := _teste("TRS_CHAMADO_IMAGEM_TESTE")
+		if _resposta_url.begins_with("https://script.googleusercontent.com/") or (not teste.is_empty() and _resposta_url.begins_with("http://127.0.0.1:")):
+			if _http.request(_resposta_url, ["User-Agent: The-Rainbow-Shell-Launcher"]) == OK: return
+	elif resultado == HTTPRequest.RESULT_SUCCESS and codigo == 200:
+		var j := JSON.new()
+		if j.parse(corpo.get_string_from_utf8()) == OK and j.data is Dictionary:
+			var re := RegEx.create_from_string("^[A-Za-z0-9_-]{20,100}$")
+			var id = j.data.get("id", "")
+			if id is String and re.search(id) != null:
+				_link = "https://drive.google.com/file/d/%s/view" % id
+				_subindo = false
+				_enviar_texto()
+				return
+	_imagem_falhou()
+
+func _enviar_texto() -> void:
+	var teste := _teste("TRS_CHAMADO_TESTE")
+	var url := teste if not teste.is_empty() else FORM + "formResponse"
 	var corpo := _pares()
 	corpo.append_array([["fvv", "1"], ["pageHistory", "0,1,2" if tipo == 0 else "0,2"]])
 	enviando = true
@@ -195,7 +326,10 @@ func enviar() -> void:
 		enviando = false
 		avisar("Não foi enviado. Confira a internet ou use Abrir no navegador. Seu texto continua aqui.")
 
-func _resposta(resultado: int, codigo: int, _c: PackedStringArray, corpo: PackedByteArray) -> void:
+func _resposta(resultado: int, codigo: int, cabecalhos: PackedStringArray, corpo: PackedByteArray) -> void:
+	if _subindo:
+		_resposta_imagem(resultado, codigo, cabecalhos, corpo)
+		return
 	enviando = false
 	if resultado == HTTPRequest.RESULT_SUCCESS and codigo == 200 and corpo.get_string_from_utf8().contains(RECEBIDO):
 		rascunho = {}
@@ -230,17 +364,17 @@ func entrada(ev: InputEvent, host) -> bool:
 				if campos[campo] is TextEdit: return false
 				_andar(-1 if ev.physical_keycode == KEY_UP else 1); return true
 			KEY_LEFT, KEY_RIGHT:
-				if campo == 0:
-					_trocar_tipo(-1 if ev.physical_keycode == KEY_LEFT else 1)
+				if campo in [0, 5]:
+					_trocar(-1 if ev.physical_keycode == KEY_LEFT else 1)
 					return true
-		return campo == 0
+		return campo in [0, 5]
 	if ev is InputEventJoypadButton:
 		if ev.pressed:
 			match ev.button_index:
 				JOY_BUTTON_DPAD_UP: _andar(-1)
 				JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_A: _andar(1)
-				JOY_BUTTON_DPAD_LEFT: if campo == 0: _trocar_tipo(-1)
-				JOY_BUTTON_DPAD_RIGHT: if campo == 0: _trocar_tipo(1)
+				JOY_BUTTON_DPAD_LEFT: _trocar(-1)
+				JOY_BUTTON_DPAD_RIGHT: _trocar(1)
 				JOY_BUTTON_B: canceled.emit()
 		return true
 	return ev is InputEventJoypadMotion

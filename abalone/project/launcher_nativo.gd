@@ -2743,11 +2743,34 @@ func _chamado_sistema() -> String:
 	if sistema=="Linux" and OS.get_distribution_name().to_lower().contains("steamos"): return "Steam Deck"
 	return sistema if sistema in ["Windows","Linux","Android"] else "Não sei"
 
+var chamado_tela: Image                   # o jogo como estava ao pausar; só na memória, some ao retomar
+
+func _chamado_imagens() -> Array:
+	var lista := []
+	if converter.embedded and _game_running() and converter.sessao_pausada(): lista.append(["Tela desta pausa",chamado_tela])
+	var pasta: String = Converter.pasta_save(data) if data.is_absolute_path() else ""
+	var d := DirAccess.open(pasta) if not pasta.is_empty() else null
+	var ultima := ""
+	var quando := -1
+	if d!=null:
+		for n in d.get_files():
+			var partes := n.trim_prefix("captura-").get_slice("-",0)
+			if n.begins_with("captura-") and n.ends_with(".png") and partes.is_valid_int() and int(partes)>quando and not d.is_link(n):
+				ultima=n
+				quando=int(partes)
+	if not ultima.is_empty():
+		var f := FileAccess.open(pasta.path_join(ultima),FileAccess.READ)
+		if f!=null and f.get_length()<=32*1024*1024:
+			var img := Image.new()
+			if img.load_png_from_buffer(f.get_buffer(f.get_length()))==OK: lista.append(["Última captura (F12)",img])
+	return lista
+
 func _chamado_abrir() -> void:
 	if modal_abalone!=null or embed_dialog!=null: return
 	if embed_keys.is_empty(): _embed_load_bindings()
 	var d = load("res://chamado.gd").new()
 	d.estilo_aplicar=func(node: Control, id: String, scale_: int): PainelAbalone.aplicar_start(node,id,scale_)
+	if not d.recebedor().is_empty(): d.oferecer(_chamado_imagens())
 	d.preparar(release_updates.installed if release_updates!=null else "",_chamado_sistema(),func(s: String) -> String: return InterfaceLanguage.compose(s))
 	d.aplicar_tema(tema_visual,acess_escala)
 	modal_abalone=d
@@ -4114,6 +4137,8 @@ func _embed_tick() -> void:
 			embed_active=false
 			embed_pause_pending=false
 			_embed_send(0)
+			# ainda é o último quadro desenhado, sem o painel da pausa
+			if not load("res://chamado.gd").recebedor().is_empty(): chamado_tela=get_viewport().get_texture().get_image()
 			_embed_frame()
 			ui_abalone.atualizar(converter.session_dir,embed_seq)
 			view.visible = embed_texture != null
@@ -4133,6 +4158,7 @@ func _embed_tick() -> void:
 	if not embed_active:
 		start_pause_panel.hide()
 		embed_active=true
+		chamado_tela=null
 		embed_resume_pending=false
 		embed_neutral=true
 		menu.hide()
