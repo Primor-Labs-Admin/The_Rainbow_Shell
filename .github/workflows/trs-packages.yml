@@ -19,7 +19,7 @@ concurrency:
   group: trs-packages-${{ github.ref == 'refs/heads/fix/madreperola-global-ui' && 'global-ui-final' || github.ref }}
   cancel-in-progress: ${{ github.ref == 'refs/heads/fix/madreperola-global-ui' || github.ref == 'refs/heads/fix/1.0.9-video-regressions-r01' || github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' || github.ref == 'refs/heads/claude/project-thread-h8i5pa' }}
 env:
-  TRS_VERSAO: '1.1.0'
+  TRS_VERSAO: '1.2.0'
   GH_TOKEN: ${{ github.token }}
 jobs:
   test:
@@ -409,7 +409,7 @@ jobs:
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: TheRainbowShell-1.1.0-Linux-${{ github.sha }}
+          name: TheRainbowShell-1.2.0-Linux-${{ github.sha }}
           path: |
             ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz
             ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz.sha256
@@ -447,7 +447,7 @@ jobs:
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: TheRainbowShell-1.1.0-Windows-${{ github.sha }}
+          name: TheRainbowShell-1.2.0-Windows-${{ github.sha }}
           path: |
             ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip
             ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip.sha256
