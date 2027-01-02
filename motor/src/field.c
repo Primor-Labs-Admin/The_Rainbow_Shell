@@ -3577,9 +3577,13 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
   }
   if(g_mapVisible && g_mapMode && CtTeUiTema()!='R' && w>0 && h>0 && w<=8192 && h<=8192){
     size_t n=(size_t)w*h*3;
-    if(g_mapPicCap<n){uint8_t* next=realloc(g_mapPic,n);if(next){g_mapPic=next;g_mapPicCap=n;}}
-    if(g_mapMode==1?CtTeMinimapMundo(pic,g_mapPic,g_mapPicCap,w,h,g_mapRgbOk?g_mapRgb:NULL,g_mapPx,g_mapPy,CtTeMinimapTheme()):
-       CtTeMinimapDraw(pic,g_mapPic,g_mapPicCap,w,h,g_mapMask,g_mapPx,g_mapPy,g_mapMode))pic=g_mapPic;
+    // (our own picture, drawn anew every time, takes the map on itself: no copy here, and CtPresentUploadOwned can still take it)
+    static CtTeMinimapPronto pronto;
+    const int nosso=g_mapMode==1&&pic==g_hostPic&&g_hostPicN>=n;
+    if(!nosso&&g_mapPicCap<n){uint8_t* next=realloc(g_mapPic,n);if(next){g_mapPic=next;g_mapPicCap=n;}}
+    uint8_t* const em=nosso?g_hostPic:g_mapPic; const size_t cabe=nosso?g_hostPicN:g_mapPicCap;
+    if(g_mapMode==1?CtTeMinimapMundo(&pronto,pic,em,cabe,w,h,g_mapRgbOk?g_mapRgb:NULL,g_mapPx,g_mapPy,CtTeMinimapTheme()):
+       CtTeMinimapDraw(pic,g_mapPic,g_mapPicCap,w,h,g_mapMask,g_mapPx,g_mapPy,g_mapMode))pic=em;
   }
   hostCapturePng(pic,w,h);
   // Own the next filtered buffer, rather than retaining a renderer's borrowed pointer.
