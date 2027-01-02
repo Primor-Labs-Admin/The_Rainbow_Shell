@@ -1761,6 +1761,29 @@ int CtMenuEquipApply(uint8_t* mem, uint8_t* glb, int charId, int gearSlot, int n
   return 1;
 }
 
+// Conserto de partidas gravadas até a 1.1.9 (não é rotina do cartucho). Nelas a op D5 (C2/8D8F, move.c ctVmC2Leaf10)
+// gravava em +$00, o número do personagem, e não na peça. Na Gruta Mágica, `D5 04 3D` deixava o Frog com número 3D e
+// sem a Masamune (3D & 7 = 5: o ataque dele virava o da Ayla, C2/91DB, que não olha a arma); no Blackbird, `D5 pc 00`
+// deixava o número 0. Aqui o número volta, e o Frog estragado recebe a Masamune se o grupo não tem nenhuma das duas
+// (3D, 42): foi o que aquela op perdeu. Ficha certa não muda. Devolve quantas fichas consertou.
+int CtMenuSheetRepair(uint8_t* mem, uint8_t* glb) {
+  if (!mem) return 0;
+  int n = 0;
+  for (int c = 0; c < 7; c++) {
+    uint8_t* sh = mem + 0x2600 + (size_t)c * 0x50;
+    if (sh[0] == c || (sh[0] != 0 && !(c == 4 && sh[0] == 0x3D))) continue;   // só os valores que a op gravava
+    if (!(sh[5] | sh[6])) continue;                                          // ficha vazia (sem vida máxima)
+    sh[0] = (uint8_t)c; n++;
+    if (c == 4) {
+      int tem = sh[0x29] == 0x3D || sh[0x29] == 0x42;
+      for (int i = 0; i < 0xF2; i++) tem |= mem[0x2500 + i] && (mem[0x2400 + i] == 0x3D || mem[0x2400 + i] == 0x42);
+      if (!tem) { CtMenuEquipApply(mem, glb, 4, 0, 0x3D); continue; }
+    }
+    CtMenuEquipWriteBack(mem, c);
+  }
+  return n;
+}
+
 // The stored-description table's shape, for --desctest: the entry count and how many the ROM fills. ctItemDesc lives
 // in this translation unit only.
 int CtMenuDescTable(int* nonEmptyOut) {

@@ -35,6 +35,32 @@ func run():
 	ck(h2._group_on("mapa_voz") and h2.choices.get("inimigos_sons", "") == "todos", "pasta quebrada: vozes ligadas")
 	var linha2 := _vozes_linha(h2)
 	ck(linha2.get("valor", "") == "Ligado" and linha2.get("tipo", "") == "escolha", "pasta quebrada, tela Som: " + str(linha2))
+	# 1.2.0: Dobra Viva e Sprites em HD começam ligados; desligados por quem joga, continuam desligados na próxima abertura
+	for id in h2.PRONTOS:
+		DirAccess.make_dir_recursive_absolute(h2.root.path_join(id))
+		var g := FileAccess.open(h2.root.path_join(id).path_join("mod.json"), FileAccess.WRITE)
+		g.store_string(JSON.stringify({"id": id, "name": id, "options": [{"id": "original", "name": "Desligado", "patches": []}, {"id": "ligado", "name": "Ligado", "patches": []}]})); g.close()
+	# por cima da 1.1.9: sai o PNG dela que já tem WebP ao lado; fica o de outro tamanho (posto por quem joga) e o que não tem WebP
+	var arte := Array(FileAccess.get_file_as_string("res://arte_119.txt").split("\n", false)).slice(0, 3).map(func(l): return l.split(" "))
+	for i in 3:
+		var png: String = h2.root.path_join(arte[i][1])
+		DirAccess.make_dir_recursive_absolute(png.get_base_dir())
+		var z := PackedByteArray(); z.resize(int(arte[i][0]) + (1 if i == 1 else 0))
+		var w := FileAccess.open(png, FileAccess.WRITE); w.store_buffer(z); w.close()
+		if i < 2: w = FileAccess.open(png.trim_suffix(".png") + ".webp", FileAccess.WRITE); w.store_string("RIFF"); w.close()
+	h2.queue_free(); await process_frame
+	var h3 = load("res://launcher.tscn").instantiate(); root.add_child(h3); await process_frame
+	ck(not FileAccess.file_exists(h3.root.path_join(arte[0][1])), "arte da 1.1.9 por baixo da nova: sai")
+	ck(FileAccess.file_exists(h3.root.path_join(arte[1][1])), "PNG de quem joga: fica")
+	ck(FileAccess.file_exists(h3.root.path_join(arte[2][1])), "sem WebP ao lado: fica")
+	for id in h3.PRONTOS:
+		ck(h3.choices.get(id, "") == "ligado", "começa ligado: " + id)
+		h3.choices[id] = "original"
+	h3._save_choices()
+	h3.queue_free(); await process_frame
+	var h4 = load("res://launcher.tscn").instantiate(); root.add_child(h4); await process_frame
+	for id in h4.PRONTOS:
+		ck(h4.choices.get(id, "") == "original", "desligado continua desligado: " + id)
 	print("checks=", checks, " failures=", failures)
 	quit(1 if failures > 0 else 0)
 func _rm(p: String) -> void:

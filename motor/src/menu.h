@@ -207,6 +207,7 @@ void CtMenuOpenSheets(uint8_t* mem);
 // Armor +0x28, Accessory +0x2A), take the new piece out, zero $7F:00B4+charId on a weapon change (C2/9CFC), then
 // recompute. Returns 1 when it equipped.
 int  CtMenuEquipApply(uint8_t* mem, uint8_t* glb, int charId, int gearSlot, int newId);
+int  CtMenuSheetRepair(uint8_t* mem, uint8_t* glb);   // conserta as fichas que a op D5 estragava até a 1.1.9
 // C2/8791 / C2/87D5. Add returns 0 ok / 0xFF full and refuses the three "none" sentinels $5A/$7B/$94: that is the
 // ROM's whole unequip rule (equipping into an empty helm/armor/accessory slot consumes the new item and returns
 // nothing). Remove returns 0 / 0xFF not held / 0xFE not enough, and zeroes the id slot when the count reaches 0.

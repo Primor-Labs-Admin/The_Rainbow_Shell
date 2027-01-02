@@ -261,6 +261,7 @@ func _ready() -> void:
 		# DEV08: a verified dump under another name becomes the local ct_usa.sfc copy (header removed).
 		var local: Dictionary = LocalRom.import_file(rom,data)
 		rom = String(local["path"]) if local["ok"] else ""
+	_limpa_arte_119()
 	_refresh_mods()
 	_load_choices()
 	InterfaceLanguage.apply(converter.interface_language)
@@ -595,6 +596,26 @@ func _play_prev_hashes(name_: String) -> Array:
 	elif name_ == "Inimigos.trsmod": prev = INIMIGOS_ANTERIORES
 	return prev
 
+# 1.2.0: a arte veio compactada (X.webp no lugar de X.png) e, havendo os dois, vale o PNG. Quem extrai por cima da 1.1.9 ficaria
+# com a arte velha debaixo das listas novas. Sai só o PNG que é o da 1.1.9 (nome e tamanho em arte_119.txt) e que já tem o WebP
+# ao lado; um PNG posto por quem joga não é tocado.
+func _limpa_arte_119() -> void:
+	if not Mods.native_root_safe(root):
+		return
+	for linha in FileAccess.get_file_as_string("res://arte_119.txt").split("\n", false):
+		var t := linha.split(" ")
+		if t.size() != 2 or ".." in t[1] or not t[1].ends_with(".png"):
+			continue
+		var p := root.path_join(t[1])
+		if not FileAccess.file_exists(p) or not FileAccess.file_exists(p.trim_suffix(".png")+".webp"):
+			continue
+		var d := DirAccess.open(p.get_base_dir())
+		var f := FileAccess.open(p,FileAccess.READ)
+		if d == null or d.is_link(p.get_file()) or f == null or f.get_length() != int(t[0]):
+			continue
+		f.close()
+		d.remove(p.get_file())
+
 # Dobra Viva e Sprites em HD começam ligados; a escolha de quem joga, depois de feita, fica como está.
 func _ligar_prontos() -> bool:
 	var mudou := false
@@ -781,7 +802,8 @@ func _load_choices() -> void:
 	for m in mods:
 		var want = v.get(m["id"])
 		for opt in m["options"]:
-			if want is String and opt["id"] == want and opt["id"] != m["options"][0]["id"] and not opt.has("sprites_hd"):
+			# nos PRONTOS a primeira opção (desligado) também é escolha: sem ela _ligar_prontos religava a cada abertura
+			if want is String and opt["id"] == want and (opt["id"] != m["options"][0]["id"] or m["id"] in PRONTOS) and not opt.has("sprites_hd"):
 				choices[m["id"]] = want
 	# Voices on: the duo/trio module follows the "Falas das técnicas em dupla e trio" preference, so a choices file
 	# from 1.0.4 (no preference yet, duo module on "ligado") moves to the new default; voices off stay off.
