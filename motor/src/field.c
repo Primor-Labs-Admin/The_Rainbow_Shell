@@ -2232,48 +2232,17 @@ static void owCeuMontar(const World* w, const CtWorldCam* cs, const uint8_t* fb,
   for (int k = 0; k < 4; k++) { q[8 + 2 * k] = (uint8_t)pos[k]; q[9 + 2 * k] = (uint8_t)(pos[k] >> 8); }
   g_owCeuOk = 1;
 }
-static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm) {
-  // The colour math is per world: the CGADSUB shadow $0046, pushed to $2131 every frame (C2/0296 `LDA $46 / STA $2131`)
-  // and set by each world's load script (op 0x13 at $7F:0405): world 0 (1000 A.D.) 0x44 = BG3, half; world 1 (600 A.D.)
-  // 0x04 = BG3, full add; worlds 2/7 0x3F. It travels with the world snapshot (blob fmt 5).
-  // Every register below comes from the shadows as the NMI pushed them, before this frame's pass (C2/0240-02AD, then
-  // C2/0333 JSR C2/051D): a world script's op 0x13 that writes them in pass N shows on picture N + 1. MEASURED, the
-  // attract's 1999 A.D. flash (loc 1F7): C2:12C8 sets `$46` = 3F / `$47-$49` = 1F in the pass of cartridge f2920 and the
-  // picture turns white on f2921-f2924; read live, the port was white a frame early (f2920) and dark a frame early.
-  const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;
-  const int cgadsub  = zp ? zp[0x0046] : 0x44;
-  const int mathBg3  = (cgadsub & 0x04) != 0;           // $2131 bit2 = colour math on BG3
-  const int mathHalf = (cgadsub & 0x40) != 0;           // bit6 = halve the result
-  const int mathSub  = (cgadsub & 0x80) != 0;           // bit7 = subtract instead of add
-  // ...and the main-screen layers: the same NMI block's `LDA $41 / STA $212C` (C2/027D). World scripts change it (the
-  // attract's world-5 flyover turns BG3 off with $0041 = $13, C2:1290).
-  const int tmain    = zp ? zp[0x0041] : 0x17;
-  // ...and the operand. The same NMI block writes CGWSEL from $45 and the fixed colour from $47/$49/$48 (C2/029B `LDA $47 /
-  // ORA #80 / STA $2132` = blue, `$49 | 40` = green, `$48 | 20` = red). CGWSEL bit 1 set = the sub screen (world 0's
-  // `$45 = 02`), clear = the fixed colour (1999 A.D.: `$45 = 00`, `$46 = 8F` subtracts `$47-$49 = 10 10 10` from BG1-BG4;
-  // the OBJ fires take no math). That arm is snes/ppu.c ppu_handlePixel's, applied after the painters below from the
-  // layer each pixel ended on.
-  const int cgwsel   = zp ? zp[0x0045] : 0x02;
-  const int mathFix  = !(cgwsel & 0x02);
-  static uint8_t mlayer[CAMH * OW_WMAX];                   // ppu.c's mainLayer: 0-3 BG, 4 OBJ pal 4-7, 6 OBJ pal 0-3, 5 backdrop
-  // Per-pixel foreground colour index (BG1/BG2 priority-1 tiles): -1 = none. In mode 1 with BG3 priority the
-  // layer order is BG1p1 > BG2p1 > OBJ (p2 = player) > BG1p0 > BG2p0 > BG3p0, so priority-1 tiles
-  // (treetops, structures, arches) draw over the player: a second overlay pass after the sprites.
-  static int16_t fgci[CAMH * OW_WMAX];
-  // Which BG1/BG2 pixels are opaque, and at which priority: bit0 BG1p1, bit1 BG2p1, bit2 BG1p0, bit3 BG2p0 -- what an OBJ
-  // pixel is measured against (ppu.c layersPerMode[8], mode 1 with the BG3 priority bit, $1E = $09: BG3p1 / OBJ3 / BG1p1 /
-  // BG2p1 / OBJ2 / BG1p0 / BG2p0 / OBJ1 / OBJ0 / BG3p0).
-  static uint8_t bgCover[CAMH * OW_WMAX];
-  const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;   // the NMI's latch (see the World struct)
-  const int showX = w->haveShow ? w->posShowX : w->mv.posX, showY = w->haveShow ? w->posShowY : w->mv.posY;
-  uint8_t hdmaEn = 0, hwh0, hwh1; CtWorldNmiLatch(&hdmaEn, &hwh0, &hwh1);
-  const int subOwn = zp && ((zp[0x0042] & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub
-  // ...and the sub screen as the operand of every other layer CGADSUB enables (BG1, BG2, OBJ palettes 4-7, the backdrop):
-  // ppu_handlePixel's `mathEnabled && addSubscreen` arm, applied below from the layer each pixel ended on.
-  const int subGen = zp && !mathFix && (cgadsub & 0x33);
-  const int mz = owMosaicSize(w->wram), mo3 = owMosaicOn(w->wram, 2);
-  if (subOwn || subGen) owComposeSub(w, stm, cs, hdmaEn, W, X0);
-  for (int y = 0; y < CAMH; y++) {
+// (o fundo do mapa do mundo, as linhas repartidas pelas linhas de execucao do cenario: vis25d.h Ct25dRun; cada uma escreve so o que e dela)
+typedef struct { const World* w; uint8_t* fb; const CtWorldStream* stm; const CtWorldCam* cs; const uint8_t* zp; uint8_t* mlayer; int16_t* fgci; uint8_t* bgCover; uint8_t hdmaEn; int W, X0, tmain, mz, mo3, subOwn, mathBg3, mathHalf, mathSub, mathFix; } OwFundo;
+static void owFundoLinhas(void* ctx, int l0, int l1) {
+  const OwFundo* const J = (const OwFundo*)ctx;
+  const World* const w = J->w; uint8_t* const fb = J->fb; const CtWorldStream* const stm = J->stm;
+  const CtWorldCam* const cs = J->cs; const uint8_t* const zp = J->zp; uint8_t* const mlayer = J->mlayer;
+  int16_t* const fgci = J->fgci; uint8_t* const bgCover = J->bgCover; const uint8_t hdmaEn = J->hdmaEn; const int W = J->W;
+  const int X0 = J->X0; const int tmain = J->tmain; const int mz = J->mz; const int mo3 = J->mo3;
+  const int subOwn = J->subOwn; const int mathBg3 = J->mathBg3; const int mathHalf = J->mathHalf;
+  const int mathSub = J->mathSub; const int mathFix = J->mathFix;
+  for (int y = l0; y < l1; y++) {
     uint8_t* dst = fb + (size_t)y * W * 3;
     uint16_t bg2hL = cs->bg2h, bg2vL = cs->bg2v;                 // BG2's scroll on this line: HDMA's when a channel feeds it
     uint16_t bg1vL = cs->bg1v;                                     // and BG1's VOFS (1F5's wave: $C6:E595's channel 3)
@@ -2354,6 +2323,49 @@ static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldSt
       }
     }
   }
+}
+static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm) {
+  // The colour math is per world: the CGADSUB shadow $0046, pushed to $2131 every frame (C2/0296 `LDA $46 / STA $2131`)
+  // and set by each world's load script (op 0x13 at $7F:0405): world 0 (1000 A.D.) 0x44 = BG3, half; world 1 (600 A.D.)
+  // 0x04 = BG3, full add; worlds 2/7 0x3F. It travels with the world snapshot (blob fmt 5).
+  // Every register below comes from the shadows as the NMI pushed them, before this frame's pass (C2/0240-02AD, then
+  // C2/0333 JSR C2/051D): a world script's op 0x13 that writes them in pass N shows on picture N + 1. MEASURED, the
+  // attract's 1999 A.D. flash (loc 1F7): C2:12C8 sets `$46` = 3F / `$47-$49` = 1F in the pass of cartridge f2920 and the
+  // picture turns white on f2921-f2924; read live, the port was white a frame early (f2920) and dark a frame early.
+  const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;
+  const int cgadsub  = zp ? zp[0x0046] : 0x44;
+  const int mathBg3  = (cgadsub & 0x04) != 0;           // $2131 bit2 = colour math on BG3
+  const int mathHalf = (cgadsub & 0x40) != 0;           // bit6 = halve the result
+  const int mathSub  = (cgadsub & 0x80) != 0;           // bit7 = subtract instead of add
+  // ...and the main-screen layers: the same NMI block's `LDA $41 / STA $212C` (C2/027D). World scripts change it (the
+  // attract's world-5 flyover turns BG3 off with $0041 = $13, C2:1290).
+  const int tmain    = zp ? zp[0x0041] : 0x17;
+  // ...and the operand. The same NMI block writes CGWSEL from $45 and the fixed colour from $47/$49/$48 (C2/029B `LDA $47 /
+  // ORA #80 / STA $2132` = blue, `$49 | 40` = green, `$48 | 20` = red). CGWSEL bit 1 set = the sub screen (world 0's
+  // `$45 = 02`), clear = the fixed colour (1999 A.D.: `$45 = 00`, `$46 = 8F` subtracts `$47-$49 = 10 10 10` from BG1-BG4;
+  // the OBJ fires take no math). That arm is snes/ppu.c ppu_handlePixel's, applied after the painters below from the
+  // layer each pixel ended on.
+  const int cgwsel   = zp ? zp[0x0045] : 0x02;
+  const int mathFix  = !(cgwsel & 0x02);
+  static uint8_t mlayer[CAMH * OW_WMAX];                   // ppu.c's mainLayer: 0-3 BG, 4 OBJ pal 4-7, 6 OBJ pal 0-3, 5 backdrop
+  // Per-pixel foreground colour index (BG1/BG2 priority-1 tiles): -1 = none. In mode 1 with BG3 priority the
+  // layer order is BG1p1 > BG2p1 > OBJ (p2 = player) > BG1p0 > BG2p0 > BG3p0, so priority-1 tiles
+  // (treetops, structures, arches) draw over the player: a second overlay pass after the sprites.
+  static int16_t fgci[CAMH * OW_WMAX];
+  // Which BG1/BG2 pixels are opaque, and at which priority: bit0 BG1p1, bit1 BG2p1, bit2 BG1p0, bit3 BG2p0 -- what an OBJ
+  // pixel is measured against (ppu.c layersPerMode[8], mode 1 with the BG3 priority bit, $1E = $09: BG3p1 / OBJ3 / BG1p1 /
+  // BG2p1 / OBJ2 / BG1p0 / BG2p0 / OBJ1 / OBJ0 / BG3p0).
+  static uint8_t bgCover[CAMH * OW_WMAX];
+  const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;   // the NMI's latch (see the World struct)
+  const int showX = w->haveShow ? w->posShowX : w->mv.posX, showY = w->haveShow ? w->posShowY : w->mv.posY;
+  uint8_t hdmaEn = 0, hwh0, hwh1; CtWorldNmiLatch(&hdmaEn, &hwh0, &hwh1);
+  const int subOwn = zp && ((zp[0x0042] & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub
+  // ...and the sub screen as the operand of every other layer CGADSUB enables (BG1, BG2, OBJ palettes 4-7, the backdrop):
+  // ppu_handlePixel's `mathEnabled && addSubscreen` arm, applied below from the layer each pixel ended on.
+  const int subGen = zp && !mathFix && (cgadsub & 0x33);
+  const int mz = owMosaicSize(w->wram), mo3 = owMosaicOn(w->wram, 2);
+  if (subOwn || subGen) owComposeSub(w, stm, cs, hdmaEn, W, X0);
+  { const OwFundo J = { w, fb, stm, cs, zp, mlayer, fgci, bgCover, hdmaEn, W, X0, tmain, mz, mo3, subOwn, mathBg3, mathHalf, mathSub, mathFix }; Ct25dRun(owFundoLinhas, (void*)&J, CAMH); }
   { static uint8_t owBgOnly[OW_WMAX * CAMH * 3];       // the picture before any sprite: what a moving one uncovers
     if (g_mot) { memcpy(owBgOnly, fb, (size_t)W * CAMH * 3);
                  // ...under the world's fixed-colour math as the frame will be (1999 A.D. subtracts 16 a channel from the
@@ -2825,6 +2837,7 @@ static void owLinhas(void* ctx, int b0, int b1) {
   int const mathBg3 = L->mathBg3; int const mathHalf = L->mathHalf; int const mathSub = L->mathSub; int const mathFix = L->mathFix;
   int const clip = L->clip; int const prevent = L->prevent; int const bg3On = L->bg3On; int const whole = L->whole; int const artOn = L->artOn;
   int const bright = L->bright; int const reto = L->reto;
+  uint8_t nuv[OW_WMAX + 1]; int nuvOk = 0, nuvY = 0, nuvO = 0;
   for (int Y = b0 * 16; Y < b1 * 16 && Y < H; Y++) {
     const int y1 = Y / k;
     const uint8_t* ownRow = cur->own + (size_t)y1 * w1; const uint8_t* fbRow = fb + (size_t)y1 * w1 * 3;
@@ -2839,15 +2852,22 @@ static void owLinhas(void* ctx, int b0, int b1) {
     long ax = LONG_MIN; int av = 0, ap = 0, ab = 0;    // (the clouds' last pixel: k columns ask for the same one)
     if (mapa && !mathFix && bright >= 15) {              // (the map in blocks is the ground and the objects: the clouds over it, and the frame's own)
       const uint8_t* const m = mapa + (size_t)Y * W * 3;
+      // (as nuvens da linha do jogo, uma vez para as k linhas da imagem: a cor de cada coluna, 0 onde nao ha)
+      const long a3 = owFdiv(c3x - X0k, k);
+      if (bg3On && !g_owNuv.px && (!nuvOk || nuvY != wy3 || nuvO != wave)) { nuvOk = 1; nuvY = wy3; nuvO = wave;
+        for (int x = 0; x <= w1; x++) { int p = 0, b = 0; const int v = worldBg3Px(w, (int)(a3 + x) + wave, wy3, &p, &b); nuv[x] = (uint8_t)(v && p ? b + v : 0); } }
       for (int x1 = 0; x1 < w1; ) { int e1 = x1; const int fixo = ownRow[x1] == CT_MOT_FIXED; while (e1 < w1 && (ownRow[e1] == CT_MOT_FIXED) == fixo) e1++;
         if (fixo) for (int x = x1; x < e1; x++) { uint8_t* d = o + (size_t)x * k * 3; for (int i = 0; i < k; i++, d += 3) { d[0] = fbRow[x * 3]; d[1] = fbRow[x * 3 + 1]; d[2] = fbRow[x * 3 + 2]; } }
         else { memcpy(o + (size_t)x1 * k * 3, m + (size_t)x1 * k * 3, (size_t)(e1 - x1) * k * 3);
           if (bg3On && g_owNuv.px) { uint8_t* d = o + (size_t)x1 * k * 3; const long ny = c3y + Y + (long)OW_BG_VLINE * k, nx = c3x - X0k + (long)wave * k + ((long)g_owNuv.w << 8);
-            for (int X = x1 * k; X < e1 * k; X++, d += 3) { const uint8_t* q = owNuvPx(nx + X, ny, k); const int a = q[3]; if (a) for (int ch = 0; ch < 3; ch++) d[ch] = (uint8_t)((q[ch] * a + d[ch] * (255 - a)) / 255); } }
-          else if (bg3On) for (int X = x1 * k; X < e1 * k; X++) { const long a = owFdiv(c3x + X - X0k, k); if (a != ax) { ax = a; ap = ab = 0; av = worldBg3Px(w, (int)a + wave, wy3, &ap, &ab); }
-            if (!av || !ap) continue;
-            uint8_t* d = o + (size_t)X * 3; const uint8_t* q = w->pal[ab + av]; if (!mathBg3) { memcpy(d, q, 3); continue; }
-            for (int ch = 0; ch < 3; ch++) { int o5 = mathSub ? (q[ch] >> 3) - (d[ch] >> 3) : (q[ch] >> 3) + (d[ch] >> 3); if (mathHalf) o5 >>= 1; if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0; d[ch] = (uint8_t)((o5 << 3) | (o5 >> 2)); } } }
+            const uint8_t* const nr = g_owNuv.px + (size_t)((ny * 4 / k) & (g_owNuv.h - 1)) * g_owNuv.w * 4; const long nm = g_owNuv.w - 1;   // (owNuvPx, a linha uma vez)
+            for (int X = x1 * k; X < e1 * k; X++, d += 3) { const uint8_t* q = nr + ((k == 4 ? nx + X : (nx + X) * 4 / k) & nm) * 4; const int a = q[3]; if (a) for (int ch = 0; ch < 3; ch++) d[ch] = (uint8_t)((q[ch] * a + d[ch] * (255 - a)) / 255); } }
+          else if (bg3On) for (int X = x1 * k, c = (int)((c3x + X - X0k - a3 * k) / k), r = (int)((c3x + X - X0k - a3 * k) % k); X < e1 * k; c++, r = 0) {   // (coluna a coluna do jogo)
+            int E = X + k - r; if (E > e1 * k) E = e1 * k;
+            if (!nuv[c]) { X = E; continue; }
+            const uint8_t* q = w->pal[nuv[c]]; uint8_t* d = o + (size_t)X * 3; const int q5[3] = { q[0] >> 3, q[1] >> 3, q[2] >> 3 };
+            for (; X < E; X++, d += 3) { if (!mathBg3) { memcpy(d, q, 3); continue; }
+              for (int ch = 0; ch < 3; ch++) { int o5 = mathSub ? q5[ch] - (d[ch] >> 3) : q5[ch] + (d[ch] >> 3); if (mathHalf) o5 >>= 1; if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0; d[ch] = (uint8_t)((o5 << 3) | (o5 >> 2)); } } } }
         x1 = e1; }
       continue; }
     for (int X = 0; X < W; X++, o += 3) {
@@ -3586,21 +3606,28 @@ static const uint8_t *g_voxBig, *g_voxSmall; static int g_voxBigW, g_voxBigH, g_
 // The gate warp's picture at the HD rooms' size: its rays are one pixel wide on the cartridge; here the same pixels as a continuous
 // surface (a cubic B-spline over the light they give), so the tunnel goes with the rooms on both ends of the journey.
 static int g_hostGate;                                        // this frame's picture is the gate warp's
+// (as linhas do portal, nas duas passagens, repartidas pelas linhas de execucao do cenario: vis25d.h Ct25dRun)
+enum { PORTAL_K = 4, PORTAL_UM = 4095 };
+typedef struct { const uint8_t* fb; uint8_t* out; uint16_t* row; const uint16_t* in; const uint8_t* back; const int (*wt)[4]; int w, W; } PortalLinhas;
+static void portalAoLongo(void* ctx, int y0, int y1) {
+  enum { K = PORTAL_K }; const PortalLinhas* const J = (const PortalLinhas*)ctx; const uint8_t* const fb = J->fb; uint16_t* const row = J->row; const uint16_t* const in = J->in; const int (*const wt)[4] = J->wt; const int w = J->w, W = J->W;
+  for (int y = y0; y < y1; y++) for (int x = 0; x < W; x++) { const int q = x % K, x0 = x / K - (q < K / 2) - 1; const int* b = wt[q];
+    for (int c = 0; c < 3; c++) { int v = 128; for (int i = 0; i < 4; i++) { const int X = x0 + i < 0 ? 0 : x0 + i >= w ? w - 1 : x0 + i; v += in[fb[((size_t)y * w + X) * 3 + c]] * b[i]; } row[((size_t)y * W + x) * 3 + c] = (uint16_t)(v >> 8); } }
+}
+static void portalAbaixo(void* ctx, int a, int z) {
+  enum { K = PORTAL_K, UM = PORTAL_UM }; const PortalLinhas* const J = (const PortalLinhas*)ctx; uint8_t* const out = J->out; const uint16_t* const row = J->row; const uint8_t* const back = J->back; const int (*const wt)[4] = J->wt; const int W = J->W;
+  for (int y = a; y < z; y++) { const int q = y % K, y0 = y / K - (q < K / 2) - 1; const int* b = wt[q]; const uint16_t* r[4];
+    for (int i = 0; i < 4; i++) r[i] = row + (size_t)(y0 + i < 0 ? 0 : y0 + i >= CAMH ? CAMH - 1 : y0 + i) * W * 3;
+    uint8_t* o = out + (size_t)y * W * 3; for (int x = 0; x < W * 3; x++) { const int v = (r[0][x] * b[0] + r[1][x] * b[1] + r[2][x] * b[2] + r[3][x] * b[3] + 128) >> 8; o[x] = back[v > UM ? UM : v]; } }
+}
 static void hostGateBig(const uint8_t* fb, int w, uint8_t* out) {
-  enum { K = 4, UM = 4095 }; static uint16_t in[256]; static uint8_t back[UM + 1]; static int wt[K][4]; static uint16_t* row; static size_t rowN; const int W = w * K;
+  enum { K = PORTAL_K, UM = PORTAL_UM }; static uint16_t in[256]; static uint8_t back[UM + 1]; static int wt[K][4]; static uint16_t* row; static size_t rowN; const int W = w * K;
   if (!in[255]) { for (int i = 0; i < 256; i++) in[i] = (uint16_t)(pow(i / 255.0, 1.6) * UM + .5); for (int i = 0; i <= UM; i++) back[i] = (uint8_t)(pow(i / (double)UM, 1 / 1.6) * 255 + .5);
     for (int q = 0; q < K; q++) { const double f = (q + .5) / K - .5, u = f < 0 ? f + 1 : f; const double b[4] = { (1 - u) * (1 - u) * (1 - u) / 6, (3 * u * u * u - 6 * u * u + 4) / 6, (-3 * u * u * u + 3 * u * u + 3 * u + 1) / 6, u * u * u / 6 };
       int sum = 0; for (int i = 0; i < 4; i++) sum += wt[q][i] = (int)(b[i] * 256 + .5); wt[q][1] += 256 - sum; } }
   if (rowN < (size_t)W * CAMH * 3) { free(row); row = (uint16_t*)malloc((size_t)W * CAMH * 3 * sizeof *row); rowN = row ? (size_t)W * CAMH * 3 : 0; }
   if (!row) { for (int y = 0; y < CAMH * K; y++) for (int x = 0; x < W; x++) memcpy(out + ((size_t)y * W + x) * 3, fb + ((size_t)(y / K) * w + x / K) * 3, 3); return; }
-  int y;
-  #pragma omp parallel for schedule(static)
-  for (y = 0; y < CAMH; y++) for (int x = 0; x < W; x++) { const int q = x % K, x0 = x / K - (q < K / 2) - 1; const int* b = wt[q];
-    for (int c = 0; c < 3; c++) { int v = 128; for (int i = 0; i < 4; i++) { const int X = x0 + i < 0 ? 0 : x0 + i >= w ? w - 1 : x0 + i; v += in[fb[((size_t)y * w + X) * 3 + c]] * b[i]; } row[((size_t)y * W + x) * 3 + c] = (uint16_t)(v >> 8); } }
-  #pragma omp parallel for schedule(static)
-  for (y = 0; y < CAMH * K; y++) { const int q = y % K, y0 = y / K - (q < K / 2) - 1; const int* b = wt[q]; const uint16_t* r[4];
-    for (int i = 0; i < 4; i++) r[i] = row + (size_t)(y0 + i < 0 ? 0 : y0 + i >= CAMH ? CAMH - 1 : y0 + i) * W * 3;
-    uint8_t* o = out + (size_t)y * W * 3; for (int x = 0; x < W * 3; x++) { const int v = (r[0][x] * b[0] + r[1][x] * b[1] + r[2][x] * b[2] + r[3][x] * b[3] + 128) >> 8; o[x] = back[v > UM ? UM : v]; } }
+  { const PortalLinhas J = { fb, out, row, in, back, (const int (*)[4])wt, w, W }; Ct25dRun(portalAoLongo, (void*)&J, CAMH); Ct25dRun(portalAbaixo, (void*)&J, CAMH * K); }
 }
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
   if (g_voxBig && fb == g_voxSmall && w == g_voxSmallW) { hostUpload(pr, g_voxBig, g_voxBigW, g_voxBigH); return; }   // TE-16 V5
@@ -14961,7 +14988,7 @@ int main(int argc, char** argv) {
      !(nativeMmpx&&!strcmp(nativeMmpx,"1"))){depthSelected="native";depthProfile=nativeDepth;}
   // (everything a first scene would read or open while its music plays -- art, the card -- is read here, before the sound)
   if (g_hostInteractive) { CtSprHdOn(); CtSprMundoOn(); if (CtCenHdOn()) CtCenHdNear(2); if (CtCen25On() || CtMapa25On()) CtGpuWarm(); }
-  if (CtCen25On() || CtMapa25On()) Ct25dPoolStart();                     // (cenario_25d.h: a room in pieces shares its rows out the same way)
+  if (g_hostInteractive || CtCen25On() || CtMapa25On()) { Ct25dPoolStart(); CtFieldSceneParallel(Ct25dRun); }   // (cenario_25d.h, fieldnative.c: every picture bigger than the game's shares its rows out the same way)
   if (!Ct25dSelect(depthSelected,depthProfile) ||
       (Ct25dOn(NULL) && CtSettingsGet()->interpolate)) {
     Ct25dSelect(NULL,NULL);
@@ -18649,6 +18676,8 @@ int main(int argc, char** argv) {
                   continue;
                 }
                 int n = CtMenuSaveLoad(ldrSram, CT_SRAM_BYTES, ldrCur, s7);   // E657 JSL $FF:FAA3
+                { int fc = CtMenuSheetRepair(s7, glb);       // fichas estragadas pela op D5 até a 1.1.9
+                  if (fc) fprintf(stderr, "[save] %d ficha(s) consertada(s) (equipar por evento, ate a 1.1.9)\n", fc); }
                 fieldDerrotados(ldrSram, ldrCur, 0);
                 if (ldrEstado) {                             // the state is no slot: the game's Save cursor goes back
                   ldrCur = g_estadoImg[0x1FE9] < CT_MENU_SAVE_SLOTS ? g_estadoImg[0x1FE9] : 0;   //   to the last one

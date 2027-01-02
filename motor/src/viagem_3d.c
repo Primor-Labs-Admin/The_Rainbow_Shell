@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sprite_png.h"
+#include "vis25d.h"
 enum { FR = 128, PN = 320, PC = 16, TW = 1044, TH = 448, TC = 4, TS = 4, TF = FR / TS };   // (the journey: TS sheets of TF frames)
 CtGwarpLook g_viagem;
 static char g_dir[1024]; static uint8_t *g_p, *g_t[TS]; static SDL_atomic_t g_pOk, g_tOk, g_tBusy; static Uint32 g_tUsed; static int g_tFail;
@@ -65,6 +66,20 @@ void CtViagemTint(const uint8_t* pic) {
   const double top = fmax(s[0], fmax(s[1], s[2])); if (!n || top <= 0) return;
   for (int k = 0; k < 3; k++) { const float v = (float)(s[k] / top); g_tint[k] += (v - g_tint[k]) * .12f; }
 }
+// (as linhas do tunel, repartidas como as do cenario: vis25d.h Ct25dRun)
+typedef struct { const uint8_t* A; const uint8_t (*lut)[256][3]; const float* bolt; uint8_t* out; double R, soft; int W, H, x0, disc, lit; } TunelLinhas;
+static void tunelLinhas(void* ctx, int Y0, int Y1) {
+  const TunelLinhas* const J = (const TunelLinhas*)ctx; const uint8_t* const A = J->A; const uint8_t (*const lut)[256][3] = J->lut; const float* const bolt = J->bolt;
+  uint8_t* const out = J->out; const double R = J->R, soft = J->soft; const int W = J->W, H = J->H, x0 = J->x0, disc = J->disc, lit = J->lit;
+  for (int y = Y0; y < Y1; y++) { const int sy = y >> 1, ny = y & 1 ? (sy + 1 < TH ? sy + 1 : sy) : (sy ? sy - 1 : 0); uint8_t* o = out + (size_t)y * W * 3; const float dy = y + .5f - H * .5f;
+    const uint8_t *a = A + ((size_t)sy * TW + x0) * 3, *b = A + ((size_t)ny * TW + x0) * 3; uint16_t row[(TW + 2) * 3]; const int n = W / 2;   // (twice the art's size, bilinear: down the rows, then along)
+    for (int i = 0; i < n * 3; i++) row[i + 3] = (uint16_t)(3 * a[i] + b[i]); for (int c = 0; c < 3; c++) { row[c] = row[3 + c]; row[(n + 1) * 3 + c] = row[n * 3 + c]; }
+    for (int x = 0; x < W; x++, o += 3) { const uint16_t *p = row + 3 + (x >> 1) * 3, *q = x & 1 ? p + 3 : p - 3; const uint8_t *l0 = lut[0][(3 * p[0] + q[0] + 8) >> 4], *l1 = lut[1][(3 * p[1] + q[1] + 8) >> 4], *l2 = lut[2][(3 * p[2] + q[2] + 8) >> 4];
+      int v[3]; for (int c = 0; c < 3; c++) v[c] = 255 - (int)((unsigned)(l0[c] * l1[c] * l2[c]) / 65025u);
+      if (disc) { const float dx = x + .5f - W * .5f, d = sqrtf(dx * dx + dy * dy); float in = ((float)R - d) / soft + .5f; in = in < 0 ? 0 : in > 1 ? 1 : in; if (disc != 3) in = 1 - in;
+        const float e = fabsf((float)R - d), rim = e < 90 ? .75f * expf(-e / 16) : 0; for (int c = 0; c < 3; c++) v[c] = (int)((255 - (255 - v[c]) * (1 - rim * bolt[c])) * in); }
+      for (int c = 0; c < 3; c++) o[c] = (uint8_t)(lit == 15 ? v[c] : v[c] * lit / 15); } }
+}
 int CtViagemDraw(int w, uint8_t* out) {
   const CtGwarpLook* g = &g_viagem; const int W = w * 4, H = TH * 2; CtViagemWant(); if (SDL_AtomicGet(&g_tBusy) || SDL_AtomicGet(&g_tOk) != TS || W / 2 > TW) return 0;
   g_tFail = 0;
@@ -75,16 +90,8 @@ int CtViagemDraw(int w, uint8_t* out) {
   const float bolt[3] = { .10f + .90f * fr, .10f + .90f * fg, .10f + .90f * fb }, wall[3] = { .03f + fr * .22f, .02f + fg * .22f, .78f }, spark[3] = { .92f, .96f, 1 };
   for (int i = 0; i < 256; i++) for (int c = 0; c < 3; c++) { lut[0][i][c] = (uint8_t)(255 - 255 * powf(i > 26 ? (i - 26) / 229.f : 0, 1.3f) * bolt[c]); lut[1][i][c] = (uint8_t)(255 - 215 * powf(i / 255.f, 1.9f) * wall[c]); lut[2][i][c] = (uint8_t)(255 - 255 * powf(i > 30 ? (i - 30) / 225.f : 0, 1.2f) * spark[c]); }
   const int f = g->frames & (FR - 1); const uint8_t* A = g_t[f / TF] + (size_t)(f % TF) * TW * TH * 3;
-  const int x0 = (TW - W / 2) / 2; const double R = g->r * sqrt(W * .5 * W * .5 + H * .5 * H * .5) / 127.0, soft = 6.f; const int disc = g->sel & 3; int y;
-  #pragma omp parallel for schedule(static)
-  for (y = 0; y < H; y++) { const int sy = y >> 1, ny = y & 1 ? (sy + 1 < TH ? sy + 1 : sy) : (sy ? sy - 1 : 0); uint8_t* o = out + (size_t)y * W * 3; const float dy = y + .5f - H * .5f;
-    const uint8_t *a = A + ((size_t)sy * TW + x0) * 3, *b = A + ((size_t)ny * TW + x0) * 3; uint16_t row[(TW + 2) * 3]; const int n = W / 2;   // (twice the art's size, bilinear: down the rows, then along)
-    for (int i = 0; i < n * 3; i++) row[i + 3] = (uint16_t)(3 * a[i] + b[i]); for (int c = 0; c < 3; c++) { row[c] = row[3 + c]; row[(n + 1) * 3 + c] = row[n * 3 + c]; }
-    for (int x = 0; x < W; x++, o += 3) { const uint16_t *p = row + 3 + (x >> 1) * 3, *q = x & 1 ? p + 3 : p - 3; const uint8_t *l0 = lut[0][(3 * p[0] + q[0] + 8) >> 4], *l1 = lut[1][(3 * p[1] + q[1] + 8) >> 4], *l2 = lut[2][(3 * p[2] + q[2] + 8) >> 4];
-      int v[3]; for (int c = 0; c < 3; c++) v[c] = 255 - (int)((unsigned)(l0[c] * l1[c] * l2[c]) / 65025u);
-      if (disc) { const float dx = x + .5f - W * .5f, d = sqrtf(dx * dx + dy * dy); float in = ((float)R - d) / soft + .5f; in = in < 0 ? 0 : in > 1 ? 1 : in; if (disc != 3) in = 1 - in;
-        const float e = fabsf((float)R - d), rim = e < 90 ? .75f * expf(-e / 16) : 0; for (int c = 0; c < 3; c++) v[c] = (int)((255 - (255 - v[c]) * (1 - rim * bolt[c])) * in); }
-      for (int c = 0; c < 3; c++) o[c] = (uint8_t)(lit == 15 ? v[c] : v[c] * lit / 15); } }
+  const int x0 = (TW - W / 2) / 2; const double R = g->r * sqrt(W * .5 * W * .5 + H * .5 * H * .5) / 127.0, soft = 6.f; const int disc = g->sel & 3;
+  { const TunelLinhas J = { A, (const uint8_t (*)[256][3])lut, bolt, out, R, soft, W, H, x0, disc, lit }; Ct25dRun(tunelLinhas, (void*)&J, H); }
   if (getenv("CT_CENARIO_HD_LOG")) { static Uint64 sum; static int n; sum += SDL_GetPerformanceCounter() - t0; if (++n == 120) { fprintf(stderr, "[viagem-3d] %.2f ms por quadro\n", sum * 1e3 / SDL_GetPerformanceFrequency() / n); sum = 0; n = 0; } }
   return 1;
 }

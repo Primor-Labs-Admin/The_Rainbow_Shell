@@ -40,7 +40,16 @@ never modified and nothing is sent anywhere.
 
 ## Official repository and continuity
 
-Development and distribution now share this single repository. The old ctport repository is retired; no agent may publish or synchronize anything there. See [continuity policy](docs/CONTINUIDADE_OFICIAL.md). The current published release is [v1.1.9](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.1.9). Older release sections are historical records, not current instructions.
+Development and distribution now share this single repository. The old ctport repository is retired; no agent may publish or synchronize anything there. See [continuity policy](docs/CONTINUIDADE_OFICIAL.md). The current published release is [v1.2.0](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.2.0). Older release sections are historical records, not current instructions.
+
+## Version 1.2.0 — what is new
+
+- **Dobra Viva grows (preview).** The whole world map in 1000 A.D. and 600 A.D., Guardia Forest, Guardia Castle in both eras, and the start of 600 A.D. (Truce Canyon and the village houses).
+- **Party redrawn.** New HD sprites for Crono, Marle, Lucca, Frog, Robo and Ayla, and most of Magus; his remaining poses still use the original art.
+- **New opening video** on a new game, skippable with any button. The four older videos are gone.
+- **New Game +** from any of your saves, an image limit setting, and optional screenshot and sound attachments in *Send a report*.
+- **Fixes from player reports.** Frog's Masamune is equipped and damaged saves are repaired on load; Dobra Viva now uses every processor core; turning Dobra Viva or HD sprites off is remembered; the Windows 0xC0000142 preparation error is retried (not confirmed on a real Windows PC).
+- **Much smaller download**, with compact art and sounds.
 
 ## Version 1.1.9 — what is new
 
@@ -292,7 +301,16 @@ alterada e nada é enviado para a internet.
 
 ### Repositório oficial e continuidade
 
-Desenvolvimento e distribuição usam este único repositório. O antigo ctport foi descontinuado; nenhum agente deve enviar ou sincronizar qualquer coisa nele. Consulte a [política de continuidade](docs/CONTINUIDADE_OFICIAL.md). Release atual: [v1.1.9](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.1.9). As seções de versões anteriores são registros históricos, não instruções vigentes.
+Desenvolvimento e distribuição usam este único repositório. O antigo ctport foi descontinuado; nenhum agente deve enviar ou sincronizar qualquer coisa nele. Consulte a [política de continuidade](docs/CONTINUIDADE_OFICIAL.md). Release atual: [v1.2.0](https://github.com/Primor-Labs-Admin/The_Rainbow_Shell/releases/tag/v1.2.0). As seções de versões anteriores são registros históricos, não instruções vigentes.
+
+### Versão 1.2.0 — o que tem de novo
+
+- **A Dobra Viva cresceu (prévia).** O mapa do mundo inteiro em 1000 A.D. e em 600 A.D., a floresta de Guardia, o castelo de Guardia nas duas épocas e o começo do ano 600 (cânion de Truce e casas da vila).
+- **Grupo redesenhado.** Sprites em HD novos para Crono, Marle, Lucca, Frog, Robo e Ayla, e a maior parte do Magus; as poses que faltam dele ainda usam a arte original.
+- **Vídeo de abertura novo** no jogo novo; qualquer botão pula. Os quatro vídeos antigos saíram.
+- **Novo jogo +** a partir de qualquer partida sua, limite de imagens e anexo opcional de imagem e som em *Enviar chamado*.
+- **Correções de relatos.** O Frog fica com a Masamune, e as partidas estragadas são consertadas ao carregar; a Dobra Viva usa todos os núcleos do processador; desligar a Dobra Viva ou os Sprites em HD fica gravado; o erro 0xC0000142 da preparação no Windows é contornado (sem confirmação num Windows de verdade).
+- **Download bem menor**, com arte e sons compactados.
 
 ### Versão 1.1.9 — o que tem de novo
 

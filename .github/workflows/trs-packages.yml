@@ -19,7 +19,7 @@ concurrency:
   group: trs-packages-${{ github.ref == 'refs/heads/fix/madreperola-global-ui' && 'global-ui-final' || github.ref }}
   cancel-in-progress: ${{ github.ref == 'refs/heads/fix/madreperola-global-ui' || github.ref == 'refs/heads/fix/1.0.9-video-regressions-r01' || github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' || github.ref == 'refs/heads/claude/project-thread-h8i5pa' }}
 env:
-  TRS_VERSAO: '1.1.0'
+  TRS_VERSAO: '1.2.0'
   GH_TOKEN: ${{ github.token }}
 jobs:
   test:
@@ -68,6 +68,7 @@ jobs:
           python3 tests/trsmod_auditoria_sintetica.py
           python3 tests/rainbow/test_voxel_room_bounds.py
           python3 tests/rainbow/test_menu_tech_bounds.py
+          python3 -I tests/rainbow/test_equipar_por_evento.py
           git fetch --depth=1 origin 8760fe8d8510b005765be6f2fefc61e8b63e3184
           git show FETCH_HEAD:motor/src/vis25d.c > "$RUNNER_TEMP/vis25d-baseline.c"
           cc -std=c11 -O2 -I motor/src -DCt25dSelect=Baseline25dSelect -DCt25dOn=Baseline25dOn -DCt25dRender=Baseline25dRender -c "$RUNNER_TEMP/vis25d-baseline.c" -o "$RUNNER_TEMP/baseline.o"
@@ -408,7 +409,7 @@ jobs:
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: TheRainbowShell-1.1.0-Linux-${{ github.sha }}
+          name: TheRainbowShell-1.2.0-Linux-${{ github.sha }}
           path: |
             ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz
             ${{ runner.temp }}/pacote/TheRainbowShell-Linux-x86_64.tar.gz.sha256
@@ -446,7 +447,7 @@ jobs:
           grep -F "$GITHUB_SHA" "$RUNNER_TEMP/pacote/TheRainbowShell/VERSAO.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: TheRainbowShell-1.1.0-Windows-${{ github.sha }}
+          name: TheRainbowShell-1.2.0-Windows-${{ github.sha }}
           path: |
             ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip
             ${{ runner.temp }}/pacote/TheRainbowShell-Windows-x86_64.zip.sha256

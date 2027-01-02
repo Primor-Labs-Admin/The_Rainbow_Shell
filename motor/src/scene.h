@@ -67,6 +67,8 @@ typedef struct CtSceneLayers {
                                            //   cutL, on the right (bit 1) from cutR on: field.c fieldSteamCovers past the margins
 } CtSceneLayers;
 int CtFieldSceneLayers(void* h, CtSceneLayers* out);   // 1 = filled (built on demand, again after each bake)
+// Quem reparte o desenho das camadas entre linhas de execucao (vis25d.h Ct25dRun); NULL = nenhuma.
+void CtFieldSceneParallel(void (*run)(void (*fn)(void*, int, int), void* ctx, int n));
 int CtFieldSceneLayerOffsetsBaked(void* h, int* o2x, int* o2y, int* o3x, int* o3y);   // the offsets the bake drew at
 // The map header's layer-scroll bytes md[1..3] (0 when the pack predates them).
 int   CtFieldSceneMapHeader(void* h, uint8_t* md1, uint8_t* md2, uint8_t* md3);

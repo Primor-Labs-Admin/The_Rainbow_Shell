@@ -34,10 +34,10 @@ MODS (na pasta mods, separados do jogo)
    Ajuste em Configurações. Para pôr outros, copie o .trsmod para a pasta mods e use
    Configurações > Recursos > Gerenciar arquivos adicionais. O modo clássico (sem mods) fica a um botão.
 
-DOBRA VIVA E SPRITES EM HD (prévia da 1.1.9)
-   Cenários em 3D e personagens redesenhados. Por enquanto só a região de Truce em 1000 A.D.: casas, Feira do Milênio,
-   portal do tempo e parte do mapa. O resto do jogo continua no original. Pede mais da placa de vídeo.
-   Liga e desliga em Dobra Viva, na tela inicial. Seus saves não mudam.
+DOBRA VIVA E SPRITES EM HD (prévia)
+   Cenários e personagens redesenhados: o mapa do mundo em 1000 A.D. e em 600 A.D., a região de Truce, a Feira do Milênio,
+   a floresta e o castelo de Guardia, e o começo do ano 600. O resto do jogo continua no original, e alguns golpes do Magus
+   também. Pede mais do computador. Liga e desliga em Dobra Viva, na tela inicial. Seus saves não mudam.
 
 ENVIAR CHAMADO
    Achou um bug ou tem uma ideia? Use "Enviar chamado" na tela inicial ou na pausa. Só vai o que você escrever e, no
