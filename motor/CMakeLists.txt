@@ -69,7 +69,8 @@ set(CT_FIELD_SRC src/field.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/m
                  src/touchpad.c ${SNES_SRC} src/voz.c src/idioma.c src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c src/efeitos_extrai.c src/musica_extrai.c)   # voz.c e idioma.c (The Rainbow Shell) por último: não movem o resto da imagem
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp below, Android's -fopenmp (android/CMakeLists.cmake).
-set(CT_OMP_SRC src/viagem_3d.c src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c)
+# (GCC and MinGW, the Linux and Windows packages, have neither: what must be fast there goes through vis25d.h Ct25dRun.)
+set(CT_OMP_SRC src/title_intro.c src/seq_pic.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.

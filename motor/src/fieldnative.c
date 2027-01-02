@@ -14,6 +14,7 @@
 #include "sprite_hd.h"
 #include "cenario_25d.h"
 #include "cenario_hd.h"
+#include "vis25d.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -65,6 +66,255 @@ static const uint8_t* gatePic(const CtSceneLayers* L, const CtMotFrame* m, const
     if (st >= 0 && (mt >= 0 ? (L->blendEn & BL3) != 0 : L->backEn)) { const uint8_t* s = L->rgb[st] + at[st] * 3;
       for (int c = 0; c < 3; c++) { const int d = o[c] >> 3, v = s[c] >> 3; int r = L->subOp ? d - v : d + v; if (L->half) r >>= 1; r = r < 0 ? 0 : r > 31 ? 31 : r; o[c] = (uint8_t)((r << 3) | (r >> 2)); } } }
   return pic;
+}
+// As linhas da imagem, repartidas pelas linhas de execucao do cenario (vis25d.h Ct25dRun): a 4x sao 1592 x 896 pontos por quadro, e o
+// `omp parallel` que estava aqui so existia no MSVC e no Android -- nos pacotes (GCC e MinGW) tudo corria num nucleo so. Cada
+// linha le o que esta pronto antes da primeira e escreve so o que e dela: a imagem e a mesma, byte a byte.
+typedef struct {
+  const CtMotFrame* cur;
+  const CtMotFrame* prev;
+  const uint8_t* fb;
+  uint8_t* out;
+  CtFieldNativeCapture* capture;
+  const CtSceneLayers* L;
+  const CtFieldNativeFx* fx;
+  const uint8_t* flatRow;
+  const uint8_t* bitOf;
+  const int* act;
+  const int* still;
+  const long* offXk;
+  const long* offYk;
+  const uint8_t* sp;
+  const uint8_t* spf;
+  const uint8_t* spp;
+  const uint8_t* spa;
+  const uint8_t* spr;
+  const int* tab;
+  const int* x1T;
+  const int* inT;
+  const int* fxT;
+  const int* fcT;
+  const int* fx2T;
+  const int* fc2T;
+  long camXk, camYk, capXk, capYk;
+  int w, k, W, cen, part, nhd, mainT, subT, blend, fgT, bright;
+} SalaLinhas;
+static void salaLinhas(void* ctx, int Y0, int Y1) {
+  const SalaLinhas* const J = (const SalaLinhas*)ctx;
+  const CtMotFrame* const cur = J->cur; const CtMotFrame* const prev = J->prev; const uint8_t* const fb = J->fb;
+  uint8_t* const out = J->out; CtFieldNativeCapture* const capture = J->capture; const CtSceneLayers* const L = J->L;
+  const CtFieldNativeFx* const fx = J->fx; const uint8_t* const flatRow = J->flatRow; const uint8_t* const bitOf = J->bitOf;
+  const int* const act = J->act; const int* const still = J->still; const long* const offXk = J->offXk;
+  const long* const offYk = J->offYk; const uint8_t* const sp = J->sp; const uint8_t* const spf = J->spf;
+  const uint8_t* const spp = J->spp; const uint8_t* const spa = J->spa; const uint8_t* const spr = J->spr;
+  const int* const tab = J->tab; const int* const x1T = J->x1T; const int* const inT = J->inT; const int* const fxT = J->fxT;
+  const int* const fcT = J->fcT; const int* const fx2T = J->fx2T; const int* const fc2T = J->fc2T;
+  const long camXk = J->camXk; const long camYk = J->camYk; const long capXk = J->capXk; const long capYk = J->capYk;
+  const int w = J->w; const int k = J->k; const int W = J->W; const int cen = J->cen; const int part = J->part;
+  const int nhd = J->nhd; const int mainT = J->mainT; const int subT = J->subT; const int blend = J->blend;
+  const int fgT = J->fgT; const int bright = J->bright;
+  // (sem fracao de ponto -- todo quadro fora da interpolacao --, as k colunas e as k linhas de um ponto do jogo so diferem onde ha
+  // figura ou arte: sem uma nem outra, a coluna se repete, e a linha inteira e copia da de cima)
+  int reto = !capture && camXk % k == 0 && capXk % k == 0, retoY = !capture && !part && camYk % k == 0 && capYk % k == 0;
+  for (int i = 0; i < 6; i++) { reto &= offXk[i] % k == 0; retoY &= offYk[i] % k == 0; }
+  const int simples = !fx || (!fx->capOn && !fx->colOn);   // (depois da camada, so o brilho)
+  int lisa = 0;                                            // a linha de cima nao tem figura nem arte
+  for (int Y = Y0; Y < Y1; Y++) {
+    int y1 = Y / k;
+    if (!flatRow[y1]) continue;
+    const uint8_t* const figs = spf + (size_t)Y * W; const int vazia = retoY && !figs[0] && !memcmp(figs, figs + 1, (size_t)W - 1);
+    if (vazia && lisa && Y % k && Y > Y0) { memcpy(out + (size_t)Y * W * 3, out + (size_t)(Y - 1) * W * 3, (size_t)W * 3); continue; }
+    lisa = vazia;
+    const int rdx = fx && fx->rowOn && y1 < 224 ? fx->rowDx[y1] : 0;
+    #define COL(i) (rdx && bitOf[i] == BL3 ? wrapi((long)tab[(i) * W + X] + rdx, L->w[i]) : tab[(i) * W + X])
+    uint8_t* o = out + (size_t)Y * W * 3;
+    const uint8_t* ownRow = cur->own + (size_t)y1 * w; const uint8_t* fbRow = fb + (size_t)y1 * w * 3;
+    const uint8_t* lrow[6]; const uint8_t* crow[6];
+    for (int i = 0; i < 6; i++) {
+      int ly = wrapi(fdiv(offYk[i] + Y, k), L->h[i]);
+      lrow[i] = L->rgb[i] + (size_t)ly * L->w[i] * 3; crow[i] = L->cov[i] + (size_t)ly * L->w[i];
+    }
+    CtCenHdRow cr[6]; int crOn[6] = { 0 }, crX[6] = { 0 };   // (cenario_hd.h: the room's own art in this row, a layer each)
+    if (cen) for (int i = 0; i < 6; i++) if (bitOf[i] != BL3 && !still[i]) {
+      crOn[i] = CtCenHdRowAt(&cr[i], L->w[i], wrapi(fdiv(offYk[i] + Y, k), L->h[i]), wrapi(offYk[i] + Y, k), k); crX[i] = wrapi(offXk[i], k); }
+    const uint8_t* spRow = sp + (size_t)Y * W * 3; const uint8_t* spfRow = spf + (size_t)Y * W; const uint8_t* sppRow = spp + (size_t)Y * W;
+    const int capY = fx && fx->capOn ? wrapi(fdiv(capYk + Y, k), fx->capH) : 0;
+    const long ys = fdiv(camYk + Y, k) - cur->camY;    // (the frame's row showing this one's map row at t: the world pixels)
+    const uint8_t* worldRow = ys >= 0 && ys < CT_MOT_H ? cur->world + (size_t)ys * w : NULL;
+    const uint8_t* fbWorld = worldRow ? fb + (size_t)ys * w * 3 : NULL;
+    const uint8_t* worldHere = cur->world + (size_t)y1 * w;
+    const long ys2 = fdiv(offYk[1] + Y, k) - (cur->camY + cur->o2y);   // (...and BG2's row there: the margins' BG2 plane)
+    const uint8_t* world2Row = ys2 >= 0 && ys2 < CT_MOT_H ? cur->world + (size_t)ys2 * w : NULL;
+    const uint8_t* fbWorld2 = world2Row ? fb + (size_t)ys2 * w * 3 : NULL;
+    for (int X = 0; X < W; X++, o += 3) {
+      int x1 = x1T[X];
+      if (part && !(ownRow[x1] == CT_MOT_FIXED && !worldHere[x1]) && ownRow[x1] != CT_MOT_CAPB && ownRow[x1] != CT_MOT_CAPF) { X += k - 1; o += (k - 1) * 3; continue; }   // (the pieces')
+      size_t cq=(size_t)Y*W+X;
+      uint32_t candidate=0;
+      unsigned single=0;
+      if (capture) {
+        candidate=capture->sprite[cq]; single=capture->lower_valid[cq]==1;
+        capture->sprite[cq]=0; capture->lower_valid[cq]=0;
+      }
+      if (worldRow && fxT[X] >= 0 && worldRow[fxT[X]] == 1) { memcpy(o, fbWorld + fxT[X] * 3, 3); continue; }
+      if (world2Row && fx2T[X] >= 0 && world2Row[fx2T[X]] == 2) { memcpy(o, fbWorld2 + fx2T[X] * 3, 3); continue; }
+      if (ownRow[x1] == CT_MOT_FIXED && !worldHere[x1]) { memcpy(o, fbRow + x1 * 3, 3); continue; }
+      if (!inT[X] && worldRow && fxT[X] < 0 && worldRow[fcT[X]] == 1) { memcpy(o, fbWorld + fcT[X] * 3, 3); continue; }
+      if (!inT[X] && world2Row && (fx2T[X] < 0 || world2Row[fx2T[X]] != 2) && world2Row[fc2T[X]] == 2) { memcpy(o, fbWorld2 + fc2T[X] * 3, 3); continue; }
+      if (!inT[X] && worldHere[x1]) { memcpy(o, fbRow + x1 * 3, 3); continue; }   // (where the two planes meet: the frame's own)
+      if (!inT[X]) {                                     // the widescreen's sides end at the scroll mask -- but for the layers
+        const long mx = fdiv(camXk + X, k);           //   scrolling on their own (field.c fieldBeyondPixel)
+        const uint8_t* ec = cur->edge[mx >= cur->mx0];
+        uint8_t c[3] = { ec[0], ec[1], ec[2] };       // (left side's, right's -- none past the margins it ends at: L->cut)
+        const int bey = mx < cur->mx0 ? ((L->cut & 1) && mx < L->cutL ? 0 : L->beyond & 0xFF)
+                                      : ((L->cut & 2) && mx >= L->cutR ? 0 : (L->beyond >> 8) & 0xFF);
+        if (bey) {
+          int i = 5;
+          for (; i >= 0; i--) if ((bey & bitOf[i]) && (mainT & bitOf[i]) && act[i] && crow[i][COL(i)]) break;
+          if (i >= 0) memcpy(c, lrow[i] + COL(i) * 3, 3); else memcpy(c, L->backdrop, 3);
+        }
+        o[0] = dimc(c[0], bright); o[1] = dimc(c[1], bright); o[2] = dimc(c[2], bright);
+        continue;
+      }
+      int cv[6];
+      for (int i = 0; i < 6; i++) cv[i] = act[i] ? crow[i][COL(i)] : 0;
+      const int xv = fx ? x1 - fx->viewX : 0, inView = xv >= 0 && xv < 256;
+      // the iris: window 1 takes BG1 and BG2 off the screen inside its row
+      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];
+      const int mT = iris ? mainT & ~(BL1 | BL2) : mainT, sT = iris ? subT & ~(BL1 | BL2) : subT;
+      int mt = -1, st = -1, mtFull = -1;
+      for (int i = 5; i >= 0; i--) if ((mainT & bitOf[i]) && cv[i]) { mtFull = i; break; }
+      for (int i = 5; i >= 0; i--) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }
+      if (sT) for (int i = 5; i >= 0; i--) if ((sT & bitOf[i]) && cv[i]) { st = i; break; }
+      int mc = mt >= 0 ? bitOf[mt] : 0, sc = st >= 0 ? bitOf[st] : 0;
+      uint8_t c[3]; const uint8_t* art = NULL;
+      if (mt >= 0) {
+        art = crOn[mt] ? CtCenHdRowPixel(&cr[mt], COL(mt), (int)((unsigned)(crX[mt] + X) % (unsigned)k)) : NULL;   // (before the light and the sprites)
+        memcpy(c, art ? art : lrow[mt] + COL(mt) * 3, 3);
+        if (crOn[mt]) lisa = 0;
+      }
+      const int junto = reto && X % k == 0 && !memcmp(spfRow + X, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", (size_t)k);   // (as k colunas sem figura)
+      if (junto && mt >= 0 && crOn[mt] && simples && !(sT && (mc & blend) && sc)) {       // (a arte da camada, ponto a ponto, e so o brilho)
+        const uint8_t* base = lrow[mt] + COL(mt) * 3;
+        for (int i = 0; i < k; i++, o += 3) {
+          const uint8_t* a = i ? CtCenHdRowPixel(&cr[mt], COL(mt), (int)((unsigned)(crX[mt] + X + i) % (unsigned)k)) : art; if (!a) a = base;
+          o[0] = dimc(a[0], bright); o[1] = dimc(a[1], bright); o[2] = dimc(a[2], bright); }
+        X += k - 1; o -= 3; continue;
+      }
+      if (sT) {
+        if ((mc & blend) && sc) {
+          const uint8_t* s = lrow[st] + COL(st) * 3;
+          for (int ch = 0; ch < 3; ch++) {
+            int d = c[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
+            if (L->half) r >>= 1;
+            if (r < 0) r = 0; if (r > 31) r = 31;
+            c[ch] = (uint8_t)((r << 3) | (r >> 2));
+          }
+        } else if (!mc && sc && L->backEn) {             // the backdrop in the math takes the sub pixel (scene.c)
+          const uint8_t* s = lrow[st] + COL(st) * 3;
+          for (int ch = 0; ch < 3; ch++) {
+            int d = L->backdrop[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
+            if (L->half) r >>= 1;
+            if (r < 0) r = 0; if (r > 31) r = 31;
+            c[ch] = (uint8_t)((r << 3) | (r >> 2));
+          }
+        }
+      }
+      if (!mc && !(sT && sc && L->backEn)) memcpy(c, L->backdrop, 3);
+      // the caption plane's back cells, where the map shows its backdrop (not inside the iris: the window's picture is
+      // the map without BG1 / BG2)
+      int capX = 0;
+      if (fx && fx->capOn && inView) {
+        capX = wrapi(fdiv(capXk + X, k), fx->capW);
+        size_t ci = (size_t)capY * fx->capW + capX;
+        if (!iris && mtFull < 0 && fx->capOpq[0][ci]) memcpy(c, fx->capRgb[0] + ci * 3, 3);
+      }
+      // a sprite, unless the priority-1 foreground (BG1 / BG2) is here and the pixel is not in front of it -- and, with
+      // OBJ on the main screen, never over BG3's priority-1 pixel there, which is above every OBJ (BGMODE 09; field.c's
+      // foreground pass). With OBJ on the sub screen alone the recorded pixel is already the mix the frame drew.
+      int sprPal = 0xFF;
+      int captureWinner=0;
+      uint8_t lower[3];
+      // (with the art: a sprite under a BG pixel that has the math is that pixel's operand, field.c spritePixels)
+      long mi = -1;
+      if (fx && fx->mixOn && spfRow[X]) {
+        const int p = spfRow[X] == 2 ? 3 : 2;
+        mi = ys >= 0 && ys < 224 && fxT[X] >= 0 ? ys * w + fxT[X] : (long)y1 * w + x1;
+        if (!(p < fx->mixLvl[mi] && p >= fx->mixTop[mi])) mi = -1;
+      }
+      if (mi >= 0) {
+        const size_t q = (size_t)Y * W + X; const int cover = nhd ? spa[q] : 255;
+        for (int ch = 0; ch < 3; ch++) {
+          int v = spRow[X * 3 + ch];
+          if (nhd && spr[q]) {
+            int d = fx->mixRgb[mi * 3 + ch] >> 3, r = fx->mixSub ? d - (v >> 3) : d + (v >> 3);
+            if (fx->mixHalf) r >>= 1;
+            if (r < 0) r = 0; if (r > 31) r = 31;
+            v = (r << 3) | (r >> 2);
+          }
+          c[ch] = (uint8_t)((v * cover + c[ch] * (255 - cover) + 127) / 255);
+        }
+        if (cover >= 128) sprPal = sppRow[X];
+      } else if (spfRow[X] && !(L->objMain && (mT & BL3) && cv[5])) {
+        int fg = !iris && (((fgT & BL1) && cv[4]) || ((fgT & BL2) && cv[3]));
+        if (spfRow[X] == 2 || !fg) {
+          if (capture && candidate && bright==15 && L->objMain && !subT && !blend &&
+              !cur->qFrac && !prev->qFrac && (!fx || (!fx->irisOn && !fx->colOn)) &&
+              cur->spx[candidate-1].x==x1 && cur->spx[candidate-1].y==y1 &&
+              ownRow[x1]==cur->spx[candidate-1].own) {
+            captureWinner=1; memcpy(lower,c,3);
+          }
+          const int cover = nhd ? spa[(size_t)Y * W + X] : 255;
+          if (cover == 255) memcpy(c, spRow + X * 3, 3);
+          else for (int ch = 0; ch < 3; ch++) c[ch] = (uint8_t)((spRow[X * 3 + ch] * cover + c[ch] * (255 - cover) + 127) / 255);
+          if (cover >= 128) sprPal = sppRow[X];
+        }
+      }
+      if (fx && fx->capOn && inView) {                   // ...its front cells over everything
+        size_t ci = (size_t)capY * fx->capW + capX;
+        if (fx->capOpq[1][ci]) { memcpy(c, fx->capRgb[1] + ci * 3, 3); captureWinner=0; }
+      }
+      // the colour window: inside its row, the fixed colour added / subtracted where the pixel's layer has its math bit
+      if (fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1])) {
+        int on;
+        if (sprPal != 0xFF) on = (fx->colMath & 0x10) && sprPal >= 4;
+        else { int lay = mtFull >= 0 ? bitOf[mtFull] : 0; on = lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0; }
+        if (on)
+          for (int ch = 0; ch < 3; ch++) {
+            int c5 = c[ch] >> 3, r = (fx->colMath & 0x80) ? c5 - fx->colFix[ch] : c5 + fx->colFix[ch];
+            if (fx->colHalf) r >>= 1;
+            if (r > 31) r = 31;
+            if (r < 0) r = 0;
+            c[ch] = (uint8_t)((r << 3) | (r >> 2));
+          }
+      }
+      o[0] = dimc(c[0], bright); o[1] = dimc(c[1], bright); o[2] = dimc(c[2], bright);
+      if (junto && !(mt >= 0 && crOn[mt])) { for (int i = 1; i < k; i++, o += 3) memcpy(o + 3, o, 3); X += k - 1; continue; }
+      if (captureWinner && !memcmp(o,fbRow+x1*3,3)) {
+        capture->sprite[cq]=candidate;
+        // Multiple sprite writes or holes require a separately resolved
+        // underlying sprite plane. Never pretend the map is that plane.
+        if (single) {
+          capture->lower_valid[cq]=1;
+          memcpy(capture->lower_rgb+cq*3,lower,3);
+        }
+      }
+    }
+  }
+}
+// (a luz da conta do jogo em cada ponto do mapa, as linhas repartidas do mesmo jeito; tem: a linha tem alguma)
+typedef struct { const CtSceneLayers* L; const int* act; const uint8_t* bitOf; int16_t* lit; uint8_t* tem; double o2x, o2y, o3x, o3y; int ax, ay, lw, mainT, subT, blend; } LuzLinhas;
+static void luzLinhas(void* ctx, int y0, int y1) {
+  const LuzLinhas* const J = (const LuzLinhas*)ctx; const CtSceneLayers* const L = J->L; const int* const act = J->act; const uint8_t* const bitOf = J->bitOf; int16_t* const lit = J->lit; uint8_t* const tem = J->tem;
+  const double o2x = J->o2x, o2y = J->o2y, o3x = J->o3x, o3y = J->o3y; const int ax = J->ax, ay = J->ay, lw = J->lw, mainT = J->mainT, subT = J->subT, blend = J->blend;
+  for (int y = y0; y < y1; y++) for (int x = 0; x < lw; x++) { int16_t* q = lit + ((size_t)y * lw + x) * 3; q[0] = q[1] = q[2] = 0; int mt = -1, st = -1;
+    size_t at[6]; for (int i = 0; i < 6; i++) { const double ox = i == 0 || i == 5 ? o3x : i == 1 || i == 3 ? o2x : 0, oy = i == 0 || i == 5 ? o3y : i == 1 || i == 3 ? o2y : 0;
+      at[i] = act[i] ? (size_t)wrapi((long)floor(ay + y + oy), L->h[i]) * L->w[i] + wrapi((long)floor(ax + x + ox), L->w[i]) : 0; }
+    for (int i = 5; i >= 0; i--) if (act[i] && L->cov[i][at[i]]) { if (mt < 0 && (mainT & bitOf[i])) mt = i; if (st < 0 && (subT & bitOf[i])) st = i; }
+    if (mt < 0 || st < 0 || !(bitOf[mt] & blend)) continue;
+    const uint8_t* c = L->rgb[mt] + at[mt] * 3; const uint8_t* s = L->rgb[st] + at[st] * 3;
+    for (int ch = 0; ch < 3; ch++) { const int d = c[ch] >> 3, v = s[ch] >> 3; int r = L->subOp ? d - v : d + v; if (L->half) r >>= 1; r = r < 0 ? 0 : r > 31 ? 31 : r;
+      q[ch] = (int16_t)(((r << 3) | (r >> 2)) - ((d << 3) | (d >> 2))); tem[y] |= q[ch] != 0; } }
 }
 static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out, CtFieldNativeCapture* capture) {
   // Capture is a conservative presentation sidecar, never authorization.
@@ -235,177 +485,8 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
     if (fabs(bx - cur->bg3X) > 32 || fabs(by - cur->bg3Y) > 32) { bx = cur->bg3X; by = cur->bg3Y; }
     capXk = (long)floor(bx * k + 1e-9); capYk = (long)floor(by * k + 1e-9);
   }
-  int Y;
-  #pragma omp parallel for schedule(dynamic, 16)
-  for (Y = 0; Y < H; Y++) {
-    int y1 = Y / k;
-    if (!flatRow[y1]) continue;
-    const int rdx = fx && fx->rowOn && y1 < 224 ? fx->rowDx[y1] : 0;
-    #define COL(i) (rdx && bitOf[i] == BL3 ? wrapi((long)tab[(i) * W + X] + rdx, L->w[i]) : tab[(i) * W + X])
-    uint8_t* o = out + (size_t)Y * W * 3;
-    const uint8_t* ownRow = cur->own + (size_t)y1 * w; const uint8_t* fbRow = fb + (size_t)y1 * w * 3;
-    const uint8_t* lrow[6]; const uint8_t* crow[6];
-    for (int i = 0; i < 6; i++) {
-      int ly = wrapi(fdiv(offYk[i] + Y, k), L->h[i]);
-      lrow[i] = L->rgb[i] + (size_t)ly * L->w[i] * 3; crow[i] = L->cov[i] + (size_t)ly * L->w[i];
-    }
-    CtCenHdRow cr[6]; int crOn[6] = { 0 }, crX[6] = { 0 };   // (cenario_hd.h: the room's own art in this row, a layer each)
-    if (cen) for (int i = 0; i < 6; i++) if (bitOf[i] != BL3 && !still[i]) {
-      crOn[i] = CtCenHdRowAt(&cr[i], L->w[i], wrapi(fdiv(offYk[i] + Y, k), L->h[i]), wrapi(offYk[i] + Y, k), k); crX[i] = wrapi(offXk[i], k); }
-    const uint8_t* spRow = sp + (size_t)Y * W * 3; const uint8_t* spfRow = spf + (size_t)Y * W; const uint8_t* sppRow = spp + (size_t)Y * W;
-    const int capY = fx && fx->capOn ? wrapi(fdiv(capYk + Y, k), fx->capH) : 0;
-    const long ys = fdiv(camYk + Y, k) - cur->camY;    // (the frame's row showing this one's map row at t: the world pixels)
-    const uint8_t* worldRow = ys >= 0 && ys < CT_MOT_H ? cur->world + (size_t)ys * w : NULL;
-    const uint8_t* fbWorld = worldRow ? fb + (size_t)ys * w * 3 : NULL;
-    const uint8_t* worldHere = cur->world + (size_t)y1 * w;
-    const long ys2 = fdiv(offYk[1] + Y, k) - (cur->camY + cur->o2y);   // (...and BG2's row there: the margins' BG2 plane)
-    const uint8_t* world2Row = ys2 >= 0 && ys2 < CT_MOT_H ? cur->world + (size_t)ys2 * w : NULL;
-    const uint8_t* fbWorld2 = world2Row ? fb + (size_t)ys2 * w * 3 : NULL;
-    for (int X = 0; X < W; X++, o += 3) {
-      int x1 = x1T[X];
-      if (part && !(ownRow[x1] == CT_MOT_FIXED && !worldHere[x1]) && ownRow[x1] != CT_MOT_CAPB && ownRow[x1] != CT_MOT_CAPF) { X += k - 1; o += (k - 1) * 3; continue; }   // (the pieces')
-      size_t cq=(size_t)Y*W+X;
-      uint32_t candidate=0;
-      unsigned single=0;
-      if (capture) {
-        candidate=capture->sprite[cq]; single=capture->lower_valid[cq]==1;
-        capture->sprite[cq]=0; capture->lower_valid[cq]=0;
-      }
-      if (worldRow && fxT[X] >= 0 && worldRow[fxT[X]] == 1) { memcpy(o, fbWorld + fxT[X] * 3, 3); continue; }
-      if (world2Row && fx2T[X] >= 0 && world2Row[fx2T[X]] == 2) { memcpy(o, fbWorld2 + fx2T[X] * 3, 3); continue; }
-      if (ownRow[x1] == CT_MOT_FIXED && !worldHere[x1]) { memcpy(o, fbRow + x1 * 3, 3); continue; }
-      if (!inT[X] && worldRow && fxT[X] < 0 && worldRow[fcT[X]] == 1) { memcpy(o, fbWorld + fcT[X] * 3, 3); continue; }
-      if (!inT[X] && world2Row && (fx2T[X] < 0 || world2Row[fx2T[X]] != 2) && world2Row[fc2T[X]] == 2) { memcpy(o, fbWorld2 + fc2T[X] * 3, 3); continue; }
-      if (!inT[X] && worldHere[x1]) { memcpy(o, fbRow + x1 * 3, 3); continue; }   // (where the two planes meet: the frame's own)
-      if (!inT[X]) {                                     // the widescreen's sides end at the scroll mask -- but for the layers
-        const long mx = fdiv(camXk + X, k);           //   scrolling on their own (field.c fieldBeyondPixel)
-        const uint8_t* ec = cur->edge[mx >= cur->mx0];
-        uint8_t c[3] = { ec[0], ec[1], ec[2] };       // (left side's, right's -- none past the margins it ends at: L->cut)
-        const int bey = mx < cur->mx0 ? ((L->cut & 1) && mx < L->cutL ? 0 : L->beyond & 0xFF)
-                                      : ((L->cut & 2) && mx >= L->cutR ? 0 : (L->beyond >> 8) & 0xFF);
-        if (bey) {
-          int i = 5;
-          for (; i >= 0; i--) if ((bey & bitOf[i]) && (mainT & bitOf[i]) && act[i] && crow[i][COL(i)]) break;
-          if (i >= 0) memcpy(c, lrow[i] + COL(i) * 3, 3); else memcpy(c, L->backdrop, 3);
-        }
-        o[0] = dimc(c[0], bright); o[1] = dimc(c[1], bright); o[2] = dimc(c[2], bright);
-        continue;
-      }
-      int cv[6];
-      for (int i = 0; i < 6; i++) cv[i] = act[i] ? crow[i][COL(i)] : 0;
-      const int xv = fx ? x1 - fx->viewX : 0, inView = xv >= 0 && xv < 256;
-      // the iris: window 1 takes BG1 and BG2 off the screen inside its row
-      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];
-      const int mT = iris ? mainT & ~(BL1 | BL2) : mainT, sT = iris ? subT & ~(BL1 | BL2) : subT;
-      int mt = -1, st = -1, mtFull = -1;
-      for (int i = 5; i >= 0; i--) if ((mainT & bitOf[i]) && cv[i]) { mtFull = i; break; }
-      for (int i = 5; i >= 0; i--) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }
-      if (sT) for (int i = 5; i >= 0; i--) if ((sT & bitOf[i]) && cv[i]) { st = i; break; }
-      int mc = mt >= 0 ? bitOf[mt] : 0, sc = st >= 0 ? bitOf[st] : 0;
-      uint8_t c[3];
-      if (mt >= 0) {
-        const uint8_t* art = crOn[mt] ? CtCenHdRowPixel(&cr[mt], COL(mt), (int)((unsigned)(crX[mt] + X) % (unsigned)k)) : NULL;   // (before the light and the sprites)
-        memcpy(c, art ? art : lrow[mt] + COL(mt) * 3, 3);
-      }
-      if (sT) {
-        if ((mc & blend) && sc) {
-          const uint8_t* s = lrow[st] + COL(st) * 3;
-          for (int ch = 0; ch < 3; ch++) {
-            int d = c[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
-            if (L->half) r >>= 1;
-            if (r < 0) r = 0; if (r > 31) r = 31;
-            c[ch] = (uint8_t)((r << 3) | (r >> 2));
-          }
-        } else if (!mc && sc && L->backEn) {             // the backdrop in the math takes the sub pixel (scene.c)
-          const uint8_t* s = lrow[st] + COL(st) * 3;
-          for (int ch = 0; ch < 3; ch++) {
-            int d = L->backdrop[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
-            if (L->half) r >>= 1;
-            if (r < 0) r = 0; if (r > 31) r = 31;
-            c[ch] = (uint8_t)((r << 3) | (r >> 2));
-          }
-        }
-      }
-      if (!mc && !(sT && sc && L->backEn)) memcpy(c, L->backdrop, 3);
-      // the caption plane's back cells, where the map shows its backdrop (not inside the iris: the window's picture is
-      // the map without BG1 / BG2)
-      int capX = 0;
-      if (fx && fx->capOn && inView) {
-        capX = wrapi(fdiv(capXk + X, k), fx->capW);
-        size_t ci = (size_t)capY * fx->capW + capX;
-        if (!iris && mtFull < 0 && fx->capOpq[0][ci]) memcpy(c, fx->capRgb[0] + ci * 3, 3);
-      }
-      // a sprite, unless the priority-1 foreground (BG1 / BG2) is here and the pixel is not in front of it -- and, with
-      // OBJ on the main screen, never over BG3's priority-1 pixel there, which is above every OBJ (BGMODE 09; field.c's
-      // foreground pass). With OBJ on the sub screen alone the recorded pixel is already the mix the frame drew.
-      int sprPal = 0xFF;
-      int captureWinner=0;
-      uint8_t lower[3];
-      // (with the art: a sprite under a BG pixel that has the math is that pixel's operand, field.c spritePixels)
-      long mi = -1;
-      if (fx && fx->mixOn && spfRow[X]) {
-        const int p = spfRow[X] == 2 ? 3 : 2;
-        mi = ys >= 0 && ys < 224 && fxT[X] >= 0 ? ys * w + fxT[X] : (long)y1 * w + x1;
-        if (!(p < fx->mixLvl[mi] && p >= fx->mixTop[mi])) mi = -1;
-      }
-      if (mi >= 0) {
-        const size_t q = (size_t)Y * W + X; const int cover = nhd ? spa[q] : 255;
-        for (int ch = 0; ch < 3; ch++) {
-          int v = spRow[X * 3 + ch];
-          if (nhd && spr[q]) {
-            int d = fx->mixRgb[mi * 3 + ch] >> 3, r = fx->mixSub ? d - (v >> 3) : d + (v >> 3);
-            if (fx->mixHalf) r >>= 1;
-            if (r < 0) r = 0; if (r > 31) r = 31;
-            v = (r << 3) | (r >> 2);
-          }
-          c[ch] = (uint8_t)((v * cover + c[ch] * (255 - cover) + 127) / 255);
-        }
-        if (cover >= 128) sprPal = sppRow[X];
-      } else if (spfRow[X] && !(L->objMain && (mT & BL3) && cv[5])) {
-        int fg = !iris && (((fgT & BL1) && cv[4]) || ((fgT & BL2) && cv[3]));
-        if (spfRow[X] == 2 || !fg) {
-          if (capture && candidate && bright==15 && L->objMain && !subT && !blend &&
-              !cur->qFrac && !prev->qFrac && (!fx || (!fx->irisOn && !fx->colOn)) &&
-              cur->spx[candidate-1].x==x1 && cur->spx[candidate-1].y==y1 &&
-              ownRow[x1]==cur->spx[candidate-1].own) {
-            captureWinner=1; memcpy(lower,c,3);
-          }
-          const int cover = nhd ? spa[(size_t)Y * W + X] : 255;
-          if (cover == 255) memcpy(c, spRow + X * 3, 3);
-          else for (int ch = 0; ch < 3; ch++) c[ch] = (uint8_t)((spRow[X * 3 + ch] * cover + c[ch] * (255 - cover) + 127) / 255);
-          if (cover >= 128) sprPal = sppRow[X];
-        }
-      }
-      if (fx && fx->capOn && inView) {                   // ...its front cells over everything
-        size_t ci = (size_t)capY * fx->capW + capX;
-        if (fx->capOpq[1][ci]) { memcpy(c, fx->capRgb[1] + ci * 3, 3); captureWinner=0; }
-      }
-      // the colour window: inside its row, the fixed colour added / subtracted where the pixel's layer has its math bit
-      if (fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1])) {
-        int on;
-        if (sprPal != 0xFF) on = (fx->colMath & 0x10) && sprPal >= 4;
-        else { int lay = mtFull >= 0 ? bitOf[mtFull] : 0; on = lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0; }
-        if (on)
-          for (int ch = 0; ch < 3; ch++) {
-            int c5 = c[ch] >> 3, r = (fx->colMath & 0x80) ? c5 - fx->colFix[ch] : c5 + fx->colFix[ch];
-            if (fx->colHalf) r >>= 1;
-            if (r > 31) r = 31;
-            if (r < 0) r = 0;
-            c[ch] = (uint8_t)((r << 3) | (r >> 2));
-          }
-      }
-      o[0] = dimc(c[0], bright); o[1] = dimc(c[1], bright); o[2] = dimc(c[2], bright);
-      if (captureWinner && !memcmp(o,fbRow+x1*3,3)) {
-        capture->sprite[cq]=candidate;
-        // Multiple sprite writes or holes require a separately resolved
-        // underlying sprite plane. Never pretend the map is that plane.
-        if (single) {
-          capture->lower_valid[cq]=1;
-          memcpy(capture->lower_rgb+cq*3,lower,3);
-        }
-      }
-    }
-  }
+  { const SalaLinhas J = { cur, prev, fb, out, capture, L, fx, flatRow, bitOf, act, still, offXk, offYk, sp, spf, spp, spa, spr, tab, x1T, inT, fxT, fcT, fx2T, fc2T, camXk, camYk, capXk, capYk, w, k, W, cen, part, nhd, mainT, subT, blend, fgT, bright };
+    Ct25dRun(salaLinhas, (void*)&J, H); }
   // (cenario_25d.h) the room in pieces
   {
     if (set) {
@@ -418,14 +499,8 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
         now.o[0] = (long)floor(o2x); now.o[1] = (long)floor(o2y); now.o[2] = (long)floor(o3x); now.o[3] = (long)floor(o3y);
         { const int v[12] = { (int)L->stamp, set, ax, ay, lw, lh, mainT, subT, blend, L->subOp, L->half, 1 }; memcpy(now.v, v, sizeof v); }
         if (!L->stamp || memcmp(&was, &now, sizeof now)) { memcpy(&was, &now, sizeof now); any = 0;
-        for (int y = 0; y < lh; y++) for (int x = 0; x < lw; x++) { int16_t* q = lit + ((size_t)y * lw + x) * 3; q[0] = q[1] = q[2] = 0; int mt = -1, st = -1;
-          size_t at[6]; for (int i = 0; i < 6; i++) { const double ox = i == 0 || i == 5 ? o3x : i == 1 || i == 3 ? o2x : 0, oy = i == 0 || i == 5 ? o3y : i == 1 || i == 3 ? o2y : 0;
-            at[i] = act[i] ? (size_t)wrapi((long)floor(ay + y + oy), L->h[i]) * L->w[i] + wrapi((long)floor(ax + x + ox), L->w[i]) : 0; }
-          for (int i = 5; i >= 0; i--) if (act[i] && L->cov[i][at[i]]) { if (mt < 0 && (mainT & bitOf[i])) mt = i; if (st < 0 && (subT & bitOf[i])) st = i; }
-          if (mt < 0 || st < 0 || !(bitOf[mt] & blend)) continue;
-          const uint8_t* c = L->rgb[mt] + at[mt] * 3; const uint8_t* s = L->rgb[st] + at[st] * 3;
-          for (int ch = 0; ch < 3; ch++) { const int d = c[ch] >> 3, v = s[ch] >> 3; int r = L->subOp ? d - v : d + v; if (L->half) r >>= 1; r = r < 0 ? 0 : r > 31 ? 31 : r;
-            q[ch] = (int16_t)(((r << 3) | (r >> 2)) - ((d << 3) | (d >> 2))); any |= q[ch]; } } } }
+        uint8_t tem[512] = { 0 }; const LuzLinhas J = { L, act, bitOf, &lit[0], tem, o2x, o2y, o3x, o3y, ax, ay, lw, mainT, subT, blend };
+        Ct25dRun(luzLinhas, (void*)&J, lh); for (int y = 0; y < lh; y++) any |= tem[y]; } }
       { const CtFieldNativeFx* e = (const CtFieldNativeFx*)cur->nativeFx;      // (the gate's disc, from its window's rows)
         if (e && e->irisOn) { int y0 = -1, y1 = -1, l = 1 << 20, r = -1; for (int y = 0; y < 212; y++) if (e->irisL[y] <= e->irisR[y]) { if (y0 < 0) y0 = y; y1 = y; if (e->irisL[y] < l) l = e->irisL[y]; if (e->irisR[y] > r) r = e->irisR[y]; }
           if (y0 >= 0) CtCen25Gate((l + r + 1) / 2.0 + e->viewX, (y0 + y1 + 1) / 2.0, fmax(r - l + 1, y1 - y0 + 1) / 2.0, gatePic(L, cur, e, w, bitOf, act, offXk, offYk, camXk, camYk, k, y0, y1), w); } }
@@ -481,6 +556,50 @@ static int arenaIs(const CtMotFrame* m, int x, int y, int d[3]) {
     same += ok;
   }
   return same >= 2;
+}
+// (as linhas da luta, como salaLinhas)
+typedef struct {
+  const CtMotFrame* cur;
+  const uint8_t* fb;
+  uint8_t* out;
+  const uint8_t* seen;
+  const uint8_t* rows;
+  const uint8_t* sp;
+  const uint8_t* spf;
+  const uint8_t* spa;
+  int w, k, W, cen, set, wash, bright;
+} LutaLinhas;
+static void lutaLinhas(void* ctx, int Y0, int Y1) {
+  const LutaLinhas* const J = (const LutaLinhas*)ctx;
+  const CtMotFrame* const cur = J->cur; const uint8_t* const fb = J->fb; uint8_t* const out = J->out;
+  const uint8_t* const seen = J->seen; const uint8_t* const rows = J->rows; const uint8_t* const sp = J->sp;
+  const uint8_t* const spf = J->spf; const uint8_t* const spa = J->spa; const int w = J->w; const int k = J->k;
+  const int W = J->W; const int cen = J->cen; const int set = J->set; const int wash = J->wash; const int bright = J->bright;
+  for (int Y = Y0; Y < Y1; Y++) {
+    const int y = Y / k; if (set && !rows[y]) continue; uint8_t* o = out + (size_t)Y * W * 3;
+    const uint8_t* own = cur->own + (size_t)y * w; const uint8_t* f = fb + (size_t)y * w * 3; const uint8_t* cv = cur->canvas + (size_t)y * cur->cW * 3;
+    CtCenHdRow cr; const int my = cen ? wrapi(cur->cenY[y], cur->cenH) : 0; const int row = cen && CtCenHdRowAt(&cr, cur->cenW, my, Y % k, k);
+    int is = 0, d[3] = { 0, 0, 0 };
+    for (int X = 0; X < W; X++, o += 3) {
+      const int x = X / k; if (set && !seen[(size_t)y * w + x]) { X += k - 1; o += (k - 1) * 3; continue; } const size_t p = (size_t)Y * W + X;
+      if (row) {                                          // (the room's art, where the picture shows the room)
+        const int mx = wrapi(cur->cenX[y] + x, cur->cenW);
+        if (X % k == 0) { is = arenaIs(cur, x, y, d);
+          if (is && own[x] == CT_MOT_FIXED) {             // (drawn over the fight: the room's own foreground, or a box)
+            is = cur->cenPrio && cur->cenPrio[(size_t)my * cur->cenW + mx];
+            for (int c = 0; is && c < 3; c++) is = f[x * 3 + c] == dimc(cv[x * 3 + c], bright); } }
+        const uint8_t* art = is ? CtCenHdRowPixel(&cr, mx, X % k) : NULL;
+        if (art) {
+          const int a = spf[p] && own[x] != CT_MOT_FIXED ? spa[p] : 0;
+          for (int c = 0; c < 3; c++) { int v = (wash ? toned(art[c], c) : art[c]) + d[c]; v = v < 0 ? 0 : v > 255 ? 255 : v; o[c] = dimc((uint8_t)((sp[p * 3 + c] * a + v * (255 - a) + 127) / 255), bright); }
+          continue;
+        }
+      }
+      if (own[x] == CT_MOT_FIXED || (!spf[p] && own[x] < CT_MOT_SPR)) { memcpy(o, f + x * 3, 3); continue; }
+      const int a = spf[p] ? spa[p] : 0;
+      for (int c = 0; c < 3; c++) o[c] = dimc((uint8_t)((sp[p * 3 + c] * a + cv[x * 3 + c] * (255 - a) + 127) / 255), bright);
+    }
+  }
 }
 // (whole: the flat picture entire, for a room whose pieces could not be drawn)
 static int battleRasterHd(const CtMotFrame* cur, const uint8_t* fb, int w, uint8_t* out, int whole) {
@@ -543,33 +662,8 @@ static int battleRasterHd(const CtMotFrame* cur, const uint8_t* fb, int w, uint8
       }
     }
   }
-  int Y;
-  #pragma omp parallel for schedule(static)
-  for (Y = 0; Y < H; Y++) {
-    const int y = Y / k; if (set && !rows[y]) continue; uint8_t* o = out + (size_t)Y * W * 3;
-    const uint8_t* own = cur->own + (size_t)y * w; const uint8_t* f = fb + (size_t)y * w * 3; const uint8_t* cv = cur->canvas + (size_t)y * cur->cW * 3;
-    CtCenHdRow cr; const int my = cen ? wrapi(cur->cenY[y], cur->cenH) : 0; const int row = cen && CtCenHdRowAt(&cr, cur->cenW, my, Y % k, k);
-    int is = 0, d[3] = { 0, 0, 0 };
-    for (int X = 0; X < W; X++, o += 3) {
-      const int x = X / k; if (set && !seen[(size_t)y * w + x]) { X += k - 1; o += (k - 1) * 3; continue; } const size_t p = (size_t)Y * W + X;
-      if (row) {                                          // (the room's art, where the picture shows the room)
-        const int mx = wrapi(cur->cenX[y] + x, cur->cenW);
-        if (X % k == 0) { is = arenaIs(cur, x, y, d);
-          if (is && own[x] == CT_MOT_FIXED) {             // (drawn over the fight: the room's own foreground, or a box)
-            is = cur->cenPrio && cur->cenPrio[(size_t)my * cur->cenW + mx];
-            for (int c = 0; is && c < 3; c++) is = f[x * 3 + c] == dimc(cv[x * 3 + c], bright); } }
-        const uint8_t* art = is ? CtCenHdRowPixel(&cr, mx, X % k) : NULL;
-        if (art) {
-          const int a = spf[p] && own[x] != CT_MOT_FIXED ? spa[p] : 0;
-          for (int c = 0; c < 3; c++) { int v = (wash ? toned(art[c], c) : art[c]) + d[c]; v = v < 0 ? 0 : v > 255 ? 255 : v; o[c] = dimc((uint8_t)((sp[p * 3 + c] * a + v * (255 - a) + 127) / 255), bright); }
-          continue;
-        }
-      }
-      if (own[x] == CT_MOT_FIXED || (!spf[p] && own[x] < CT_MOT_SPR)) { memcpy(o, f + x * 3, 3); continue; }
-      const int a = spf[p] ? spa[p] : 0;
-      for (int c = 0; c < 3; c++) o[c] = dimc((uint8_t)((sp[p * 3 + c] * a + cv[x * 3 + c] * (255 - a) + 127) / 255), bright);
-    }
-  }
+  { const LutaLinhas J = { cur, fb, out, seen, rows, sp, spf, spa, w, k, W, cen, set, wash, bright };
+    Ct25dRun(lutaLinhas, (void*)&J, H); }
   if (set) {
     static const int zero[CT_MOT_SPR + CT_MOT_MAXSPR];
     g_tone.dif = any ? dif : NULL; if (any || wash) CtCen25Over(&g_tone);
