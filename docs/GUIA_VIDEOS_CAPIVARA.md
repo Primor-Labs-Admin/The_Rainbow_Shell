@@ -79,7 +79,8 @@ Deixe o aceno durar pelo menos 2 segundos.
 5. Renderize uma prévia pequena e assista antes do render final. Olhe mãos, controle, orelhas e cabelo.
 6. Renderize a 30 quadros por segundo, todos os quadros.
 7. Junte capivara, jogo e falas. Use o logotipo original, sem redesenhar.
-8. O produtor publica.
+8. **Inclua o pedido de apoio voluntário em todo vídeo do canal:** Ko-fi <https://ko-fi.com/capivaraeletrica> e Pix (a chave está no [README](../README.md)).
+9. O produtor publica.
 
 ## Limites conhecidos
 
