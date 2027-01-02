@@ -123,6 +123,10 @@ O relevo da pedra anda na direção da câmera (`empurra`): muda a forma e a som
 **A vila de Truce** (`tools/cenarios/vila.py`): as cenas 114 a 118 são o mesmo mapa, com 13 cômodos, e mais 12 cenas das outras vilas de 600 também: desenhado uma vez, vale para as 17.
 `vila.py PLANTA exr/PLANTA.exr 32` dentro do Blender, e depois `vila.py grava FOTO114 SALAS` com o Python comum. Usa as peças de castelo.py.
 
+**A catedral de Manoria** (`tools/cenarios/catedral.py`, em andamento): feitas a nave (cena 129) e a sala do altar (cena 131); os comandos estão no começo do arquivo.
+Usa as peças de castelo.py e três objetos do Hi3D que ficam fora do Git. Na nave a foto chapada sai preta: instala.py tira a forma da sala das camadas.
+- O pacote antigo de teste (1.1.8) não lê o formato `imagem` e, com uma sala assim no `cenario.txt`, recusa o cenário inteiro. Teste com o motor atual.
+
 **O mapa do mundo**: as fotos saem de `mapa_estado.py ROM PASTA - 1 0` (o mundo de 600 com as cores do ano 1000, que é como `mapa_le.py` sabe ler);
 depois `mapa_le.py FOTO600 ONDE600.npz CONF.png FOTO1000`, `mapa.py` com `ANO=600` e `mapa_instala.py ... --epoca 600 PARTES ONDE600.npz --epoca-depois 600 PARTES2 ESTADO`.
 - As cores da ROM parada enganam: no jogo os telhados de 600 são de barro e vinho, os de Dorino, cinza-arroxeados, e os do castelo, vermelhos.
