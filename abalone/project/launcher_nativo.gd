@@ -186,6 +186,7 @@ var fast_status: Label
 var intro_fundo: ColorRect   # 30/12: vídeo de abertura do jogo novo (marcador intro-video do motor)
 var intro_player: VideoStreamPlayer
 var desempenho: Label
+var painel_recursos: Control   # F3: preload("res://painel_recursos.gd")
 var embed_texture: ImageTexture
 var embed_seq: int = -1
 var embed_logico := Vector2.ZERO   # DEV09: pixels do jogo (TAF2)
@@ -311,6 +312,9 @@ func _ready() -> void:
 	menu = Menu.new(self)
 	add_child(menu)
 	menu.montar()
+	painel_recursos=preload("res://painel_recursos.gd").new(self)
+	painel_recursos.z_index=100
+	add_child(painel_recursos)
 	_acess_aplicar()
 	menu.abrir_inicio()
 	menu.aplicar_tema(tema_visual)
@@ -3642,6 +3646,11 @@ func _notification(what: int) -> void:
 		menu.ir_aba("jogar")
 		_msg("Partida aberta. Retome sem reiniciar. Alterações de mods exigem fechar o jogo.")
 
+func _painel_alternar() -> void:
+	painel_recursos.alternar()
+	if desempenho.ligado!=painel_recursos.ligado: desempenho.alternar()
+	if not painel_recursos.ligado: desempenho.hide()
+
 func _input(event: InputEvent) -> void:
 	_display_cursor(event)
 	if intro_player != null and not (event is InputEventKey and event.physical_keycode == KEY_F11):
@@ -3650,6 +3659,17 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	_dica_do_menu(event)
+	if event is InputEventMouse and painel_recursos.mouse(event):
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and ctrl_captura.is_empty() and painel_recursos.tecla(event.physical_keycode):
+		get_viewport().set_input_as_handled()
+		return
+	# F3: o painel de recursos, em qualquer tela (docs/PAINEL_DE_RECURSOS.md); o rótulo da placa acompanha, só na partida
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F3 and ctrl_captura.is_empty():
+		_painel_alternar()
+		get_viewport().set_input_as_handled()
+		return
 	if _update_modal!=null and _update_modal.visible:
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
 			_update_modal_secondary()
@@ -3701,7 +3721,6 @@ func _input(event: InputEvent) -> void:
 				# DEV09: o F12 é do Abalone: janelas, letras e filtros são desenhados aqui, o quadro do motor não os tem
 				if event.physical_keycode==KEY_F12: _captura_tela()
 				if event.physical_keycode==KEY_F9 and not live_original: _embed_marker("f9")
-				if event.physical_keycode==KEY_F3: desempenho.alternar()
 			_embed_poll_input()
 			get_viewport().set_input_as_handled()
 			return
