@@ -3154,14 +3154,14 @@ func _home_hd_world() -> void:
 
 func _hd_world_rows() -> Array:
 	var rows: Array=[]
-	var aviso := "Prévia: por enquanto só a região de Truce em 1000 A.D. (casas, Feira do Milênio e parte do mapa). O resto do jogo continua no original."
+	var aviso := "Prévia: por enquanto só a região de Truce e Guardia, em 1000 e 600 A.D. (casas, Feira do Milênio, castelo, cânion, floresta e parte do mapa). O resto do jogo continua no original."
 	for m in mods:
 		if not _option_for(m,"mundo_25d").is_empty():
-			rows.append(_line("mod:"+String(m["id"]),"Dobra Viva","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Casas de Truce, Feira do Milênio, portal do tempo e parte do mapa de 1000 A.D. remodelados em 3D. Pede mais da placa de vídeo.\nVale na próxima partida."))
+			rows.append(_line("mod:"+String(m["id"]),"Dobra Viva","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Casas de Truce, Feira do Milênio, castelo de Guardia, cânion, floresta, portal do tempo e parte do mapa de 1000 e 600 A.D. remodelados em 3D. Pede mais da placa de vídeo.\nVale na próxima partida."))
 			break
 	for m in mods:
 		if not _option_for(m,"personagens_hd").is_empty():
-			rows.append(_line("mod:"+String(m["id"]),"Sprites em HD","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Personagens redesenhados em alta definição: Crono, Marle, Lucca, Frog e moradores de Truce e da Feira. Quem ainda não foi redesenhado aparece no original.\nVale na próxima partida."))
+			rows.append(_line("mod:"+String(m["id"]),"Sprites em HD","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Personagens redesenhados em alta definição: o grupo inteiro e moradores de Truce, da Feira e do castelo. Quem ainda não foi redesenhado, e algumas poses de batalha, aparecem no original.\nVale na próxima partida."))
 			break
 	rows.append(_line("hd_world_aviso","Em desenvolvimento","","info",aviso+" Pode haver falhas: se algo parecer errado, desligue aqui. Suas partidas não mudam."))
 	rows.append(_line("play_back","Voltar","","acao","Retorna ao menu principal."))
