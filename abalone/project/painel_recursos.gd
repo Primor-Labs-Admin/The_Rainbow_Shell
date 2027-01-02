@@ -18,6 +18,7 @@ const MAX_FUNCOES := 11
 const MAX_LUGARES := 4
 const MAX_GALHOS := 28
 const MAX_PROBLEMAS := 3
+const PERFIL_VALE_MS := 120000
 const MEMORIA_MS := 3000       # de quanto em quanto tempo a página da memória pede o mapa
 const PERFIL_S := 10            # quantos segundos a página das funções soma
 const MAX_HIST := 300          # os últimos quadros do gráfico (5 s)
@@ -79,6 +80,10 @@ var _mem_prox := 0
 var _mem_marcou := false
 var perfil := {}               # as funções dos últimos segundos (perfil.gd, vivo)
 var congelado := false         # a página das funções parada, para ler
+var _perfil_ms := -1           # quando e em que cena: fora da página das funções, o diagnóstico só usa o que ainda vale
+var _perfil_cena := -1
+var _pid_motor := -1
+var _sem_mapa := false         # este motor foi compilado sem o mapa da memória
 var _vivo_ms := -1             # a última notícia do perfil ao vivo
 var _fio: Thread
 var _aviso := ""
@@ -210,6 +215,7 @@ func _pedir_memoria() -> void:
 		_aviso = ""
 
 func _memoria_andamento(agora: int, jogando: bool) -> void:
+	if pagina != 2: _mem_marcou = false   # (fora da página o motor desliga o mapa em 10 s)
 	if not jogando:
 		_mem_ms = -1
 		_mem_varre = false
@@ -223,8 +229,7 @@ func _memoria_andamento(agora: int, jogando: bool) -> void:
 		_mem_prox = agora + MEMORIA_MS
 		if _mem_varre and not texto.contains("\nvarreu 1\n"): _mem_ms = agora   # (a resposta de um pedido comum: o relatório ainda vem)
 		if texto.begins_with("TRSMEM0"):
-			_aviso = "Este motor não tem o mapa da memória."
-			_mem_prox = agora + 3600000
+			_sem_mapa = true
 			return
 		var varreu := texto.contains("\nvarreu 1\n")
 		var nome := "memoria_" + Time.get_datetime_string_from_system().replace("T", "_").replace(":", "-")
@@ -234,7 +239,7 @@ func _memoria_andamento(agora: int, jogando: bool) -> void:
 		_fio = Thread.new()
 		_fio.start(Memoria.relatorio.bind(texto, String(host.Converter.motor()).get_base_dir().path_join("simbolos.txt"),
 			String(host.data).path_join("perfis") if varreu else "", nome, "Memória do motor · " + nome.trim_prefix("memoria_")))
-	elif pagina == 2 and _mem_ms < 0 and _fio == null and agora >= _mem_prox and not host.converter.sessao_pausada():
+	elif pagina == 2 and not _sem_mapa and _mem_ms < 0 and _fio == null and agora >= _mem_prox and not host.converter.sessao_pausada():
 		if not _mem_marcou: _mem_marcou = host._embed_marker("memoria-marca")
 		if host._embed_marker("memoria-quer"): _mem_ms = agora
 	elif _mem_ms >= 0 and agora - _mem_ms > 60000 and not host.converter.sessao_pausada():
@@ -252,12 +257,15 @@ func _perfil_andamento(agora: int, jogando: bool) -> void:
 			memoria = r
 			if not String(r["html"]).is_empty(): _mem_html = r["html"]
 		elif r.has("janelas"):
-			if not congelado: perfil = r
+			if not congelado:
+				perfil = r
+				_perfil_ms = agora
+				_perfil_cena = int(_motor.get("cena", -1))
 		elif r.is_empty(): _aviso = "O relatório veio vazio. Tente de novo."
 	if not jogando:
 		_vivo_ms = -1
 		return
-	if pagina == 2 or congelado or host.converter.sessao_pausada():   # (a página dos recursos também: é dele que sai o diagnóstico)
+	if pagina != 1 or congelado or host.converter.sessao_pausada():   # (só nesta página: amostrar interrompe o jogo mil vezes por segundo)
 		_vivo_ms = -1
 		return
 	var caminho: String = String(host.converter.session_dir).path_join("perfil")
@@ -407,6 +415,12 @@ func _colher(agora: int) -> void:
 	var pid_motor: int = host.converter.pid_jogo if host != null and host._game_running() else -1
 	for pid in _vigias.keys():
 		if pid != eu and pid != pid_motor: _largar(pid)
+	if pid_motor > 0 and pid_motor != _pid_motor:   # (outra partida: as medidas da anterior não valem)
+		_pid_motor = pid_motor
+		perfil = {}
+		memoria = {}
+		_sem_mapa = false
+		_mem_prox = 0
 	if pid_motor > 0 and not String(host.converter.session_dir).is_empty():
 		var f := FileAccess.open(String(host.converter.session_dir).path_join("recursos"), FileAccess.READ)
 		var lido := ler_motor(f.get_as_text()) if f != null else {}
@@ -469,14 +483,15 @@ func diagnostico() -> Array:
 	var m := juntar_leituras(_ultimos)
 	var partes := []
 	for p in m.get("partes", {}): partes.append([Idioma.compose(PARTES[p]), m["partes"][p], m["nopior"].get(p, 0.0)])
-	return Diagnostico.avaliar(m if _dados[2] else {}, perfil if _dados[2] else {}, _dados[0], _dados[1], partes)
+	var vale: bool = _dados[2] and not perfil.is_empty() and (pagina == 1 or (Time.get_ticks_msec() - _perfil_ms < PERFIL_VALE_MS and _perfil_cena == int(_motor.get("cena", -1))))
+	return Diagnostico.avaliar(m if _dados[2] else {}, perfil if vale else {}, _dados[0], _dados[1], partes)
 
 func _remontar() -> void:
 	if _dados.is_empty(): return
 	match pagina:
 		0: linhas = montar(_dados[0], _dados[1], _dados[2], _dados[3], _motor, _dados[4], _lista_mods(), _series, _rola, _abertos, diagnostico())
-		1: linhas = montar_funcoes(perfil, _andamento(), _rola, _dados[2], congelado, _modo["funcoes"] == 1, _abertos)
-		_: linhas = montar_memoria(memoria, _andamento(), _dados[2], _dados[3].get("mb", 0.0), host != null and host.converter.get("memoria_guardas") == true, not _mem_html.is_empty(), _rola, _modo["memoria"] == 1, _abertos)
+		1: linhas = montar_funcoes(perfil, _andamento(), _rola, _dados[2], congelado, _modo["funcoes"] == 1, _abertos, diagnostico() if _dados[2] else [])
+		_: linhas = montar_memoria(memoria, _andamento(), _dados[2], _dados[3].get("mb", 0.0), host != null and host.converter.get("memoria_guardas") == true, not _mem_html.is_empty(), _rola, _modo["memoria"] == 1, _abertos, _sem_mapa)
 	queue_redraw()
 
 func _andamento() -> String:
@@ -563,6 +578,9 @@ static func _pedaco(rola: Dictionary, nome: String, total: int, cabem: int) -> D
 	var ate := mini(total, de + cabem)
 	return {"de": de, "ate": ate, "texto": Idioma.compose("%d a %d de %d") % [de + 1, ate, total] if total > cabem else ""}
 
+static func _linhas_diag(diag: Array) -> Array:
+	return diag.map(func(d): return ["diag", d["frase"], d["certeza"], -1.0, {"nivel": d["nivel"], "onde": d["onde"]}, {"dica": d["frase"] + ("\n" + d["onde"] if not String(d["onde"]).is_empty() else "")}])
+
 static func _modos(acao: String, arvore: bool, nota := "") -> Array:
 	return ["modos", "", nota, -1.0, {"nomes": [Idioma.compose("Lista"), Idioma.compose("Árvore")], "ativa": int(arvore), "acao": acao}]
 
@@ -645,7 +663,7 @@ static func arvore_dos_mods(mods: Array, partes: Dictionary) -> Dictionary:
 static func montar(g: Dictionary, c_eu: Dictionary, jogando: bool, c_motor: Dictionary, m: Dictionary, parado: bool, mods: Array, h: Dictionary = {}, rola: Dictionary = {}, abertos: Dictionary = {}, diag: Array = []) -> Array:
 	var nada := PackedFloat32Array()
 	var r := [_abas(0, "")]
-	for d in diag: r.append(["diag", d["frase"], d["certeza"], -1.0, {"nivel": d["nivel"], "onde": d["onde"]}, {"dica": d["frase"] + ("\n" + d["onde"] if not String(d["onde"]).is_empty() else "")}])
+	r.append_array(_linhas_diag(diag))
 	if jogando:
 		var cena := Idioma.compose("cena %d") % int(m["cena"]) if m.get("cena", -1.0) >= 0 else ""
 		r.append(["titulo", Idioma.compose("Motor (o jogo)"), Idioma.compose("Partida parada: últimos números.") if parado else cena, -1.0])
@@ -683,8 +701,9 @@ static func montar(g: Dictionary, c_eu: Dictionary, jogando: bool, c_motor: Dict
 	r.append(_teclas([["F3", "fecha"], ["F4", "funções ao vivo"], ["F5", "próxima página"], ["F8", "relatório da sessão"]]))
 	return r
 
-static func montar_funcoes(p: Dictionary, andamento: String, rola: Dictionary = {}, jogando := true, parada := false, arvore := false, abertos: Dictionary = {}) -> Array:
+static func montar_funcoes(p: Dictionary, andamento: String, rola: Dictionary = {}, jogando := true, parada := false, arvore := false, abertos: Dictionary = {}, diag: Array = []) -> Array:
 	var r := [_abas(1, andamento)]
+	r.append_array(_linhas_diag(diag))
 	if p.is_empty():
 		r.append(["nota", Idioma.compose("Lendo as funções do motor…") if jogando else Idioma.compose("As funções aparecem aqui, ao vivo, durante a partida."), "", -1.0])
 		r.append(_teclas([["F3", "fecha"], ["F5", "próxima página"]]))
@@ -694,10 +713,13 @@ static func montar_funcoes(p: Dictionary, andamento: String, rola: Dictionary = 
 	var cara: Array = p["funcoes"][0] if not p["funcoes"].is_empty() else ["—", 0.0, 0.0]
 	r.append(["cartoes", "", "", -1.0, [_cartao("Trabalho por quadro", "%.1f ms" % (t * q), Idioma.compose("de 16,7 ms"), PackedFloat32Array(), _estado_ms(t * q)),
 		_cartao("Motor ocupado", "%d%%" % roundi(100.0 * t / p["ms"]), Idioma.compose("o resto é espera")), _cartao("Mais cara", String(cara[0]), "%.1f%%" % (100.0 * cara[1] / t))]])
+	var amostras: int = p.get("tudo", {}).get("amostras", 0)
+	var perdidas: int = p.get("tudo", {}).get("perdidas", 0)
+	if perdidas * 100 > amostras: r.append(["nota", Idioma.compose("%d%% das amostras não couberam: os números abaixo são só das outras.") % roundi(100.0 * perdidas / maxi(1, amostras)), "", -1.0])
 	if not p["simbolos"]: r.append(["nota", Idioma.compose("Sem simbolos.txt ao lado do motor: só endereços."), "", -1.0])
 	if arvore and p.has("arvore"):
 		var a := _linhas_da_arvore(p["arvore"], abertos, rola, "arvore", func(no): return "%.1f%%|%.2f ms" % [100.0 * no["v"] / t, no["v"] * q],
-			func(no): return String(no["n"]) + "\n" + Idioma.compose("nela mesma: %.2f ms por quadro") % (no["s"] * q) + "\n" + Idioma.compose("com o que chama: %.2f ms por quadro") % (no["v"] * q))
+			func(no): return String(no["n"]) + "\n" + Idioma.compose("nela mesma: %.2f ms por quadro") % (no["s"] * q) + "\n" + Idioma.compose("com o que chama: %.2f ms por quadro") % (no["v"] * q), MAX_GALHOS - 2 * diag.size())
 		r.append(_modos("funcoes", true, a[0]))
 		r.append(["colunas", Idioma.compose("Quem chama quem"), Idioma.compose("do trabalho|por quadro"), -1.0])
 		r.append_array(a[1])
@@ -709,7 +731,7 @@ static func montar_funcoes(p: Dictionary, andamento: String, rola: Dictionary = 
 	chamam.sort_custom(func(a, b): return a[2] > b[2])
 	for bloco in [["Gastam nelas mesmas", p["funcoes"], 1, "proprio"], ["Pesam com tudo o que chamam", chamam, 2, "total"]]:
 		var lista: Array = bloco[1].filter(func(f): return f[bloco[2]] >= 0.0005 * t)
-		var vista := _pedaco(rola, bloco[3], lista.size(), MAX_FUNCOES)
+		var vista := _pedaco(rola, bloco[3], lista.size(), MAX_FUNCOES - diag.size())
 		r.append(["titulo", Idioma.compose(bloco[0]), vista["texto"], -1.0])
 		r.append(["colunas", Idioma.compose("Função do motor"), Idioma.compose("do trabalho|por quadro"), -1.0])
 		for i in range(vista["de"], vista["ate"]):
@@ -723,8 +745,13 @@ static func montar_funcoes(p: Dictionary, andamento: String, rola: Dictionary = 
 static func _dica_pilha(x: Dictionary) -> String:
 	return Idioma.compose("%s em %d blocos · pico %s") % [_tam(x["vivos"]), x["blocos"], _tam(x["pico"])] + "\n" + "\n".join(Array(x["pilha"]).slice(0, 12).map(func(f): return "← " + f))
 
-static func montar_memoria(m: Dictionary, andamento: String, jogando: bool, mb: float, guardas: bool, relatorio: bool, rola: Dictionary = {}, arvore := false, abertos: Dictionary = {}) -> Array:
+static func montar_memoria(m: Dictionary, andamento: String, jogando: bool, mb: float, guardas: bool, relatorio: bool, rola: Dictionary = {}, arvore := false, abertos: Dictionary = {}, sem_mapa := false) -> Array:
 	var r := [_abas(2, andamento)]
+	if sem_mapa:
+		r.append(["nota", Idioma.compose("Este motor não tem o mapa da memória: é ferramenta de desenvolvimento."), "", -1.0])
+		r.append(["nota", Idioma.compose("Compile o motor com -DCT_DEV_MEMORIA=ON para usar esta página."), "", -1.0])
+		r.append(_teclas([["F3", "fecha"], ["F5", "próxima página"]]))
+		return r
 	if not jogando:
 		r.append(["titulo", Idioma.compose("Guardas na próxima partida"), Idioma.compose("Ligado" if guardas else "Desligado"), -1.0])
 		r.append(["nota", Idioma.compose("As guardas acham escrita fora do bloco, free repetido e ponteiro solto. O jogo fica mais lento."), "", -1.0])

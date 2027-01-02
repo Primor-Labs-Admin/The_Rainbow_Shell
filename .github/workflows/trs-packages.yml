@@ -50,8 +50,10 @@ jobs:
         run: |
           cc -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -DCT_RECURSOS_SO_CONTAS -I motor/src motor/tests/ct_recursos_test.c motor/src/ct_recursos.c -lm -o "$RUNNER_TEMP/ct_recursos_test"
           "$RUNNER_TEMP/ct_recursos_test"
-          cc -std=gnu11 -O1 -Wall -Wextra -Werror -I motor/src motor/tests/ct_perfil_test.c motor/src/ct_perfil.c -o "$RUNNER_TEMP/ct_perfil_test"
+          cc -std=gnu11 -O1 -Wall -Wextra -Werror -pthread -I motor/src motor/tests/ct_perfil_test.c motor/src/ct_perfil.c -o "$RUNNER_TEMP/ct_perfil_test"
           timeout 60 "$RUNNER_TEMP/ct_perfil_test"
+          cc -std=gnu11 -O1 -Wall -Wextra -Werror -pthread -DCT_PERFIL_NOS=64 -I motor/src motor/tests/ct_perfil_test.c motor/src/ct_perfil.c -o "$RUNNER_TEMP/ct_perfil_cheio_test"
+          timeout 60 "$RUNNER_TEMP/ct_perfil_cheio_test"
           cc -std=gnu11 -O1 -Wall -Wextra -Wno-use-after-free -pthread -DCT_MEMORIA_WRAP -I motor/src motor/tests/ct_memoria_test.c motor/src/ct_memoria.c -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=strdup -o "$RUNNER_TEMP/ct_memoria_test"
           timeout 60 "$RUNNER_TEMP/ct_memoria_test"
           cc -std=gnu11 -O1 -Wall -Wextra -Werror -I motor/src motor/tests/ct_embed_tmp_test.c -o "$RUNNER_TEMP/ct_embed_tmp_test"

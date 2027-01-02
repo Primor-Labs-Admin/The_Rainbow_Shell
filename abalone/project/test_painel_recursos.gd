@@ -26,6 +26,16 @@ class Dono:
 	func _game_running() -> bool: return false
 	func _embed_marker(_n: String) -> bool: return true
 
+class ConversorJogando extends Conversor:
+	func sessao_pausada() -> bool: return false
+class DonoJogando extends Dono:
+	var pedidos: Array = []
+	func _init() -> void: converter = ConversorJogando.new()
+	func _game_running() -> bool: return true
+	func _embed_marker(n: String) -> bool:
+		pedidos.append(n)
+		return true
+
 func ok(certo: bool, nome: String) -> void:
 	feitos += 1
 	if not certo:
@@ -151,6 +161,8 @@ func _initialize() -> void:
 	ok(Diagnostico.avaliar(base_m, pd, calmo, {}, partes_d)[1]["frase"].contains("pinta"), "diagnóstico: uma função pesada")
 	pd["funcoes"] = [["main", 40.0, 100.0], ["pinta", 5.0, 5.0]]
 	ok(Diagnostico.avaliar(base_m, pd, calmo, {}, [["A", 2.0, 2.0], ["B", 1.9, 2.0]])[1]["nivel"] == 3, "diagnóstico: nada se destaca")
+	d = Diagnostico.avaliar({"trabalho": 6.0, "pior": 9.0, "arq": {}}, {}, calmo, {}, partes_d)
+	ok(d.size() == 2 and d[1]["frase"].contains("Regras") and not d[1]["frase"].contains("%"), "diagnóstico: sem o perfil, fala só da parte")
 	pd["ms"] = 1000.0
 	ok(Diagnostico.avaliar(base_m, pd, calmo, {}, partes_d)[1]["certeza"] == "", "diagnóstico: pouco tempo, não acusa")
 	d = Diagnostico.avaliar({}, {}, calmo, {"usuario": 40.0, "sistema": 57.0}, [])
@@ -173,7 +185,10 @@ func _initialize() -> void:
 		muitos["v"] += 1.0
 		fs.append(["f%d" % i, 1.0, 1.5])
 	var pf := {"trabalho": 100.0, "ms": 1000.0, "funcoes": fs, "html": "", "simbolos": false, "arvore": muitos}
-	ok(Desenho.altura(Painel.montar_funcoes(pf, "", {}, true, false, true)) <= Desenho.ALTO and Desenho.altura(Painel.montar_funcoes(pf, "", {}, true, false, false)) <= Desenho.ALTO, "funções: cabe na tela")
+	ok(Desenho.altura(Painel.montar_funcoes(pf, "", {}, true, false, true, {}, [d[0], d[0], d[0]])) <= Desenho.ALTO and Desenho.altura(Painel.montar_funcoes(pf, "", {}, true, false, false, {}, [d[0], d[0], d[0]])) <= Desenho.ALTO, "funções: cabe na tela")
+	pf["tudo"] = {"amostras": 100, "perdidas": 40}
+	ok(Painel.montar_funcoes(pf, "").any(func(x): return x[0] == "nota" and x[1].begins_with("40%")), "funções: avisa o que não coube")
+	ok(Painel.montar_memoria({}, "", true, 0.0, false, false, {}, false, {}, true).any(func(x): return String(x[1]).contains("CT_DEV_MEMORIA")), "memória: diz como ter o mapa")
 	var mc: Dictionary = mm.duplicate()
 	mc["arvore"] = muitos
 	for i in 9:
@@ -188,6 +203,32 @@ func _initialize() -> void:
 	f.store_buffer(PackedByteArray([1, 2, 3, 4, 5]))
 	f.close()
 	ok(Painel.bytes_da_pasta(base.path_join("mods")) == 5, "tamanho da pasta")
+	# com partida: cada página pede ao motor só o que é dela
+	var jogo := DonoJogando.new()
+	jogo.data = base
+	jogo.converter.pid_jogo = OS.get_process_id() + 1
+	jogo.converter.session_dir = base.path_join("sess")
+	DirAccess.make_dir_recursive_absolute(jogo.converter.session_dir)
+	var pj := Painel.new(jogo)
+	root.add_child(pj)
+	await process_frame
+	pj.alternar()
+	for pag in [0, 1, 2]:
+		pj.pagina = pag
+		jogo.pedidos.clear()
+		for i in 3: pj._colher(Time.get_ticks_msec())
+		var quer_perfil: bool = jogo.pedidos.has("perfil-vivo")
+		var quer_mapa: bool = jogo.pedidos.has("memoria-quer")
+		ok(quer_perfil == (pag == 1) and quer_mapa == (pag == 2) and jogo.pedidos.has("recursos-quer"), "página %d: só pede o que mostra" % pag)
+	pj.congelado = true
+	pj.pagina = 1
+	jogo.pedidos.clear()
+	pj._colher(Time.get_ticks_msec())
+	ok(not jogo.pedidos.has("perfil-vivo"), "congelado: não pede mais nada")
+	pj.alternar()
+	pj.queue_free()
+	DirAccess.remove_absolute(jogo.converter.session_dir)
+	DirAccess.remove_absolute(base.path_join(Painel.ARQUIVO))
 	var dono := Dono.new()
 	dono.data = base
 	dono.root = base.path_join("mods")

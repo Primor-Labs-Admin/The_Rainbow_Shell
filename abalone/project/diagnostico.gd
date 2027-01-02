@@ -70,6 +70,7 @@ static func avaliar(m: Dictionary, perfil: Dictionary, g: Dictionary, c_eu: Dict
 
 ## De quem é o tempo do quadro. Uma frase: o grupo dos arquivos, uma função, uma parte, ou "nada se destaca".
 static func _causa(m: Dictionary, perfil: Dictionary, partes: Array, aperto: bool) -> Array:
+	if perfil.is_empty(): return _pelas_partes(m, partes, 1 if aperto else 3)
 	if perfil.get("ms", 0.0) < MINIMO_MS or perfil.get("trabalho", 0.0) <= 0.0: return [_frase(3, Idioma.compose("Ainda medindo as funções…"))]
 	var t: float = perfil["trabalho"]
 	var q: float = QUADRO_MS / perfil["ms"]
@@ -84,8 +85,12 @@ static func _causa(m: Dictionary, perfil: Dictionary, partes: Array, aperto: boo
 		if String(f[0]).begins_with("[") or f[0] == "main": continue
 		if f[1] > 0.2 * t: return [_frase(nivel, Idioma.compose("A função %s sozinha gasta %d%% do trabalho (%.1f ms por quadro).") % [f[0], roundi(100.0 * f[1] / t), f[1] * q], f[0], certeza)]
 		break
+	return _pelas_partes(m, partes, nivel)
+
+## Sem o perfil das funções (ele só roda na página delas), o que dá para dizer é a parte.
+static func _pelas_partes(m: Dictionary, partes: Array, nivel: int) -> Array:
 	var maior := ["", 0.0, 0.0]
 	for p in partes:
 		if p[1] > maior[1]: maior = p
 	if maior[1] > 0.4 * m["trabalho"]: return [_frase(nivel, Idioma.compose("\"%s\" domina o quadro: %.1f ms. Veja a página Funções.") % [maior[0], maior[1]], "", Idioma.compose("certeza média"))]
-	return [_frase(3, Idioma.compose("Nada se destaca: a maior parte é \"%s\", com %.1f ms.") % [maior[0], maior[1]])]
+	return [_frase(3, Idioma.compose("Nada se destaca: a maior parte é \"%s\", com %.1f ms. A página Funções detalha.") % [maior[0], maior[1]])]

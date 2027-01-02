@@ -1,7 +1,7 @@
 # Painel de recursos, perfil e memória do motor (F3)
 
 **F3**, em qualquer tela do launcher ou durante a partida, abre e fecha um painel com o que cada parte do programa está
-gastando. Atualiza uma vez por segundo. Só mede: não muda regras, imagem, som nem saves.
+gastando. Atualiza uma vez por segundo. Não muda regras, imagem, som nem saves; o que medir custa está em [Custo](#custo).
 
 | Tecla, com o painel aberto | O que faz |
 |---|---|
@@ -19,7 +19,8 @@ fixas; o que não cabe rola.
 
 No topo da página de recursos, olhando os últimos 5 segundos, até três frases dizem o que está errado, **onde começar** e com que certeza. São regras fixas, em
 `abalone/project/diagnostico.gd`: engasgo ou lentidão, troca de arquivos com o launcher, função pesada, arquivo disputado ou que não grava,
-placa de vídeo, scripts e processador do launcher. Com pouco tempo de medida ele espera; quando nada pesa, diz que nada se destaca.
+placa de vídeo, scripts e processador do launcher. A função culpada só aparece depois de abrir a página das
+funções, porque só ela liga o perfil. Com pouco tempo de medida ele espera; quando nada pesa, diz que nada se destaca.
 Os limites são escolhas iniciais, a calibrar com mais máquinas.
 
 ## Achar o que pesa
@@ -37,6 +38,8 @@ Sem o launcher, `CT_PERFIL=ARQUIVO` grava a execução inteira do motor e escrev
 
 ## Achar memória esquecida e ponteiro solto
 
+**Só na build de desenvolvimento:** `cmake ... -DCT_DEV_MEMORIA=ON`. O pacote do jogador não traz o mapa, e a página diz isso.
+
 1. Sem partida, vá à página da memória e aperte **F4**: a próxima partida abre **com guardas** (vale até fechar o launcher). O jogo fica mais lento.
 2. Jogue até o ponto suspeito (trocar de sala, abrir e fechar um menu) e aperte **F4**. O relatório também marca o momento.
 3. Repita a ação e aperte F4 de novo. **F8** abre o relatório:
@@ -51,7 +54,7 @@ Sem o launcher, `CT_PERFIL=ARQUIVO` grava a execução inteira do motor e escrev
 | Variáveis globais | os vetores fixos do motor, que ocupam o jogo inteiro |
 
 Memória liberada é preenchida com `DD`: um número estranho como `0xDDDDDDDD` na tela ou num travamento é uso depois do `free`.
-Sem guardas, a página conta só o que foi reservado depois de aberta: bom para ver o que cresce, sem deixar o jogo lento.
+Sem guardas, a página conta só o que foi reservado depois de aberta, e o motor desliga o mapa 10 segundos depois de você sair dela: bom para ver o que cresce, sem deixar o jogo lento.
 Sem o launcher: `CT_MEMORIA=1 CT_MEMORIA_SAIDA=ARQUIVO`.
 
 ## O que aparece
@@ -80,6 +83,18 @@ Casa do Crono, interface Abalone, Windows, 10 s: 9,3 ms de trabalho por quadro, 
 
 Num quadro lento, a entrega da imagem levou 14,2 ms. Memória: 97 MB reservados, 61,6 MB deles em sons de mod já abertos
 (`CtExternalPcmWav`), mais 156 MB de variáveis globais. Sem erro de memória até a tela do nome. É uma máquina e uma cena só.
+
+## Custo
+
+| Situação | O que o jogo paga |
+|---|---|
+| Painel fechado | algumas leituras de relógio por quadro e cinco consultas de arquivo por segundo |
+| Recursos | mais um arquivo pequeno por segundo |
+| Funções | o fio do jogo é interrompido cerca de mil vezes por segundo, por alguns microssegundos. Montar e gravar o texto é em outro fio |
+| Memória (build de desenvolvimento) | cada `malloc` e `free` anota a pilha: microssegundos por chamada. F4 para o jogo enquanto segue os ponteiros |
+
+No Windows, interromper o jogo no instante em que ele carrega uma DLL poderia, em tese, travá-lo; nunca aconteceu nos testes. Por isso o
+perfil só roda com a página das funções aberta.
 
 ## Limites
 
@@ -111,9 +126,10 @@ nenhum texto do jogo, save ou caminho. Recomeça cada vez que o painel abre: cop
   pedido, nada é gravado. Cada medição custou 34 ns na máquina abaixo.
 - `motor/src/ct_perfil.c`: a cada 0,5 a 1,5 ms, ao acaso, lê a pilha do fio principal. No Windows outro fio o suspende por um instante; no
   Linux é um sinal de relógio. Com o marcador `perfil-vivo` fica ligado e
-  grava o arquivo `perfil`, com a árvore de endereços, a cada segundo; fora da página das funções, está desligado. macOS: não tem.
+  grava o arquivo `perfil`, com a árvore de endereços, a cada segundo; fora da página das funções, está desligado. A árvore de chamadas tem lugar para
+  65 mil nós: o que não couber é contado como perdido, e o painel avisa. Em outro fio, `CtPerfilFundo` monta e grava o texto. macOS: não tem.
 - `motor/src/ct_memoria.c`: o ligador troca `malloc`, `calloc`, `realloc`, `free` e `strdup` de todo o motor pelos de lá (`--wrap`, em
-  `motor/CMakeLists.txt`). Desligado, custa um teste por chamada. Não existe no MSVC nem no macOS.
+  `motor/CMakeLists.txt`), só com `-DCT_DEV_MEMORIA=ON`. Não existe no MSVC nem no macOS.
 - `simbolos.txt`, ao lado do motor: os nomes das funções e das variáveis globais, de `tools/motor_simbolos.py`, feito antes do `strip`. Sem ele saem endereços.
 - `abalone/project/perfil.gd` soma por função e `memoria.gd` cuida do mapa; os dois e a sessão preenchem `relatorio_modelo.html`,
   que abre sem internet.
