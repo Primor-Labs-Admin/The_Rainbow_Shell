@@ -18649,6 +18649,8 @@ int main(int argc, char** argv) {
                   continue;
                 }
                 int n = CtMenuSaveLoad(ldrSram, CT_SRAM_BYTES, ldrCur, s7);   // E657 JSL $FF:FAA3
+                { int fc = CtMenuSheetRepair(s7, glb);       // fichas estragadas pela op D5 até a 1.1.9
+                  if (fc) fprintf(stderr, "[save] %d ficha(s) consertada(s) (equipar por evento, ate a 1.1.9)\n", fc); }
                 fieldDerrotados(ldrSram, ldrCur, 0);
                 if (ldrEstado) {                             // the state is no slot: the game's Save cursor goes back
                   ldrCur = g_estadoImg[0x1FE9] < CT_MENU_SAVE_SLOTS ? g_estadoImg[0x1FE9] : 0;   //   to the last one
