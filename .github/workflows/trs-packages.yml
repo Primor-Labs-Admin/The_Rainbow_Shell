@@ -125,6 +125,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/map"
           cc -std=gnu11 -O2 -I motor/src motor/tests/madreperola_minimap_test.c -o "$RUNNER_TEMP/maptest"
           "$RUNNER_TEMP/maptest" "$RUNNER_TEMP/map"
+      - name: A leftover temporary never freezes the picture
+        run: |
+          cc -std=gnu11 -O1 -Wall -Wextra -Werror -I motor/src motor/tests/ct_embed_tmp_test.c -o "$RUNNER_TEMP/ct_embed_tmp_test"
+          "$RUNNER_TEMP/ct_embed_tmp_test" "$(mktemp -d)"
   visual:
     runs-on: ubuntu-22.04
     timeout-minutes: 35
