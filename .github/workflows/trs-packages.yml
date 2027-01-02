@@ -46,12 +46,6 @@ jobs:
       - name: Optional update checker (offline fixtures)
         run: |
           timeout 60 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_release_updates.gd
-      - name: One kept-open picture file between engine and launcher (no torn picture)
-        run: |
-          cc -std=gnu11 -O2 -Wall -Wextra -Werror -I motor/src motor/tests/ct_quadro_fixo_test.c -o "$RUNNER_TEMP/ct_quadro_fixo_test"
-          D="$(mktemp -d)"
-          "$RUNNER_TEMP/ct_quadro_fixo_test" "$D"
-          QUADRO_TESTE="$RUNNER_TEMP/ct_quadro_fixo_test" QUADRO_PASTA="$D" timeout 90 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_quadro_fixo.gd
       - name: Global visual theme and actual exit confirmation regression
         run: |
           set -euo pipefail
@@ -63,6 +57,12 @@ jobs:
           G="$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64"
           timeout 180 "$G" --headless --path "$T/abalone/project" --import
           timeout 90 "$G" --headless --path "$T/abalone/project" --script res://test_global_ui_theme.gd
+      - name: One kept-open picture file between engine and launcher (no torn picture)
+        run: |
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -I motor/src motor/tests/ct_quadro_fixo_test.c -o "$RUNNER_TEMP/ct_quadro_fixo_test"
+          D="$(mktemp -d)"
+          "$RUNNER_TEMP/ct_quadro_fixo_test" "$D"
+          QUADRO_TESTE="$RUNNER_TEMP/ct_quadro_fixo_test" QUADRO_PASTA="$D" timeout 90 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_quadro_fixo.gd
       - name: 2.5D nearest-map regression with ASan and UBSan
         run: |
           cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer motor/tests/ct_depth_test.c motor/src/vis25d.c -lm -o "$RUNNER_TEMP/ct_depth_test"

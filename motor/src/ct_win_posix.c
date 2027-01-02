@@ -171,7 +171,7 @@ static int trocaNome(const char* from, const char* to, DWORD modo) {
   if (!from || !to) { errno = EINVAL; return -1; }
   /* O Abalone pode estar lendo o destino (Godot abre sem permitir exclusão): espera até ~50 ms. */
   for (int i = 0; i < 50; i++) {
-    if (MoveFileExA(from, to, modo)) { InterlockedIncrement(&g_pastaMudou); return 0; }
+    if (MoveFileExA(from, to, modo)) return 0;
     DWORD e = GetLastError();
     if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION) {
       errno = errnoDe(e); return -1;
@@ -182,11 +182,12 @@ static int trocaNome(const char* from, const char* to, DWORD modo) {
   return -1;
 }
 /* Saves: só volta com a troca registrada no disco. */
+static int trocou(int r) { if (!r) InterlockedIncrement(&g_pastaMudou); return r; }
 int ct_win_rename(const char* from, const char* to) {
-  return trocaNome(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+  return trocou(trocaNome(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH));
 }
 /* Quadros e avisos da sessão, várias trocas por quadro: sem a espera do disco, que travava a imagem. */
-int ct_win_rename_passagem(const char* from, const char* to) { return trocaNome(from, to, MOVEFILE_REPLACE_EXISTING); }
+int ct_win_rename_passagem(const char* from, const char* to) { return trocou(trocaNome(from, to, MOVEFILE_REPLACE_EXISTING)); }
 
 int ct_win_fsync(int fd) {
   if (fd<0 || _get_osfhandle(fd)==-1){errno=EBADF;return -1;}
