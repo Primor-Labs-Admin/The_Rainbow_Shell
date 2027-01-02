@@ -104,7 +104,14 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
     f = np.asarray(Image.open(foto + "_0.ppm").convert("RGB"))
     ax, ay, al, aa = map(int, opc["area"].split(",")) if "area" in opc else (0, 0, f.shape[1], f.shape[0])
     corte = np.s_[ay:ay + aa, ax:ax + al]
-    f, T, D = f[corte], T - ax, D - ay
+    forma = f
+    if not f.any():                                                          # (a nave da catedral: a foto chapada sai preta; a forma da sala vem das camadas)
+        forma = np.zeros_like(f)
+        for i in (1, 2, 3):
+            if os.path.exists(foto + "_%d.ppm" % i):
+                c = np.asarray(Image.open(foto + "_%d.ppm" % i).convert("RGB"))
+                forma = np.where((c != (255, 0, 255)).any(-1)[..., None], c, forma)
+    f, forma, T, D = f[corte], forma[corte], T - ax, D - ay
     cx, cy = round(-x0 * K), round(-y0 * K)
     # o capim rente ao chão vira chão liso na distância: os pés não somem nele, e a distância comprime muito melhor
     v = np.arange(z.shape[0])[:, None] - cy
@@ -131,7 +138,7 @@ def main(exr, foto, pasta, cena, nome, T, D, dist, K, x0, y0, *resto):
     if "area" in opc:
         # cada ponto volta ao lugar dele no mapa plano pela própria distância (parede alta não escorrega)
         zz = np.where(z0 < dist * 2, z0, plano)
-        s = N.map_coordinates(np.pad(sala(f), 8), [D + 8 + v * zz / (dist * K), T + 8 + (np.arange(z.shape[1])[None] - cx) * zz / (dist * K)], order=1)
+        s = N.map_coordinates(np.pad(sala(forma), 8), [D + 8 + v * zz / (dist * K), T + 8 + (np.arange(z.shape[1])[None] - cx) * zz / (dist * K)], order=1)
         s = np.where(z0 < dist * 2, np.clip((s - .42) / .3, 0, 1), 0)          # (onde não há nada modelado, também)
         cor = (cor * s[..., None] + np.array((24, 8, 8)) * (1 - s[..., None])).astype(np.uint8)   # (a cor com que o motor cobre o resto da tela)
         # o escuro em volta: onde no jogo ele passa por cima do personagem (as saídas), fica na frente dele aqui também
