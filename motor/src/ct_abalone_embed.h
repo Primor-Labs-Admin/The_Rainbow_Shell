@@ -39,7 +39,11 @@ static inline int CtEmbedTake(const char *name) {
 }
 static inline int CtEmbedWrite(const char *name,const char *tmp,const void *a,size_t an,const void *b,size_t bn) {
     char p[4096],t[4096]; if(!CtEmbedPath(name,p)||!CtEmbedPath(tmp,t))return 0;
-    int fd=open(t,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|CT_EMBED_ABRE,0600); if(fd<0)return 0;
+    int fd=open(t,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|CT_EMBED_ABRE,0600);
+    /* Um temporário que sobrou (troca e unlink falharam, outro programa o segurava) recusaria toda gravação seguinte deste
+     * nome até o fim da partida, com a imagem parada. Só este processo escreve aqui: apaga e tenta mais uma vez. */
+    if(fd<0 && errno==EEXIST && unlink(t)==0) fd=open(t,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|CT_EMBED_ABRE,0600);
+    if(fd<0)return 0;
     FILE *f=fdopen(fd,"wb"); if(!f){close(fd);unlink(t);return 0;}
     int ok=fwrite(a,1,an,f)==an && (!bn || fwrite(b,1,bn,f)==bn);
     if(fclose(f))ok=0;
