@@ -3780,6 +3780,7 @@ func _process(_delta: float) -> void:
 		var code := OS.get_process_exit_code(converter.pid_jogo)
 		if code>255 and (code&127)==0: code=code>>8
 		converter.pid_jogo = -1
+		quadro_fixo.fechar()   # (no Windows, um arquivo aberto não se apaga)
 		converter.fechar_sessao()
 		if converter.embedded:
 			_embed_end()
@@ -3879,6 +3880,7 @@ func _embed_begin(original: bool=false) -> void:
 	embed_counters.fill(0)
 	embed_level=0
 	embed_seq=-1
+	quadro_fixo.fechar()
 	embed_logico=Vector2.ZERO
 	MundoRebirth.aplicar(view.material,1,1,PackedByteArray())
 	embed_neutral=true
@@ -4041,10 +4043,23 @@ func _embed_ritmo_conta(chave: String) -> void:
 		for k in ["mostrados","repetidos","fila","pulados","lentos"]: embed_ritmo[k]=0
 		embed_ritmo.t0=agora
 
+var quadro_fixo = preload("res://quadro_fixo.gd").new()   # a imagem num arquivo só (Windows)
+const FIXO_PARADO_MS := 300   # sem imagem nova nele por mais que isto: olha também o caminho antigo, para onde o motor volta se algo falhar
+
 func _embed_frame() -> void:
 	var agora_us:=Time.get_ticks_usec()
 	if int(embed_ritmo.ultimo_us)>0 and agora_us-int(embed_ritmo.ultimo_us)>20000 and agora_us-int(embed_ritmo.ultimo_us)<250000: embed_ritmo.lentos=int(embed_ritmo.lentos)+1
 	embed_ritmo.ultimo_us=agora_us
+	var fixo: Dictionary = quadro_fixo.ler(converter.session_dir,embed_seq)
+	if fixo.has("corpo"):
+		if fixo["fila"]: _embed_ritmo_conta("fila")
+		embed_ritmo.pulados=int(embed_ritmo.pulados)+int(fixo["pulados"])
+		_embed_ritmo_conta("mostrados")
+		_embed_mostrar(fixo["cabecalho"],fixo["corpo"],fixo["seq"])
+		return
+	if not fixo.is_empty() and Time.get_ticks_msec()-embed_last_frame_ms<FIXO_PARADO_MS:
+		_embed_ritmo_conta("repetidos")
+		return
 	var f := FileAccess.open(converter.session_dir.path_join("frame"),FileAccess.READ)
 	if f==null or f.get_length()<16: return
 	var h := f.get_buffer(16)
@@ -4076,28 +4091,31 @@ func _embed_frame() -> void:
 		h = f.get_buffer(16)
 		if h.slice(0,4).get_string_from_ascii()!=magic or h.decode_u32(4)!=seq: return   # o motor já passou à frente: o próximo refresco pega o novo
 	_embed_ritmo_conta("mostrados")
+	if magic=="TAF2": h.append_array(f.get_buffer(16))
+	if h.size()!=(32 if magic=="TAF2" else 16) or f.get_length()-h.size()>4096*4096*7+32: return
+	_embed_mostrar(h,f.get_buffer(f.get_length()-h.size()),seq)
+
+## h: o cabeçalho inteiro (TAF1, 16 bytes; TAF2, 32); corpo: os pixels e, no mapa-múndi do Rebirth, o plano.
+func _embed_mostrar(h: PackedByteArray, corpo: PackedByteArray, seq: int) -> void:
 	var w := h.decode_u32(8)
 	var height := h.decode_u32(12)
-	var head := 16
 	var logico := Vector2(w,height)
 	var par := 1.0
 	var com_plano := false       # o plano do mapa-múndi do Rebirth vem depois da imagem
-	if magic=="TAF2":
-		var x := f.get_buffer(16)
-		if x.size()!=16: return
-		head=32
-		logico=Vector2(x.decode_u32(0),x.decode_u32(4))
-		par=clampf(float(x.decode_u32(8))/1000.0,0.5,2.0)
+	if h.size()==32:
+		logico=Vector2(h.decode_u32(16),h.decode_u32(20))
+		par=clampf(float(h.decode_u32(24))/1000.0,0.5,2.0)
 		if logico.x<1 or logico.y<1 or logico.x>w or logico.y>height: return
-		com_plano=x.decode_u32(12)==1
-	if w<1 or w>4096 or height<1 or height>4096 or f.get_length()!=head+w*height*3+(MundoRebirth.bytes(w,height) if com_plano else 0): return
+		com_plano=h.decode_u32(28)==1
+	if w<1 or w>4096 or height<1 or height>4096: return
+	var n := w*height*3
+	if corpo.size()!=n+(MundoRebirth.bytes(w,height) if com_plano else 0): return
 	if logico!=embed_logico or par!=embed_par:
 		embed_logico=logico;embed_par=par
 		_view_fit()
 		if view.material is ShaderMaterial: (view.material as ShaderMaterial).set_shader_parameter("jogo",embed_logico)
-	var pixels := f.get_buffer(w*height*3)
-	if pixels.size()!=w*height*3: return
-	MundoRebirth.aplicar(view.material,w,height,f.get_buffer(MundoRebirth.bytes(w,height)) if com_plano else PackedByteArray())
+	MundoRebirth.aplicar(view.material,w,height,corpo.slice(n) if com_plano else PackedByteArray())
+	var pixels := corpo.slice(0,n) if com_plano else corpo
 	var img := Image.create_from_data(w,height,false,Image.FORMAT_RGB8,pixels)
 	if embed_texture==null or embed_texture.get_width()!=w or embed_texture.get_height()!=height:
 		embed_texture=ImageTexture.create_from_image(img)

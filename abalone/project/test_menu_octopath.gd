@@ -124,17 +124,17 @@ func _run() -> void:
 		fx.call("menus_amplos", "Menus amplos", "layout_menu", "menus")]
 	h.choices = {}
 	var ids_som: Array = h._menu_linhas("audio").map(func(r): return r.id)
-	ck("sons_novos" in ids_som and not ("mod:golpes_novos" in ids_som) and not ("mod:orquestra" in ids_som), "Som: golpes e orquestra viram uma linha só (sem repetir)")
+	ck("mod:golpes_novos" in ids_som and "mod:orquestra" in ids_som and not ("sons_novos" in ids_som), "Som: golpes e orquestra, cada um com a sua linha (31/12)")
 	var vistos := {}
 	for r in h._menu_linhas("audio"):
 		if r.id.begins_with("mod:"):
 			ck(not vistos.has(r.id), "Som: %s não repetido" % r.id)
 			vistos[r.id] = true
 	var estados: Array = []
-	for i in 4:
-		h._menu_mudar("sons_novos", 1)
+	for id in ["mod:golpes_novos", "mod:orquestra", "mod:golpes_novos", "mod:orquestra"]:
+		h._menu_mudar(id, 1)
 		estados.append([h.choices.get("golpes_novos", "off"), h.choices.get("orquestra", "off")])
-	ck(estados == [["on", "off"], ["off", "on"], ["on", "on"], ["off", "off"]], "Sons novos percorre Só golpes, Só orquestra, Tudo, Original: %s" % str(estados))
+	ck(estados == [["on", "off"], ["on", "on"], ["off", "on"], ["off", "off"]], "golpes e orquestra ligam e desligam sem mexer um no outro: %s" % str(estados))
 	h.converter.ui_abalone = false
 	h._menu_mudar("mod:retratos_novos", 1)
 	ck(h.choices.get("retratos_novos") == "on" and h.converter.ui_abalone, "ligar Retratos liga a interface moderna junto")

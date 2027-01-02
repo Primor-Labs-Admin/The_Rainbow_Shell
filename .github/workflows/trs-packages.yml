@@ -57,6 +57,12 @@ jobs:
           G="$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64"
           timeout 180 "$G" --headless --path "$T/abalone/project" --import
           timeout 90 "$G" --headless --path "$T/abalone/project" --script res://test_global_ui_theme.gd
+      - name: One kept-open picture file between engine and launcher (no torn picture)
+        run: |
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -I motor/src motor/tests/ct_quadro_fixo_test.c -o "$RUNNER_TEMP/ct_quadro_fixo_test"
+          D="$(mktemp -d)"
+          "$RUNNER_TEMP/ct_quadro_fixo_test" "$D"
+          QUADRO_TESTE="$RUNNER_TEMP/ct_quadro_fixo_test" QUADRO_PASTA="$D" timeout 90 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_quadro_fixo.gd
       - name: 2.5D nearest-map regression with ASan and UBSan
         run: |
           cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer motor/tests/ct_depth_test.c motor/src/vis25d.c -lm -o "$RUNNER_TEMP/ct_depth_test"
@@ -100,6 +106,10 @@ jobs:
           "$RUNNER_TEMP/voxel-bench"
           cc -std=c11 -O2 -I motor/src tests/rainbow/test_voxel_scene_cache_bench.c -lm -o "$RUNNER_TEMP/voxel-cache-bench"
           "$RUNNER_TEMP/voxel-cache-bench"
+      - name: World map clouds by the row match the pixel by pixel ones
+        run: |
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -I motor/src motor/tests/ct_bg3_linha_test.c -o "$RUNNER_TEMP/ct_bg3_linha_test"
+          "$RUNNER_TEMP/ct_bg3_linha_test"
       - name: Voxel R05 conservative visibility differential
         if: github.ref == 'refs/heads/fix/1.0.9-voxel-visibility-r05' || github.ref == 'refs/heads/claude/project-thread-h8i5pa'
         run: |
@@ -125,6 +135,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/map"
           cc -std=gnu11 -O2 -I motor/src motor/tests/madreperola_minimap_test.c -o "$RUNNER_TEMP/maptest"
           "$RUNNER_TEMP/maptest" "$RUNNER_TEMP/map"
+      - name: A leftover temporary never freezes the picture
+        run: |
+          cc -std=gnu11 -O1 -Wall -Wextra -Werror -I motor/src motor/tests/ct_embed_tmp_test.c -o "$RUNNER_TEMP/ct_embed_tmp_test"
+          "$RUNNER_TEMP/ct_embed_tmp_test" "$(mktemp -d)"
   visual:
     runs-on: ubuntu-22.04
     timeout-minutes: 35

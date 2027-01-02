@@ -355,6 +355,9 @@ func fechar_sessao() -> void:
 		return
 	for marker in ["mini-on","mini-off","paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","world-map","world-map.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp","ui-janela","ui-janela.tmp","rostos","rostos.tmp","som-recente.wav","som-recente.wav.tmp"]:
 		DirAccess.remove_absolute(session_dir.path_join(marker))
+	for g in 16:
+		DirAccess.remove_absolute(session_dir.path_join("quadros%d" % g))
+		DirAccess.remove_absolute(session_dir.path_join("textos%d" % g))
 	DirAccess.remove_absolute(session_dir)
 	session_dir = ""
 func sessao_pausada() -> bool:
@@ -704,6 +707,8 @@ func jogar_com_mods(mod_env: Dictionary, recovery: bool = false, boot_pick: Stri
 	env["TRS_EMBEDDED"]="1" if embedded else "0"
 	# Windows: cada imagem é gravada uma vez (fq0..fq3) e "frame" só aponta para ela; no Linux "frame" já é um atalho.
 	env["TRS_FRAME_FILA"]="1" if embedded and OS.get_name() == "Windows" else ""
+	# Melhor ainda no Windows: um arquivo só, aberto a partida inteira (docs/IMAGEM_FIXA.md). TRS_IMAGEM_FIXA=0 volta ao de cima.
+	env["TRS_FRAME_FIXO"]="1" if embedded and OS.get_name() == "Windows" and OS.get_environment("TRS_IMAGEM_FIXA") != "0" else ""
 	# DEV09: interface Abalone (TUI1) — o motor registra janelas e letras e o Abalone desenha; modo clássico fica como
 	# antes. Com ela ligada o painel antigo do combate (TBH1) não é pedido: um menu só.
 	env["TRS_UI_ABALONE"]="1" if embedded and ui_abalone and not classic else ""
