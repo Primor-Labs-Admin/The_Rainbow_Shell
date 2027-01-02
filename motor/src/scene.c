@@ -1378,6 +1378,21 @@ static uint64_t layersKey(const SceneData* sd) {
   for (int L = 0; L < 3; L++) k = keyMix(k, sd->held[L], sd->held[L] ? (size_t)hw[L] * 4 * sizeof(uint16_t) : 0);
   return k;
 }
+// As seis camadas repartidas entre as linhas de execucao (o host entrega vis25d.h Ct25dRun; sem ele, uma depois da outra): cada uma
+// tem os seus proprios pontos. Numa sala com agua ou bandeira elas sao todas redesenhadas a cada passo da animacao.
+typedef struct { SceneData* sd; const LInfo* li; uint8_t (*pal)[3]; const int *lay, *pri; const uint8_t* bit; } CamadasCtx;
+static void (*g_repartir)(void (*fn)(void*, int, int), void* ctx, int n);
+void CtFieldSceneParallel(void (*run)(void (*fn)(void*, int, int), void* ctx, int n)) { g_repartir = run; }
+static void camadasLinhas(void* ctx, int i0, int i1) {
+  const CamadasCtx* c = (const CamadasCtx*)ctx; SceneData* sd = c->sd;
+  for (int i = i0; i < i1; i++) {
+    const LInfo* L = &c->li[c->lay[i]]; const int LW = sd->layW[i], LH = sd->layH[i];
+    memset(sd->layRgb[i], 0, (size_t)LW * LH * 3); memset(sd->layCov[i], 0, (size_t)LW * LH);
+    if (c->lay[i] == 2 && !sd->has_l3) continue;
+    draw_layer(sd->layRgb[i], sd->layCov[i], LW, LH, L->tiles, L->lw, L->lh, L->metas, L->nmeta, L->chips, L->present,
+               L->nchips, c->pal, c->pri[i], c->bit[i], NULL, L->tprio, L->tpw, L->tph, 0, 0, L->mapRing, L->held);
+  }
+}
 int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
   SceneData* sd = (SceneData*)h;
   if (!sd || !o) return 0;
@@ -1416,11 +1431,9 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
         sd->layW[i] = LW; sd->layH[i] = LH;
       }
       if (!sd->layRgb[i] || !sd->layCov[i]) return 0;
-      memset(sd->layRgb[i], 0, (size_t)LW * LH * 3); memset(sd->layCov[i], 0, (size_t)LW * LH);
-      if (ordLay[i] == 2 && !sd->has_l3) continue;
-      draw_layer(sd->layRgb[i], sd->layCov[i], LW, LH, L->tiles, L->lw, L->lh, L->metas, L->nmeta, L->chips, L->present,
-                 L->nchips, palc, ordPri[i], ordBit[i], NULL, L->tprio, L->tpw, L->tph, 0, 0, L->mapRing, L->held);
     }
+    CamadasCtx cc = { sd, li, palc, ordLay, ordPri, ordBit };
+    if (g_repartir && !gDrawLvl) g_repartir(camadasLinhas, &cc, 6); else camadasLinhas(&cc, 0, 6);   // (gDrawLvl: um so para todas)
     sd->layDirty = 0;
     static uint32_t drawn; if (!++drawn) drawn = 1; sd->layStamp = drawn;
   }
