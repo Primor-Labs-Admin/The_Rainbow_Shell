@@ -355,7 +355,9 @@ func fechar_sessao() -> void:
 		return
 	for marker in ["mini-on","mini-off","paused","paused.tmp","pause-kind","pause-kind.tmp","resume","pause","quit","save-state","save-state-2","save-state-3","save-result","save-result.tmp","input","input.tmp","frame","frame.tmp","frame.lnk","fq0","fq1","fq2","fq3","fq0.tmp","fq1.tmp","fq2.tmp","fq3.tmp","world-map","world-map.tmp","battle-hud","battle-hud.tmp","start-pause","f6","f7","f9","f10","f12","fast-status","fast-status.tmp","ui","ui.tmp","ui-theme","ui-theme.tmp","ui-janela","ui-janela.tmp","rostos","rostos.tmp","som-recente.wav","som-recente.wav.tmp"]:
 		DirAccess.remove_absolute(session_dir.path_join(marker))
-	for g in 16: DirAccess.remove_absolute(session_dir.path_join("quadros%d" % g))
+	for g in 16:
+		DirAccess.remove_absolute(session_dir.path_join("quadros%d" % g))
+		DirAccess.remove_absolute(session_dir.path_join("textos%d" % g))
 	DirAccess.remove_absolute(session_dir)
 	session_dir = ""
 func sessao_pausada() -> bool:

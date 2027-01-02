@@ -22,6 +22,7 @@
 #define CT_WIN_POSIX_H
 #if defined(_WIN32) && defined(__MINGW32__)
 #define CT_WIN_POSIX 1
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,6 +79,13 @@ int ct_win_unsetenv(const char* name);
 long ct_win_readlink(const char* path, char* buf, size_t n);
 int ct_win_symlink(const char* target, const char* link);
 int ct_win_flock(int fd, int op);
+/* Há um arquivo `nome` na pasta? 1 sim, 0 não, -1 não sei (pergunte do jeito comum). Uma listagem da pasta serve a todas as
+ * perguntas dos 4 ms seguintes (os avisos do Abalone são uma dúzia por quadro); o que este processo cria ou renomeia já conta na
+ * pergunta seguinte. marca: a hora da última escrita, ou 0 se ela é recente demais para se confiar que não mude com a mesma hora. */
+int ct_win_pasta_tem(const char* pasta, const char* nome, uint64_t* marca);
+/* O arquivo aberto em fd, com n bytes, como memória (o que se escreve nela é o que os outros leem do arquivo). NULL = não deu. */
+void* ct_win_mapeia(int fd, int64_t n);
+void ct_win_solta(void* memoria);
 
 #define open(...)            ct_win_open(__VA_ARGS__)
 #define lstat(p, s)          ct_win_lstat((p), (s))

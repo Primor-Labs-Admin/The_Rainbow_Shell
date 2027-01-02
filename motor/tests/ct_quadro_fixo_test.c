@@ -2,6 +2,7 @@
  *   t PASTA            as conferências, com um leitor em C no mesmo processo
  *   t PASTA N MS W H   só escreve N imagens de W x H, uma a cada MS: o lado do motor do teste do Abalone (test_quadro_fixo.gd) */
 #include "ct_quadro_fixo.h"
+#include "ct_te_minimap.h"
 #include <time.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -14,6 +15,31 @@ static int falhas, feitos;
 static void cab(uint8_t h[32], uint32_t seq, uint32_t w, uint32_t a) { memcpy(h, "TAF2", 4); CtEmbedLe32(h + 4, seq); CtEmbedLe32(h + 8, w); CtEmbedLe32(h + 12, a); CtEmbedLe32(h + 16, w); CtEmbedLe32(h + 20, a); CtEmbedLe32(h + 24, 1000); CtEmbedLe32(h + 28, 0); }
 static size_t le(const char* nome, long onde, void* out, size_t n) { char p[4096]; if (!CtEmbedPath(nome, p)) return 0; FILE* f = fopen(p, "rb"); if (!f) return 0; fseek(f, onde, SEEK_SET); n = fread(out, 1, n, f); fclose(f); return n; }
 static void some(void) { char p[4096], n[16]; for (int i = 0; i < CT_QUADRO_GERACOES; i++) { snprintf(n, sizeof n, "quadros%d", i); if (CtEmbedPath(n, p)) unlink(p); } }
+/* Os avisos e o tema: no Windows vêm de uma listagem da pasta que vale alguns ms; nenhum aviso se perde, e o tema troca na hora. */
+static void avisos(void) {
+  char p[4096]; OK(CtEmbedPath("pause", p)); unlink(p);
+  OK(!CtEmbedTake("pause")); OK(!CtEmbedTake("quit"));
+  OK(CtEmbedWrite("pause", "pause.tmp", "1", 1, NULL, 0) && CtEmbedTake("pause") && !CtEmbedTake("pause"));       /* escrito por este processo: já na pergunta seguinte */
+  for (int i = 0; i < 20; i++) {                                                                              /* escrito pelo outro lado: no quadro seguinte */
+    CtEmbedTake("pause"); FILE* f = fopen(p, "wb"); OK(f != NULL); if (f) { fputc('1', f); fclose(f); }
+    dorme(8); OK(CtEmbedTake("pause")); OK(!CtEmbedTake("pause"));
+  }
+#ifdef _WIN32
+  _putenv_s("TRS_UI_THEME", "abalone"); _putenv_s("TRS_UI_ABALONE", "1"); _putenv_s("TRS_EMBEDDED", "1");
+#else
+  setenv("TRS_UI_THEME", "abalone", 1); setenv("TRS_UI_ABALONE", "1", 1); setenv("TRS_EMBEDDED", "1", 1);
+#endif
+  OK(CtTeUiTema() == 'A' && CtTeUiJanela() == 0);
+  for (int i = 0; i < 6; i++) {
+    char r[7] = "TRST1M", j[10] = "TRSJ11778"; r[5] = "MER"[i % 3]; j[8] = (char)('0' + i);
+    OK(CtEmbedWrite("ui-theme", "ui-theme.tmp", r, 6, NULL, 0) && CtTeUiTema() == r[5]); OK(CtEmbedWrite("ui-janela", "ui-janela.tmp", j, 9, NULL, 0) && CtTeUiJanela() == 1770 + i);
+    if (i & 1) dorme(260);                                                                                    /* (já assentado: a resposta guardada) */
+    OK(CtTeUiTema() == r[5] && CtTeUiTema() == r[5] && CtTeUiJanela() == 1770 + i);
+  }
+  if (CtEmbedPath("ui-theme", p)) unlink(p);
+  dorme(8); OK(CtTeUiTema() == 'A'); if (CtEmbedPath("ui-janela", p)) unlink(p);
+  dorme(8); OK(CtTeUiJanela() == 0);
+}
 int main(int argc, char** argv) {
   if (argc != 2 && argc != 6) return 2;
 #ifdef _WIN32
@@ -21,7 +47,7 @@ int main(int argc, char** argv) {
 #else
   setenv("TRS_SESSION_DIR", argv[1], 1);
 #endif
-  uint8_t h[32], t[16], v[32]; CtQuadroFixo q = { -1, 0, 0, 0 };
+  uint8_t h[32], t[16], v[32]; CtQuadroFixo q = { -1, 0, 0, 0, NULL, NULL };
   if (argc == 6) {
     const int n = atoi(argv[2]), ms = atoi(argv[3]), w = atoi(argv[4]), a = atoi(argv[5]); uint8_t* px = (uint8_t*)malloc((size_t)w * a * 12);
     for (int i = 1; i <= n; i++) {                       /* (na metade a imagem dobra de lado: o motor troca de arquivo) */
@@ -50,7 +76,11 @@ int main(int argc, char** argv) {
   OK(!CtQuadroPoe(&q, h, px, 300) && q.desistiu && !CtQuadroPoe(&q, h, px, 300));
 #endif
   /* já existe um arquivo com o nome, que não é nosso: não usa */
-  CtQuadroFixo outro = { -1, 0, 0, 0 }; OK(!CtQuadroPoe(&outro, h, px, 300) && outro.desistiu);
+  CtQuadroFixo outro = { -1, 0, 0, 0, NULL, NULL }; OK(!CtQuadroPoe(&outro, h, px, 300) && outro.desistiu);
+  /* os dados da interface: mesmo formato, outro nome, sem mexer na imagem */
+  CtQuadroFixo tx = { -1, 0, 0, 0, "textos", NULL }; uint8_t ht[32] = { 'T', 'U', 'F', '1' }; CtEmbedLe32(ht + 4, 5); CtEmbedLe32(ht + 8, 300);
+  OK(CtQuadroPoe(&tx, ht, px, 300) && le("textos0", CT_QUADRO_INICIO + (long)tx.lugar, v, 32) == 32 && !memcmp(v, ht, 32)); CtQuadroFecha(&tx); { char p[4096]; if (CtEmbedPath("textos0", p)) unlink(p); }
+  avisos();
   some(); printf("quadro fixo: %d conferencias, %d falhas\n", feitos, falhas);
   return falhas != 0;
 }

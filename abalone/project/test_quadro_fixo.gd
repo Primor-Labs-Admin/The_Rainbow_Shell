@@ -32,6 +32,57 @@ class Lento extends Quadro:
 			return {}
 		return {"seq": seq, "cabecalho": h, "corpo": corpo}
 
+## Os dados da interface: o arquivo fixo vale como o "ui"; se o motor desistir dele e voltar ao "ui", o Abalone acompanha.
+func _textos(pasta: String) -> void:
+	for n in ["ui", "textos0"]: DirAccess.remove_absolute(pasta.path_join(n))
+	var ui = load("res://ui_abalone.gd").new()
+	ui.atualizar(pasta, 1)
+	ok(ui.atual.is_empty(), "sem nada: nenhuma interface")
+	_poe_textos(pasta, 1)
+	ui.atualizar(pasta, 1)
+	ok(int(ui.atual.get("seq", -1)) == 1, "lê a interface do arquivo fixo")
+	ui.atualizar(pasta, 1)
+	ok(int(ui.atual.get("seq", -1)) == 1, "sem nada novo, ela continua")
+	_poe_textos(pasta, 6)
+	ui.atualizar(pasta, 6)
+	ok(int(ui.atual.get("seq", -1)) == 6, "a seguinte entra")
+	var f := FileAccess.open(pasta.path_join("ui"), FileAccess.WRITE)
+	f.store_buffer(_tui(9))
+	f.close()
+	ui.atualizar(pasta, 9)
+	ok(int(ui.atual.get("seq", -1)) == 9, "o motor voltou ao caminho antigo")
+	ui.limpar()
+	ui.free()
+	for n in ["ui", "textos0"]: DirAccess.remove_absolute(pasta.path_join(n))
+	ok(not FileAccess.file_exists(pasta.path_join("textos0")), "depois de limpar, o arquivo não está mais preso")
+
+func _tui(seq: int) -> PackedByteArray:
+	var b := "TUI1".to_ascii_buffer()
+	b.resize(24)
+	b.encode_u32(4, seq)
+	b.encode_u16(8, 398)
+	b.encode_u16(10, 224)
+	b[13] = 1          # versão
+	b[16] = 16         # brilho inteiro
+	return b
+
+func _poe_textos(pasta: String, seq: int) -> void:
+	var novo := not FileAccess.file_exists(pasta.path_join("textos0"))
+	var f := FileAccess.open(pasta.path_join("textos0"), FileAccess.WRITE if novo else FileAccess.READ_WRITE)
+	var h := "TUF1".to_ascii_buffer()
+	h.resize(32)
+	h.encode_u32(4, seq)
+	h.encode_u32(8, 24)
+	f.seek(4096 + (seq % 4) * 65536)
+	f.store_buffer(h + _tui(seq))
+	var t := "TAF3".to_ascii_buffer()
+	t.resize(16)
+	t.encode_u32(4, seq)
+	t.encode_u32(12, 65536)
+	f.seek(0)
+	f.store_buffer(t)
+	f.close()
+
 func _initialize() -> void:
 	var exe := OS.get_environment("QUADRO_TESTE")
 	var pasta := OS.get_environment("QUADRO_PASTA")
@@ -73,5 +124,6 @@ func _initialize() -> void:
 	f.close()
 	ok(Quadro.new().ler(pasta, -1).is_empty(), "arquivo estranho: usa o caminho antigo")
 	DirAccess.remove_absolute(pasta.path_join("quadros0"))
+	_textos(pasta)
 	print("imagem fixa: %d conferências, %d falhas" % [feitos, falhas])
 	quit(1 if falhas else 0)

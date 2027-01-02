@@ -35,6 +35,9 @@ static inline int CtEmbedAlive(void) {
     return pid>1 && pid<=2147483647L && end && !*end && (kill((pid_t)pid,0)==0 || errno==EPERM);
 }
 static inline int CtEmbedTake(const char *name) {
+#ifdef CT_WIN_POSIX
+    { const char *dir=getenv("TRS_SESSION_DIR"); if(dir && ct_win_pasta_tem(dir,name,NULL)==0)return 0; }   /* (quase sempre: nenhum aviso) */
+#endif
     char p[4096]; struct stat st; return CtEmbedPath(name,p) && !lstat(p,&st) && S_ISREG(st.st_mode) && st.st_uid==geteuid() && unlink(p)==0;
 }
 static inline int CtEmbedWrite(const char *name,const char *tmp,const void *a,size_t an,const void *b,size_t bn) {

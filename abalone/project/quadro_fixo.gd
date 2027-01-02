@@ -5,6 +5,7 @@ const INICIO := 4096
 const LUGARES := 4
 const GERACOES := 16
 
+var nome := "quadros"          # ou "textos": os dados da interface (TUI1)
 var _f: FileAccess
 var _geracao := 0
 var _sessao := ""
@@ -18,7 +19,7 @@ func _abrir(sessao: String) -> bool:
 	if sessao != _sessao:
 		fechar()
 		_sessao = sessao
-	if _f == null: _f = FileAccess.open(sessao.path_join("quadros%d" % _geracao), FileAccess.READ)
+	if _f == null: _f = FileAccess.open(sessao.path_join("%s%d" % [nome, _geracao]), FileAccess.READ)
 	return _f != null
 
 ## Vai a um cabeçalho e garante que ele será lido do arquivo: o FileAccess guarda o último pedaço lido e, sem passar por outro ponto,
@@ -49,7 +50,7 @@ func ler(sessao: String, ultima: int) -> Dictionary:
 	if nova == 0 or nova == ultima: return {"seq": ultima}
 	var lugar := t.decode_u32(12)
 	var quero := [nova]
-	if ultima >= 0 and nova - ultima == 2: quero = [ultima + 1, nova]
+	if nome == "quadros" and ultima >= 0 and nova - ultima == 2: quero = [ultima + 1, nova]
 	for seq in quero:
 		var r := _imagem(seq, lugar)
 		if r.is_empty(): continue
@@ -58,16 +59,22 @@ func ler(sessao: String, ultima: int) -> Dictionary:
 		return r
 	return {"seq": ultima}                               # o motor passou por cima: o próximo refresco pega outra
 
+## Quantos bytes vêm depois do cabeçalho; -1 = não é um cabeçalho daqui.
+func _tamanho(h: PackedByteArray) -> int:
+	var marca := h.slice(0, 4).get_string_from_ascii()
+	if nome == "textos": return h.decode_u32(8) if marca == "TUF1" else -1
+	var w := h.decode_u32(8)
+	var a := h.decode_u32(12)
+	if marca != "TAF2" or w < 1 or w > 4096 or a < 1 or a > 4096: return -1
+	return w * a * 3 + (w * a * 4 + 32 if h.decode_u32(28) == 1 else 0)
+
 func _imagem(seq: int, lugar: int) -> Dictionary:
 	var onde := INICIO + (seq % LUGARES) * lugar
 	_de_novo(onde)
 	var h := _f.get_buffer(32)
-	if h.size() != 32 or h.slice(0, 4).get_string_from_ascii() != "TAF2" or h.decode_u32(4) != seq: return {}
-	var w := h.decode_u32(8)
-	var a := h.decode_u32(12)
-	if w < 1 or w > 4096 or a < 1 or a > 4096: return {}
-	var n := w * a * 3 + (w * a * 4 + 32 if h.decode_u32(28) == 1 else 0)
-	if n + 32 > lugar: return {}
+	if h.size() != 32 or h.decode_u32(4) != seq: return {}
+	var n := _tamanho(h)
+	if n < 0 or n + 32 > lugar: return {}
 	var corpo := _f.get_buffer(n)
 	_de_novo(onde)
 	if corpo.size() != n or _f.get_buffer(32) != h: return {}

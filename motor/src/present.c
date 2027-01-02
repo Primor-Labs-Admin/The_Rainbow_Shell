@@ -238,7 +238,7 @@ void CtPresentEmbedFlush(void) {
   const size_t bytes = (size_t)p->natW*p->natH*(p->natCam ? 7 : 3) + (p->natCam ? 32 : 0); char rn[16], rt[16], a[4096], b[4096], t[4096]; int linked = 0;
   snprintf(rn,sizeof rn,"fq%u",(unsigned)(seq%4u)); snprintf(rt,sizeof rt,"fq%u.tmp",(unsigned)(seq%4u));
   // TRS_FRAME_FIXO=1: one file kept open for the whole session instead (ct_quadro_fixo.h). Anything wrong there falls back to the files below.
-  static CtQuadroFixo fixo = { -1, 0, 0, 0 }; static int usa = -1; if (usa < 0) { const char* v = getenv("TRS_FRAME_FIXO"); usa = v && !strcmp(v, "1"); }
+  static CtQuadroFixo fixo = { -1, 0, 0, 0, NULL, NULL }; static int usa = -1; if (usa < 0) { const char* v = getenv("TRS_FRAME_FIXO"); usa = v && !strcmp(v, "1"); }
   if (usa) { if (CtQuadroPoe(&fixo, header, p->natPixels, bytes)) return; usa = 0; fprintf(stderr, "[imagem] arquivo fixo indisponivel: um arquivo por imagem\n"); }
   static int fila = -1; if (fila < 0) { const char* v = getenv("TRS_FRAME_FILA"); fila = v && !strcmp(v, "1"); }
   if (fila) {

@@ -37,6 +37,7 @@ int ct_win_flock(int fd, int op);
 #undef readlink
 #undef symlink
 
+static volatile LONG g_pastaMudou;
 static int errnoDe(DWORD e) {
   switch (e) {
     case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: case ERROR_INVALID_DRIVE: case ERROR_BAD_NETPATH:
@@ -87,6 +88,7 @@ int ct_win_open(const char* path, int flags, ...) {
   HANDLE h = CreateFileA(path, dir ? GENERIC_READ : access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          &sa, dir ? OPEN_EXISTING : disp, fl, NULL);
   if (h == INVALID_HANDLE_VALUE) { errno = errnoDe(GetLastError()); return -1; }
+  if (flags & _O_CREAT) InterlockedIncrement(&g_pastaMudou);
   if (nofollow) {   /* criado entre a consulta e a abertura: confere de novo pelo próprio handle */
     BY_HANDLE_FILE_INFORMATION info;
     if (GetFileInformationByHandle(h, &info) && (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
@@ -99,6 +101,50 @@ int ct_win_open(const char* path, int flags, ...) {
   if (fd < 0) { CloseHandle(h); errno = EMFILE; return -1; }
   return fd;
 }
+
+/* ---- a pasta da sessão, listada uma vez por quadro (ct_win_pasta_tem) ---- */
+#define PASTA_MAX 96
+#define PASTA_VALE_MS 4
+static volatile LONG g_pastaMudou;          /* este processo criou ou renomeou algo: as listagens feitas antes não valem */
+typedef struct { char pasta[1024]; LONG mudou; LONGLONG quando; int n, incompleta, ok; struct { char nome[32]; uint64_t hora; } a[PASTA_MAX]; } Listagem;
+static uint64_t ft64(FILETIME t) { return ((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime; }
+int ct_win_pasta_tem(const char* pasta, const char* nome, uint64_t* marca) {
+  static _Thread_local Listagem l; static LONGLONG porMs; LARGE_INTEGER agora;
+  if (marca) *marca = 0;
+  if (!pasta || !nome || strlen(pasta) >= sizeof l.pasta) return -1;
+  if (!porMs) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); porMs = f.QuadPart / 1000; }
+  QueryPerformanceCounter(&agora);
+  if (!l.ok || l.mudou != g_pastaMudou || agora.QuadPart - l.quando > PASTA_VALE_MS * porMs || strcmp(l.pasta, pasta)) {
+    char busca[1032]; WIN32_FIND_DATAA d;
+    l.ok = 0; l.n = l.incompleta = 0; l.mudou = g_pastaMudou; l.quando = agora.QuadPart; strcpy(l.pasta, pasta);
+    snprintf(busca, sizeof busca, "%s/*", pasta);
+    HANDLE h = FindFirstFileExA(busca, FindExInfoBasic, &d, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    do {
+      if (l.n >= PASTA_MAX || strlen(d.cFileName) >= sizeof l.a[0].nome) { l.incompleta = 1; continue; }
+      strcpy(l.a[l.n].nome, d.cFileName); l.a[l.n++].hora = ft64(d.ftLastWriteTime);
+    } while (FindNextFileA(h, &d));
+    if (GetLastError() != ERROR_NO_MORE_FILES) l.incompleta = 1;
+    FindClose(h); l.ok = 1;
+  }
+  for (int i = 0; i < l.n; i++) if (!_stricmp(l.a[i].nome, nome)) {
+    FILETIME t; GetSystemTimeAsFileTime(&t);
+    if (marca && ft64(t) > l.a[i].hora + 2000000u) *marca = l.a[i].hora;      /* (assentada há mais de 0,2 s) */
+    return 1;
+  }
+  return l.incompleta ? -1 : 0;
+}
+
+void* ct_win_mapeia(int fd, int64_t n) {
+  const intptr_t raw = _get_osfhandle(fd);
+  if (raw == -1 || n <= 0) return NULL;
+  HANDLE m = CreateFileMappingA((HANDLE)raw, NULL, PAGE_READWRITE, (DWORD)((uint64_t)n >> 32), (DWORD)n, NULL);   /* (cresce o arquivo já: sem espaço, falha aqui) */
+  if (!m) return NULL;
+  void* v = MapViewOfFile(m, FILE_MAP_WRITE, 0, 0, (SIZE_T)n);
+  CloseHandle(m);                            /* (a vista segura o mapeamento) */
+  return v;
+}
+void ct_win_solta(void* memoria) { if (memoria) UnmapViewOfFile(memoria); }
 
 static int64_t tempoUnix(FILETIME ft) {
   uint64_t t = ((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
@@ -125,7 +171,7 @@ static int trocaNome(const char* from, const char* to, DWORD modo) {
   if (!from || !to) { errno = EINVAL; return -1; }
   /* O Abalone pode estar lendo o destino (Godot abre sem permitir exclusão): espera até ~50 ms. */
   for (int i = 0; i < 50; i++) {
-    if (MoveFileExA(from, to, modo)) return 0;
+    if (MoveFileExA(from, to, modo)) { InterlockedIncrement(&g_pastaMudou); return 0; }
     DWORD e = GetLastError();
     if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION) {
       errno = errnoDe(e); return -1;

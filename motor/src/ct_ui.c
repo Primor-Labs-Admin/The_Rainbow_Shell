@@ -2,6 +2,7 @@
 // Protocol TUI1 (docs/TUI1.md). Code written for this project.
 #include "ct_ui.h"
 #include "ct_abalone_embed.h"
+#include "ct_quadro_fixo.h"
 #include "texto_jogo.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -505,7 +506,9 @@ int CtUiWrite(uint32_t seq) {
   le16(b + 8, g_spaceW); le16(b + 10, g_spaceH);
   int ok = 0;
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
-  ok = CtEmbedWrite("ui", "ui.tmp", b, size, NULL, 0);
+  static CtQuadroFixo fixo = { -1, 0, 0, 0, "textos", NULL }; static int usa = -1; if (usa < 0) { const char* v = getenv("TRS_FRAME_FIXO"); usa = v && !strcmp(v, "1"); }
+  if (usa) { uint8_t h[32] = { 'T', 'U', 'F', '1' }; CtEmbedLe32(h + 4, seq); CtEmbedLe32(h + 8, (uint32_t)size); ok = CtQuadroPoe(&fixo, h, b, size); }
+  if (!ok) ok = CtEmbedWrite("ui", "ui.tmp", b, size, NULL, 0);
 #endif
   if (own) { free(b); CtUiFrameBegin(); }
   return ok;
