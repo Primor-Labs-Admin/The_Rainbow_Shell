@@ -35,6 +35,9 @@ static inline int CtEmbedAlive(void) {
     return pid>1 && pid<=2147483647L && end && !*end && (kill((pid_t)pid,0)==0 || errno==EPERM);
 }
 static inline int CtEmbedTake(const char *name) {
+#ifdef CT_WIN_POSIX
+    { const char *dir=getenv("TRS_SESSION_DIR"); if(dir && ct_win_pasta_tem(dir,name,CT_PASTA_JA,NULL)==0)return 0; }   /* (quase sempre: nenhum aviso) */
+#endif
     char p[4096]; struct stat st; return CtEmbedPath(name,p) && !lstat(p,&st) && S_ISREG(st.st_mode) && st.st_uid==geteuid() && unlink(p)==0;
 }
 static inline int CtEmbedWrite(const char *name,const char *tmp,const void *a,size_t an,const void *b,size_t bn) {
@@ -65,10 +68,21 @@ static inline int CtEmbedReadInput(CtEmbedInput *state,int discard) {
 #else
     state->edges=0; state->level=0;
 #endif
-    if(!CtEmbedPath("input",p))return 0;
-    int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK); if(fd<0)return 0;
-    struct stat st; int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size==sizeof b;
-    ssize_t n=ok?read(fd,b,sizeof b):-1; close(fd);
+    ssize_t n=-1;
+#ifdef CT_WIN_POSIX
+    /* O Abalone só regrava "input" quando um botão muda: com a mesma hora, é o mesmo registro, e não se abre de novo. */
+    static _Thread_local uint8_t lido[CT_EMBED_INPUT_SIZE]; static _Thread_local uint64_t lida; uint64_t marca=0;
+    { const char *dir=getenv("TRS_SESSION_DIR"); if(dir && ct_win_pasta_tem(dir,"input",CT_PASTA_JA,&marca)==1 && marca && marca==lida){memcpy(b,lido,sizeof b);n=sizeof b;} }
+#endif
+    if(n<0){
+        if(!CtEmbedPath("input",p))return 0;
+        int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK); if(fd<0)return 0;
+        struct stat st; int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size==sizeof b;
+        n=ok?read(fd,b,sizeof b):-1; close(fd);
+#ifdef CT_WIN_POSIX
+        lida=n==sizeof b?marca:0; if(lida)memcpy(lido,b,sizeof b);
+#endif
+    }
     if(n!=sizeof b || memcmp(b,"TAI1",4) || CtEmbedU32(b+4)>4095 || CtEmbedU32(b+56)!=0) return 0;
     state->level=discard?0:(uint16_t)CtEmbedU32(b+4);
     for(int i=0;i<12;i++){uint32_t v=CtEmbedU32(b+8+4*i); if(!discard&&v!=state->counters[i])state->edges|=1u<<i; state->counters[i]=v;}

@@ -85,6 +85,12 @@ static inline char CtTeUiTema(void){  /* A Abalone, M Madreperola, E Time Egg, R
  if(!ui||!embed||strcmp(ui,"1")||strcmp(embed,"1"))return 0;
  char inicial=!theme?'A':!strcmp(theme,"madreperola")?'M':!strcmp(theme,"timeegg")?'E':!strcmp(theme,"rebirth")?'R':'A';
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
+#ifdef CT_WIN_POSIX
+ static _Thread_local uint64_t lida; static _Thread_local char valor; uint64_t marca=0;
+ { const char* dir=getenv("TRS_SESSION_DIR"); const int tem=dir?ct_win_pasta_tem(dir,"ui-theme",CT_PASTA_LOGO,&marca):-1;
+   if(tem==0)return inicial;
+   if(marca&&marca==lida)return valor; }   /* (the same file as last time: not opened again) */
+#endif
  char path[4096]; uint8_t record[6]; struct stat st;
  if(!CtEmbedPath("ui-theme",path))return inicial;
  int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
@@ -92,7 +98,12 @@ static inline char CtTeUiTema(void){  /* A Abalone, M Madreperola, E Time Egg, R
  int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&st.st_size==sizeof record;
  ssize_t n=ok?read(fd,record,sizeof record):-1;
  close(fd);
- if(n==sizeof record&&!memcmp(record,"TRST1",5)&&(record[5]=='A'||record[5]=='M'||record[5]=='E'||record[5]=='R'))return (char)record[5];
+ if(n==sizeof record&&!memcmp(record,"TRST1",5)&&(record[5]=='A'||record[5]=='M'||record[5]=='E'||record[5]=='R')){
+#ifdef CT_WIN_POSIX
+  lida=marca;valor=(char)record[5];
+#endif
+  return (char)record[5];
+ }
 #endif
  return inicial;
 }
@@ -100,8 +111,15 @@ static inline char CtTeUiTema(void){  /* A Abalone, M Madreperola, E Time Egg, R
  * four digits). 0 = absent or out of range. Presentation only: a menu page is laid out as wide as the window. */
 static inline int CtTeUiJanela(void){
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
+ if(!CtEmbedEnabled())return 0;
+#ifdef CT_WIN_POSIX
+ static _Thread_local uint64_t lida; static _Thread_local int valor; uint64_t marca=0;
+ { const char* dir=getenv("TRS_SESSION_DIR"); const int tem=dir?ct_win_pasta_tem(dir,"ui-janela",CT_PASTA_LOGO,&marca):-1;
+   if(tem==0)return 0;
+   if(marca&&marca==lida)return valor; }
+#endif
  char path[4096]; uint8_t r[9]; struct stat st;
- if(!CtEmbedEnabled()||!CtEmbedPath("ui-janela",path))return 0;
+ if(!CtEmbedPath("ui-janela",path))return 0;
  int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
  if(fd<0)return 0;
  int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&st.st_size==sizeof r;
@@ -109,7 +127,12 @@ static inline int CtTeUiJanela(void){
  close(fd);
  if(n==sizeof r&&!memcmp(r,"TRSJ1",5)){
   int v=0; for(int i=5;i<9;i++){ if(r[i]<'0'||r[i]>'9')return 0; v=v*10+r[i]-'0'; }
-  if(v>=1000&&v<=6000)return v;
+  if(v>=1000&&v<=6000){
+#ifdef CT_WIN_POSIX
+   lida=marca;valor=v;
+#endif
+   return v;
+  }
  }
 #endif
  return 0;

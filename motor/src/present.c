@@ -3,6 +3,7 @@
 #include "present.h"
 #include "present_vk.h"
 #include "ct_abalone_embed.h"
+#include "ct_quadro_fixo.h"
 #include "ct_ui.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -236,6 +237,9 @@ void CtPresentEmbedFlush(void) {
   const uint32_t seq = (uint32_t)header[4] | (uint32_t)header[5] << 8 | (uint32_t)header[6] << 16 | (uint32_t)header[7] << 24;
   const size_t bytes = (size_t)p->natW*p->natH*(p->natCam ? 7 : 3) + (p->natCam ? 32 : 0); char rn[16], rt[16], a[4096], b[4096], t[4096]; int linked = 0;
   snprintf(rn,sizeof rn,"fq%u",(unsigned)(seq%4u)); snprintf(rt,sizeof rt,"fq%u.tmp",(unsigned)(seq%4u));
+  // TRS_FRAME_FIXO=1: one file kept open for the whole session instead (ct_quadro_fixo.h). Anything wrong there falls back to the files below.
+  static CtQuadroFixo fixo = { -1, 0, 0, 0, NULL, NULL }; static int usa = -1; if (usa < 0) { const char* v = getenv("TRS_FRAME_FIXO"); usa = v && !strcmp(v, "1"); }
+  if (usa) { if (CtQuadroPoe(&fixo, header, p->natPixels, bytes)) return; usa = 0; fprintf(stderr, "[imagem] arquivo fixo indisponivel: um arquivo por imagem\n"); }
   static int fila = -1; if (fila < 0) { const char* v = getenv("TRS_FRAME_FILA"); fila = v && !strcmp(v, "1"); }
   if (fila) {
     if (CtEmbedWrite(rn,rt,header,32,p->natPixels,bytes)) CtEmbedWrite("frame","frame.tmp",header,32,NULL,0);

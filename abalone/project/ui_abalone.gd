@@ -68,6 +68,7 @@ var espera: Array = []          # os adiantados antes de `prox`, do mais velho a
 var ligado := true
 var fundo: Control
 var _lido_seq := -1
+var _fixo = _novo_fixo()                  # os mesmos dados num arquivo só, aberto a partida inteira (Windows, docs/IMAGEM_FIXA.md)
 var _lido_tam := -1
 # O motor publica o "ui" a cada quadro com o número novo, quase sempre com o mesmo conteúdo (um menu parado, um diálogo
 # já escrito). Conteúdo igual ao último lido: o mesmo resultado de ler() com o número novo, sem ler de novo nem redesenhar
@@ -234,7 +235,13 @@ func cor_texto(id: int) -> Color:
 	if y_egg(): return Y_EGG.get(id, Y_EGG[0])
 	return _cores_design.get(id, D.PEARL) if madre_ativa() else CORES.get(id, TEXTO)
 
+func _novo_fixo():
+	var q = preload("res://quadro_fixo.gd").new()
+	q.nome = "textos"
+	return q
+
 func limpar() -> void:
+	_fixo.fechar()
 	var havia := not atual.is_empty() or not prox.is_empty()
 	atual = {}
 	prox = {}
@@ -295,24 +302,34 @@ func atualizar(sessao: String, seq_quadro: int) -> void:
 	MapaRebirth.sessao = sessao
 	personagens.usar_sessao(sessao)
 	var caminho := sessao.path_join("ui") if not sessao.is_empty() else ""
-	if caminho.is_empty() or not FileAccess.file_exists(caminho):
-		limpar()
-		return
-	var f := FileAccess.open(caminho, FileAccess.READ)
-	if f == null:
-		return
-	var n := f.get_length()
-	var cab := f.get_buffer(24) if n >= 24 else PackedByteArray()
-	if n < 24 or n > LIMITE_ARQUIVO or cab.size() != 24 or cab.slice(0, 4).get_string_from_ascii() != "TUI1":
+	var fixo: Dictionary = _fixo.ler(sessao, _lido_seq) if not sessao.is_empty() else {}
+	var f: FileAccess = null
+	var n := 0
+	var cab := PackedByteArray()
+	if fixo.has("corpo"):
+		n = fixo["corpo"].size()
+		cab = fixo["corpo"].slice(0, 24)
+	elif caminho.is_empty() or not FileAccess.file_exists(caminho):
+		if fixo.is_empty():
+			limpar()
+			return
+		n = -1                                # nada novo no arquivo fixo: segue com o que já foi lido
+	else:                                     # (ou o motor desistiu do fixo no meio da partida e voltou a este)
+		f = FileAccess.open(caminho, FileAccess.READ)
+		if f == null:
+			return
+		n = f.get_length()
+		cab = f.get_buffer(24) if n >= 24 else PackedByteArray()
+	if n >= 0 and (n < 24 or n > LIMITE_ARQUIVO or cab.size() != 24 or cab.slice(0, 4).get_string_from_ascii() != "TUI1"):
 		if not atual.is_empty() or not prox.is_empty() or _lido_tam != -2:
 			limpar()
 			_lido_tam = -2
 		return
-	var seq := int(cab.decode_u32(4))
-	if seq != _lido_seq or n != _lido_tam:
+	var seq := int(cab.decode_u32(4)) if n >= 0 else _lido_seq
+	if n >= 0 and (seq != _lido_seq or n != _lido_tam):
 		_lido_seq = seq
 		_lido_tam = n
-		var b := cab + f.get_buffer(n - 24)
+		var b: PackedByteArray = fixo["corpo"] if f == null else cab + f.get_buffer(n - 24)
 		var corpo := b.slice(8)               # tudo menos a marca e o número do quadro
 		var u: Dictionary
 		if not _lido_ui.is_empty() and corpo == _corpo_lido:
