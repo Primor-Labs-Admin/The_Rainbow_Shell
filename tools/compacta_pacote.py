@@ -6,6 +6,7 @@
 
 Arte: cada X.png vira X.webp (os textos continuam citando X.png; motor e launcher acham o .webp).
   - atlas das salas 3D (relevo_*) e folhas do portal e da viagem: WebP qualidade 95; o resto: WebP sem perdas.
+  - imagem que daria um WebP de até 64 bytes (uma cor só) continua em PNG: o launcher recusa arquivo tão pequeno.
   - atlas com DENSIDADE texels ou mais por pixel do jogo: metade da largura e da altura, e as peças (.txt) apontam para
     o atlas menor. Metade de 9,6 são 4,8, o que uma tela 1080p mostra (1080 / 224 linhas).
 Sons: golpes_novos/audio/*.wav vira .mp3 de 192 kbps, amostra por amostra; os que repetem (laço) ficam em WAV, sem emenda nova.
@@ -23,6 +24,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 QUALIDADE = 95
 DENSIDADE = 9.6
+MINIMO = 64            # o launcher recusa imagem de até 64 bytes (mods.gd): a que ficar assim vai em PNG
 
 
 def pecas(linha):
@@ -105,6 +107,10 @@ def arte1(a):
                 x.paste((0, 0, 0, 0), mask=x.getchannel("A").point(lambda v: 255 if v == 0 else 0))
         if a.tobytes() != b.tobytes():
             raise SystemExit("WebP sem perdas diferente do PNG: " + rel)
+        if os.path.getsize(o) <= MINIMO:
+            os.remove(o)
+            o = os.path.join(sai, rel)
+            shutil.copyfile(p, o)
     return rel, os.path.getsize(p), os.path.getsize(o), metade
 
 

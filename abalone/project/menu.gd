@@ -151,7 +151,7 @@ var inicio := false                        # menu aberto como tela inicial (ao a
 const CASA := [
 	{"id":"jogar","nome":"Jogar","icone":"jogar","desc":"Inicie a aventura, carregue uma partida ou prepare o jogo."},
 	{"id":"geral","nome":"Configurações","icone":"tela","desc":"Tela, efeitos, som, controles, salvamentos e mods."},
-	{"id":"hd_world","nome":"Dobra Viva","icone":"tela","desc":"Prévia dos cenários e personagens redesenhados. Por enquanto, só a região de Truce em 1000 A.D."},
+	{"id":"hd_world","nome":"Dobra Viva","icone":"tela","desc":"Prévia dos cenários e personagens redesenhados: região de Truce e Guardia, 1000 e 600 A.D."},
 	{"id":"chamado","nome":"Enviar chamado","icone":"estado","desc":"Relate um bug, dê uma sugestão ou peça uma inclusão. O texto vai direto para o canal, sem sair daqui."},
 	{"id":"sair","nome":"Sair","icone":"sair","desc":"Fecha o programa."},
 	{"id":"update_download","nome":"Baixar atualização","icone":"rom","desc":""},
