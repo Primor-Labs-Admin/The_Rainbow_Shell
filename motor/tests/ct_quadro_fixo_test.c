@@ -37,8 +37,22 @@ static void avisos(void) {
     OK(CtTeUiTema() == r[5] && CtTeUiTema() == r[5] && CtTeUiJanela() == 1770 + i);
   }
   if (CtEmbedPath("ui-theme", p)) unlink(p);
-  dorme(8); OK(CtTeUiTema() == 'A'); if (CtEmbedPath("ui-janela", p)) unlink(p);
-  dorme(8); OK(CtTeUiJanela() == 0);
+  dorme(120); OK(CtTeUiTema() == 'A'); if (CtEmbedPath("ui-janela", p)) unlink(p);
+  dorme(120); OK(CtTeUiJanela() == 0);
+}
+/* Os botões: cada toque chega uma vez, no quadro seguinte, e o segurado continua segurado com o arquivo parado. */
+static void botoes(void) {
+  CtEmbedInput in = { { 0 }, 0, 0 }; uint8_t b[CT_EMBED_INPUT_SIZE] = { 'T', 'A', 'I', '1' }; uint32_t n[12] = { 0 };
+  OK(CtEmbedWrite("input", "input.tmp", b, sizeof b, NULL, 0) && CtEmbedReadInput(&in, 0) && !in.level && !in.edges);
+  for (int i = 0; i < 24; i++) {
+    const int k = i % 12; n[k]++; CtEmbedLe32(b + 4, 1u << k); CtEmbedLe32(b + 8 + 4 * k, n[k]);
+    { char p[4096], t[4096]; OK(CtEmbedPath("input", p) && CtEmbedPath("t", t)); FILE* f = fopen(t, "wb"); if (f) { fwrite(b, 1, sizeof b, f); fclose(f); } unlink(p); OK((rename)(t, p) == 0); }   /* como o Godot: por fora do motor */
+    dorme(i % 8 == 7 ? 230 : 8);
+    OK(CtEmbedReadInput(&in, 0) && in.level == 1u << k && in.edges == 1u << k);                /* o toque */
+    for (int j = 0; j < 3; j++) OK(CtEmbedReadInput(&in, 0) && in.level == 1u << k && !in.edges);   /* segurado, sem tocar de novo */
+  }
+  OK(CtEmbedReadInput(&in, 1) && !in.level && !in.edges);
+  { char p[4096]; if (CtEmbedPath("input", p)) unlink(p); }
 }
 int main(int argc, char** argv) {
   if (argc != 2 && argc != 6) return 2;
@@ -81,6 +95,7 @@ int main(int argc, char** argv) {
   CtQuadroFixo tx = { -1, 0, 0, 0, "textos", NULL }; uint8_t ht[32] = { 'T', 'U', 'F', '1' }; CtEmbedLe32(ht + 4, 5); CtEmbedLe32(ht + 8, 300);
   OK(CtQuadroPoe(&tx, ht, px, 300) && le("textos0", CT_QUADRO_INICIO + (long)tx.lugar, v, 32) == 32 && !memcmp(v, ht, 32)); CtQuadroFecha(&tx); { char p[4096]; if (CtEmbedPath("textos0", p)) unlink(p); }
   avisos();
+  botoes();
   some(); printf("quadro fixo: %d conferencias, %d falhas\n", feitos, falhas);
   return falhas != 0;
 }

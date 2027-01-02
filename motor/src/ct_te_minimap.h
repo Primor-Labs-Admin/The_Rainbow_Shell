@@ -68,7 +68,7 @@ static inline char CtTeUiTema(void){  /* A Abalone, M Madreperola, E Time Egg, R
 #if !defined(_WIN32) || defined(CT_WIN_POSIX)
 #ifdef CT_WIN_POSIX
  static _Thread_local uint64_t lida; static _Thread_local char valor; uint64_t marca=0;
- { const char* dir=getenv("TRS_SESSION_DIR"); const int tem=dir?ct_win_pasta_tem(dir,"ui-theme",&marca):-1;
+ { const char* dir=getenv("TRS_SESSION_DIR"); const int tem=dir?ct_win_pasta_tem(dir,"ui-theme",CT_PASTA_LOGO,&marca):-1;
    if(tem==0)return inicial;
    if(marca&&marca==lida)return valor; }   /* (the same file as last time: not opened again) */
 #endif
@@ -95,7 +95,7 @@ static inline int CtTeUiJanela(void){
  if(!CtEmbedEnabled())return 0;
 #ifdef CT_WIN_POSIX
  static _Thread_local uint64_t lida; static _Thread_local int valor; uint64_t marca=0;
- { const char* dir=getenv("TRS_SESSION_DIR"); const int tem=dir?ct_win_pasta_tem(dir,"ui-janela",&marca):-1;
+ { const char* dir=getenv("TRS_SESSION_DIR"); const int tem=dir?ct_win_pasta_tem(dir,"ui-janela",CT_PASTA_LOGO,&marca):-1;
    if(tem==0)return 0;
    if(marca&&marca==lida)return valor; }
 #endif

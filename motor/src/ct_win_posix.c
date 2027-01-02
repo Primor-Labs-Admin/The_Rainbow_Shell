@@ -104,17 +104,16 @@ int ct_win_open(const char* path, int flags, ...) {
 
 /* ---- a pasta da sessão, listada uma vez por quadro (ct_win_pasta_tem) ---- */
 #define PASTA_MAX 96
-#define PASTA_VALE_MS 4
 static volatile LONG g_pastaMudou;          /* este processo criou ou renomeou algo: as listagens feitas antes não valem */
 typedef struct { char pasta[1024]; LONG mudou; LONGLONG quando; int n, incompleta, ok; struct { char nome[32]; uint64_t hora; } a[PASTA_MAX]; } Listagem;
 static uint64_t ft64(FILETIME t) { return ((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime; }
-int ct_win_pasta_tem(const char* pasta, const char* nome, uint64_t* marca) {
+int ct_win_pasta_tem(const char* pasta, const char* nome, int vale, uint64_t* marca) {
   static _Thread_local Listagem l; static LONGLONG porMs; LARGE_INTEGER agora;
   if (marca) *marca = 0;
   if (!pasta || !nome || strlen(pasta) >= sizeof l.pasta) return -1;
   if (!porMs) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); porMs = f.QuadPart / 1000; }
   QueryPerformanceCounter(&agora);
-  if (!l.ok || l.mudou != g_pastaMudou || agora.QuadPart - l.quando > PASTA_VALE_MS * porMs || strcmp(l.pasta, pasta)) {
+  if (!l.ok || l.mudou != g_pastaMudou || agora.QuadPart - l.quando > vale * porMs || strcmp(l.pasta, pasta)) {
     char busca[1032]; WIN32_FIND_DATAA d;
     l.ok = 0; l.n = l.incompleta = 0; l.mudou = g_pastaMudou; l.quando = agora.QuadPart; strcpy(l.pasta, pasta);
     snprintf(busca, sizeof busca, "%s/*", pasta);

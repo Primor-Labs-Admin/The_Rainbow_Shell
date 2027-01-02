@@ -80,9 +80,11 @@ long ct_win_readlink(const char* path, char* buf, size_t n);
 int ct_win_symlink(const char* target, const char* link);
 int ct_win_flock(int fd, int op);
 /* Há um arquivo `nome` na pasta? 1 sim, 0 não, -1 não sei (pergunte do jeito comum). Uma listagem da pasta serve a todas as
- * perguntas dos 4 ms seguintes (os avisos do Abalone são uma dúzia por quadro); o que este processo cria ou renomeia já conta na
+ * perguntas dos `vale` ms seguintes (os avisos do Abalone são uma dúzia por quadro); o que este processo cria ou renomeia já conta na
  * pergunta seguinte. marca: a hora da última escrita, ou 0 se ela é recente demais para se confiar que não mude com a mesma hora. */
-int ct_win_pasta_tem(const char* pasta, const char* nome, uint64_t* marca);
+int ct_win_pasta_tem(const char* pasta, const char* nome, int vale, uint64_t* marca);
+#define CT_PASTA_JA 4          /* avisos e botões: a lista deste quadro */
+#define CT_PASTA_LOGO 100      /* preferências (tema, formato da janela): a do quadro anterior também serve */
 /* O arquivo aberto em fd, com n bytes, como memória (o que se escreve nela é o que os outros leem do arquivo). NULL = não deu. */
 void* ct_win_mapeia(int fd, int64_t n);
 void ct_win_solta(void* memoria);
