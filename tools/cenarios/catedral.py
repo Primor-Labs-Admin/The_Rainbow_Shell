@@ -1,9 +1,11 @@
 """A Catedral de Manoria (cena 131): salas escritas em medidas do mapa, com as peças do castelo.
-    blender -b --factory-startup -P catedral.py -- altar|nave SAIDA.exr [amostras]
+    blender -b --factory-startup -P catedral.py -- altar|nave|esquerda|direita SAIDA.exr [amostras]
 Os objetos do Hi3D (altar.glb, gargula.glb, orgao.glb) ficam fora do Git, na pasta ref/ de onde se roda (ou em CATEDRAL_REF).
 Depois: instala.py SAIDA.exr FOTO SALAS CENA NOME T D DIST K X0 Y0 area=X,Y,L,A
     altar: 131 catedral_altar 352 318 5000 4 -112 -124 area=248,192,208,248
-    nave:  129 catedral_nave  128 264 5000 4 -116 -240 area=24,24,208,480"""
+    nave:  129 catedral_nave  128 264 5000 4 -116 -240 area=24,24,208,480
+    esquerda: 131 catedral_esquerda 112 332 5000 4 -96 -108 area=24,224,176,216
+    direita:  131 catedral_direita  592 332 5000 4 -96 -108 area=504,224,176,216"""
 import math, os, sys
 import bpy
 from mathutils import Matrix, Vector
@@ -199,6 +201,39 @@ def nave():
             banco(x0, x1, d)
 
 
+def olho(F, u, h):
+    """O enfeite dourado com a pedra vermelha na parede."""
+    for r, p0, p1, mat in ((5.0, 0, 5.0, "ouro"), (3.4, 5.0, 6.0, "mogno"), (1.9, 6.0, 7.4, "vermelho")):
+        bloco(M[mat], F, u - r, u + r, p0, p1, h - r, h + r, r * .8)
+    bloco(M["ouro"], F, u - 1.2, u + 1.2, 0, 4, h - 9, h - 4.5, .6)
+
+
+def lateral(dx, olho_na_direita):
+    """As duas salinhas aos lados da sala do altar (cena 131): iguais, fora o lado do enfeite. dx = 0 na esquerda, 480 na direita."""
+    cores()
+    chao("azul", *ret(dx + 28, 296, dx + 196, 416), h=-.05)
+    chao("azul", *ret(dx + 64, 416, dx + 80, 432), h=-.05)
+    chao("azul", *ret(dx + 144, 416, dx + 160, 432), h=-.05)
+    chao("azul", *ret(dx + 96, 240, dx + 128, 300), h=-.06)
+    # o degrau de parede a parede
+    F = lambda u, p, h: mapa(u, p, h)
+    bloco(M["moldura"], F, dx + 28, dx + 196, 337, 345, 0, 2.6, .7)
+    bloco(M["escura"], F, dx + 28, dx + 196, 345, 350, 0, 1.2, .4)
+    # as paredes: de canto, retas, o vão, retas, de canto
+    for x0, d0, x1, d1 in ((28, 327, 63, 303), (63, 303, 96, 303), (128, 303, 161, 303), (161, 303, 196, 327)):
+        painel(Parede(dx + x0, d0, dx + x1, d1), 66, "parede")
+    rodape(dx + 63, dx + 96, 303); rodape(dx + 128, dx + 161, 303)
+    olho(Parede(dx + 128, 303, dx + 161, 303) if olho_na_direita else Parede(dx + 63, 303, dx + 96, 303), 24 if olho_na_direita else 9, 34)
+    for x0, x1, d1 in ((24, 29, 416), (195, 200, 416)):
+        bloco(M["escura"], F, dx + x0, dx + x1, 327, d1, 0, 9, .8)
+        bloco(M["porta"], F, dx + x0 + 1, dx + x1 - 1, 327, d1, 9, 11, .4)
+    tapete(dx + 96, 303, dx + 128, 337, "LO", h=.9)
+    tapete(dx + 96, 337, dx + 128, 350, "LO", h=3.0)
+    tapete(dx + 96, 350, dx + 128, 434, "LO", h=.9)
+
+
+S.PLANTAS["esquerda"] = dict(cena=131, area=(24, 224, 176, 216), monta=lambda: lateral(0, True))
+S.PLANTAS["direita"] = dict(cena=131, area=(504, 224, 176, 216), monta=lambda: lateral(480, False))
 S.PLANTAS["nave"] = dict(cena=129, area=(24, 24, 208, 480), monta=nave)
 S.PLANTAS["altar"] = dict(cena=131, area=(248, 196, 208, 244), monta=altar)
 S.principal(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
