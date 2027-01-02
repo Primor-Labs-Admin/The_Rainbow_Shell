@@ -7,7 +7,7 @@
 1. **Sala 3D é fonte, não é o que se entrega.** Modela-se em 3D, confere-se, e a sala vai para o pacote como **imagem pronta**:
    uma com a cor e outra com a distância de cada ponto. O jogo não carrega as peças 3D dela.
 2. **Toda arte nova entra compactada** (WebP; sons em MP3, menos os que repetem). Nada de PNG ou WAV grande no pacote.
-3. **Guarde sempre a fonte** (3D, PNG, WAV): a conversão não tem volta e o pacote não serve de fonte. A arte não vai para o Git.
+3. **Guarde sempre a fonte** (3D, PNG, WAV): a conversão não tem volta e o pacote não serve de fonte. A arte não vai para o Git público; pode ser guardada no `ctport` privado (`CONTINUIDADE_OFICIAL.md`).
 4. **Meça antes e depois** (carga, quadro, memória, tamanho) e **compare com o 3D** antes de entregar. Diga o que não foi testado.
 5. **Economia não muda o jogo:** regras, colisão, saves e modo Original iguais. Se o visual piorar de modo visível, a sala volta
    ao 3D e o produtor decide.

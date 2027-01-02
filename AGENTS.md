@@ -2,7 +2,7 @@
 
 ## Regra obrigatória para todos os agentes (29/12/2026)
 
-Leia primeiro [docs/CONTINUIDADE_OFICIAL.md](docs/CONTINUIDADE_OFICIAL.md). O único repositório autorizado para desenvolvimento, documentação e distribuição é `Primor-Labs-Admin/The_Rainbow_Shell`. O repositório ctport está descontinuado: **não ler como dependência operacional, não enviar nada, não sincronizar, não abrir PRs, não criar branches nem publicar releases nele**. Valide URLs de fetch e push antes de qualquer envio. Preserve branches, saves, versões e modo Original; não altere main, tags ou releases sem autorização expressa do produtor.
+Leia primeiro [docs/CONTINUIDADE_OFICIAL.md](docs/CONTINUIDADE_OFICIAL.md). O único repositório autorizado para desenvolvimento, documentação e distribuição é `Primor-Labs-Admin/The_Rainbow_Shell`. O repositório ctport está descontinuado: **não ler como dependência operacional, não enviar nada, não sincronizar, não abrir PRs, não criar branches nem publicar releases nele** (única exceção, de 02/01/2027: guardar arte no ctport privado, como diz a continuidade oficial). Valide URLs de fetch e push antes de qualquer envio. Preserve branches, saves, versões e modo Original; não altere main, tags ou releases sem autorização expressa do produtor.
 
 ## Economia de recursos (obrigatório desde 01/01/2027)
 
