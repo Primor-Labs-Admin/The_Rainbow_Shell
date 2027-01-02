@@ -103,12 +103,18 @@ int CtRecVigia(const char* arg) {
 /* ---- a partida ---- */
 #ifndef CT_RECURSOS_SO_CONTAS
 #include "ct_abalone_embed.h"
-unsigned g_recConsultas, g_recGravacoes, g_recFalhas; double g_recBytes;   /* a conversa com o launcher, neste segundo (ct_abalone_embed.h) */
+unsigned g_recConsultas, g_recGravacoes, g_recFalhas, g_recBytes;   /* a conversa com o launcher, neste segundo (ct_abalone_embed.h) */
 static CtRecConta g_rec; static double g_recT0 = -1; static int g_recQuer, g_recCena = -1;
 void CtRecCena(int cena) { g_recCena = cena; }
 void CtRecIni(int parte) { CtRecContaIni(&g_rec, parte, agoraMs()); }
 void CtRecFim(void) { CtRecContaFim(&g_rec, agoraMs()); }
 void CtRecQuadroIni(void) { CtPerfilEspera(0); CtRecContaQuadroIni(&g_rec, agoraMs()); }
+#if !defined(_WIN32) || defined(CT_WIN_POSIX)
+/* (no fio de fundo: montar e gravar isto no fio do jogo atrasava um quadro por segundo) */
+static void gravaPerfil(const char* t, int n) { CtEmbedWrite("perfil", "perfil.tmp", t, (size_t)n, NULL, 0); }
+static void gravaMapa(void) { int n = 0; char* p = CtMemTexto(&n, 0); if (p) CtEmbedWrite("memoria", "memoria.tmp", p, (size_t)n, NULL, 0); free(p); }
+#define MEM_SEM_PEDIDO 10                   /* segundos sem ninguém na página da memória: o mapa desliga */
+#endif
 void CtRecQuadroFim(int pulado) {
   static int on = -1; if (on < 0) on = CtEmbedEnabled();
   const double t = agoraMs(); CtRecContaQuadroFim(&g_rec, t, pulado);
@@ -128,15 +134,23 @@ void CtRecQuadroFim(int pulado) {
     /* o mapa da memória: "memoria-quer" conta, "memoria-varre" também segue os ponteiros, "memoria-marca" recomeça a conta do que cresceu */
     const int varre = CtEmbedTake("memoria-varre"), quer = CtEmbedTake("memoria-quer"), marca = CtEmbedTake("memoria-marca");
     if ((varre || quer || marca) && !CtMemLiga(0)) CtEmbedWrite("memoria", "memoria.tmp", "TRSMEM0\n", 8, NULL, 0);
-    else if (varre || quer) { char* p = CtMemTexto(&n, varre); if (p) CtEmbedWrite("memoria", "memoria.tmp", p, (size_t)n, NULL, 0); free(p); }
+    else if (varre) { char* p = CtMemTexto(&n, 1); if (p) CtEmbedWrite("memoria", "memoria.tmp", p, (size_t)n, NULL, 0); free(p); }   /* (este para o jogo de propósito: os ponteiros não podem andar) */
+    else if (quer) CtPerfilFundo(gravaMapa);
     if (marca) CtMemMarca();
+    static int sozinho; sozinho = varre || quer || marca ? 0 : sozinho + 1;
+    if (sozinho >= MEM_SEM_PEDIDO && CtMemModo() == 1) CtMemDesliga();
     static int meu;                         /* (o perfil pedido por aqui, não o de CT_PERFIL) */
     const int vivo = CtEmbedTake("perfil-vivo");
-    if (meu) { char* p = CtPerfilTexto(&n); meu = 0; if (p && vivo) CtEmbedWrite("perfil", "perfil.tmp", p, (size_t)n, NULL, 0); free(p); }
-    if (vivo && !CtPerfilEstado()) { meu = CtPerfilLiga(0); if (meu) CtPerfilEspera(1); else CtEmbedWrite("perfil", "perfil.tmp", "TRSPERF0\n", 9, NULL, 0); }
+    if (meu && vivo) CtPerfilPede();
+    else if (meu) { CtPerfilPara(); meu = 0; }
+    else if (vivo && !CtPerfilEstado()) {
+      CtPerfilVivo(gravaPerfil); meu = CtPerfilLiga(0);
+      if (meu) CtPerfilEspera(1);
+    }
   }
 #endif
-  g_recConsultas = g_recGravacoes = g_recFalhas = 0; g_recBytes = 0;
+  __atomic_store_n(&g_recConsultas, 0, __ATOMIC_RELAXED); __atomic_store_n(&g_recGravacoes, 0, __ATOMIC_RELAXED);
+  __atomic_store_n(&g_recFalhas, 0, __ATOMIC_RELAXED); __atomic_store_n(&g_recBytes, 0, __ATOMIC_RELAXED);
   const int prof = g_rec.n; int pilha[8]; memcpy(pilha, g_rec.pilha, sizeof pilha);
   memset(&g_rec, 0, sizeof g_rec); g_rec.n = prof; memcpy(g_rec.pilha, pilha, sizeof pilha); g_recT0 = t;
 }

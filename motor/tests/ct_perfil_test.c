@@ -41,7 +41,22 @@ static double dentro(const char* t, uintptr_t de) {
   }
   return soma;
 }
+static double g_soma, g_perdidas; static int g_textos, g_outro; static const void* g_fioMedido;
+#ifdef _WIN32
+#define EU ((const void*)(uintptr_t)GetCurrentThreadId())
+#else
+#include <pthread.h>
+#define EU ((const void*)(uintptr_t)pthread_self())
+#endif
+static void recebe(const char* t, int n) { double v = 0; unsigned p = 0; if (n > 0 && sscanf(t, "TRSPERF1\nms %lf\nespera %*f\namostras %*u\nperdidas %u", &v, &p) == 2) { g_soma += v; g_perdidas += p; g_textos++; g_outro += EU != g_fioMedido; } }
 int main(void) {
+#if defined(CT_PERFIL_NOS) && CT_PERFIL_NOS < 128
+  /* a árvore pequena enche: o que não coube é contado como perdido, e não vai para quem chamou */
+  { int k = 0; double tot = 0, dentroDela = 0; unsigned am = 0, per = 0; CtPerfilLiga(0); for (int i = 0; i < 6; i++) recursiva(70);
+    char* c = CtPerfilTexto(&k); sscanf(c, "TRSPERF1\nms %lf\nespera %*f\namostras %u\nperdidas %u", &tot, &am, &per); dentroDela = dentro(c, (uintptr_t)recursiva); free(c);
+    printf("arvore cheia: %u amostras, %u perdidas, %.0f de %.0f ms atribuidos\n", am, per, dentroDela, tot); OK(per > am / 2); OK(dentroDela < tot / 2); }
+  printf("perfil (pequeno): %d conferencias, %d falhas\n", feitos, falhas); return falhas != 0;
+#endif
   int n = 0; double v;
   OK(CtPerfilEstado() == 0 && CtPerfilTexto(&n) == NULL);
   OK(CtPerfilLiga(0)); OK(!CtPerfilLiga(0)); OK(CtPerfilEstado() == 1);
@@ -62,6 +77,13 @@ int main(void) {
   t = CtPerfilTexto(&n); v = 0; if (t) sscanf(t, "TRSPERF1\nms %lf", &v);
   OK(v >= 99 && v < 290); free(t);
   OK(CtPerfilLiga(0)); free(CtPerfilTexto(&n)); OK(CtPerfilEstado() == 0);
+  /* ao vivo: o pedido não custa ao fio medido, quem escreve é outro fio, e nenhum tempo se perde entre um pedido e outro */
+  g_fioMedido = EU; CtPerfilVivo(recebe); OK(CtPerfilLiga(0)); const double ini = ms(); double pior = 0;
+  for (int i = 0; i < 8; i++) { gira(60); const double a = ms(); CtPerfilPede(); const double d = ms() - a; if (d > pior) pior = d; }
+  gira(60); const double durou = ms() - ini; dorme(60); CtPerfilPara(); dorme(60);
+  printf("ao vivo: %d textos, %.0f de %.0f ms, pior pedido %.3f ms\n", g_textos, g_soma, durou, pior);
+  OK(g_textos >= 7 && g_outro == g_textos && g_perdidas == 0); OK(g_soma > durou - 130 && g_soma <= durou + 130); OK(pior < 5 && CtPerfilEstado() == 0);
+  const int antes = g_textos; OK(CtPerfilLiga(0)); CtPerfilPara(); dorme(30); OK(g_textos == antes);
   printf("perfil: %d conferencias, %d falhas\n", feitos, falhas);
   return falhas != 0;
 }

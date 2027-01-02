@@ -267,8 +267,10 @@ if(CT_SDL_INC)
   target_include_directories(ct_webp PUBLIC webp)
   target_link_libraries(TheRainbowShell ct_webp)
   target_compile_definitions(TheRainbowShell PRIVATE CT_REC_ARQUIVOS)   # o painel de recursos conta a conversa com o launcher
-  # O mapa da memória (src/ct_memoria.h): malloc e companhia passam por ele, em todo o executável. Desligado, um teste por chamada.
-  if(NOT MSVC AND NOT APPLE AND NOT ANDROID)
+  # O mapa da memória (src/ct_memoria.h): malloc e companhia passam por ele, em todo o executável. Só na build de desenvolvimento:
+  # o pacote do jogador usa o malloc do sistema, sem nada no meio.
+  option(CT_DEV_MEMORIA "Mapa da memória do motor (desenvolvimento)" OFF)
+  if(CT_DEV_MEMORIA AND NOT MSVC AND NOT APPLE AND NOT ANDROID)
     set_source_files_properties(src/ct_memoria.c PROPERTIES COMPILE_DEFINITIONS CT_MEMORIA_WRAP)
     target_link_options(TheRainbowShell PRIVATE LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=strdup)
   endif()

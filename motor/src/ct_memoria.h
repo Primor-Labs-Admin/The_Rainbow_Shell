@@ -8,6 +8,8 @@
  *   liberado (uso depois do free) e o segura um tempo antes de devolver (até 64 MB), para reconhecer free repetido, ponteiro
  *   solto e escrita depois do free. Mais lento: só para desenvolver. */
 int CtMemLiga(int guardas);         /* 0 = esta build não tem (MSVC, macOS) */
+/* Volta a custar um teste por chamada, e esquece o mapa. Só vale para o modo 1: as guardas do modo 2 foram pedidas para a partida inteira. */
+void CtMemDesliga(void);
 int CtMemModo(void);                /* 0 desligado, 1 conta, 2 com guardas */
 void CtMemMarca(void);              /* "desde a marca" passa a ser desde agora */
 int CtMemConfere(void);             /* confere as guardas dos blocos vivos e a sujeira dos soltos; devolve quantos estão estragados */

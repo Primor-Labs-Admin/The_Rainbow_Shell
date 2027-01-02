@@ -129,6 +129,7 @@ static FORA void entra(void* p, size_t n, int guarda) {
   uintptr_t pc[FUNDO]; const int k = pilha(pc);
   if (guarda) memset((uint8_t*)p + n, 0xFD, GUARDA);
   TRAVA();
+  if (!g_modo) { SOLTA(); return; }                        /* (desligaram enquanto este fio reservava) */
   if (g_bN * 4 >= g_bMax * 3) cresceB();
   if (!g_semMemoria) {
     const unsigned l = lugarDe(pc, k); Bloco* v = achaB((uintptr_t)p); if (v) tiraB(v);   /* (solto por quem não passa por aqui) */
@@ -143,6 +144,7 @@ static FORA void entra(void* p, size_t n, int guarda) {
 static FORA int sai(void* p) {
   uintptr_t pc[FUNDO]; const int k = pilha(pc); int solta = 1;
   TRAVA();
+  if (!g_modo) { SOLTA(); return 1; }
   const Bloco* b = achaB((uintptr_t)p);
   if (b) {
     const unsigned l = b->guarda ? lugarDe(pc, k) : 0;     /* (antes de q: a lista de lugares pode mudar de endereço) */
@@ -212,6 +214,14 @@ int CtMemLiga(int guardas) {
   if (g_dentro == TLS_OUT_OF_INDEXES && (g_dentro = TlsAlloc()) == TLS_OUT_OF_INDEXES) return 0;
 #endif
   g_t0 = agoraS(); g_marca = 0; g_modo = guardas ? 2 : 1; return 1;
+}
+void CtMemDesliga(void) {
+  TRAVA();
+  if (g_modo == 1) {
+    g_modo = 0; __real_free(g_b); __real_free(g_l); __real_free(g_lt); g_b = NULL; g_l = NULL; g_lt = NULL;
+    g_bMax = g_bN = g_bytes = g_pico = 0; g_lMax = g_lN = g_ltMax = 0; g_reservas = g_solturas = g_alheios = 0; g_erroN = 0; g_semMemoria = 0;
+  }
+  SOLTA();
 }
 static int confere(void) {
   int n = 0;
@@ -293,7 +303,8 @@ FORA char* CtMemTexto(int* tamanho, int varre) {
 #else
   const uintptr_t ini0 = (uintptr_t)__executable_start;
 #endif
-  TRAVA(); confere();
+  TRAVA(); if (!g_modo) { SOLTA(); if (fora) ENTRA(0); return NULL; }
+  if (varre) confere();                                    /* (ler todas as guardas segura a trava: só quando pedem o relatório) */
   Varre v; memset(&v, 0, sizeof v); v.ini = ini0; v.b = __real_malloc((g_bN + 1) * sizeof *v.b);
   if (v.b) for (size_t i = 0; i < g_bMax; i++) if (g_b[i].p) v.b[v.nb++] = g_b[i];
   if (varre) {
@@ -335,6 +346,7 @@ FORA char* CtMemTexto(int* tamanho, int varre) {
 #else
 int CtMemLiga(int guardas) { (void)guardas; return 0; }
 int CtMemModo(void) { return 0; }
+void CtMemDesliga(void) {}
 void CtMemMarca(void) {}
 int CtMemConfere(void) { return 0; }
 char* CtMemTexto(int* tamanho, int varre) { (void)tamanho; (void)varre; return NULL; }

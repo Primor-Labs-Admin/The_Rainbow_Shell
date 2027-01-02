@@ -32,9 +32,22 @@ static void* fio(void* a) {
   for (int i = 0; i < 64; i++) free(p[i]);
   return NULL;
 }
+static volatile int g_anda;
+static void* semParar(void* a) { while (g_anda) fio(a); return NULL; }
+/* O modo 1 liga e desliga durante a partida, com outros fios reservando: nada quebra e, desligado, não conta nem custa. */
+static void ligaDesliga(void) {
+  int n = 0; L l; pthread_t f[3]; g_anda = 1; for (int i = 0; i < 3; i++) pthread_create(&f[i], NULL, semParar, (void*)(uintptr_t)(i + 1));
+  for (int i = 0; i < 40; i++) { CtMemLiga(0); for (int k = 0; k < 200; k++) free(esquece(100)); CtMemDesliga(); }
+  g_anda = 0; for (int i = 0; i < 3; i++) pthread_join(f[i], NULL);
+  OK(CtMemModo() == 0 && CtMemTexto(&n, 0) == NULL);
+  OK(CtMemLiga(0)); void* a = esquece(1234); char* t = CtMemTexto(&n, 0); OK(campo(t, "bytes") == 1234 && lugar(t, 1234, &l)); free(t);
+  CtMemDesliga(); free(a);                               /* (bloco contado, solto depois de desligar) */
+  CtMemLiga(0); t = CtMemTexto(&n, 0); OK(campo(t, "blocos") == 0 && campo(t, "reservas") == 0); free(t); CtMemDesliga();
+}
 int main(void) {
   int n = 0; char* t; L l;
   OK(CtMemModo() == 0 && CtMemTexto(&n, 1) == NULL);
+  ligaDesliga();
   void* velho = malloc(77);                              /* de antes: não está no mapa, e soltar não é erro */
   OK(CtMemLiga(1) && CtMemModo() == 2);
   for (int i = 0; i < 5; i++) esquece(1001);
@@ -86,6 +99,7 @@ int main(void) {
     char b3[32]; snprintf(b3, sizeof b3, "\nl %u ", re); const char* q = strstr(t, b3); unsigned long long tot = 0; if (q) sscanf(q, "\nl %*u %*u %*u %*u %*u %*u %*u %*u %*u %llu", &tot);
     OK(x != NULL && tot == 777); }              /* (esquece somou 77700: outro, uma vez só) */
   free(t);
+  CtMemDesliga(); OK(CtMemModo() == 2);                  /* (as guardas ficam até o fim) */
   printf("memoria: %d conferencias, %d falhas\n", feitos, falhas);
   return falhas != 0;
 }
