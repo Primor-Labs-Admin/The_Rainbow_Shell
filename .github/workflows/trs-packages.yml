@@ -46,6 +46,17 @@ jobs:
       - name: Optional update checker (offline fixtures)
         run: |
           timeout 60 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_release_updates.gd
+      - name: Resource panel (F3), engine accounting and launcher readings
+        run: |
+          cc -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -DCT_RECURSOS_SO_CONTAS -I motor/src motor/tests/ct_recursos_test.c motor/src/ct_recursos.c -lm -o "$RUNNER_TEMP/ct_recursos_test"
+          "$RUNNER_TEMP/ct_recursos_test"
+          cc -std=gnu11 -O1 -Wall -Wextra -Werror -I motor/src motor/tests/ct_perfil_test.c motor/src/ct_perfil.c -o "$RUNNER_TEMP/ct_perfil_test"
+          timeout 60 "$RUNNER_TEMP/ct_perfil_test"
+          cc -std=gnu11 -O1 -Wall -Wextra -Wno-use-after-free -pthread -DCT_MEMORIA_WRAP -I motor/src motor/tests/ct_memoria_test.c motor/src/ct_memoria.c -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=strdup -o "$RUNNER_TEMP/ct_memoria_test"
+          timeout 60 "$RUNNER_TEMP/ct_memoria_test"
+          cc -std=gnu11 -O1 -Wall -Wextra -Werror -I motor/src motor/tests/ct_embed_tmp_test.c -o "$RUNNER_TEMP/ct_embed_tmp_test"
+          "$RUNNER_TEMP/ct_embed_tmp_test" "$(mktemp -d)"
+          timeout 60 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_painel_recursos.gd
       - name: Global visual theme and actual exit confirmation regression
         run: |
           set -euo pipefail
