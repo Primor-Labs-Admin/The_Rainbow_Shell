@@ -51,6 +51,7 @@
 #include "ct_te_mmpx.h"
 #include "ct_voxel_diorama.h"
 #include "ct_te_minimap.h"
+#include "ct_bg3_linha.h"
 #include "settings.h"    // player options (ct_settings.ini)
 #include "overlay.h"     // the F1 options overlay (a stub without third_party/imgui)
 #include "touchpad.h"    // on-screen gamepad (on by default on Android only)
@@ -2537,10 +2538,12 @@ static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldSt
   if (w->haveBg3 && (tmain & 0x04) && !ceu)            // $212C bit2
     for (int y = 0; y < CAMH; y++) {
       uint8_t* dst = fb + (size_t)y * W * 3;
+      uint8_t nuv[OW_WMAX];                            // the line's clouds: each pixel's colour, 0 where there is none
+      if (!mo3) { if (!CtBg3Linha(w->vram, owBg3HLine(cs, &w->cam, y) - X0, cs->bg3v + y + OW_BG_VLINE, W, nuv)) continue; }
+      else for (int x = 0; x < W; x++) { int pr, pb3; const uint8_t v3 = worldBg3Px(w, owBg3HLine(cs, &w->cam, y) + owMosaicX(x, X0, mz) - X0, cs->bg3v + y - y % mz + OW_BG_VLINE, &pr, &pb3); nuv[x] = (uint8_t)(pr && v3 ? pb3 + v3 : 0); }
       for (int x = 0; x < W; x++) {
-        int pr, pb3;
-        uint8_t v3 = worldBg3Px(w, owBg3HLine(cs, &w->cam, y) + (mo3 ? owMosaicX(x, X0, mz) : x) - X0, cs->bg3v + (mo3 ? y - y % mz : y) + OW_BG_VLINE, &pr, &pb3);
-        if (!pr || !v3) continue;
+        const int c3 = nuv[x];
+        if (!c3) continue;
         // ...in 5-bit space, as the SNES does: out5 = (main5 + sub5) >> 1 per channel, then back to 8-bit (checked
         // against the oracle's frame of saves/ow_w0.state). w->pal[] is (v5<<3)|(v5>>2), so >>3 recovers v5.
         mlayer[y * W + x] = 2;
@@ -2548,11 +2551,11 @@ static void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldSt
         //  whole world -- keeps the map's: the picture is mostly the map's, and BG3's own drift moved it all.)
         if (g_mot && (!mathBg3 || mathFix)) g_mot->own[y * W + x] = CT_MOT_CAPF;
         if (!mathBg3 || mathFix) {                    // math off for BG3 (or against the fixed colour, below): opaque
-          for (int ch = 0; ch < 3; ch++) dst[x * 3 + ch] = w->pal[pb3 + v3][ch];
+          for (int ch = 0; ch < 3; ch++) dst[x * 3 + ch] = w->pal[c3][ch];
           continue;
         }
         for (int ch = 0; ch < 3; ch++) {
-          int m5 = w->pal[pb3 + v3][ch] >> 3, s5 = (subOwn ? owSubScr[((size_t)y * W + x) * 3 + ch] : dst[x * 3 + ch]) >> 3;
+          int m5 = w->pal[c3][ch] >> 3, s5 = (subOwn ? owSubScr[((size_t)y * W + x) * 3 + ch] : dst[x * 3 + ch]) >> 3;
           int o5 = mathSub ? m5 - s5 : m5 + s5;         // $2131 bit7 = subtract
           if (mathHalf) o5 >>= 1;                       // bit6 = half (600 A.D. has it clear: full add)
           if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;     // the PPU clamps in 5-bit space
@@ -2855,7 +2858,7 @@ static void owLinhas(void* ctx, int b0, int b1) {
       // (as nuvens da linha do jogo, uma vez para as k linhas da imagem: a cor de cada coluna, 0 onde nao ha)
       const long a3 = owFdiv(c3x - X0k, k);
       if (bg3On && !g_owNuv.px && (!nuvOk || nuvY != wy3 || nuvO != wave)) { nuvOk = 1; nuvY = wy3; nuvO = wave;
-        for (int x = 0; x <= w1; x++) { int p = 0, b = 0; const int v = worldBg3Px(w, (int)(a3 + x) + wave, wy3, &p, &b); nuv[x] = (uint8_t)(v && p ? b + v : 0); } }
+        CtBg3Linha(w->vram, (int)a3 + wave, wy3, w1 + 1, nuv); }
       for (int x1 = 0; x1 < w1; ) { int e1 = x1; const int fixo = ownRow[x1] == CT_MOT_FIXED; while (e1 < w1 && (ownRow[e1] == CT_MOT_FIXED) == fixo) e1++;
         if (fixo) for (int x = x1; x < e1; x++) { uint8_t* d = o + (size_t)x * k * 3; for (int i = 0; i < k; i++, d += 3) { d[0] = fbRow[x * 3]; d[1] = fbRow[x * 3 + 1]; d[2] = fbRow[x * 3 + 2]; } }
         else { memcpy(o + (size_t)x1 * k * 3, m + (size_t)x1 * k * 3, (size_t)(e1 - x1) * k * 3);
