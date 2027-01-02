@@ -18,6 +18,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include "ct_recursos.h"
+static int recFim(int v) { CtRecFim(); return v; }   // (painel de recursos: fecha a parte e devolve o resultado)
 
 #define BL1 1
 #define BL2 2
@@ -429,7 +431,8 @@ static int fieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, cons
       { const CtFieldNativeFx* e = (const CtFieldNativeFx*)cur->nativeFx;      // (the gate's disc, from its window's rows)
         if (e && e->irisOn) { int y0 = -1, y1 = -1, l = 1 << 20, r = -1; for (int y = 0; y < 212; y++) if (e->irisL[y] <= e->irisR[y]) { if (y0 < 0) y0 = y; y1 = y; if (e->irisL[y] < l) l = e->irisL[y]; if (e->irisR[y] > r) r = e->irisR[y]; }
           if (y0 >= 0) CtCen25Gate((l + r + 1) / 2.0 + e->viewX, (y0 + y1 + 1) / 2.0, fmax(r - l + 1, y1 - y0 + 1) / 2.0, gatePic(L, cur, e, w, bitOf, act, offXk, offYk, camXk, camYk, k, y0, y1), w); } }
-      if (!CtCen25Draw(set, ax, ay, aw, cur, camXk / (double)k, camYk / (double)k, sx, sy, hdo, nhd, hdOf, any ? lit : NULL, lw, lh, w, k, out) && part) {
+      CtRecIni(CT_REC_SALAS);
+      if (!recFim(CtCen25Draw(set, ax, ay, aw, cur, camXk / (double)k, camYk / (double)k, sx, sy, hdo, nhd, hdOf, any ? lit : NULL, lw, lh, w, k, out)) && part) {
         g_flatToo = 1; return fieldRasterNative(cur, prev, fb, w, t, k, out, capture); } } }
   return 1;
 }
@@ -573,7 +576,8 @@ static int battleRasterHd(const CtMotFrame* cur, const uint8_t* fb, int w, uint8
   if (set) {
     static const int zero[CT_MOT_SPR + CT_MOT_MAXSPR];
     g_tone.dif = any ? dif : NULL; if (any || wash) CtCen25Over(&g_tone);
-    if (!CtCen25Draw(set, ax, ay, aw, cur, cx, cy, zero, zero, hdo, nhd, hdOf, NULL, 0, 0, w, k, out)) { CtCen25Over(NULL); return battleRasterHd(cur, fb, w, out, 1); }
+    CtRecIni(CT_REC_SALAS);
+    if (!recFim(CtCen25Draw(set, ax, ay, aw, cur, cx, cy, zero, zero, hdo, nhd, hdOf, NULL, 0, 0, w, k, out))) { CtCen25Over(NULL); return battleRasterHd(cur, fb, w, out, 1); }
   }
   return 1;
 }

@@ -69,6 +69,7 @@ printf '%s\n' "$rev" > "$R/abalone/COMMIT"
 
 # Motor: binário + SDL2 portátil ao lado (RUNPATH $ORIGIN/lib)
 install -m755 "$motor_bin" "$R/motor/TheRainbowShell-motor"
+python3 -I "$repo/tools/motor_simbolos.py" "$motor_bin" "$R/motor/simbolos.txt"   # nomes de funções para o perfil (F4)
 patchelf --set-rpath '$ORIGIN/lib' "$R/motor/TheRainbowShell-motor"
 install -m644 "$sdl" "$R/motor/lib/libSDL2-2.0.so.0"
 cp "$repo/motor/CREDITS.md" "$R/motor/CREDITS.md"
@@ -77,7 +78,7 @@ cp "$repo/motor/snes/LICENSE.LakeSnes.txt" "$R/motor/licencas/"
 cp "$repo/motor/webp/LICENSE.libwebp.txt" "$R/motor/licencas/"
 cp "$repo/scripts/te_pacote_raiz/LICENSE.SDL2.txt" "$R/motor/licencas/"
 printf 'Fonte: %s\nCMake Release, CT_DATAFREE=ON, CT_SO_JOGO=ON, alvo TheRainbowShell\nSDL2 2.30.10 portátil (zlib) em lib/\n' "$rev" > "$R/motor/BUILD.txt"
-(cd "$R/motor" && sha256sum TheRainbowShell-motor lib/libSDL2-2.0.so.0 CREDITS.md BUILD.txt > SHA256SUMS)
+(cd "$R/motor" && sha256sum TheRainbowShell-motor lib/libSDL2-2.0.so.0 CREDITS.md BUILD.txt simbolos.txt > SHA256SUMS)
 if ldd "$R/motor/TheRainbowShell-motor" | grep -q 'not found'; then echo "motor com dependência ausente"; exit 3; fi
 ldd "$R/motor/TheRainbowShell-motor" | grep -q "$R/motor/lib/libSDL2-2.0.so.0" || { echo "motor não usa o SDL2 do pacote"; exit 3; }
 

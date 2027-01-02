@@ -22,6 +22,13 @@
 #define CT_EMBED_ABRE 0
 #define CT_EMBED_TROCA(a,b) rename((a),(b))
 #endif
+/* O painel de recursos conta esta conversa (ct_recursos.c); quem usa só este cabeçalho, como os testes, não precisa dele. */
+#ifdef CT_REC_ARQUIVOS
+extern unsigned g_recConsultas, g_recGravacoes, g_recFalhas; extern double g_recBytes;
+#define CT_REC_CONTA(x) (x)
+#else
+#define CT_REC_CONTA(x) ((void)0)
+#endif
 static inline int CtEmbedPath(const char *name, char out[4096]) {
     const char *dir=getenv("TRS_SESSION_DIR"); struct stat st;
     if (!dir || !CT_PATH_IS_ABS(dir) || lstat(dir,&st) || !S_ISDIR(st.st_mode) || st.st_uid!=geteuid() || (st.st_mode&077)) return 0;
@@ -35,16 +42,22 @@ static inline int CtEmbedAlive(void) {
     return pid>1 && pid<=2147483647L && end && !*end && (kill((pid_t)pid,0)==0 || errno==EPERM);
 }
 static inline int CtEmbedTake(const char *name) {
+    CT_REC_CONTA(g_recConsultas++);
     char p[4096]; struct stat st; return CtEmbedPath(name,p) && !lstat(p,&st) && S_ISREG(st.st_mode) && st.st_uid==geteuid() && unlink(p)==0;
 }
 static inline int CtEmbedWrite(const char *name,const char *tmp,const void *a,size_t an,const void *b,size_t bn) {
     char p[4096],t[4096]; if(!CtEmbedPath(name,p)||!CtEmbedPath(tmp,t))return 0;
-    int fd=open(t,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|CT_EMBED_ABRE,0600); if(fd<0)return 0;
+    CT_REC_CONTA(g_recGravacoes++); CT_REC_CONTA(g_recBytes+=(double)(an+bn));
+    int fd=open(t,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|CT_EMBED_ABRE,0600);
+    /* Um temporário que sobrou (troca e unlink falharam, outro programa o segurava) recusaria toda gravação seguinte deste
+     * nome até o fim da partida, com a imagem parada. Só este processo escreve aqui: apaga e tenta mais uma vez. */
+    if(fd<0 && errno==EEXIST && unlink(t)==0) fd=open(t,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|CT_EMBED_ABRE,0600);
+    if(fd<0){CT_REC_CONTA(g_recFalhas++);return 0;}
     FILE *f=fdopen(fd,"wb"); if(!f){close(fd);unlink(t);return 0;}
     int ok=fwrite(a,1,an,f)==an && (!bn || fwrite(b,1,bn,f)==bn);
     if(fclose(f))ok=0;
     if(ok && CT_EMBED_TROCA(t,p)==0)return 1;
-    unlink(t);return 0;
+    unlink(t);CT_REC_CONTA(g_recFalhas++);return 0;
 }
 static inline void CtEmbedLe32(uint8_t *p,uint32_t n){for(int i=0;i<4;i++)p[i]=(uint8_t)(n>>(i*8));}
 static inline uint32_t CtEmbedU32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
