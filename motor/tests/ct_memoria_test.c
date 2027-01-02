@@ -50,11 +50,11 @@ int main(void) {
   ligaDesliga();
   void* velho = malloc(77);                              /* de antes: não está no mapa, e soltar não é erro */
   OK(CtMemLiga(1) && CtMemModo() == 2);
-  for (int i = 0; i < 5; i++) esquece(1001);
+  for (volatile int i = 0; i < 5; i++) esquece(1001);    /* (volatile: o GCC 11 desdobra o laço, e seriam cinco lugares) */
   t = CtMemTexto(&n, 0); OK(t && n == (int)strlen(t) && !strncmp(t, "TRSMEM1\n", 8));
   OK(campo(t, "bytes") == 5005 && campo(t, "blocos") == 5 && lugar(t, 5005, &l) && l.b == 5 && l.n == 5005); free(t);
   /* a varredura: uma lista presa a uma global é alcançada inteira; dos cinco esquecidos só o último tem dono */
-  for (int i = 0; i < 50; i++) poeNaLista();
+  for (volatile int i = 0; i < 50; i++) poeNaLista();
   limpaPilha(); t = CtMemTexto(&n, 1);
   OK(campo(t, "varreu") == 1 && lugar(t, 5005, &l) && l.bp >= 3 && l.bp <= 4);
   OK(lugar(t, 50 * sizeof(No), &l) && l.b == 50 && l.bp == 0); free(t);
