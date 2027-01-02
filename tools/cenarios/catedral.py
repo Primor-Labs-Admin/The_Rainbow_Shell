@@ -1,11 +1,12 @@
 """A Catedral de Manoria (cena 131): salas escritas em medidas do mapa, com as peças do castelo.
-    blender -b --factory-startup -P catedral.py -- altar|nave|esquerda|direita SAIDA.exr [amostras]
+    blender -b --factory-startup -P catedral.py -- altar|nave|esquerda|direita|corredor SAIDA.exr [amostras]
 Os objetos do Hi3D (altar.glb, gargula.glb, orgao.glb) ficam fora do Git, na pasta ref/ de onde se roda (ou em CATEDRAL_REF).
 Depois: instala.py SAIDA.exr FOTO SALAS CENA NOME T D DIST K X0 Y0 area=X,Y,L,A
     altar: 131 catedral_altar 352 318 5000 4 -112 -124 area=248,192,208,248
     nave:  129 catedral_nave  128 264 5000 4 -116 -240 area=24,24,208,480
     esquerda: 131 catedral_esquerda 112 332 5000 4 -96 -108 area=24,224,176,216
-    direita:  131 catedral_direita  592 332 5000 4 -96 -108 area=504,224,176,216"""
+    direita:  131 catedral_direita  592 332 5000 4 -96 -108 area=504,224,176,216
+    corredor: 131 catedral_corredor 352 112 5000 4 -324 -88 area=40,24,624,176"""
 import math, os, sys
 import bpy
 from mathutils import Matrix, Vector
@@ -61,6 +62,15 @@ def modelo(nome, x0, x1, d_frente, h=0.0, achata=1.0):
         o.matrix_world = Matrix()
 
 
+def bau_roxo(x, d):
+    """Os baús da catedral: roxos com cintas de prata."""
+    antes = {k: M[k] for k in ("mogno", "porta", "ferro", "ouro")}
+    M.update(mogno=liso("bau_roxo", (.09, .022, .16), .5, varia=.3), porta=liso("bau_tampa", (.17, .045, .28), .45, varia=.3),
+             ferro=liso("bau_prata", (.55, .56, .62), .3, .9, varia=.2), ouro=liso("bau_fecho", (.72, .73, .8), .3, .9, varia=.2))
+    S.bau(x, d)
+    M.update(antes)
+
+
 def altar():
     cores()
     chao("dourado", *ret(254, 270, 448, 418), h=-.05)
@@ -81,12 +91,7 @@ def altar():
     tapete(257, 312, 302, 350); tapete(402, 306, 447, 350)
     tapete(336, 401, 368, 432, "SLO")
     modelo("orgao", 255, 289, 335)
-    # o baú desta sala no jogo é roxo com cintas de prata
-    antes = {k: M[k] for k in ("mogno", "porta", "ferro", "ouro")}
-    M.update(mogno=liso("bau_roxo", (.09, .022, .16), .5, varia=.3), porta=liso("bau_tampa", (.17, .045, .28), .45, varia=.3),
-             ferro=liso("bau_prata", (.55, .56, .62), .3, .9, varia=.2), ouro=liso("bau_fecho", (.72, .73, .8), .3, .9, varia=.2))
-    S.bau(417, 318)
-    M.update(antes)
+    bau_roxo(417, 318)
     for d, faixas in ((362, ((258, 303), (339, 369), (402, 448))), (377, ((258, 448),)), (392, ((291, 416),))):
         for a, b in faixas:
             for x in range(a, b - 5, 13):
@@ -234,6 +239,41 @@ def lateral(dx, olho_na_direita):
 
 S.PLANTAS["esquerda"] = dict(cena=131, area=(24, 224, 176, 216), monta=lambda: lateral(0, True))
 S.PLANTAS["direita"] = dict(cena=131, area=(504, 224, 176, 216), monta=lambda: lateral(480, False))
+def corredor():
+    """O corredor de cima (cena 131): a parede em degraus, igual dos dois lados do meio (x = 352)."""
+    cores()
+    chao("azul", *ret(48, 96, 656, 160), h=-.05)
+    chao("azul", *ret(64, 160, 640, 176), h=-.05)
+    for x0, x1 in ((80, 144), (176, 224), (288, 416), (480, 528), (560, 624)):
+        chao("azul", *ret(x0, 176, x1, 192), h=-.05)
+    # a metade esquerda da parede, e a direita espelhada
+    meia = ((44, 140, 80, 120), (80, 120, 160, 120), (160, 120, 192, 97), (192, 97, 212, 97), (212, 97, 244, 120), (244, 120, 288, 120))
+    for x0, d0, x1, d1 in meia:
+        for a, b, c, e in ((x0, d0, x1, d1), (704 - x1, d1, 704 - x0, d0)):
+            painel(Parede(a, b, c, e), 72, "parede")
+            if b == e:
+                rodape(a, c, b)
+    painel(Parede(304, 118, 400, 118), 84, "parede")
+    rodape(304, 400, 118)
+    for x in (112, 576):
+        pilar(x, 16, 122, 78)
+    for x in (288, 400):
+        pilar(x, 16, 123, 92)
+        modelo("gargula", x - 1, x + 17, 135, 54)
+    # o pergaminho na parede
+    F = Parede(320, 118, 336, 118)
+    bloco(M["linho"], F, 3, 13, 5, 6.2, 44, 58, .3)
+    for h in (47, 50, 53):
+        bloco(M["ferro"], F, 5, 11, 6.2, 6.5, h, h + .8, .1)
+    # o degrau do meio e os tapetes
+    bloco(M["moldura"], lambda u, p, h: mapa(u, p, h), 304, 400, 132, 143, 0, 2.6, .7)
+    tapete(312, 120, 392, 132, "NLO"); tapete(320, 132, 384, 143, "LO", h=3.0); tapete(320, 143, 384, 176, "SLO")
+    tapete(80, 128, 288, 158); tapete(416, 128, 624, 158)
+    tapete(97, 158, 127, 176, "SLO", h=1.0); tapete(577, 158, 607, 176, "SLO", h=1.0)
+    bau_roxo(258, 125); bau_roxo(274, 125)
+
+
+S.PLANTAS["corredor"] = dict(cena=131, area=(40, 24, 624, 176), monta=corredor)
 S.PLANTAS["nave"] = dict(cena=129, area=(24, 24, 208, 480), monta=nave)
 S.PLANTAS["altar"] = dict(cena=131, area=(248, 196, 208, 244), monta=altar)
 S.principal(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])

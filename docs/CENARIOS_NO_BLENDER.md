@@ -123,7 +123,7 @@ O relevo da pedra anda na direção da câmera (`empurra`): muda a forma e a som
 **A vila de Truce** (`tools/cenarios/vila.py`): as cenas 114 a 118 são o mesmo mapa, com 13 cômodos, e mais 12 cenas das outras vilas de 600 também: desenhado uma vez, vale para as 17.
 `vila.py PLANTA exr/PLANTA.exr 32` dentro do Blender, e depois `vila.py grava FOTO114 SALAS` com o Python comum. Usa as peças de castelo.py.
 
-**A catedral de Manoria** (`tools/cenarios/catedral.py`, em andamento): feitas a nave (cena 129), a sala do altar e as duas salinhas ao lado dela (cena 131); os comandos estão no começo do arquivo.
+**A catedral de Manoria** (`tools/cenarios/catedral.py`, em andamento): feitas a nave (cena 129), a sala do altar, as duas salinhas ao lado dela e o corredor de cima (cena 131); os comandos estão no começo do arquivo.
 Usa as peças de castelo.py e três objetos do Hi3D que ficam fora do Git. Na nave a foto chapada sai preta: instala.py tira a forma da sala das camadas.
 - O pacote antigo de teste (1.1.8) não lê o formato `imagem` e, com uma sala assim no `cenario.txt`, recusa o cenário inteiro. Teste com o motor atual.
 
