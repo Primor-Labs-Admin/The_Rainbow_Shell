@@ -241,6 +241,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	get_window().gui_embed_subwindows = true
 	get_window().close_requested.connect(_embed_close_window)
+	get_window().files_dropped.connect(_rom_arrastada)
 	var base := OS.get_environment("XDG_DATA_HOME")
 	if OS.get_name() == "Windows":
 		# Windows: %APPDATA%\the-rainbow-shell (a mesma pasta que tools/primeira_execucao.py usa lá)
@@ -1230,6 +1231,10 @@ func _browser_entries() -> Array:
 	if browser_kind == "mod":
 		return inbox_entries
 	var out: Array = []
+	if browser_dir.is_empty():
+		for c in LocalRom.pastas_comuns():
+			out.append({"path":c["path"],"name":"📁 "+String(c["nome"]),"dir":true})
+		return out
 	var d := DirAccess.open(browser_dir)
 	if d == null:
 		return out
@@ -1242,7 +1247,7 @@ func _browser_entries() -> Array:
 	files.sort()
 	for n in files:
 		var ext := n.get_extension().to_lower()
-		if (browser_kind == "mod" and ext == "trsmod") or (browser_kind != "mod" and ext in ["sfc","smc"]):
+		if (browser_kind == "mod" and ext == "trsmod") or (browser_kind != "mod" and (ext in LocalRom.EXT_ROM or ext in LocalRom.EXT_COMPACTADO)):
 			out.append({"path":browser_dir.path_join(n),"name":n,"dir":false})
 	return out
 
@@ -1265,7 +1270,12 @@ func _browser_rows() -> Array:
 	var pages := maxi(1,ceili(float(entries.size())/PAGE))
 	browser_page = clampi(browser_page,0,pages-1)
 	var rows: Array = [_line("browser_cancel","Voltar","", "acao","Cancela a seleção sem alterar seus arquivos."),
-		_line("browser_parent","Pasta anterior","↑","acao",browser_dir)]
+		_line("browser_auto","Procurar a ROM sozinho","","acao","Olha Downloads, Área de trabalho, Documentos e a pasta pessoal atrás do arquivo certo e usa o que achar. Só lê; nada é alterado nem enviado."),
+		_line("browser_parent","Pasta anterior" if not browser_dir.is_empty() else "Início da lista","↑","acao",browser_dir if not browser_dir.is_empty() else "Você está na lista de lugares comuns. Escolha uma pasta abaixo.")]
+	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE) and browser_kind != "mod":
+		rows.append(_line("browser_native","Abrir o seletor do sistema","","acao","Abre a janela de escolher arquivo do seu computador. Você também pode arrastar o arquivo da ROM para esta janela."))
+	else:
+		rows.append(_line("info","Dica: arraste o arquivo","","info","Você também pode arrastar o arquivo da ROM (.sfc ou .smc) de uma pasta para esta janela."))
 	if browser_kind == "mod":
 		rows.append(_line("browser_apply","Importar selecionados","%d" % marked.size(),"acao","Importa os arquivos marcados, sem ativá-los automaticamente."))
 	if pages > 1:
@@ -1275,7 +1285,7 @@ func _browser_rows() -> Array:
 		var value: String = "›" if e["dir"] else (("✓" if marked.has(e["path"]) else "□") if browser_kind == "mod" else "›")
 		rows.append(_line("browser_item:"+str(i),e["name"],value,"acao",e["path"]))
 	if entries.is_empty():
-		rows.append(_line("browser_empty","Nenhum arquivo compatível","","info",browser_dir))
+		rows.append(_line("browser_empty","Nenhum arquivo .sfc ou .smc aqui","","info",browser_dir+"\nSe a ROM estiver dentro de um .zip, extraia antes. Use \"Pasta anterior\" para procurar em outro lugar."))
 	return rows
 
 # Acrescenta "Precisa de / Conflita com" na descricao das linhas de mods que declaram relacoes.
@@ -2028,9 +2038,9 @@ func _choose(kind: String) -> void:
 		browser_kind = ""
 		_msg("Pasta da ROM indisponível ou insegura: " + LocalRom.folder(data))
 		return
-	browser_dir = LocalRom.folder(data)
+	browser_dir = ""
 	menu.abrir_jogar(false)
-	_msg("Escolha a ROM original. " + browser_dir)
+	_msg("Escolha a ROM original: use \"Procurar a ROM sozinho\", navegue pelas pastas ou arraste o arquivo para a janela.")
 
 func _browser_action(id: String) -> void:
 	if id == "browser_cancel":
@@ -2044,10 +2054,15 @@ func _browser_action(id: String) -> void:
 	elif id == "browser_parent":
 		if browser_kind == "mod":
 			return
-		browser_dir = browser_dir.get_base_dir()
-		if browser_dir.is_empty():
-			browser_dir = "/"
+		var acima := browser_dir.get_base_dir()
+		browser_dir = "" if (acima.is_empty() or acima == browser_dir) else acima
 		browser_page = 0
+	elif id == "browser_auto":
+		_rom_procurar()
+		return
+	elif id == "browser_native":
+		_rom_dialogo_nativo()
+		return
 	elif id == "browser_apply" and browser_kind == "mod":
 		if marked.is_empty():
 			_msg("Marque pelo menos um arquivo .trsmod.")
@@ -2084,20 +2099,12 @@ func _browser_action(id: String) -> void:
 			else:
 				marked[path] = true
 		else:
-			var kind := browser_kind
-			browser_kind = ""
-			if kind == "rom_preparo":
-				var local: Dictionary = LocalRom.import_file(path,data)
-				if not local["ok"]: _msg(local["erro"]); return
-				rom = local["path"]
-				_play(false,pending_recovery,pending_boot_pick,pending_boot_sha)
-			else:
-				_import_rom(path)
+			_rom_escolhida(path)
 			return
 	_msg("Selecionados: %d" % marked.size() if browser_kind == "mod" else "Escolha uma pasta ou arquivo.")
 
 func _rom_guidance() -> String:
-	return "Chrono Trigger original USA, .sfc ou .smc (4 MiB, cabeçalho de 512 B aceito).\nPasta local: " + LocalRom.folder(data) + "\nCopie a ROM para essa pasta ou selecione seu arquivo. Nada é enviado à internet."
+	return "Chrono Trigger original USA, .sfc ou .smc (4 MiB, cabeçalho de 512 B aceito).\nEscolha o arquivo pela lista, pelo seletor do sistema, com \"Procurar a ROM sozinho\" ou arrastando-o para esta janela. Se preferir, copie-o para: " + LocalRom.folder(data) + "\nNada é enviado à internet."
 
 func _check_play_ready() -> void:
 	play_ready = Converter.motor() != "" and _base_ok()
@@ -2108,6 +2115,58 @@ func _home_play() -> void:
 	_play_reset()
 	_check_play_ready()
 	menu.abrir_jogar(false)
+
+# Um arquivo escolhido (lista, seletor do sistema ou arrastado): confere, explica a recusa e segue.
+func _rom_escolhida(path: String) -> void:
+	if _busy(): return
+	var kind := browser_kind if browser_kind == "rom_preparo" else "rom"
+	if DirAccess.dir_exists_absolute(path):
+		_rom_procurar([path])
+		return
+	if kind == "rom_preparo":
+		var local: Dictionary = LocalRom.import_file(path,data)
+		if not local["ok"]: _msg(local["erro"]); return
+		browser_kind = ""
+		rom = local["path"]
+		_play(false,pending_recovery,pending_boot_pick,pending_boot_sha)
+	else:
+		var ok := not LocalRom.verified_bytes(path).is_empty()
+		if ok: browser_kind = ""
+		_import_rom(path)
+
+func _rom_procurar(pastas: Array = []) -> void:
+	if _busy(): return
+	var r: Dictionary = LocalRom.procurar(pastas)
+	if String(r["achou"]) != "":
+		_msg("Achei a ROM: " + String(r["achou"]).get_file())
+		_rom_escolhida(String(r["achou"]))
+		return
+	var txt := "Não achei a ROM certa nessas pastas."
+	if not (r["recusados"] as Array).is_empty():
+		txt += " Achei arquivo parecido, mas recusado: " + String((r["recusados"] as Array)[0])
+	elif not (r["compactados"] as Array).is_empty():
+		txt += " Achei «%s», que está compactado: extraia-o e tente de novo." % String((r["compactados"] as Array)[0]).get_file()
+	else:
+		txt += " Procurei em Downloads, Área de trabalho, Documentos e na pasta pessoal. Use a lista de pastas ou arraste o arquivo para cá."
+	_msg(txt)
+
+func _rom_dialogo_nativo() -> void:
+	var inicio := ""
+	var comuns := LocalRom.pastas_comuns()
+	if not comuns.is_empty(): inicio = String(comuns[0]["path"])
+	var err := DisplayServer.file_dialog_show("Escolha a ROM de Chrono Trigger (.sfc ou .smc)", inicio, "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+		PackedStringArray(["*.sfc,*.smc,*.bin,*.rom ; ROM de Super Nintendo", "* ; Todos os arquivos"]), _rom_dialogo_volta)
+	if err != OK:
+		_msg("O seletor do sistema não abriu neste computador. Use a lista de pastas ou arraste o arquivo para a janela.")
+
+func _rom_dialogo_volta(ok: bool, caminhos: PackedStringArray, _filtro: int) -> void:
+	if ok and not caminhos.is_empty():
+		_rom_escolhida.call_deferred(caminhos[0])
+
+func _rom_arrastada(arquivos: PackedStringArray) -> void:
+	if arquivos.is_empty() or _busy(): return
+	if browser_kind == "mod" or (browser_kind == "" and play_ready): return
+	_rom_escolhida(arquivos[0])
 
 func _open_rom() -> void:
 	if _busy(): return
