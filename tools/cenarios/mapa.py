@@ -198,7 +198,7 @@ def janela(g, u, v, h, eixo, l=.95, a=1.25, porta=False):
         cx("parede", l + .7, h - .4, h - .18, -.1, .32)
 
 
-def casa(rx, ry, comp, ang, larg, hw, hr, cor, hb, cham=True, par="parede"):
+def casa(rx, ry, comp, ang, larg, hw, hr, cor, hb, cham=True, par="parede", pe=3):
     """Casa de duas águas dada pelo meio da cumeeira; medidas em sextos de pixel do mapa."""
     rx, ry, comp, larg, hw, hr = (q / 6 for q in (rx, ry, comp, larg, hw, hr))
     cy = ry + hw + hr + hb
@@ -208,7 +208,7 @@ def casa(rx, ry, comp, ang, larg, hw, hr, cor, hb, cham=True, par="parede"):
     a, b = L - .45, l - .45
     ht = t + hr - .25
     p = [(-a, -b), (a, -b), (a, b), (-a, b)]
-    solido(par, [(*g(*q), hb - 3) for q in p], [(*g(*q), t + .1) for q in p])
+    solido(par, [(*g(*q), hb - pe) for q in p], [(*g(*q), t + .1) for q in p])
     for s in (-1, 1):
         tri = [(*g(s * a, -b), t), (*g(s * a, b), t), (*g(s * a, 0), ht)]
         face(par, tri if s < 0 else tri[::-1])
@@ -345,13 +345,16 @@ def porto(cais=None):
     for c in ((768, 692, 32, 90, 42, 32, 24, "verde"), (824, 706, 54, -36, 34, 24, 14, "azul"), (862, 722, 54, 30, 32, 24, 12, "azul"), (787, 754, 88, 22, 36, 24, 12, "verde"), (887, 768, 72, 0, 36, 32, 10, "azul")):
         casa(*c, G0 + 3.9)
     b = 7.6
+    # Truce: o jogo anda por trás destas casas (a camada de cima do original cobre o personagem); mais alto e mais ao sul na mesma medida,
+    # o desenho não sai do lugar na tela e as casas passam a ficar na frente de quem anda na fileira de baixo.
+    sul = 8 if cais == "truce" and ANO == "1000" else 0
     plat([(486, 902), (486, 966), (550, 1006), (600, 1034), (640, 1034), (740, 1011), (820, 970), (850, 943), (902, 932), (926, 892), (926, 850), (780, 834), (700, 828), (612, 862), (545, 876), (505, 884)], b, -1)
     escada(784, 832, 812, 852, G0 + 3.8, b + .12, 5)
     escada(844, 922, 818, 856, G0 + 3.8, b + .12, 5)
     caixa("pedra", reto, 831.5 / 6, 844.5 / 6, 806 / 6 + 8, 866 / 6 + 8, -1, G0 + 3.7)
     for c in ((658, 850, 40, 90, 46, 24, 18, "azul"), (728, 844, 92, 25, 38, 24, 12, "azul"), (820, 876, 74, 0, 28, 22, 9, "azul"), (878, 868, 34, 90, 42, 24, 18, "azul"), (531, 887, 64, 35, 36, 26, 13, "verde"),
               (555, 916, 50, 90, 40, 26, 14, "verde"), (683, 892, 76, 0, 30, 24, 10, "azul"), (768, 907, 94, -42, 38, 26, 12, "azul"), (630, 918, 66, 90, 42, 24, 15, "azul"), (696, 942, 74, 0, 32, 26, 10, "azul")):
-        casa(*c, b)
+        casa(*c, b + sul, pe=0 if sul else 3)
     plat([(640, 1008), (740, 986), (816, 948), (816, 954), (740, 994), (640, 1016)], b + .7, 7, mureta=False)
     torre(573, 1086, 22, 70, 42, "azul", .9 if cais else 4.2)
     if not cais:
