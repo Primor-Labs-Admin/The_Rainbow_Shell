@@ -167,6 +167,11 @@ func _initialize() -> void:
 	ok(Diagnostico.avaliar(base_m, pd, calmo, {}, partes_d)[1]["certeza"] == "", "diagnóstico: pouco tempo, não acusa")
 	d = Diagnostico.avaliar({}, {}, calmo, {"usuario": 40.0, "sistema": 57.0}, [])
 	ok(d.size() == 1 and d[0]["frase"].contains("97%") and Diagnostico.avaliar({}, {}, calmo, {}, [])[0]["nivel"] == 0, "diagnóstico: sem partida")
+	# 60 telas de 9,8 ms com 8,3 ms de envio e espera: o launcher não está lento, e o painel não pode dizer que está
+	var se: Array = Painel.separar_espera(588000, 498000, 60)
+	ok(is_equal_approx(se[0], 1.5) and is_equal_approx(se[1], 8.3) and Painel.separar_espera(1000, 5000, 1) == [0.0, 1.0] and Painel.separar_espera(0, 0, 0) == [0.0, 0.0], "a espera pela tela fica fora dos scripts")
+	ok(not Diagnostico.avaliar({}, {}, {"script": se[0], "envio": se[1]}, {}, []).any(func(x): return x["frase"].contains("scripts")), "diagnóstico: esperar a tela não é lentidão")
+	ok(Diagnostico.avaliar({}, {}, {"script": 9.8}, {}, []).any(func(x): return x["frase"].contains("9.8")), "diagnóstico: scripts pesados de verdade aparecem")
 	var l1 := {"trabalho": 6.0, "pior": 30.0, "partes": {"som": 1.0}, "nopior": {"som": 20.0}, "arq": {"falhas": 1.0, "espera": 0.0}}
 	var l2 := {"trabalho": 8.0, "pior": 9.0, "partes": {"som": 3.0}, "nopior": {"som": 3.0}, "arq": {"falhas": 0.0, "espera": 6.0}}
 	var jl: Dictionary = Painel.juntar_leituras([l1, l2])

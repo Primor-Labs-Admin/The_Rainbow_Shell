@@ -64,6 +64,7 @@ static func avaliar(m: Dictionary, perfil: Dictionary, g: Dictionary, c_eu: Dict
 	if cpu > 70.0 and c_eu["sistema"] > cpu * 0.5:
 		r.append(_frase(1, Idioma.compose("O launcher gasta %d%% de um núcleo, mais da metade dentro do sistema ou do driver de vídeo.") % roundi(cpu), Idioma.compose("Experimente Configurações › Tela › Janela sem bordas"), Idioma.compose("certeza média")))
 	if g.get("placa", 0.0) > 12.0: r.append(_frase(2, Idioma.compose("A placa de vídeo é o limite: %.1f ms por tela.") % g["placa"], "", Idioma.compose("certeza alta")))
+	# ("script" já vem sem o envio da imagem à placa, que inclui a espera pela tela: espera não é lentidão)
 	if g.get("script", 0.0) > 4.0: r.append(_frase(1, Idioma.compose("Os scripts do launcher levam %.1f ms por tela.") % g["script"], "_embed_tick · abalone/project/launcher_nativo.gd", Idioma.compose("certeza média")))
 	if r.is_empty(): r.append(_frase(0, Idioma.compose("Launcher tranquilo. O motor aparece aqui durante a partida.")))
 	return r.slice(0, MAX)

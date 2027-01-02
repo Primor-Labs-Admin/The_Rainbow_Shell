@@ -67,6 +67,8 @@ Sem o launcher: `CT_MEMORIA=1 CT_MEMORIA_SAIDA=ARQUIVO`.
 
 - **Processador** é em % de **um** núcleo (pode passar de 100%). "Sistema" é a fatia gasta dentro do Windows ou do Linux, o que
   inclui o driver de vídeo: se ela domina, o gasto não está no código do launcher.
+- **Envio e espera** é o tempo entregando a imagem do jogo à placa. Com a sincronização da tela ligada, o driver segura o programa ali
+  até a tela estar pronta: perto de 15 ms é normal e não é lentidão. Fica fora dos "scripts".
 - **Partes do motor:** regras e montagem da tela, mapa, imagem e personagens, modo 2.5D, mapa-múndi em HD, salas em HD, som,
   vozes e entrega da imagem. Não se contam duas vezes: a soma delas é o trabalho do quadro. Um quadro tem 16,7 ms.
 - **Quadros de 250 ms ou mais** (pausa, carga) ficam fora das médias e aparecem em "pausas".

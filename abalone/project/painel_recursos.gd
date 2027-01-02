@@ -57,6 +57,7 @@ var _pior_ms := 0.0
 var _t0 := 0
 var _ini_us := 0               # o começo e a soma dos _process de um quadro: o contador do Godot (TIME_PROCESS) inclui a espera da tela
 var _script_us := 0
+var _envio_us := 0             # quanto disso foi entregar a imagem à placa (launcher_nativo.gd embed_envio_us): o driver espera a tela ali
 var _motor := {}
 var _motor_ms := -1
 var _ultimos: Array = []       # as últimas 5 leituras do motor: o diagnóstico olha o mesmo tempo que o gráfico
@@ -296,6 +297,7 @@ func _largar(pid: int) -> void:
 func _zerar() -> void:
 	_quadros = 0
 	_script_us = 0
+	_envio_us = host.embed_envio_us if host != null and "embed_envio_us" in host else 0
 	_pior_ms = 0.0
 	_t0 = Time.get_ticks_msec()
 
@@ -313,6 +315,11 @@ func _process(dt: float) -> void:
 func fim_do_quadro() -> void:
 	if ligado and _ini_us > 0: _script_us += Time.get_ticks_usec() - _ini_us
 	_ini_us = 0
+
+## O tempo dos scripts por tela, em ms, sem o envio da imagem à placa: [scripts, envio e espera].
+static func separar_espera(tudo_us: int, envio_us: int, telas: int) -> Array:
+	var envio := clampi(envio_us, 0, maxi(0, tudo_us))
+	return [(tudo_us - envio) / 1000.0 / maxi(1, telas), envio / 1000.0 / maxi(1, telas)]
 
 # ---- leitura (funções puras: test_painel_recursos.gd) ----
 
@@ -442,9 +449,10 @@ func _colher(agora: int) -> void:
 	_memoria_andamento(agora, pid_motor > 0)
 	var s := maxf(0.001, (agora - _t0) / 1000.0)
 	var vp := get_viewport().get_viewport_rid()
+	var gasto := separar_espera(_script_us, (host.embed_envio_us if host != null and "embed_envio_us" in host else 0) - _envio_us, _quadros - 1)   # (o quadro de agora ainda não acabou)
 	var godot := {
 		"telas": _quadros / s, "pior": _pior_ms,
-		"script": _script_us / 1000.0 / maxi(1, _quadros - 1),   # (o quadro de agora ainda não acabou)
+		"script": gasto[0], "envio": gasto[1],
 		"desenho": RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(),
 		"placa": RenderingServer.viewport_get_measured_render_time_gpu(vp),
 		"video_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
@@ -689,7 +697,8 @@ static func montar(g: Dictionary, c_eu: Dictionary, jogando: bool, c_motor: Dict
 				func(no): return String(no["n"]) + "\n" + Idioma.compose("%.1f%% do quadro de 16,7 ms") % (100.0 * no["v"] / QUADRO_MS), MAX_PARTES, 0.0)
 			r.append(["colunas", Idioma.compose("Parte do quadro") + ("  ·  " + a[0] if not String(a[0]).is_empty() else ""), Idioma.compose("média|no pior"), -1.0])
 			r.append_array(a[1])
-	r.append(["titulo", Idioma.compose("Launcher (menus e interface)"), Idioma.compose("vídeo: %d MB · %d desenhos por tela") % [roundi(g["video_mb"]), int(g["chamadas"])], -1.0])
+	r.append(["titulo", Idioma.compose("Launcher (menus e interface)"), Idioma.compose("vídeo: %d MB · %d desenhos por tela") % [roundi(g["video_mb"]), int(g["chamadas"])]
+		+ (Idioma.compose(" · envio e espera: %.1f ms") % g["envio"] if g.get("envio", 0.0) > 0.0 else ""), -1.0])
 	r.append(["cartoes", "", "", -1.0, [_cartao_cpu(c_eu, h.get("cpu_eu", nada)), _cartao_mb(c_eu, h.get("mb_eu", nada)),
 		_cartao("Telas por segundo", str(roundi(g["telas"])), Idioma.compose("pior intervalo: %.1f ms") % g["pior"]),
 		_cartao("Placa por tela", "%.1f ms" % g["placa"], Idioma.compose("scripts: %.2f ms") % g["script"], nada, _estado_ms(g["placa"]))]])

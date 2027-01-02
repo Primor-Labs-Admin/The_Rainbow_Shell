@@ -3158,14 +3158,14 @@ func _home_hd_world() -> void:
 
 func _hd_world_rows() -> Array:
 	var rows: Array=[]
-	var aviso := "Prévia: por enquanto só a região de Truce em 1000 A.D. (casas, Feira do Milênio e parte do mapa). O resto do jogo continua no original."
+	var aviso := "Prévia: por enquanto só a região de Truce e Guardia, em 1000 e 600 A.D. (casas, Feira do Milênio, castelo, cânion, floresta e parte do mapa). O resto do jogo continua no original."
 	for m in mods:
 		if not _option_for(m,"mundo_25d").is_empty():
-			rows.append(_line("mod:"+String(m["id"]),"Dobra Viva","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Casas de Truce, Feira do Milênio, portal do tempo e parte do mapa de 1000 A.D. remodelados em 3D. Pede mais da placa de vídeo.\nVale na próxima partida."))
+			rows.append(_line("mod:"+String(m["id"]),"Dobra Viva","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Casas de Truce, Feira do Milênio, castelo de Guardia, cânion, floresta, portal do tempo e parte do mapa de 1000 e 600 A.D. remodelados em 3D. Pede mais da placa de vídeo.\nVale na próxima partida."))
 			break
 	for m in mods:
 		if not _option_for(m,"personagens_hd").is_empty():
-			rows.append(_line("mod:"+String(m["id"]),"Sprites em HD","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Personagens redesenhados em alta definição: Crono, Marle, Lucca, Frog e moradores de Truce e da Feira. Quem ainda não foi redesenhado aparece no original.\nVale na próxima partida."))
+			rows.append(_line("mod:"+String(m["id"]),"Sprites em HD","Ligado" if Mods.ativo(m,choices) else "Desligado","escolha","Personagens redesenhados em alta definição: o grupo inteiro e moradores de Truce, da Feira e do castelo. Quem ainda não foi redesenhado, e algumas poses de batalha, aparecem no original.\nVale na próxima partida."))
 			break
 	rows.append(_line("hd_world_aviso","Em desenvolvimento","","info",aviso+" Pode haver falhas: se algo parecer errado, desligue aqui. Suas partidas não mudam."))
 	rows.append(_line("play_back","Voltar","","acao","Retorna ao menu principal."))
@@ -4121,7 +4121,7 @@ func _embed_frame() -> void:
 	if embed_texture==null or embed_texture.get_width()!=w or embed_texture.get_height()!=height:
 		embed_texture=ImageTexture.create_from_image(img)
 		view.texture=embed_texture
-	else: embed_texture.update(img)
+	else: _embed_envia(img)
 	ui_abalone.guardar_cena(img,embed_logico)
 	embed_seq=seq
 	embed_last_frame_ms=Time.get_ticks_msec()
@@ -4241,6 +4241,12 @@ func _embed_tick() -> void:
 	desempenho.quadro(embed_seq,Time.get_ticks_usec()-inicio_us)
 	if embed_seq<0 and Time.get_ticks_msec()-embed_last_frame_ms>15000:
 		embed_loading.text=InterfaceLanguage.compose("O motor ainda não enviou vídeo. Home: pausar | Fechar: encerrar com segurança.")
+
+var embed_envio_us := 0   # soma do tempo entregando imagens à placa: com a sincronização da tela, o driver segura aqui até ela estar pronta
+func _embed_envia(img: Image) -> void:
+	var antes := Time.get_ticks_usec()
+	embed_texture.update(img)
+	embed_envio_us+=Time.get_ticks_usec()-antes
 
 func _embed_confirm_exit(close_app: bool) -> void:
 	if embed_dialog!=null or embed_exit_pending or embed_confirm_pending: return
