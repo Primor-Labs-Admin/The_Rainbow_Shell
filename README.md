@@ -199,7 +199,7 @@ built from your own copy, and no complete translation is promised.
    sudo pacman -S --needed python cmake ninja base-devel sdl2                  # Arch, CachyOS, Manjaro
    ```
 
-Default controls: arrows move · Z confirm · X cancel · A run · S menu · Enter pause · F3 performance · F11 full screen · F12
+Default controls: arrows move · Z confirm · X cancel · A run · S menu · Enter pause · F3 [resource panel](docs/PAINEL_DE_RECURSOS.md) · F11 full screen · F12
 screenshot. Gamepads work out of the box; everything can be remapped in *Configurações*.
 
 Your files: `~/.local/share/the-rainbow-shell/` (saves in `dados/saves/`); start-up log in
@@ -450,7 +450,7 @@ música são as montadas da sua própria cópia, e não há promessa de traduç�
    4 MiB, cabeçalho de 512 bytes é aceito (CRC32 `2D206BF7`). A preparação precisa de Python 3, CMake, Ninja, um
    compilador C e os arquivos de desenvolvimento do SDL2 (comandos na seção em inglês acima).
 
-Controles padrão: setas movem · Z confirma · X cancela · A corre · S menu · Enter pausa · F3 desempenho · F11 tela cheia · F12 captura.
+Controles padrão: setas movem · Z confirma · X cancela · A corre · S menu · Enter pausa · F3 [painel de recursos](docs/PAINEL_DE_RECURSOS.md) · F11 tela cheia · F12 captura.
 Controle (gamepad) funciona direto; tudo pode ser trocado em *Configurações*.
 
 Seus arquivos: `~/.local/share/the-rainbow-shell/` (saves em `dados/saves/`); registro da abertura em

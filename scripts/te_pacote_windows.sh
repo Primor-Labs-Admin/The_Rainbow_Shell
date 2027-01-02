@@ -55,12 +55,13 @@ crlf() { sed 's/\r$//; s/$/\r/' "$1" > "$2"; }   # textos para o Bloco de Notas:
 run_logged "$B/motor-cmake.log" cmake -S "$repo/motor" -B "$B/motor" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$tc" -DCT_SDL2_MINGW="$deps/sdl" \
   -DCMAKE_BUILD_TYPE=Release -DCT_DATAFREE=ON -DCT_SO_JOGO=ON -DCT_VERSAO="$versao"
 run_logged "$B/motor-ninja.log" ninja -C "$B/motor" TheRainbowShell
+python3 -I "$repo/tools/motor_simbolos.py" "$B/motor/TheRainbowShell.exe" "$R/motor/simbolos.txt" --nm x86_64-w64-mingw32-nm   # nomes de funções para o perfil (F4)
 x86_64-w64-mingw32-strip -o "$R/motor/TheRainbowShell-motor.exe" "$B/motor/TheRainbowShell.exe"
 install -m644 "$deps/sdl/bin/SDL2.dll" "$R/motor/SDL2.dll"
 cp "$repo/motor/CREDITS.md" "$R/motor/CREDITS.md"
 printf 'Fonte: %s\nMinGW-w64 (%s), CMake Release, CT_DATAFREE=ON, CT_SO_JOGO=ON, alvo TheRainbowShell\nSDL2 2.30.10 oficial para MinGW (zlib) ao lado\n' \
   "$rev" "$(x86_64-w64-mingw32-gcc -dumpversion)" > "$R/motor/BUILD.txt"
-(cd "$R/motor" && sha256sum TheRainbowShell-motor.exe SDL2.dll CREDITS.md BUILD.txt > SHA256SUMS)
+(cd "$R/motor" && sha256sum TheRainbowShell-motor.exe SDL2.dll CREDITS.md BUILD.txt simbolos.txt > SHA256SUMS)
 # só DLLs do próprio Windows (msvcrt ou UCRT, que vem no Windows 10 ou mais novo) e o SDL2 ao lado
 dlls="$(x86_64-w64-mingw32-objdump -p "$R/motor/TheRainbowShell-motor.exe" | sed -n 's/.*DLL Name: //p' | tr 'A-Z' 'a-z' | sort -u | tr '\n' ' ')"
 echo "motor importa: $dlls"

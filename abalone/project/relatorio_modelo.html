@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório do motor</title>
+<style>
+:root{color-scheme:dark;--fundo:#08121a;--caixa:#0e1c25;--borda:#21394a;--trilho:#1b2f3b;--texto:#edf3f5;--fraco:#9db1bb;--ouro:#f0cf7a;--mal:#eb6263;--alerta:#d28e05;
+--c0:#338ced;--c1:#e76624;--c2:#00a888;--c3:#d28e05;--c4:#e24d8b;--c5:#0aac23;--c6:#9887ef;--c7:#eb6263}
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--texto);font:14px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:auto;padding:28px 20px 60px}h1{font-size:24px;line-height:1.2;margin:0}h2{font-size:17px;margin:0}h3{font-size:14px;margin:0;font-weight:600}
+p{margin:4px 0 0;color:var(--fraco);max-width:85ch}header p{margin-top:6px}
+section{background:var(--caixa);border:1px solid var(--borda);border-radius:10px;padding:18px;margin-top:16px;min-width:0}
+.cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-top:20px}
+.cartao{background:var(--caixa);border:1px solid var(--borda);border-radius:10px;padding:14px 16px;min-width:0}.cartao span{color:var(--fraco);font-size:13px;display:block}
+.cartao b{display:block;font-size:26px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}.cartao b.nome{font-size:16px;line-height:1.35;padding:4px 0}.cartao.mal{border-color:var(--mal)}.cartao.alerta{border-color:var(--alerta)}
+.cartao.mal span:first-child:before,.cartao.alerta span:first-child:before,.selo:before{content:"▲ ";color:var(--alerta)}.cartao.mal span:first-child:before,.selo.mal:before{color:var(--mal)}
+.diag{display:grid;gap:8px;margin-top:20px}.diag div{background:var(--caixa);border:1px solid var(--borda);border-left:4px solid var(--c0);border-radius:6px;padding:10px 14px}.diag .n0{border-left-color:var(--c5)}.diag .n1{border-left-color:var(--alerta)}.diag .n2{border-left-color:var(--mal)}.diag small{display:block;color:var(--fraco)}.diag code{color:var(--ouro);font-size:13px}
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}.duas section{margin-top:16px}.duas+section{margin-top:16px}
+.topo{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:12px}
+input,button{font:inherit;color:var(--texto);background:var(--fundo);border:1px solid var(--borda);border-radius:6px;padding:6px 10px}button{cursor:pointer}button:hover{border-color:var(--fraco)}button[aria-pressed=true]{border-color:var(--ouro);color:var(--ouro)}
+:focus-visible{outline:2px solid var(--ouro);outline-offset:1px}
+.faixa{display:flex;gap:2px;height:28px;margin-top:12px}.faixa i{display:block;min-width:2px;border-radius:3px}
+.legenda{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px;font-size:13px;color:var(--fraco)}.legenda span{display:inline-flex;align-items:center;gap:7px;overflow-wrap:anywhere}.legenda i{width:10px;height:10px;border-radius:2px;flex:none}
+.pecas{position:relative;width:100%;overflow:hidden}.pecas>div{position:absolute;overflow:hidden;white-space:nowrap;cursor:pointer;border-radius:3px;font-size:12px}.pecas>div:hover{filter:brightness(1.18)}
+.chama>div{height:21px;line-height:20px;padding:0 5px}.chama .acima{opacity:.55}.achou{outline:2px solid var(--ouro);outline-offset:-2px}.bloco>div{padding:5px 7px;line-height:1.3;background:#1757ac;color:#fff}.bloco small{display:block;color:#cce3fd}
+.rolagem{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:7px 12px;border-bottom:1px solid var(--trilho);vertical-align:top;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:230px;padding-left:0}th{color:var(--fraco);font-weight:500;font-size:13px}tr:last-child td{border-bottom:0}
+td.barra{min-width:150px;width:26%}td.barra i{display:block;height:8px;margin-top:7px;border-radius:0 4px 4px 0;background:var(--c0);min-width:1px}
+.arv{font-variant-numeric:tabular-nums;margin-top:10px}.arv details,.arv .folha{margin-left:18px;border-left:1px solid var(--trilho);padding-left:8px}.arv>details{margin-left:0;border:0;padding:0}.arv summary,.arv .folha{display:flex;gap:10px;align-items:center;padding:3px 0 3px 6px;border-radius:4px}.arv .folha{padding-left:26px}.arv summary:hover,.arv .folha:hover{background:var(--trilho)}
+.arv summary:before{content:"▸";color:var(--fraco);width:10px;flex:none}.arv details[open]>summary:before{content:"▾"}.arv summary::-webkit-details-marker{display:none}.arv b{font-weight:400;flex:1;min-width:80px;overflow-wrap:anywhere}.arv i{height:6px;border-radius:0 3px 3px 0;background:var(--c0);flex:none}.arv u{text-decoration:none;color:var(--fraco);flex:none;text-align:right;min-width:130px}
+summary{cursor:pointer}ol{margin:6px 0 4px;padding-left:26px;color:var(--fraco);font-size:13px}.vazio{color:var(--fraco);margin-top:8px}
+svg{display:block;width:100%;height:190px;margin-top:10px;overflow:visible}svg text{fill:var(--fraco);font-size:11px}.eixo{stroke:var(--trilho)}.mira{stroke:var(--fraco);stroke-dasharray:3 3}
+#dica{position:fixed;z-index:9;pointer-events:none;background:#050c12;border:1px solid var(--borda);border-radius:6px;padding:8px 11px;max-width:min(440px,90vw);font-size:13px;opacity:0;overflow-wrap:anywhere;white-space:pre-line}
+@media(prefers-reduced-motion:no-preference){#dica{transition:opacity .1s}}
+</style></head><body><main id="m"></main><div id="dica" role="status"></div>
+<script>
+const D=/*DADOS*/null,M=document.getElementById("m"),dica=document.getElementById("dica"),REDE=[];
+const fmt=(x,c=1)=>x.toLocaleString("pt-BR",{minimumFractionDigits:c,maximumFractionDigits:c}),nu=x=>Math.round(x).toLocaleString("pt-BR");
+const by=x=>x>=1048576?fmt(x/1048576)+" MB":x>=1024?fmt(x/1024)+" KB":nu(x)+" B";
+const el=(t,o={},...f)=>{const e=document.createElement(t);for(const k in o)k=="t"?e.textContent=o[k]:k=="c"?e.className=o[k]:k=="s"?e.style.cssText=o[k]:k.startsWith("on")?e[k]=o[k]:e.setAttribute(k,o[k]);e.append(...f.filter(x=>x!=null));return e};
+const sv=(t,o={})=>{const e=document.createElementNS("http://www.w3.org/2000/svg",t);for(const k in o)k=="t"?e.textContent=o[k]:e.setAttribute(k,o[k]);return e};
+function mostra(e,t){dica.textContent=t;dica.style.opacity=1;const w=dica.offsetWidth,h=dica.offsetHeight;dica.style.left=Math.max(6,Math.min(innerWidth-w-8,e.clientX+14))+"px";dica.style.top=(e.clientY+h+22>innerHeight?e.clientY-h-12:e.clientY+16)+"px"}
+const some=()=>dica.style.opacity=0,comDica=(e,t)=>{e.onmousemove=v=>mostra(v,t);e.onmouseleave=some;return e};
+const secao=(nome,texto,...f)=>el("section",{},el("h2",{t:nome}),texto?el("p",{t:texto}):null,...f);
+const cartoes=l=>el("div",{c:"cartoes"},...l.filter(Boolean).map(([n,v,o,c])=>el("div",{c:"cartao "+(c||"")},el("span",{t:n}),el("b",{t:v,c:/[a-z_]{4}/i.test(v)?"nome":""}),el("span",{t:o||""}))));
+const cabeca=t=>el("header",{},el("h1",{t:D.titulo}),el("p",{t}),D.diag&&D.diag.length?el("div",{c:"diag"},...D.diag.map(d=>el("div",{c:"n"+d.nivel},el("b",{t:["Bom: ","Atenção: ","Problema: ",""][d.nivel]}),d.frase,el("small",{},d.onde?el("code",{t:d.onde}):null,d.onde&&d.certeza?" · ":"",d.certeza)))):null);document.title=D.titulo;
+const pilha=(p,r)=>el("details",{},el("summary",{t:(r?r+" ":"")+p.slice(0,2).join(" ← ")}),el("ol",{},...p.map(f=>el("li",{t:f}))));
+/* l: [{t: texto da busca, c: [células]}]; célula número = barra, fração de 0 a 1 */
+function tabela(cab,l,vazio,max=100){if(!l.length)return el("p",{c:"vazio",t:vazio});const c=el("div");let n=max;const faz=()=>{c.textContent="";
+  c.append(el("div",{c:"rolagem"},el("table",{},el("tr",{},...cab.map(x=>el("th",{t:x}))),...l.slice(0,n).map(r=>el("tr",{},...r.c.map(x=>typeof x=="number"?el("td",{c:"barra"},el("i",{s:`width:${Math.max(0,Math.min(1,x))*100}%`})):el("td",{},x)))))));
+  if(l.length>n)c.append(el("button",{t:`Mostrar mais ${l.length-n}`,s:"margin-top:10px",onclick:()=>{n=l.length;faz()}}))};faz();return c}
+const faixa=p=>{const s=p.reduce((a,x)=>a+x[1],0)||1;return[el("div",{c:"faixa"},...p.map((x,i)=>comDica(el("i",{s:`flex:${x[1]/s} 1 0;background:${x[2]}`}),`${x[0]}: ${x[3]}`))),el("div",{c:"legenda"},...p.map(x=>el("span",{},el("i",{s:`background:${x[2]}`}),`${x[0]} ${x[3]}`)))]};
+const refaz=f=>{REDE.push(f);requestAnimationFrame(f)};let cron;onresize=()=>{clearTimeout(cron);cron=setTimeout(()=>REDE.forEach(f=>f()),80)};
+
+/* árvore que abre e fecha; os galhos só são feitos quando abertos */
+function arvore(raiz,valor){const T=raiz.v||1,cx=el("div",{c:"arv"});let a=raiz;while(a.f.length&&a.f[0].v>=.98*T&&a.f[0].f.length)a=a.f[0];
+  const no=(a,n)=>{const linha=[el("b",{t:a.n}),el("i",{s:`width:${Math.max(1,120*a.v/T)}px`}),el("u",{t:`${fmt(100*a.v/T)}% · ${valor(a.v)}`})],f=a.f.filter(x=>x.v>=T*.0005);if(!f.length)return el("div",{c:"folha"},...linha);
+    const d=el("details",{},el("summary",{},...linha));let feito=0;const abre=()=>{if(!feito++)d.append(...f.map(x=>no(x,n+1)))};d.ontoggle=()=>d.open&&abre();if(!n||a.v>=T*.25){abre();d.open=true}return d};
+  cx.append(no(a,0));const todos=v=>{for(let i=0;i<40;i++){const l=[...cx.querySelectorAll("details")].filter(d=>d.open!=v);if(!l.length||cx.querySelectorAll("details").length>3000)break;l.forEach(d=>{if(v&&d.ontoggle)d.ontoggle.call(d);d.open=v;if(v)d.dispatchEvent(new Event("toggle"))})}};
+  return[el("div",{s:"margin-top:12px;display:flex;gap:8px"},el("button",{t:"Abrir tudo",onclick:()=>todos(true)}),el("button",{t:"Fechar tudo",onclick:()=>todos(false)})),cx]}
+
+/* ---- perfil por funções ---- */
+function perfil(){const R=D.arvore,T=R.v||1,pc=x=>fmt(100*x/T)+"%",q=x=>fmt(x/D.ms*1000/60,2)+" ms";let foco=R,ordem=1,busca="";
+  (function pais(a){for(const f of a.f){f.p=a;pais(f)}})(R);const proprio=[...D.funcoes].sort((a,b)=>b[1]-a[1]),top=proprio[0]||["—",0,0],porQuadro=T/D.ms*1000/60;
+  M.append(cabeca(`${fmt(D.ms/1000)} s gravados. Cada número é estimado por amostras: mostra onde o tempo vai, não quantas vezes a função foi chamada.`),cartoes([
+    ["Trabalho por quadro",fmt(porQuadro)+" ms","de 16,7 ms",porQuadro>16.7?"mal":porQuadro>12?"alerta":""],["Ocupado",pc(0)&&fmt(100*T/D.ms,0)+"%","o resto é espera pelo próximo quadro"],
+    ["Função mais cara",top[0],pc(top[1])+" do trabalho"],["Amostras",nu(D.amostras),(D.perdidas?nu(D.perdidas)+" perdidas ":"")+(D.cortadas?nu(D.cortadas)+" com a pilha cortada":"")||"nenhuma perdida"]]));
+  const fat=proprio.slice(0,7).filter(f=>f[1]>0).map((f,i)=>[f[0],f[1],`var(--c${i})`,pc(f[1])]),resto=T-fat.reduce((a,f)=>a+f[1],0);if(resto>T*.001)fat.push(["Outras",resto,"#5d7380",pc(resto)]);
+  M.append(secao("Onde o processador está","Tempo próprio: o que cada função gasta nela mesma, sem contar o que chama.",...faixa(fat)));
+  const C=el("div",{c:"pecas chama"}),campo=el("input",{placeholder:"Procurar função","aria-label":"Procurar função"}),lista=el("div");
+  const rampa=["#0f4a96","#1757ac","#1b64be","#2370cd","#338ced","#6aabf1","#9dc8f7","#cce3fd"],quente=s=>Math.min(7,Math.round(Math.sqrt(s/(top[1]||1))*7));
+  const chama=()=>{const W=C.clientWidth;C.textContent="";let h=0;const poe=(a,x,w,y,cl)=>{const k=quente(a.s),sis=a.n[0]=="[";
+      const e=comDica(el("div",{c:(cl||"")+(busca&&a.n.toLowerCase().includes(busca)?" achou":""),t:w>34?a.n:"",s:`left:${x}px;width:${Math.max(1,w-1)}px;top:${y*22}px;background:${sis?"#4a606d":rampa[k]};color:${!sis&&k>4?"#08121a":"#fff"};${w<12?"padding:0":""}`}),`${a.n}\nTotal: ${pc(a.v)} · ${q(a.v)} por quadro\nPróprio: ${pc(a.s)} · ${q(a.s)} por quadro`);
+      e.onclick=()=>{foco=a;some();chama()};C.append(e);h=Math.max(h,y+1)};const acima=[];for(let a=foco.p;a;a=a.p)acima.unshift(a);acima.forEach((a,i)=>poe(a,0,W,i,"acima"));
+    (function vai(a,x,w,y){poe(a,x,w,y);let k=x;for(const f of a.f){const l=w*f.v/(a.v||1);if(l>=1.5)vai(f,k,l,y+1);k+=l}})(foco,0,W,acima.length);C.style.height=h*22+"px"};
+  const faz=()=>{lista.textContent="";const m=Math.max(...D.funcoes.map(f=>f[ordem]),1);lista.append(tabela(["Função","","% do trabalho","Próprio por quadro","Total por quadro"],D.funcoes.filter(f=>f[0].toLowerCase().includes(busca)).sort((a,b)=>b[ordem]-a[ordem]).map(f=>({c:[f[0],f[ordem]/m,pc(f[ordem]),q(f[1]),q(f[2])]})),"Nada com esse nome.",40))};
+  campo.oninput=()=>{busca=campo.value.toLowerCase();chama();faz()};
+  M.append(secao("Pilha de chamadas","Cada barra é uma função; a de cima chamou a de baixo; a largura é o tempo. Quanto mais clara, mais ela gasta nela mesma. Cinza é biblioteca do sistema. Clique para aproximar.",el("div",{c:"topo",s:"margin-top:12px"},campo,el("button",{t:"Ver tudo",onclick:()=>{foco=R;campo.value=busca="";chama();faz()}})),C));
+  M.append(secao("Árvore de chamadas","De cima para baixo: quem chama quem. Clique para abrir ou fechar um galho.",...arvore(R,q)));
+  const bt=[["Tempo próprio",1],["Com tudo o que chama",2]].map(([t,o])=>el("button",{t,"aria-pressed":o==1,onclick(){ordem=o;bt.forEach(b=>b.setAttribute("aria-pressed",b==this));faz()}}));
+  M.append(el("section",{},el("div",{c:"topo"},el("h2",{t:"Funções"}),el("div",{},bt[0]," ",bt[1])),lista));faz();refaz(chama)}
+
+/* ---- mapa de blocos ---- */
+function ladrilhos(v,x,y,w,h){const s=[],t=v.reduce((a,b)=>a+b,0);if(!t||w<=0||h<=0)return s;const k=w*h/t;let i=0;while(i<v.length&&w>0&&h>0){const l=Math.min(w,h);let soma=0,n=0,pior=1/0;
+  while(i+n<v.length){const z=soma+v[i+n]*k,g=z/l,novo=Math.max(v[i]*k/g/g,g*g/Math.max(1e-4,v[i+n]*k));if(n&&novo>pior)break;soma=z;pior=novo;n++}
+  const g=soma/l;let p=0;for(let j=0;j<n;j++){const c=v[i+j]*k/g;s.push(w>=h?[x,y+p,g,c]:[x+p,y,c,g]);p+=c}if(w>=h){x+=g;w-=g}else{y+=g;h-=g}i+=n}return s}
+function mapa(itens,alto=250){const C=el("div",{c:"pecas bloco",s:`height:${alto}px;margin-top:12px`}),t=itens.reduce((a,i)=>a+i[1],0);
+  refaz(()=>{C.textContent="";ladrilhos(itens.map(i=>i[1]),0,0,C.clientWidth,alto).forEach(([x,y,w,h],i)=>{if(w<3||h<3)return;const [n,v,d]=itens[i];
+    C.append(comDica(el("div",{s:`left:${x}px;top:${y}px;width:${w-2}px;height:${h-2}px;${w<50||h<22?"padding:0":""}`},w>=50&&h>=22?n:"",w>=50&&h>=40?el("small",{t:by(v)}):null),`${n}\n${by(v)} · ${fmt(100*v/t)}%${d?"\n"+d:""}`))})});return itens.length?C:el("p",{c:"vazio",t:"Nada."})}
+
+/* ---- memória ---- */
+function memoria(){const T=D.totais,L=D.lugares,soma=k=>L.reduce((a,l)=>a+l[k],0),guardas=T.modo==2,sem="Precisa das guardas: ligue na página Memória antes de abrir a partida.",porId=(k,n)=>L.filter(l=>l[k]>0).sort((a,b)=>b[k]-a[k]).slice(0,n);
+  const perdido=soma("perdidos");M.append(cabeca(`${nu(T.reservas)} reservas e ${nu(T.solturas)} solturas em ${nu(T.segundos)} s. `+(guardas?"Com guardas, desde o começo da partida.":"Sem guardas: conta só o que foi reservado depois de ligar o mapa.")+(T.incompleto?" Incompleto: faltou memória para o próprio mapa.":"")),cartoes([
+    ["Memória viva",by(T.bytes),nu(T.blocos)+" blocos · pico "+by(T.pico)],["Variáveis globais",by(T.fixa),"fixas o jogo inteiro"],
+    ["Erros de memória",guardas?nu(D.erros.length):"—",guardas?"escrita fora, free repetido":"sem guardas",D.erros.length?"mal":""],["Ponteiros soltos",guardas&&T.varreu?nu(D.pontas.length):"—",guardas?"apontam para bloco liberado":"sem guardas",D.pontas.length?"alerta":""],
+    ["Memória perdida",T.varreu?by(perdido):"—","ninguém alcança",perdido?"alerta":""],["Cresceu",by(soma("novos")),"desde a marca"]]));
+  const tipos=["escreveu depois do fim","free repetido","escreveu depois do free"],caixa=(...f)=>el("div",{},...f);
+  M.append(secao("Problemas","Abra cada linha para ver a pilha completa.",el("div",{s:"height:8px"}),tabela(["Onde","Problema","Bloco"],[...D.erros.map(e=>({c:[caixa(pilha(e.reservou,"Reservou:"),pilha(e.soltou,e.tipo==1?"Percebido em:":"Soltou:")),el("span",{c:"selo mal",t:tipos[e.tipo-1]}),e.tipo!=2?by(e.bytes):"0x"+e.end]})),
+    ...D.pontas.map(x=>({c:[caixa(el("div",{t:x.onde}),pilha(x.reservou,"Reservou:"),pilha(x.soltou,"Soltou:")),el("span",{c:"selo",t:"ponteiro solto"}),"0x"+x.alvo]}))],guardas?"Nenhum erro e nenhum ponteiro solto.":sem,30),D.pontas.length?el("p",{t:"Um ponteiro solto só é defeito se alguém o usar. O conserto costuma ser zerá-lo depois do free."}):null));
+  const tab=(k,n,v)=>{const l=porId(k,1e9),m=l[0]?.[k]||1;return tabela(["Quem reservou","","Tamanho","Blocos"],l.map(x=>({c:[pilha(x.pilha),x[k]/m,by(x[k]),nu(x[n])]})),v,12)};
+  M.append(el("div",{c:"duas"},secao("Perdida","Bloco vivo que nenhuma variável alcança: free esquecido. O que só outro fio ou uma biblioteca guarda pode aparecer por engano.",el("div",{s:"height:8px"}),tab("perdidos","bperdidos",T.varreu?"Nenhuma.":"Esta gravação não varreu a memória.")),
+    secao("Cresceu desde a marca","Reservado depois da marca e ainda vivo. Se volta a cada repetição, é vazamento.",el("div",{s:"height:8px"}),tab("novos","bnovos","Nada."))));
+  M.append(secao("Quem ocupa a memória","A área é o tamanho. Passe o mouse para ver a pilha.",mapa(porId("vivos",60).map(l=>[l.pilha.slice(0,2).join(" ← "),l.vivos,nu(l.blocos)+" blocos\n"+l.pilha.slice(0,8).join("\n← ")])),el("div",{s:"height:12px"}),tab("vivos","blocos","Nada.")));
+  if(D.arvore&&D.arvore.f.length)M.append(secao("Árvore da memória","Por qual caminho de chamadas cada pedaço foi reservado.",...arvore(D.arvore,by)));
+  M.append(secao("Variáveis globais","As maiores. O tamanho vai até a variável seguinte.",D.globais.length?mapa(D.globais.map(g=>[g[0],g[1],""])):el("p",{c:"vazio",t:"Falta simbolos.txt ao lado do motor."})));
+  const vz=porId("vezes",40),mv=vz[0]?.vezes||1;M.append(secao("Quem mais reserva","Reservar demais por segundo custa tempo mesmo quando tudo é liberado.",el("div",{s:"height:8px"}),tabela(["Quem reserva","","Por segundo","Somado"],vz.map(x=>({c:[pilha(x.pilha),x.vezes/mv,fmt(x.vezes/Math.max(1,T.segundos)),by(x.total)]})),"Nada.",12)));
+  M.append(secao("Maiores blocos","",el("div",{s:"height:8px"}),tabela(["Quem reservou","Endereço","Tamanho","Idade","Alcançado"],D.blocos.map(b=>({c:[b[3],"0x"+b[0],by(b[1]),nu(b[2])+" s",b[4]<0?"—":b[4]?"sim":"não"]})),"Nada.",15)))}
+
+/* ---- sessão: linhas no tempo ---- */
+function sessao(){const I=Object.fromEntries(D.colunas.map((c,i)=>[c,i])),L=D.linhas,X=L.map(l=>l[0]),col=n=>L.map(l=>l[I[n]]),mais=(...n)=>L.map(l=>{const v=n.map(k=>l[I[k]]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0):null}),vale=v=>v.filter(x=>x!=null),med=v=>{const a=vale(v);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null},mx=v=>{const a=vale(v);return a.length?Math.max(...a):null};
+  const ce=mais("launcher_cpu_usuario","launcher_cpu_sistema"),cm=mais("motor_cpu_usuario","motor_cpu_sistema"),ms=col("motor_ms"),p99=col("motor_p99"),ruim=vale(p99).filter(x=>x>17).length,jogou=vale(ms).length>0,t=(v,f)=>v==null?"—":f(v);
+  M.append(cabeca(`${nu(X.length?X[X.length-1]-X[0]:0)} s com o painel aberto. Uma medida por segundo.`),cartoes([["Processador do launcher",t(med(ce),x=>fmt(x,0)+"%"),"média, de um núcleo"],["Processador do motor",t(med(cm),x=>fmt(x,0)+"%"),"média, de um núcleo"],
+    ["Trabalho por quadro",t(med(ms),x=>fmt(x)+" ms"),"média, de 16,7 ms",med(ms)>16.7?"mal":""],["Segundos com engasgo",jogou?nu(ruim):"—","1% dos quadros passou de 17 ms",ruim?"alerta":""],["Memória do motor",t(mx(col("motor_mb")),x=>nu(x)+" MB"),"pico"]]));
+  const miras=[];
+  function grafico(nome,texto,series,un,limite,empilha){const S=sv("svg",{role:"img","aria-label":nome}),sec=secao(nome,texto,series.length>1?el("div",{c:"legenda"},...series.map(s=>el("span",{},el("i",{s:`background:${s[2]}`}),s[0]))):null,S),alto=190;
+    const pontos=empilha?series.map((s,i)=>X.map((_,j)=>series.slice(0,i+1).reduce((a,z)=>a+(z[1][j]||0),0))):series.map(s=>s[1]);let topo=Math.max(limite||0,...pontos.flatMap(vale),.001)*1.12;const passo=[1,2,2.5,5,10].map(k=>k*10**Math.floor(Math.log10(topo/4))).find(p=>topo/p<=5)||topo;
+    const des=()=>{const W=S.clientWidth,x=i=>46+(W-56)*(X.length>1?(X[i]-X[0])/(X[X.length-1]-X[0]):0),y=v=>alto-22-(alto-34)*v/topo;S.textContent="";
+      for(let v=0;v<=topo;v+=passo){S.append(sv("line",{x1:46,x2:W-10,y1:y(v),y2:y(v),class:"eixo"}),sv("text",{x:40,y:y(v)+4,"text-anchor":"end",t:fmt(v,passo%1?1:0)}))}
+      const n=Math.max(1,Math.floor(W/130));for(let i=0;i<=n;i++){const j=Math.round((X.length-1)*i/n);S.append(sv("text",{x:x(j),y:alto-4,"text-anchor":i==0?"start":i==n?"end":"middle",t:nu(X[j]-X[0])+" s"}))}
+      const trechos=v=>{const r=[];let a=null;v.forEach((z,i)=>{if(z==null)a=null;else{if(!a)r.push(a=[]);a.push(i)}});return r};
+      series.forEach((s,i)=>{for(const tr of trechos(s[1])){const cima=tr.map(j=>`${x(j)},${y(pontos[i][j])}`);if(empilha){const baixo=tr.map(j=>`${x(j)},${y(i?pontos[i-1][j]:0)}`).reverse();S.append(sv("polygon",{points:[...cima,...baixo].join(" "),fill:s[2],stroke:"#0e1c25","stroke-width":1}))}else S.append(sv("polyline",{points:cima.join(" "),fill:"none",stroke:s[2],"stroke-width":2,"stroke-linejoin":"round"}))}});
+      if(limite){S.append(sv("line",{x1:46,x2:W-10,y1:y(limite),y2:y(limite),stroke:"#edf3f5","stroke-dasharray":"5 4","stroke-opacity":.6}),sv("text",{x:W-10,y:y(limite)-5,"text-anchor":"end",t:"limite de 16,7 ms"}))}
+      const mira=sv("line",{class:"mira",y1:8,y2:alto-22,visibility:"hidden"});S.append(mira);S._mira=i=>{if(i<0)mira.setAttribute("visibility","hidden");else{mira.setAttribute("x1",x(i));mira.setAttribute("x2",x(i));mira.setAttribute("visibility","visible")}}};
+    miras.push(i=>S._mira&&S._mira(i));S.onmousemove=e=>{const r=S.getBoundingClientRect(),f=(e.clientX-r.left-46)/(r.width-56),a=X[0]+f*(X[X.length-1]-X[0]);let i=0;X.forEach((v,j)=>{if(Math.abs(v-a)<Math.abs(X[i]-a))i=j});miras.forEach(m=>m(i));
+      const cena=L[i][I.cena];mostra(e,`${nu(X[i]-X[0])} s${cena!=null&&cena>=0?" · cena "+cena:""}\n`+series.map(s=>`${s[0]}: ${s[1][i]==null?"—":fmt(s[1][i],un=="MB"?0:1)+" "+un}`).join("\n"))};S.onmouseleave=()=>{some();miras.forEach(m=>m(-1))};refaz(des);return sec}
+  const par=el("div",{c:"duas"},grafico("Processador","% de um núcleo.",[["Launcher",ce,"var(--c0)"],...(jogou?[["Motor",cm,"var(--c1)"]]:[])],"%"),grafico("Memória","MB de cada programa.",[["Launcher",col("launcher_mb"),"var(--c0)"],...(jogou?[["Motor",col("motor_mb"),"var(--c1)"]]:[])],"MB"));
+  if(jogou)M.append(grafico("Trabalho do motor por quadro","O pior 1% dos quadros é o que se sente como engasgo.",[["Média",ms,"var(--c0)"],["Pior 1%",p99,"var(--c1)"]],"ms",16.7),grafico("Onde o quadro vai","Média de cada segundo, somando as partes.",D.grupos.map((g,i)=>[g[0],mais(...g[1]),`var(--c${i})`]),"ms",null,true));
+  M.append(par);const dec=x=>x==null?"—":fmt(x);M.append(secao("Números","",el("div",{s:"height:8px"}),tabela(["Segundo","Launcher %","Launcher MB","Motor %","Motor MB","ms por quadro","Pior 1%","Cena"],L.map((l,i)=>({c:[nu(l[0]-X[0]),dec(ce[i]),dec(l[I.launcher_mb]),dec(cm[i]),dec(l[I.motor_mb]),dec(l[I.motor_ms]),dec(l[I.motor_p99]),l[I.cena]>=0&&l[I.cena]!=null?String(l[I.cena]):"—"]})),"Nada.",15)))}
+({perfil,memoria,sessao})[D.tipo]();
+</script></body></html>

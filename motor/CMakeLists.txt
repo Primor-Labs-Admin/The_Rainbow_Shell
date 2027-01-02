@@ -66,7 +66,7 @@ set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.
 # grouping them by subsystem would move code in the image.
 set(CT_FIELD_SRC src/field.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
                  src/title_intro.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
-                 src/touchpad.c ${SNES_SRC} src/voz.c src/idioma.c src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c src/efeitos_extrai.c src/musica_extrai.c)   # voz.c e idioma.c (The Rainbow Shell) por último: não movem o resto da imagem
+                 src/touchpad.c ${SNES_SRC} src/voz.c src/idioma.c src/ct_ui.c src/texto_jogo.c src/ct_ui_m.c src/ct_ui_d.c src/ct_ui_b.c src/efeitos_extrai.c src/musica_extrai.c src/ct_recursos.c src/ct_perfil.c src/ct_memoria.c)   # voz.c e idioma.c (The Rainbow Shell) por último: não movem o resto da imagem
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp below, Android's -fopenmp (android/CMakeLists.cmake).
 # (GCC and MinGW, the Linux and Windows packages, have neither: what must be fast there goes through vis25d.h Ct25dRun.)
@@ -266,6 +266,14 @@ if(CT_SDL_INC)
   add_library(ct_webp STATIC ${CT_WEBP_SRC})
   target_include_directories(ct_webp PUBLIC webp)
   target_link_libraries(TheRainbowShell ct_webp)
+  target_compile_definitions(TheRainbowShell PRIVATE CT_REC_ARQUIVOS)   # o painel de recursos conta a conversa com o launcher
+  # O mapa da memória (src/ct_memoria.h): malloc e companhia passam por ele, em todo o executável. Só na build de desenvolvimento:
+  # o pacote do jogador usa o malloc do sistema, sem nada no meio.
+  option(CT_DEV_MEMORIA "Mapa da memória do motor (desenvolvimento)" OFF)
+  if(CT_DEV_MEMORIA AND NOT MSVC AND NOT APPLE AND NOT ANDROID)
+    set_source_files_properties(src/ct_memoria.c PROPERTIES COMPILE_DEFINITIONS CT_MEMORIA_WRAP)
+    target_link_options(TheRainbowShell PRIVATE LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=strdup)
+  endif()
   target_compile_definitions(TheRainbowShell PRIVATE CT_ARTE_COMPACTA)
   target_link_libraries(TheRainbowShell ${CT_SDL_LIB})
   target_compile_definitions(TheRainbowShell PRIVATE CT_XLAT_NO_GWARP)   # the gate warp is native (src/seq_gwarp.c)

@@ -166,17 +166,22 @@ int ct_win_lstat(const char* path, struct stat* st) {
   return 0;
 }
 
+double ct_win_espera_ms;
+static double relogioMs(void) { LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f); return (double)t.QuadPart * 1e3 / (double)f.QuadPart; }
 static int trocaNome(const char* from, const char* to, DWORD modo) {
+  double desde = 0;
   if (!from || !to) { errno = EINVAL; return -1; }
   /* O Abalone pode estar lendo o destino (Godot abre sem permitir exclusão): espera até ~50 ms. */
   for (int i = 0; i < 50; i++) {
-    if (MoveFileExA(from, to, modo)) return 0;
+    if (MoveFileExA(from, to, modo)) { if (i) ct_win_espera_ms += relogioMs() - desde; return 0; }
     DWORD e = GetLastError();
     if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION) {
       errno = errnoDe(e); return -1;
     }
+    if (!i) desde = relogioMs();
     Sleep(i < 4 ? 0 : 1);   /* (quase sempre o leitor larga o arquivo em microssegundos) */
   }
+  ct_win_espera_ms += relogioMs() - desde;
   errno = EACCES;
   return -1;
 }

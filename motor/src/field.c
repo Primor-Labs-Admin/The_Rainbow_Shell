@@ -109,6 +109,9 @@
 #include "ct_ui_opacity.h"
 #include "ct_abalone_window.h"
 #include "ct_abalone_embed.h"
+#include "ct_memoria.h"
+#include "ct_perfil.h"
+#include "ct_recursos.h"   // The Rainbow Shell: o painel de recursos (F3); só mede
 #include "ct_ui.h"     // DEV09 interface Abalone (TUI1)
 #include "ct_ui_m.h"   // ... the menu screens' records (frente M)
 #include "ct_te_battle_hud.h"
@@ -270,8 +273,11 @@ static void hostPace(void) {             // called once per engine frame, after 
   if (thr > 0 && work > thr) fprintf(stderr, "host: frame %ld work %.1f ms\n", g_hostFrames + 1, work);
   if (!g_hostSkipPresent && work >= 0 && work < HOST_STALL_MS) g_somCusto = CtSomCusto(g_somCusto, work / HOST_FRAME_MS);
   { static int once; if (!once) { once = 1; CtPresentEmbedDefer(1); } }   // (a paced run: the pictures leave on the beat)
+  CtRecQuadroFim(g_hostSkipPresent);
   hostPaceDo();
+  CtRecQuadroIni(); CtRecIni(CT_REC_ENTREGA);
   CtPresentEmbedFlush();                       // (the frame is due now: its picture leaves; a late frame's at once)
+  CtRecFim();
   g_hostWorkT = hostNowMs();
   // [ritmo-motor] (the integrated window only, once a minute): how long a frame's own work took and how many pictures the
   // pace skipped -- the player's log (inicializacao.log) then says whether the motor or the way to the screen stutters.
@@ -2788,7 +2794,9 @@ static uint8_t* owMapa25(const CtMotFrame* cur, const OwNat* N, int w1, int k, d
       int low = A->h * CT_SPRMUNDO_SCALE; for (int any = 0; low > 0 && !any; low -= !any) for (int c = 0; c < A->w * CT_SPRMUNDO_SCALE && !any; c++) any = A->rgba[((size_t)(low - 1) * A->stride + c) * 4 + 3] > 127;
       b[nb++] = (CtMapaBody){ A->rgba, A->w * CT_SPRMUNDO_SCALE, A->h * CT_SPRMUNDO_SCALE, A->stride, X - A->ox, Y - A->oy, Y, X, CT_SPRMUNDO_SCALE, q->pri == 3, Y - A->oy + low / (double)CT_SPRMUNDO_SCALE }; } }
   const CtMapaChao gr = { gx, gy, gw, GH, g, some };
-  return CtMapa25Draw(loc, &gr, camX, camY, b, nb, (const uint8_t (*)[3])w->pal, w1, k, pic) ? pic : NULL;
+  CtRecIni(CT_REC_MUNDO);
+  const int fez = CtMapa25Draw(loc, &gr, camX, camY, b, nb, (const uint8_t (*)[3])w->pal, w1, k, pic);
+  CtRecFim(); return fez ? pic : NULL;
 }
 // (mapa_25d.h) the flat map in redrawn art: what the ground is at each map pixel the picture shows, once a frame -- the art of
 // its block, which layers stand before the sprites, and how far the game moved its colour (the sea), softened between pixels.
@@ -3682,7 +3690,8 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
       double start=useAdaptive?hostNowMs():0;
       Ct25dCaptura(m,fb,w,chosen,g_depthProfileText);
       if (!useAdaptive && g_depthTimes) start=hostNowMs();
-      if (g_hostPic && Ct25dRender(m,fb,w,chosen,g_hostPic)) {
+      CtRecIni(CT_REC_25D); const int fez25d = g_hostPic && Ct25dRender(m,fb,w,chosen,g_hostPic); CtRecFim();
+      if (fez25d) {
         g_visDepthDrawn++;
         if (g_depthTimes) { fprintf(g_depthTimes,"%d %d %d %.3f\n",m->scene,w,chosen,hostNowMs()-start); fflush(g_depthTimes); }
         hostDepthCheck(m,fb,w,chosen,g_hostPic);
@@ -3861,7 +3870,10 @@ static void hostDebugPictures(int n) {
 }
 static int g_presentFrame0 = 0;                   // the first present's number: the main loop's first frame (the attract
                                                   //   vehicle's -27), so the probes below name the frames as CT_SHOTS does
+static void hostPresentMotDo(CtPresenter* pr, const uint8_t* fb, int w, int motion);
 static void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
+  CtRecCena(motion ? g_motBuf[g_motIdx].scene & 0xFFFF : -1); CtRecIni(CT_REC_IMAGEM); hostPresentMotDo(pr, fb, w, motion); CtRecFim(); }
+static void hostPresentMotDo(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   static int frameNo = INT_MIN;
   if (frameNo == INT_MIN) frameNo = g_presentFrame0;
   g_upShotFrame = frameNo;
@@ -13468,12 +13480,15 @@ static const char* fieldEraName(unsigned loc) {
   return et ? NULL : e;
 }
 int main(int argc, char** argv) {
+  if (argc == 3 && !strcmp(argv[1], "--recursos-de")) return CtRecVigia(argv[2]);   // (antes do log: a saída é de quem chamou)
 #ifdef _WIN32
   // Windows: sem console; o JOGAR.exe dá TRS_MOTOR_LOG para as mensagens (saída e erros) que no Linux vão para inicializacao.log.
   { const char* lg = getenv("TRS_MOTOR_LOG");
     if (lg && *lg && freopen(lg, "a", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
     if (lg && *lg && freopen(lg, "a", stdout)) setvbuf(stdout, NULL, _IOFBF, 1 << 14); }
 #endif
+  CtMemAmbiente();                               // CT_MEMORIA=1: o mapa da memória, com guardas, desde o começo
+  CtPerfilAmbiente();                            // CT_PERFIL=ARQUIVO: o perfil por funções da execução inteira
   if (argc==2 && !strcmp(argv[1],"--ui-name-selftest")) return uiNameSelftest();
   if (argc==2 && !strcmp(argv[1],"--ui-opacity-selftest")) return uiOpacitySelftest();
 #ifdef _OPENMP
@@ -16052,6 +16067,7 @@ int main(int argc, char** argv) {
           else if (audio && g_ruleAudio && tlOpen && !hostSyncFree()) { owed += ticks; ticks = 0; g_titleOpenSpc = 1; }
           else if (owed) { ticks += owed; owed = 0; } }
         if (ticks != 1) paceIrregular++;
+        CtRecIni(CT_REC_SOM);
         for (int t = 0; t < ticks; t++) {
           // (the rule, an SPC seeded from the lockstep oracle's state: the state stands at a vblank and the first frame's
           // posts belong to that slice, so the first slice runs after them -- one pass later, as --vmdiff runs it)
@@ -16090,7 +16106,7 @@ int main(int argc, char** argv) {
             } else CtAudioSamples(audio, audioBuf, audioSamplesPerFrame);
             if (!g_teFast.active && q <= (Uint32)audioSamplesPerFrame * 4 * CtSomTeto(&som)) {
               CtVozOpcao(CtSettingsGet()->vozes);                // (a opção pode mudar no F1 durante o jogo)
-              CtVozMixGain(audioBuf, audioSamplesPerFrame, CtSettingsGet()->voiceVolume);          // The Rainbow Shell: as vozes dos golpes (só som; desligadas = nada)
+              CtRecIni(CT_REC_VOZES); CtVozMixGain(audioBuf, audioSamplesPerFrame, CtSettingsGet()->voiceVolume); CtRecFim();          // The Rainbow Shell: as vozes dos golpes (só som; desligadas = nada)
               const int16_t* somCheio = audioBuf; static int16_t somCopia[3200 * 2];   // (the attachment keeps the sound before the volume)
               if (g_somRecente.anel && audioSamplesPerFrame <= 3200) { memcpy(somCopia, audioBuf, (size_t)audioSamplesPerFrame * 4); somCheio = somCopia; }
               { const CtSettings* st = CtSettingsGet();           // the player's volume (settings.h), on the output only
@@ -16120,6 +16136,7 @@ int main(int argc, char** argv) {
           }
           paceTicks++;
         }
+        CtRecFim();
         // CT_AUDIO_PACE=<iterations>: the pacing signature over the window from pass 60 (past the boot's loads) to
         // <iterations>. A crackle or a song that ends early is clock drift, measurable in one run:
         //   frames    engine frames in the window, against expect = the 1/60 s of wall clock that passed (less any
@@ -23625,7 +23642,7 @@ int main(int argc, char** argv) {
       if (partial && !inside && !bgDirty) bgDirty = 1;               // (the screen leaves the window: the next one)
       if (partial && !winOk) bgDirty = 1;                            // (a reader of the whole canvas: bake it whole)
       if (f.sd && bgDirty) {
-        int done = 0;
+        int done = 0; CtRecIni(CT_REC_MAPA);
         if (winOk) {
           int x = vx0 - WIN_MX, y = camy - WIN_MY, w = vw + 2 * WIN_MX, h = CAMH + 2 * WIN_MY;
           if (voxWant) {                                             // (one rectangle holding both)
@@ -23649,6 +23666,7 @@ int main(int argc, char** argv) {
           else free(nprio);
           winSd = NULL;
         }
+        CtRecFim();
       }
     }
     /* Re-bake may replace the buffers; keep the presentation mask but refresh

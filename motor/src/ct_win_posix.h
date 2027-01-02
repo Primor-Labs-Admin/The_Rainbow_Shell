@@ -70,6 +70,7 @@ extern "C" {
 int ct_win_open(const char* path, int flags, ...);
 int ct_win_lstat(const char* path, struct stat* st);
 int ct_win_rename(const char* from, const char* to);
+extern double ct_win_espera_ms;   /* quanto as trocas de nome já esperaram outro programa largar o arquivo (painel de recursos) */
 int ct_win_rename_passagem(const char* from, const char* to);   /* sem esperar o disco: só para O_CT_PASSAGEM */
 int ct_win_fsync(int fd);
 int ct_win_kill(long pid, int sig);
