@@ -42,7 +42,6 @@ static inline int CtEmbedAlive(void) {
     return pid>1 && pid<=2147483647L && end && !*end && (kill((pid_t)pid,0)==0 || errno==EPERM);
 }
 static inline int CtEmbedTake(const char *name) {
-    CT_REC_CONTA(g_recConsultas,1);
     char p[4096]; struct stat st; return CtEmbedPath(name,p) && !lstat(p,&st) && S_ISREG(st.st_mode) && st.st_uid==geteuid() && unlink(p)==0;
 }
 static inline int CtEmbedWrite(const char *name,const char *tmp,const void *a,size_t an,const void *b,size_t bn) {
@@ -104,6 +103,11 @@ static inline int CtEmbedWaitResumeHook(CtEmbedInput *state,void (*delay_ms)(uin
 static inline int CtEmbedWaitResume(CtEmbedInput *state,void (*delay_ms)(uint32_t)) {
     return CtEmbedWaitResumeHook(state,delay_ms,NULL);
 }
+#ifdef CT_REC_ARQUIVOS
+/* As perguntas do motor ao launcher, contadas para o painel de recursos. */
+static inline int CtEmbedTakeContado(const char *name) { CT_REC_CONTA(g_recConsultas,1); return CtEmbedTake(name); }
+#define CtEmbedTake(name) CtEmbedTakeContado(name)
+#endif
 #else
 static inline int CtEmbedEnabled(void){return 0;}
 #endif
