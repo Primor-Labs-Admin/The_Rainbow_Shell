@@ -46,6 +46,12 @@ jobs:
       - name: Optional update checker (offline fixtures)
         run: |
           timeout 60 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_release_updates.gd
+      - name: One kept-open picture file between engine and launcher (no torn picture)
+        run: |
+          cc -std=gnu11 -O2 -Wall -Wextra -Werror -I motor/src motor/tests/ct_quadro_fixo_test.c -o "$RUNNER_TEMP/ct_quadro_fixo_test"
+          D="$(mktemp -d)"
+          "$RUNNER_TEMP/ct_quadro_fixo_test" "$D"
+          QUADRO_TESTE="$RUNNER_TEMP/ct_quadro_fixo_test" QUADRO_PASTA="$D" timeout 90 "$RUNNER_TEMP/godot-editor/Godot_v4.4.1-stable_linux.x86_64" --headless --path abalone/project --script res://test_quadro_fixo.gd
       - name: Global visual theme and actual exit confirmation regression
         run: |
           set -euo pipefail
